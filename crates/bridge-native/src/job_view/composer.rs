@@ -49,6 +49,9 @@ pub(crate) const LARGE_PASTE: usize = 8000 * 4;
 /// Where a message is sent; Fleet carries it to the Mac a Job runs on (`crate::pairing::crosses`).
 pub(super) const MESSAGE: &str = "/sessions/message";
 
+/// Where the running turn is cut off for the messages of his queued behind it.
+pub(super) const SEND_NOW: &str = "/sessions/send_now";
+
 // ---- the draft ---------------------------------------------------------------------------------
 
 /// The drafts left in Jobs' boxes, by Job id. Kept between runs as Electron keeps each box under
@@ -228,6 +231,8 @@ pub(super) struct Composer {
     pub talk: super::talk::Talk,
     /// The ⌘ key is down, so Send draws its key.
     cmd: bool,
+    /// The send, by its key, that Send now's key made: once Fleet has the words behind the turn, the turn is cut off.
+    cut_after: Option<u64>,
 }
 
 impl Composer {
@@ -268,6 +273,7 @@ pub(super) fn build(remember: bool, window: &mut Window, cx: &mut Context<JobVie
         thread_drawn: None,
         talk: super::talk::Talk::default(),
         cmd: false,
+        cut_after: None,
     };
     (composer, subs)
 }
@@ -880,19 +886,97 @@ impl JobView {
     /// Posts a held message; a refusal marks it Not sent, where Retry finds it.
     fn send_pending(&mut self, id: &SharedString, key: u64, body: Result<String, ipc::Unencodable>, window: &mut Window, cx: &mut Context<Self>) {
         let job = id.clone();
-        let done: Done = Box::new(move |this, answer, _, cx| match answer {
+        let done: Done = Box::new(move |this, answer, window, cx| match answer {
             // Kept for a Mac asleep (202): the Waits for card holds it now, so the words leave the thread.
             Ok(bytes) if ipc::decode::<ipc::Queued>("Queued", &bytes).is_ok() => {
                 if let Some(page) = this.pages.get_mut(&job) {
                     page.pending.retain(|one| one.key != key);
                 }
+                // A Mac asleep has no turn to cut off.
+                if this.composer.cut_after == Some(key) {
+                    this.composer.cut_after = None;
+                }
                 this.sync(&job, cx);
                 cx.notify();
             }
-            Ok(_) => {}
-            Err(why) => this.not_sent(&job, key, why.into(), cx),
+            // Fleet has the words behind the turn, and Send now's key asked for the turn to go.
+            Ok(_) => {
+                if this.composer.cut_after.take() == Some(key) {
+                    this.send_now(window, cx);
+                }
+            }
+            Err(why) => {
+                if this.composer.cut_after == Some(key) {
+                    this.composer.cut_after = None;
+                }
+                this.not_sent(&job, key, why.into(), cx)
+            }
         });
         self.post(MESSAGE.into(), body, window, cx, done);
+    }
+
+    /// A message of his waits behind the turn the Job is running, which Send now cuts off for it.
+    pub(super) fn queued_behind(&self, id: &str, cx: &App) -> bool {
+        // A queued message is at the tail until the agent reads it, so the last rows are all that is looked at.
+        self.thread(id, cx).is_some_and(|held| {
+            held.items.iter().rev().take(32).any(|item| matches!(item, ThreadItem::Row { row: SessionRow::Message { from: SessionVoice::You, queued: true, .. } }))
+        })
+    }
+
+    /// Send now: the turn the Job is running is cut off, so the messages of his queued behind it go as the next turn. The
+    /// Job's process and its background work go on (`POST /sessions/send_now`).
+    pub(super) fn send_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
+        if self.closed(&id, cx) || self.off_to(&id, SEND_NOW, cx).is_some() {
+            return;
+        }
+        if self.fleet.is_none() {
+            // Mock data: the turn is cut off at once, and the agent has read his words.
+            if let Some(held) = self.mock.get_mut(id.as_str()) {
+                let mut taken = Vec::new();
+                for (at, item) in held.items.iter_mut().enumerate() {
+                    if let ThreadItem::Row { row: SessionRow::Message { from: SessionVoice::You, queued, .. } } = item {
+                        if std::mem::take(queued) {
+                            taken.push(at);
+                        }
+                    }
+                }
+                held.version += 1;
+                for at in taken {
+                    held.mark_dirty(at);
+                }
+            }
+            self.sync(&id, cx);
+            cx.notify();
+            return;
+        }
+        let body = ipc::encode(&ipc::SendNow { session_id: Self::session_id(&id) });
+        let job = id.clone();
+        let done: Done = Box::new(move |this, answer, _, cx| {
+            let Err(why) = answer else { return };
+            let title = this.title_of(&job, cx).unwrap_or_else(|| "the Job".into());
+            this.tell_failed(format!("Send now to {title} not sent"), format!("Send now to {title} not sent. {why}"), cx);
+        });
+        self.post(SEND_NOW.into(), body, window, cx, done);
+    }
+
+    /// Send now's key with the caret in the box: what is in it is sent, and the turn is cut off once Fleet has the words
+    /// behind it. An empty box cuts the turn off for the message already waiting, and does nothing where none waits.
+    fn send_and_cut(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
+        let before = self.composer.next_key;
+        self.send(window, cx);
+        if self.composer.next_key == before {
+            if self.queued_behind(&id, cx) {
+                self.send_now(window, cx);
+            }
+            return;
+        }
+        if self.fleet.is_none() {
+            self.send_now(window, cx);
+        } else {
+            self.composer.cut_after = Some(self.composer.next_key);
+        }
     }
 
     /// Fleet did not take the words: they stay in the thread marked Not sent, with a Retry, and its
@@ -984,6 +1068,8 @@ impl JobView {
         } else if act.is("send_message") && in_box {
             // ⌘Enter sends from the box too.
             self.send(window, cx);
+        } else if act.is("send_now") && in_box {
+            self.send_and_cut(window, cx);
         } else if act.is("handoff_retry") && self.handoff_band_focused(window, cx) {
             self.retry_handoff(window, cx);
         } else if act.is("handoff_dispatch") && self.handoff_band_focused(window, cx) {
@@ -1304,6 +1390,51 @@ impl JobView {
         .into_any_element()
     }
 
+    /// Send now, beside Send while a message of his waits behind the turn: a quiet button with the fast-forward glyph, its
+    /// sentence and key in the tooltip. In a narrow box the glyph stands for the words.
+    pub(super) fn send_now_button(&self, narrow: bool, cx: &Context<Self>) -> gpui::AnyElement {
+        let look = cx.look();
+        let off = self.off_shown_to(SEND_NOW, cx);
+        let ring = look.edge(token::FOCUS_RING).map_or(look.color(token::ACCENT), |(_, colour)| colour);
+        let tooltip: SharedString = match &off {
+            Some(why) => why.clone(),
+            None => format!("Cut the turn off so your message goes next ({})", crate::keymap::shown("send_now")).into(),
+        };
+        labelled(
+            div()
+                .id("send-now")
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_2))
+                .h(look.length(token::H_CONTROL_LG))
+                .px(look.length(if narrow { token::SPACE_2 } else { token::SPACE_3 }))
+                .rounded(look.length(token::RADIUS_LG))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_STRONG))
+                .bg(look.color(token::BG_SUNKEN))
+                .text_size(look.length(token::TEXT_SM))
+                .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                .when(off.is_some(), |button| button.text_color(look.color(token::FG_SUBTLE)).cursor_default())
+                .when(off.is_none(), |button| {
+                    button
+                        .text_color(look.color(token::FG_DEFAULT))
+                        .cursor_pointer()
+                        .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                        .focusable()
+                        .tab_stop(true)
+                        .focus_visible(move |style| style.border_color(ring))
+                        .on_click(cx.listener(|this, _, window, cx| this.send_now(window, cx)))
+                })
+                .child(svg().flex_none().path(icon_path("fast-forward")).size(look.length(token::SPACE_3)).text_color(look.color(token::FG_MUTED)))
+                .children((!narrow).then_some("Send now"))
+                .tooltip(tip(tooltip)),
+            Role::Button,
+            "Send now",
+        )
+        .into_any_element()
+    }
+
     pub(super) fn attach_button(&self, look: &Look, cx: &Context<Self>) -> gpui::AnyElement {
         let off = self.off_shown_to(MESSAGE, cx);
         attach_button(look, off, |button| button, cx, |this: &mut Self, window, cx| this.attach(window, cx))
@@ -1406,6 +1537,7 @@ impl JobView {
             None => (nothing, "Send"),
         };
         let off = self.off_here(id, cx);
+        let queued = self.queued_behind(id, cx);
         let send = self.send_button(nothing, said, window, cx);
         let attach = self.attach_button(look, cx);
         // The box, Needs you and the cards share one outer edge: the words' column and the bleed either side.
@@ -1467,6 +1599,7 @@ impl JobView {
             .children(self.render_live_pill(id, look.length(if narrow { token::SPACE_1 } else { token::SPACE_2 }), window, cx))
             .child(div().id("context-figure").flex_none().ml_auto())
             .child(self.render_talk(look, cx))
+            .children(queued.then(|| self.send_now_button(narrow, cx)))
             .child(send);
         let popup = self.composer.popup.as_ref().map(|popup| popup.view.clone());
         let plan_line = self.plan_line(id, cx);

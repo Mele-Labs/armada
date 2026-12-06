@@ -209,13 +209,12 @@ notes = "In a page's tab on a Job, sends every comment he holds in the page's ma
 kind = "Action"
 tier = "Global"
 verb = "Send now"
-icon = ""
-icon_absent = "undecided"
+icon = "fast-forward"
 shortcut = "⇧⌘↵"
 scope = "anywhere"
 destructive = false
 confirms = false
-notes = "With the caret in a Job's composer, sends the message and cuts off the turn the Job is running, so the message goes as the next turn. The same act as the Send now button on a message of his queued behind a turn: `send_now`, `POST /sessions/send_now`. With no turn running it is a plain send. Plain `Return` and `⌘Enter` send as they did, behind the turn. Shares `⇧⌘↵` with `margin_send_held`, which acts only where a page's margin holds the keys and otherwise passes the key on, and with `queue_session`, which acts only in the Dispatch panel. `anywhere` for the reason `send_message` gives, which also lets the contract's map name it on a line of its own. No glyph: the button is a word. Native only, 5 Dec 2026."
+notes = "With the caret in a Job's composer, sends the message and cuts off the turn the Job is running, so the message goes as the next turn. The same act as the Send now button on a message of his queued behind a turn: `send_now`, `POST /sessions/send_now`. With no turn running it is a plain send. Plain `Return` and `⌘Enter` send as they did, behind the turn. Shares `⇧⌘↵` with `margin_send_held`, which acts only where a page's margin holds the keys and otherwise passes the key on, and with `queue_session`, which acts only in the Dispatch panel. `anywhere` for the reason `send_message` gives, which also lets the contract's map name it on a line of its own. The button wears `fast-forward` beside its word, and the glyph alone in a narrow box. Native only, 5 Dec 2026."
 
 [actions.draft_session]
 kind = "Action"
