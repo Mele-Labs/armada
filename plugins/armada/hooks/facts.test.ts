@@ -10,6 +10,8 @@ import {
   outsideBrowserOf,
   effortOf,
   ghAct,
+  prOpenedIn,
+  withoutHeredocs,
   ghIssueCreate,
   issuesIn,
   modeOf,
@@ -110,6 +112,23 @@ test('a gh command is read for the act and the number it names', () => {
   expect(ghAct('gh pr merge 3042 --disable-auto 2>&1 | tail -2')).toBeUndefined()
   expect(ghAct('gh pr close')).toEqual({ act: 'close', number: undefined })
   expect(ghAct('gh pr view 12')).toBeUndefined()
+})
+
+test('gh pr create inside a heredoc handed to another command is no pull request opening', () => {
+  const report = "armada job report_bug - <<'EOF'\n{\"steps\": \"ran gh pr create --base main\"}\nEOF"
+  expect(ghAct(report)).toBeUndefined()
+  expect(withoutHeredocs(report)).toBe("armada job report_bug - <<'EOF'")
+  expect(ghAct("cat > body.md <<EOF\ngh pr merge 12\nEOF\ngh pr create --body-file body.md")).toEqual({ act: 'create', number: undefined })
+  expect(ghAct('grep -c x <<<"gh pr create"')).toEqual({ act: 'create', number: undefined })
+})
+
+test('the folder gh pr create runs in is the session folder moved by each cd before it', () => {
+  expect(prOpenedIn('gh pr create --base main', '/r/slot-1')).toBe('/r/slot-1')
+  expect(prOpenedIn('cd /r/slot-2 && gh pr create', '/r/slot-1')).toBe('/r/slot-2')
+  expect(prOpenedIn("cd '../slot 3' && git push && gh pr create", '/r/slot-1')).toBe('/r/slot 3')
+  expect(prOpenedIn('cd crates; cd ../web && gh pr create', '/r/slot-1')).toBe('/r/slot-1/web')
+  expect(prOpenedIn('gh pr create && cd /elsewhere', '/r/slot-1')).toBe('/r/slot-1')
+  expect(prOpenedIn('cd ~/x && gh pr create', '/r/slot-1')).toBe('/r/slot-1')
 })
 
 test('an issue is read off its address, once', () => {

@@ -222,6 +222,17 @@ fn says(ran: &[PrePrCheckRan], unrun: &[String], whole: Duration) -> String {
     out
 }
 
+/// The slot `id` holds that `dir` is in, read through links on both sides: the slot a pull request is
+/// opened from, which need not be the one the Job's row names.
+fn held_slot_holding(served: &crate::repositories::Served, id: &str, dir: &Path) -> Option<String> {
+    let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let dir = real(dir);
+    crate::slot_holders::slots_of(served, id)
+        .into_iter()
+        .map(|slot| adapter_traits::slot_path(served.root().trim_end_matches('/'), slot))
+        .find(|slot| dir.starts_with(real(Path::new(slot))))
+}
+
 impl Fleet {
     /// `check_before_pr`: the pre-PR Checks the Job's changes reach, run in its slot. **The Job is
     /// placed by the connection** where Fleet hosts it, else by the body, as `show_window`'s is.
@@ -243,7 +254,11 @@ impl Fleet {
         if hosting.lease_slot.is_none() {
             return Ok(nothing);
         }
-        let slot = Self::directory_of(&served, &hosting);
+        let slot = asked
+            .dir
+            .as_deref()
+            .and_then(|dir| held_slot_holding(&served, &id, Path::new(dir)))
+            .unwrap_or_else(|| Self::directory_of(&served, &hosting));
         let base = crate::clashing::base_of(&served);
         let read = slot.clone();
         let changed = tokio::task::spawn_blocking(move || crate::clashing::changed_since_base(Path::new(&read), &base))
