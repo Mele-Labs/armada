@@ -8,6 +8,7 @@
 //!
 //! Every word goes through `words::get`, and every colour and size through a token (`no_literals` holds both).
 
+mod ask;
 #[allow(dead_code)]
 mod assets;
 mod button_row;

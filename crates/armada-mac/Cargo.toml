@@ -31,7 +31,8 @@ gpui-component = "=0.9.0"
 gpui-base = "=0.9.0"
 # The lucide SVGs the icon registry names. gpui-component already links this exact version.
 gpui-kit-assets = "=0.9.0"
-# The wire's shapes the theme part names: a mod's summary and the default theme word.
+# The wire's shapes the theme part names: a mod's summary and the default theme word. Also the note a picked part
+# sends to the Job on its feature (`send_notes_to_features`), and the repository list that names its manifest.
 ipc = { path = "../ipc" }
 # The theme setting's handle, and settings.json as Fleet reads and writes it.
 config = { path = "../config" }
