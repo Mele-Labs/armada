@@ -14,13 +14,15 @@ pub fn read(posted: &str) -> Option<PageToHost> {
     ipc::decode::<PageMessage<PageToHost>>("page message", posted.as_bytes()).ok().map(|message| message.message)
 }
 
-/// The Fleet call a post makes for Job `job`: its route and its body.
-pub fn call(job: &str, posted: &PageToHost) -> (&'static str, Result<String, ipc::Unencodable>) {
+/// The Fleet call a post makes for Job `job`: its route and its body. A tick makes none of its own: it is saved as his
+/// Edit of the page (`page_ticks.rs`), so it has none here.
+pub fn call(job: &str, posted: &PageToHost) -> Option<(&'static str, Result<String, ipc::Unencodable>)> {
     let session_id = SessionId::carried(job.to_string());
-    match posted.clone() {
+    Some(match posted.clone() {
         PageToHost::Press { artifact, revision, action, words } => (PRESS, ipc::encode(&PressPageAction { session_id, artifact, revision, action, words })),
         PageToHost::Vote { artifact, revision, vote, result } => (VOTE, ipc::encode(&CastPageVote { session_id, artifact, revision, vote, result })),
-    }
+        PageToHost::Tick { .. } => return None,
+    })
 }
 
 /// Fleet's answer to a post, as the page draws it: the press or the cast it kept, or its refusal with its own code and
@@ -29,6 +31,8 @@ pub fn reply(posted: &PageToHost, answer: Result<&[u8], (String, Option<String>)
     let read = match (posted, answer) {
         (PageToHost::Press { .. }, Ok(bytes)) => ipc::decode::<PagePress>("PagePress", bytes).map(|press| HostToPage::Pressed { press }).ok().or_else(|| queued(posted, bytes)),
         (PageToHost::Vote { .. }, Ok(bytes)) => ipc::decode::<VoteCast>("VoteCast", bytes).map(|cast| HostToPage::Voted { cast }).ok().or_else(|| queued(posted, bytes)),
+        // A tick kept is not answered: the kit drew the box as he pressed it, and only a refusal goes back.
+        (PageToHost::Tick { .. }, Ok(_)) => None,
         (_, Err((message, code))) => return refused(posted, code.unwrap_or_default(), message),
     };
     read.unwrap_or_else(|| refused(posted, String::new(), "Fleet's answer could not be read".into()))
@@ -40,6 +44,7 @@ fn queued(posted: &PageToHost, bytes: &[u8]) -> Option<HostToPage> {
     let waiting = ipc::decode::<ipc::Queued>("Queued", bytes).ok()?;
     let at = Instant::carried(chrono::DateTime::from_timestamp_millis(waiting.since)?.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
     Some(match posted {
+        PageToHost::Tick { .. } => return None,
         PageToHost::Press { revision, action, .. } => {
             HostToPage::Pressed { press: PagePress { revision: *revision, action: action.clone(), item: None, act: PageAct::Message, at, did: PressDid::Sent } }
         }
@@ -49,10 +54,12 @@ fn queued(posted: &PageToHost, bytes: &[u8]) -> Option<HostToPage> {
     })
 }
 
-fn refused(posted: &PageToHost, code: String, message: String) -> HostToPage {
+/// Fleet's refusal of a post, or the host's own, drawn on the row, the vote or the box it was for.
+pub fn refused(posted: &PageToHost, code: String, message: String) -> HostToPage {
     match posted {
-        PageToHost::Press { action, .. } => HostToPage::Refused { action: Some(action.clone()), vote: None, code, message },
-        PageToHost::Vote { vote, .. } => HostToPage::Refused { action: None, vote: Some(vote.clone()), code, message },
+        PageToHost::Tick { tick, .. } => HostToPage::Refused { action: None, vote: None, tick: Some(tick.clone()), code, message },
+        PageToHost::Press { action, .. } => HostToPage::Refused { action: Some(action.clone()), vote: None, tick: None, code, message },
+        PageToHost::Vote { vote, .. } => HostToPage::Refused { action: None, vote: Some(vote.clone()), tick: None, code, message },
     }
 }
 
@@ -99,13 +106,13 @@ mod tests {
     #[test]
     fn a_press_and_a_vote_make_fleets_calls_with_the_jobs_id() {
         let posted = PageToHost::Press { artifact: "design".into(), revision: 2, action: "discuss-dark-mode".into(), words: Some("Now".into()) };
-        let (route, body) = call("mock-06", &posted);
+        let (route, body) = call("mock-06", &posted).expect("a press is a call");
         assert_eq!(route, PRESS);
         assert_eq!(
             ipc::decode::<PressPageAction>("PressPageAction", body.unwrap().as_bytes()).unwrap(),
             PressPageAction { session_id: SessionId::carried("mock-06"), artifact: "design".into(), revision: 2, action: "discuss-dark-mode".into(), words: Some("Now".into()) }
         );
-        let (route, body) = call("mock-06", &score());
+        let (route, body) = call("mock-06", &score()).expect("a vote is a call");
         assert_eq!(route, VOTE);
         let cast = ipc::decode::<CastPageVote>("CastPageVote", body.unwrap().as_bytes()).unwrap();
         assert_eq!((cast.session_id.as_str(), cast.vote.as_str(), cast.result.form()), ("mock-06", "row-parts", VoteForm::Score));
@@ -142,7 +149,7 @@ mod tests {
         let answer = reply(&press_with("drop-checkout"), Err(("the Job no longer waits on `ask-checkout`".into(), Some("fleet.page_ask_not_open".into()))));
         assert_eq!(
             answer,
-            HostToPage::Refused { action: Some("drop-checkout".into()), vote: None, code: "fleet.page_ask_not_open".into(), message: "the Job no longer waits on `ask-checkout`".into() }
+            HostToPage::Refused { action: Some("drop-checkout".into()), vote: None, tick: None, code: "fleet.page_ask_not_open".into(), message: "the Job no longer waits on `ask-checkout`".into() }
         );
         assert_eq!(started(&answer), None);
         let answer = reply(&score(), Err(("`Stale branch design` is archived. Restore it to vote on it".into(), Some("fleet.page_archived".into()))));
@@ -151,8 +158,22 @@ mod tests {
     }
 
     #[test]
+    fn a_tick_makes_no_call_of_its_own_and_is_refused_on_its_own_box() {
+        let tick = PageToHost::Tick { artifact: "keep".into(), revision: 1, tick: "keep-redis".into(), checked: true };
+        assert_eq!(read(r#"{"armada":1,"kind":"tick","artifact":"keep","revision":1,"tick":"keep-redis","checked":true}"#), Some(tick.clone()));
+        assert!(call("mock-06", &tick).is_none());
+        let answer = refused(&tick, "fleet.edit_not_newest".into(), "The page has a newer revision".into());
+        assert_eq!(answer, HostToPage::Refused { action: None, vote: None, tick: Some("keep-redis".into()), code: "fleet.edit_not_newest".into(), message: "The page has a newer revision".into() });
+        assert_eq!(started(&answer), None);
+        assert_eq!(
+            script(&answer),
+            r#"window.armadaHost && window.armadaHost({"armada":1,"kind":"refused","tick":"keep-redis","code":"fleet.edit_not_newest","message":"The page has a newer revision"}); undefined"#
+        );
+    }
+
+    #[test]
     fn the_reply_reaches_the_kit_as_its_own_message() {
-        let script = script(&HostToPage::Refused { action: Some("drop-checkout".into()), vote: None, code: "fleet.page_ask_not_open".into(), message: "no".into() });
+        let script = script(&HostToPage::Refused { action: Some("drop-checkout".into()), vote: None, tick: None, code: "fleet.page_ask_not_open".into(), message: "no".into() });
         assert_eq!(script, r#"window.armadaHost && window.armadaHost({"armada":1,"kind":"refused","action":"drop-checkout","code":"fleet.page_ask_not_open","message":"no"}); undefined"#);
     }
 }
