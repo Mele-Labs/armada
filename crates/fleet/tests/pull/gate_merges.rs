@@ -88,6 +88,27 @@ async fn a_merge_from_before_a_group_was_recorded_closes_nothing() {
 }
 
 #[tokio::test]
+async fn a_merge_from_before_a_group_was_recorded_closes_its_gate_in_no_version_after() {
+    let rig = rig_placing(None);
+    let id = running(&rig).await;
+    recorded(&rig, plan(&id, vec![gated(None, "Build", PlanGate::None, false)])).await;
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    pull(&rig, &id, "3342", "merged").await;
+
+    // v2 adds Deliver; v3 records the plan again with it kept, as the agent does as work goes on.
+    let with_deliver = |id: Option<&str>| [gated(Some("g1"), "Build", PlanGate::None, false), gated(id, "Deliver", PlanGate::Merged, false)];
+    for (version, groups) in [(2, with_deliver(None)), (3, with_deliver(Some("g2")))] {
+        recorded(&rig, plan(&id, groups.to_vec())).await;
+        assert!(closed_now(&rig, &id).await.is_empty(), "v{version}: #3342 merged before Deliver was in the plan");
+    }
+    assert_eq!(closes(&read(&rig, &id).await)[1].1, None);
+
+    // A merge after Deliver was recorded closes it.
+    pull(&rig, &id, "3343", "merged").await;
+    assert_eq!(closed_now(&rig, &id).await, ["g2"]);
+}
+
+#[tokio::test]
 async fn a_merge_nothing_ties_to_an_open_group_closes_nothing() {
     let rig = rig_placing(None);
     let id = running(&rig).await;
