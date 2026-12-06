@@ -175,7 +175,7 @@ Groups and lanes never dim.
 Why: a step is a distinct number, and what shares one plays together. An edge `step` must be a finite number, or the whole scene fails.
 
 **Rule.** The panel opens paused with every step drawn lit. Play starts it from the first step and loops it, with Play or Stop and Restart on the rail. It draws no step counter.
-Why: a sketch that moves the moment it opens is hard to read. Armada Classic's panel still plays on open.
+Why: a sketch that moves the moment it opens is hard to read. The Electron Bridge's panel still plays on open.
 
 **Rule.** A step lasts the `--duration-pulse` token, and the dot takes three quarters of it.
 

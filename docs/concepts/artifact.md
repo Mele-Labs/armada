@@ -30,7 +30,7 @@ The owner approved the design on 13 Nov 2026.
 | Parts: `add_part`, `answer_part`, `JobArtifact.parts`, one ask to an item | Built in Fleet; native draws the parts later |
 | Every ask titled with its question, and his answers kept on `SessionRecord.answers` | Built in Fleet; native draws the thread card later |
 | A page revision's own HTML, `get_artifact_page_source`, for native's Edit | Built in Fleet; native's reader calls it on Save |
-| A node's `state` in a sketch's scene | Built in Fleet; native draws it later, Classic does not |
+| A node's `state` in a sketch's scene | Built in Fleet; native draws it later, the Electron Bridge does not |
 | A page that buries its ask is kept for reading and not put to him | Built in Fleet |
 | A calm house style under every sealed page's own CSS | Built in Fleet |
 | A Needs you item that names one of the Job's artifacts, `WaitingItem.artifact` | Built in Fleet; native's press on it is the Jobs screens' work |

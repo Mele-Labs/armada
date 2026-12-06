@@ -23,7 +23,7 @@ The page's three open questions are settled as the page's picks.
 | Which claims list | A, grouped by who holds them (the page's pick) | Finding a given test means scanning every holder |
 | Where the claims list lives | On the project's page (the page's pick) | One more tab on the project |
 | What Deploy signs in with | The tunnel's Cloudflare sign-in, with a second sign-in only if Cloudflare refuses (the page's pick) | Possibly a second browser sign-in the first time |
-| How it is set up and tested | From native Bridge only. Native screens are built by the Native Rebuild Orchestrator's Jobs from the fields each stage sends, and no stage issue builds one. Classic stays as it is | The store setting, the wait line and the claims list are built later, from fields the stages send |
+| How it is set up and tested | From native Bridge only. Native screens are built by the Native Rebuild Orchestrator's Jobs from the fields each stage sends, and no stage issue builds one. The Electron Bridge stays as it is | The store setting, the wait line and the claims list are built later, from fields the stages send |
 
 ## What it costs
 

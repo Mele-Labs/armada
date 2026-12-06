@@ -9,9 +9,9 @@ because that combination has already gone wrong once, in v1, and cost real
 debugging time figuring out which side was lying.
 
 Bridge links `crates/ipc`, so it shares Fleet's types. Pocket's types are
-generated from them. **Armada Classic, the Electron Bridge, kept a hand-written
+generated from them. **The Electron Bridge kept a hand-written
 TypeScript copy in `classic-final:packages/protocol` and is deleted.** An entry below that
-names Classic's half cites it at the tag `classic-final`.
+names the Electron Bridge's half cites it at the tag `classic-final`.
 
 If your change touches `crates/ipc`, the route table in
 `crates/api/src/routes/`, or the WebSocket event stream, read this first.
@@ -2194,7 +2194,7 @@ An older Fleet's hub has no field, which a newer Bridge reads as no reason given
 Since 25 Nov 2026. `docs/practices/protocol/the-merge-line-fleet-reads.md`.
 **Additive only**: one optional field on two existing types, and the two types it carries; no operation, route, event kind or error.
 The protocol ID moves with `crates/ipc/src`, and there is no number to take.
-It has no TypeScript half: Classic was deleted before it landed, and the native strip is its only reader.
+It has no TypeScript half: the Electron Bridge was deleted before it landed, and the native strip is its only reader.
 The native strip draws an amber band under the red one.
 
 | Where | Side | Carries |
@@ -2254,7 +2254,7 @@ Since 20 Nov 2026. `docs/concepts/artifact.md`, *Parts*; `docs/concepts/session/
 The owner ruled it on 19 Nov 2026: one ask, one item, one place, each titled with its question.
 **Additive only**: optional fields on existing types and two new types; no operation, route or event kind.
 The protocol ID moves with `crates/ipc/src` and `crates/ipc/operations`, and there is no number to take.
-Classic's half was `classic-final:packages/protocol/src/sessions.ts` and `job-artifacts.ts`, written by hand, field for field.
+The Electron Bridge's half was `classic-final:packages/protocol/src/sessions.ts` and `job-artifacts.ts`, written by hand, field for field.
 
 | Where | Side | Carries |
 | --- | --- | --- |
