@@ -15,6 +15,10 @@ pub struct DoneClaim {
     /// Where the retro the claim started stands. Absent on a claim made before a claim wrote one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retro: Option<ClaimRetro>,
+    /// Fleet's words for why the retro was not kept, on a `failed` retro alone: `the call failed: …`. Absent on
+    /// one that failed before Fleet kept them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retro_why: Option<String>,
 }
 
 /// One thing still open as the Job claims done.

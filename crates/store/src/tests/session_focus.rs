@@ -37,6 +37,7 @@ fn plan(states: [(&str, Option<&str>); 3]) -> KeptPlan {
         paths: Vec::new(),
         issue: None,
         worked_at: None,
+        added_at: None,
         tasks,
     };
     KeptPlan {

@@ -9,6 +9,7 @@
 use std::sync::Arc;
 
 use adapter_traits::HarnessReading;
+use adapters::HostedHarness;
 use api::Refusal;
 use ipc::{SessionRecord, SessionTurn, ToolMissing, ToolsMissing};
 
@@ -32,12 +33,15 @@ pub(super) enum Restart<'a> {
     Moved { to: &'a str },
 }
 
-/// What `reading` lacks, in the wire's order. Empty is nothing missing.
-pub fn missing_of(reading: &HarnessReading) -> Vec<ToolMissing> {
+/// What `reading` lacks of what a Job on `harness` is expected to come up with, in the wire's order.
+/// Empty is nothing missing. **The mod and the task tools are the agent CLI's own**, so a Job on a
+/// harness without them is checked for Fleet's door alone.
+pub fn missing_of(reading: &HarnessReading, harness: HostedHarness) -> Vec<ToolMissing> {
+    let own = harness.has_mod_and_task_tools();
     [
-        (!reading.mod_loaded, ToolMissing::Mod),
+        (own && !reading.mod_loaded, ToolMissing::Mod),
         (!reading.door_connected, ToolMissing::Door),
-        (!reading.task_tools, ToolMissing::TaskTools),
+        (own && !reading.task_tools, ToolMissing::TaskTools),
     ]
     .into_iter()
     .filter_map(|(lacks, piece)| lacks.then_some(piece))
@@ -60,7 +64,11 @@ impl Fleet {
     /// generation, so its own failure keeps the mark and does not loop, and a process started later
     /// for any other reason is mended again.
     pub async fn tools_healed(self: &Arc<Self>, id: &str, runtime: &Arc<Runtime>, reading: &HarnessReading) -> bool {
-        let missing = missing_of(reading);
+        let harness = match self.store().lock().await.hosting(id) {
+            Ok(Some(hosting)) => self.harness_of(&hosting),
+            _ => HostedHarness::AgentCli,
+        };
+        let missing = missing_of(reading, harness);
         let mendable = missing.contains(&ToolMissing::Door)
             || (missing.contains(&ToolMissing::Mod) && self.launch_loads_mod());
         let lines = {

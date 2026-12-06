@@ -297,7 +297,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // Jobs started by Jobs: one starter with two, a chain two deep beside a third, and a lone Job; the
         // starter and the deepest Job need him.
         "jobs-tree" => include_bytes!("../fixtures/jobs-tree.json"),
-        // The Side Job's Jobs: the New project sheet's walk ends on the Job it starts in the project it made.
+        // The Side Job's Jobs, without the Side Job: the New project sheet's walk ends on the Job it starts in the project it made,
+        // which the list keeps to the project the bar moved to (`started_side_job`).
         "new-project" => include_bytes!("../fixtures/side-jobs.json"),
         // The same Jobs under his projects as `jobs-projects` has them, with the Side Job not started yet: ⌘T starts it, in the
         // project the title bar names (`started_side_job`).
@@ -441,7 +442,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if scenario == "check-ask" {
         check_ask_job(&mut sessions);
     }
-    if matches!(scenario, "project-filter" | "file-viewer" | "first-mate" | "leads") {
+    if matches!(scenario, "new-project" | "project-filter" | "file-viewer" | "first-mate" | "leads") {
         sessions.retain(|one| one.id.as_str() != SIDE_JOB);
     }
     if matches!(scenario, "first-mate" | "leads") {
@@ -1285,7 +1286,7 @@ pub fn threads(scenario: &str) -> Result<HashMap<String, JobThread>, String> {
         all.insert(id.to_string(), empty_thread(id, job.started_at.as_str())?);
     }
     // The Side Job a walk starts is not in its list yet, and has its empty thread ready.
-    if scenario == "project-filter" {
+    if matches!(scenario, "new-project" | "project-filter") {
         let started = started_side_job("armada", None)?;
         all.insert(SIDE_JOB.to_string(), empty_thread(SIDE_JOB, started.started_at.as_str())?);
     }

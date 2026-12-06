@@ -327,13 +327,17 @@ pub fn closing(plan: &KeptPlan, kept: &[KeptGate], seen: &[Seen]) -> Vec<KeptGat
         if kept.iter().chain(&closed).any(|one| one.gate == word && one.source == fact.source) {
             continue;
         }
-        // **A fact from before this version closes no group the version added**: that gate was not open when
-        // it was given, so an old Keep never closes a new preview group (bug armada-4oty).
-        let added_since = |group: &str| {
-            fact.at.as_str() < plan.recorded_at.as_str()
-                && plan.changes.as_ref().is_some_and(|changes| changes.iter().any(|one| one.kind == "added" && one.id == group))
+        // **A fact from before a group was recorded closes none of its gate**: that gate was not open when the
+        // fact was given, so an old Keep never closes a new preview group (armada-4oty), nor an old walk of no
+        // group a walk group (armada-apxf). The group keeps the time it was first recorded through every later
+        // version; one kept before that read none falls back on the version that added it.
+        let added_since = |group: &store::KeptPlanGroup| {
+            let added = group.added_at.as_deref().or_else(|| {
+                plan.changes.as_ref().is_some_and(|changes| changes.iter().any(|one| one.kind == "added" && one.id == group.id)).then_some(plan.recorded_at.as_str())
+            });
+            added.is_some_and(|added| fact.at.as_str() < added)
         };
-        if let Some(group) = gated.into_iter().find(|group| !is_closed(&closed, &group.id, word) && !added_since(&group.id)) {
+        if let Some(group) = gated.into_iter().find(|group| !is_closed(&closed, &group.id, word) && !added_since(group)) {
             closed.push(row(&closed, &group.id));
         }
     }

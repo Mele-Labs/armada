@@ -92,7 +92,7 @@ impl Fleet {
             HostedHarness::Codex => {
                 // Asked again here, since Codex may have gone between the press and the run.
                 let codex = self.hosts().processes().codex_path().ok_or_else(|| not_installed(harness))?;
-                let models = adapters::codex_models(Some(&codex), adapters::ask_codex_models).0;
+                let models: Vec<String> = self.codex_models_held(Some(&codex)).0.into_iter().map(|model| model.name).collect();
                 let review = self.review_model();
                 let model = model_on(harness, Some(review), &self.models_on())
                     .or_else(|| models.into_iter().next())

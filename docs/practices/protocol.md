@@ -2684,7 +2684,7 @@ The protocol ID moves with `crates/ipc/src`, and there is no number to take.
 
 | Where | Side | Carries |
 | --- | --- | --- |
-| Notice `check_bay` (thread rows, `set_notice_mute`) | Fleet writes, Bridge and Pocket read | `Check bay passed at <sha>, <time> after the push.`, or `Check bay failed at <sha>, <time> after the push:` with one line `- <path>:<line>: <message>` for each error, ten at most and the rest counted, or the last lines of a command that named no error with a file and line |
+| Notice `check_bay` (thread rows, `set_notice_mute`) | Fleet writes, Bridge and Pocket read | `Check bay passed at <sha> on <branch>, <time> after the push.`, or `Check bay failed at <sha> on <branch>, <time> after the push:` with one line `- <path>:<line>: <message>` for each error, ten at most and the rest counted, or the last lines of a command that named no error with a file and line; ` on <branch>` is left out where the push named no branch |
 
 **Why.**
 While `features.checkBay` is on, a Job builds nothing in its own slot, so the bay's verdict is how it learns whether its commit compiles.

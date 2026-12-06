@@ -338,15 +338,21 @@ impl Fleet {
             let (branch, tip) = (offer.branch.clone(), offer.tip.clone());
             // A Job that tries in its own slot is measured against its own repository's base; the preview's is `main`.
             let own = row.as_ref().filter(|_| in_slot).and_then(|one| one.manifest_id.as_deref()).and_then(|manifest| self.served_named(Some(&ipc::ManifestId::carried(manifest))).ok());
-            let (now, merged) = tokio::task::spawn_blocking(move || {
+            let (now, merged, only_takes_in_main) = tokio::task::spawn_blocking(move || {
                 let now = adapters::branch_tip(&root.to_string_lossy(), &branch);
                 let base = own.as_ref().map_or_else(|| MAIN.to_string(), |served| base_ref_of(&root, served));
-                (now, adapters::onto_base::is_ancestor(&root, &tip, &base))
+                let merged = adapters::onto_base::is_ancestor(&root, &tip, &base);
+                // **A branch that only took main in is the branch he looked at**, however it got to its new tip.
+                let takes_in = !merged && now.as_ref().is_some_and(|now| *now != tip && adapters::onto_base::only_takes_in_base(&root, &tip, now, &base));
+                (now, merged, takes_in)
             })
             .await
             .unwrap_or_default();
             let gone = now.is_none();
             let moved_to = now.filter(|now| *now != offer.tip);
+            if live && only_takes_in_main {
+                continue;
+            }
             if live && !merged && !gone && moved_to.is_none() {
                 continue;
             }
