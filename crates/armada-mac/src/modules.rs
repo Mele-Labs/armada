@@ -14,7 +14,7 @@ use crate::customise::layout::arranged;
 use crate::customise::tokens::{look_for, TYPE_BODY_FONT, TYPE_BODY_SIZE, TYPE_LABEL_FONT, TYPE_LABEL_SIZE};
 use crate::customise::Customise;
 use crate::labels::labelled;
-use crate::look::{token, ActiveLook as _, Look, Token};
+use crate::look::{token, Look, Token};
 use crate::words;
 
 /// A button a module draws, by id. Its word has the same id.

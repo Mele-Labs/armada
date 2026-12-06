@@ -183,7 +183,8 @@ mod tree {
 pub fn arranged(shipped: &[&'static str], kept: Option<&Buttons>, with_hidden: bool) -> Vec<(&'static str, bool)> {
     let Some(kept) = kept else { return shipped.iter().map(|id| (*id, false)).collect() };
     let mut order: Vec<&'static str> = kept.order.iter().filter_map(|id| shipped.iter().find(|one| **one == id.as_str()).copied()).collect();
-    order.extend(shipped.iter().filter(|id| !order.contains(id)));
+    let rest: Vec<&'static str> = shipped.iter().copied().filter(|id| !order.contains(id)).collect();
+    order.extend(rest);
     order.into_iter().map(|id| (id, kept.hidden.iter().any(|one| one == id))).filter(|(_, hidden)| with_hidden || !hidden).collect()
 }
 

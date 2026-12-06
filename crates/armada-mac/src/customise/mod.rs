@@ -252,11 +252,6 @@ pub fn handle(cx: &App) -> Option<Entity<Customise>> {
     cx.try_global::<Handle>().map(|handle| handle.0.clone())
 }
 
-/// Whether Customise is on.
-pub fn is_on(cx: &App) -> bool {
-    handle(cx).is_some_and(|handle| handle.read(cx).on)
-}
-
 impl Customise {
     /// Draw with `setup` from now on. `held` is the person's own, set aside by a safe start.
     pub fn new(store: Option<Store>, setup: Setup, held: Option<Setup>, unread: Unread, cx: &mut Context<Self>) -> Self {
@@ -487,8 +482,7 @@ impl Customise {
         let Some(held) = self.held.take() else { return };
         if let Some(store) = self.store.clone() {
             let keep = prefs::get().history.keep;
-            let kept = cx.background_executor().spawn(async move { store.write_version(&held, keep) });
-            self.chain(kept, cx);
+            self.chain(move || store.write_version(&held, keep), cx);
         }
         self.save(cx);
         cx.notify();
@@ -604,19 +598,19 @@ impl Customise {
         let setup = self.setup.clone();
         let unread = self.unread.clone();
         let keep = prefs::get().history.keep;
-        let write = cx.background_executor().spawn(async move { store.write(&setup, keep, &unread) });
-        self.chain(write, cx);
+        self.chain(move || store.write(&setup, keep, &unread), cx);
     }
 
-    /// Run `write` after the writes before it, and say so if it fails.
-    fn chain(&mut self, write: Task<Result<(), String>>, cx: &mut Context<Self>) {
+    /// Run `write` off the main thread once the writes before it are done, so the newest change lands last,
+    /// and say so if it fails.
+    fn chain(&mut self, write: impl FnOnce() -> Result<(), String> + Send + 'static, cx: &mut Context<Self>) {
         let before = self.saving.take();
         self.pending += 1;
         self.saving = Some(cx.spawn(async move |this, cx| {
             if let Some(before) = before {
                 before.await;
             }
-            let written = write.await;
+            let written = cx.background_executor().spawn(async move { write() }).await;
             let _ = this.update(cx, |this, cx| {
                 this.pending -= 1;
                 if let Err(why) = written {
@@ -691,7 +685,10 @@ mod tests {
 
     #[gpui::test]
     fn a_change_is_drawn_saved_and_undone(cx: &mut gpui::TestAppContext) {
-        cx.update(crate::look::init);
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+        });
         let store = scratch("undo");
         let customise = cx.new(|cx| Customise::new(Some(store.clone()), Setup::shipped(), None, Unread::new(), cx));
         customise.update(cx, |this, cx| this.rename("rail.voyages", "Trips", cx));
@@ -710,7 +707,10 @@ mod tests {
 
     #[gpui::test]
     fn a_hand_edit_is_drawn_and_undone(cx: &mut gpui::TestAppContext) {
-        cx.update(crate::look::init);
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+        });
         let store = scratch("hand");
         let customise = cx.new(|cx| Customise::new(Some(store.clone()), Setup::shipped(), None, Unread::new(), cx));
         std::fs::create_dir_all(store.dir()).expect("the folder is made");
@@ -726,7 +726,10 @@ mod tests {
 
     #[gpui::test]
     fn a_safe_start_writes_nothing_until_the_defaults_are_kept(cx: &mut gpui::TestAppContext) {
-        cx.update(crate::look::init);
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+        });
         let store = scratch("safe");
         let mut mine = Setup::shipped();
         mine.words.insert("bar.post".into(), "Send".into());
