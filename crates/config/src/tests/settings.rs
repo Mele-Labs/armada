@@ -333,7 +333,7 @@ fn every_handle_names_an_entry_of_its_kind() {
             key.name()
         );
     }
-    let handles = 31 + 12 + 17 + 30 + 4 + 23 + 48 + s::prompt_keys().count();
+    let handles = 31 + 12 + 17 + 30 + 4 + 23 + 50 + s::prompt_keys().count();
     assert_eq!(
         entries().count(),
         handles,
