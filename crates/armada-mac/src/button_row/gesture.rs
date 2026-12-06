@@ -1,9 +1,17 @@
 //! Where a carried control would land, read from where each control was drawn last frame, and the line that shows
-//! it. No window here: the view hands in the bounds it measured.
+//! it. No window here: the view hands in the bounds it measured. A slot that does not take the control is no
+//! landing, so a drop there springs back.
 
 use gpui::{point, size, Bounds, Pixels, Point};
 
-use super::placed::{Placed, Side, Spot};
+use crate::customise::placed::{Placed, Spot};
+
+/// The row's two slots by id: the row itself, and its More menu.
+#[derive(Clone, Copy, Debug)]
+pub struct Slots {
+    pub row: &'static str,
+    pub menu: &'static str,
+}
 
 /// Where the row's parts were drawn, in window points.
 #[derive(Clone, Debug, Default)]
@@ -45,36 +53,43 @@ impl Lift {
 }
 
 /// Where `moved` lands with the pointer at `pointer`: into the open menu by height, onto More at the menu's end, or
-/// along the row by width. The row reaches `slack` past its own top and bottom. `None` anywhere else.
-pub fn target(pointer: Point<Pixels>, moved: &str, spots: &Spots, slack: Pixels) -> Option<Spot> {
+/// along the row by width. The row reaches `slack` past its own top and bottom. `None` anywhere else, and in a slot
+/// `fits` refuses.
+pub fn target(pointer: Point<Pixels>, moved: &str, spots: &Spots, slack: Pixels, slots: Slots, fits: impl Fn(&str) -> bool) -> Option<Spot> {
+    let spot = landing(pointer, moved, spots, slack, slots)?;
+    fits(spot.slot).then_some(spot)
+}
+
+fn landing(pointer: Point<Pixels>, moved: &str, spots: &Spots, slack: Pixels, slots: Slots) -> Option<Spot> {
     let others = |side: &[(&'static str, Bounds<Pixels>)]| side.iter().filter(|(id, _)| *id != moved).map(|(_, bounds)| *bounds).collect::<Vec<_>>();
     if spots.menu_area.is_some_and(|area| area.contains(&pointer)) {
         let at = others(&spots.menu).iter().filter(|bounds| bounds.center().y < pointer.y).count();
-        return Some(Spot { side: Side::Menu, at });
+        return Some(Spot { slot: slots.menu, at });
     }
     if spots.more.is_some_and(|more| more.contains(&pointer)) {
-        return Some(Spot { side: Side::Menu, at: others(&spots.menu).len() });
+        return Some(Spot { slot: slots.menu, at: others(&spots.menu).len() });
     }
     let row = spots.row_area.map(|area| Bounds { origin: point(area.origin.x, area.origin.y - slack), size: size(area.size.width, area.size.height + slack * 2.) });
     if row.is_some_and(|area| area.contains(&pointer)) {
         let at = others(&spots.row).iter().filter(|bounds| bounds.center().x < pointer.x).count();
-        return Some(Spot { side: Side::Row, at });
+        return Some(Spot { slot: slots.row, at });
     }
     None
 }
 
 /// The line drawn where a carried control would land, `thick` across: upright between two of the row's controls,
 /// level between two of the menu's items. None where the landing is More with its menu shut.
-pub fn marker(to: Spot, moved: &str, spots: &Spots, thick: Pixels) -> Option<Bounds<Pixels>> {
-    let side = match to.side {
-        Side::Row => &spots.row,
-        Side::Menu if spots.menu_area.is_some() => &spots.menu,
-        Side::Menu => return None,
+pub fn marker(to: Spot, moved: &str, spots: &Spots, thick: Pixels, slots: Slots) -> Option<Bounds<Pixels>> {
+    let on_row = to.slot == slots.row;
+    let side = match on_row {
+        true => &spots.row,
+        false if spots.menu_area.is_some() => &spots.menu,
+        false => return None,
     };
     let others: Vec<Bounds<Pixels>> = side.iter().filter(|(id, _)| *id != moved).map(|(_, bounds)| *bounds).collect();
     let half = thick * 0.5;
-    match to.side {
-        Side::Row => {
+    match on_row {
+        true => {
             let (x, of) = match (others.get(to.at), others.get(to.at.wrapping_sub(1))) {
                 (Some(next), Some(prev)) => ((prev.right() + next.left()) * 0.5, *next),
                 (Some(next), None) => (next.left() - thick, *next),
@@ -83,7 +98,7 @@ pub fn marker(to: Spot, moved: &str, spots: &Spots, thick: Pixels) -> Option<Bou
             };
             Some(Bounds { origin: point(x - half, of.top()), size: size(thick, of.size.height) })
         }
-        Side::Menu => {
+        false => {
             let area = spots.menu_area?;
             let y = match (others.get(to.at), others.get(to.at.wrapping_sub(1))) {
                 (Some(next), Some(prev)) => (prev.bottom() + next.top()) * 0.5,
@@ -101,6 +116,15 @@ pub fn marker(to: Spot, moved: &str, spots: &Spots, thick: Pixels) -> Option<Bou
 mod tests {
     use super::*;
     use gpui::px;
+    use std::collections::BTreeMap;
+
+    use crate::customise::blocks::Block;
+
+    const SLOTS: Slots = Slots { row: "ready.answers", menu: "ready.more" };
+
+    fn any(_: &str) -> bool {
+        true
+    }
 
     fn at(x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
         Bounds { origin: point(px(x), px(y)), size: size(px(w), px(h)) }
@@ -119,34 +143,38 @@ mod tests {
 
     #[test]
     fn button_row_the_pointer_over_more_lands_at_the_end_of_its_menu() {
-        let to = target(point(px(120.), px(110.)), "explain", &spots(false), px(8.)).expect("a landing");
-        assert_eq!(to.side, Side::Menu);
-        assert_eq!(marker(to, "explain", &spots(false), px(2.)), None, "More shut shows no line: More lights instead");
+        let to = target(point(px(120.), px(110.)), "explain", &spots(false), px(8.), SLOTS, any).expect("a landing");
+        assert_eq!(to.slot, SLOTS.menu);
+        assert_eq!(marker(to, "explain", &spots(false), px(2.), SLOTS), None, "More shut shows no line: More lights instead");
     }
 
     #[test]
     fn button_row_the_pointer_along_the_row_lands_between_the_two_it_is_between() {
-        let to = target(point(px(200.), px(96.)), "good", &spots(false), px(8.));
-        assert_eq!(to, Some(Spot { side: Side::Row, at: 2 }), "past More's middle, with good itself left out");
-        let to = target(point(px(5.), px(110.)), "explain", &spots(false), px(8.));
-        assert_eq!(to, Some(Spot { side: Side::Row, at: 0 }));
-        let line = marker(Spot { side: Side::Row, at: 0 }, "explain", &spots(false), px(2.)).expect("a line");
+        let to = target(point(px(200.), px(96.)), "good", &spots(false), px(8.), SLOTS, any);
+        assert_eq!(to, Some(Spot { slot: SLOTS.row, at: 2 }), "past More's middle, with good itself left out");
+        let to = target(point(px(5.), px(110.)), "explain", &spots(false), px(8.), SLOTS, any);
+        assert_eq!(to, Some(Spot { slot: SLOTS.row, at: 0 }));
+        let line = marker(Spot { slot: SLOTS.row, at: 0 }, "explain", &spots(false), px(2.), SLOTS).expect("a line");
         assert!(line.right() <= px(0.) && line.size.height == px(28.), "{line:?}");
     }
 
     #[test]
     fn button_row_the_pointer_in_the_open_menu_lands_by_height() {
-        let to = target(point(px(150.), px(170.)), "explain", &spots(true), px(8.));
-        assert_eq!(to, Some(Spot { side: Side::Menu, at: 1 }));
-        let line = marker(Spot { side: Side::Menu, at: 1 }, "explain", &spots(true), px(2.)).expect("a line");
+        let to = target(point(px(150.), px(170.)), "explain", &spots(true), px(8.), SLOTS, any);
+        assert_eq!(to, Some(Spot { slot: SLOTS.menu, at: 1 }));
+        let line = marker(Spot { slot: SLOTS.menu, at: 1 }, "explain", &spots(true), px(2.), SLOTS).expect("a line");
         assert_eq!(line.center().y, px(160.));
     }
 
     #[test]
     fn button_row_the_pointer_anywhere_else_puts_it_back() {
-        assert_eq!(target(point(px(400.), px(400.)), "good", &spots(true), px(8.)), None);
-        assert_eq!(target(point(px(100.), px(60.)), "good", &spots(false), px(8.)), None, "above the row's slack");
+        assert_eq!(target(point(px(400.), px(400.)), "good", &spots(true), px(8.), SLOTS, any), None);
+        assert_eq!(target(point(px(100.), px(60.)), "good", &spots(false), px(8.), SLOTS, any), None, "above the row's slack");
+        let refused = target(point(px(150.), px(170.)), "explain", &spots(true), px(8.), SLOTS, |slot| slot != SLOTS.menu);
+        assert_eq!(refused, None, "over a slot that does not take it");
         let lift = Lift { id: "good", grip: Point::default(), pointer: Point::default(), target: None, menu_was_open: false };
-        assert_eq!(lift.drop(&Placed::of(&["good", "more"], &["how"], "more", None)), None);
+        let button = Block { kind: "button", home: "ready" };
+        let shipped = [(SLOTS.row, vec![("good", button), ("more", button)]), (SLOTS.menu, vec![("how", button)])];
+        assert_eq!(lift.drop(&Placed::of(&shipped, Some("more"), &BTreeMap::new())), None);
     }
 }

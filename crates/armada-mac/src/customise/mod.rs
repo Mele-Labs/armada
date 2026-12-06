@@ -2,14 +2,16 @@
 //! their words and sets the values they draw with. Each change is drawn at once, saved at once beside
 //! words.toml, kept as a version, and can be undone while Customise is on.
 //!
-//! The setup is three TOML files in the support folder: `layout.toml` (the named layouts, each a dock tree),
-//! `look.toml` (values over the theme) and `words.toml` (renamed words). They are watched, so a hand edit is
+//! The setup is three files in the support folder: `layout.json` (the named layouts, each a dock tree and its
+//! slots), `look.toml` (values over the theme) and `words.toml` (renamed words). They are watched, so a hand edit is
 //! drawn at once. The dock moves and resizes (`skin`); everything else here is Armada's own.
 
+pub mod blocks;
 pub mod export;
 pub mod kit;
 pub mod layout;
 pub mod panel;
+pub mod placed;
 pub mod skin;
 pub mod tokens;
 
@@ -28,7 +30,7 @@ use crate::{fleet, prefs, words};
 use layout::{Buttons, Layouts};
 use tokens::{Looks, Tokens};
 
-pub const LAYOUTS_FILE: &str = "layout.toml";
+pub const LAYOUTS_FILE: &str = "layout.json";
 pub const TOKENS_FILE: &str = "look.toml";
 /// One file per change, the newest last by name.
 const VERSIONS: &str = "versions";
@@ -60,8 +62,8 @@ pub enum Reach {
     Everywhere,
 }
 
-/// Each of the three files as it was found: not there, read, or why it does not read (TOML's own words, with
-/// the line and column).
+/// Each of the three files as it was found: not there, read, or why it does not read (the parser's own words,
+/// with the line and column).
 pub struct Parts {
     layouts: Result<Option<Layouts>, String>,
     tokens: Result<Option<Tokens>, String>,
@@ -124,7 +126,7 @@ impl Store {
     pub fn parts(&self) -> Parts {
         Parts {
             layouts: read_file(&self.dir.join(LAYOUTS_FILE), |text| {
-                let layouts: Layouts = toml::from_str(text).map_err(|why| why.to_string())?;
+                let layouts: Layouts = serde_json::from_str(text).map_err(|why| why.to_string())?;
                 if layouts.layouts.is_empty() {
                     return Err(format!("{LAYOUTS_FILE} holds no layout"));
                 }
@@ -145,7 +147,7 @@ impl Store {
     pub fn write(&self, setup: &Setup, keep: usize, unread: &Unread) -> Result<(), String> {
         std::fs::create_dir_all(&self.dir).map_err(|why| why.to_string())?;
         let files = [
-            (LAYOUTS_FILE, toml::to_string(&setup.layouts).map_err(|why| why.to_string())?),
+            (LAYOUTS_FILE, serde_json::to_string_pretty(&setup.layouts).map_err(|why| why.to_string())?),
             (TOKENS_FILE, toml::to_string(&setup.tokens).map_err(|why| why.to_string())?),
             (words::OVERRIDES_FILE, words::overrides_text(&setup.words)?),
         ];
@@ -419,10 +421,15 @@ impl Customise {
         self.change(|setup| setup.layouts.current_mut().buttons.entry(module.to_string()).or_default().reorder(drawn, moved, before), cx);
     }
 
-    /// A button row's arrangement, as he left it by holding and dragging: kept like any other change, with
-    /// Customise on or off.
-    pub fn place_buttons(&mut self, place: &str, kept: Buttons, cx: &mut Context<Self>) {
-        self.change(|setup| _ = setup.layouts.current_mut().buttons.insert(place.to_string(), kept), cx);
+    /// The blocks each slot the layout in force names holds, by slot id.
+    pub fn slots(&self) -> &BTreeMap<String, Vec<String>> {
+        &self.setup.layouts.current().slots
+    }
+
+    /// Slots as he left them by a drag or a move: kept like any other change, with Customise on or off. Slots
+    /// `kept` does not name stay as they were.
+    pub fn place_slots(&mut self, kept: BTreeMap<String, Vec<String>>, cx: &mut Context<Self>) {
+        self.change(|setup| setup.layouts.current_mut().slots.extend(kept), cx);
     }
 
     pub fn undo(&mut self, cx: &mut Context<Self>) {

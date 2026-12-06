@@ -41,6 +41,9 @@ store = { path = "../store" }
 serde = { version = "1", features = ["derive"] }
 # `words.toml` and the person's own words file. Classic's lockfile already holds this version.
 toml = "0.8"
+# The layout file and the block schema are JSON, as block documents are, so an agent patches a block by its id.
+# gpui already links this version.
+serde_json = "1"
 # Customise watches its files, so a hand edit is drawn at once. gpui-component already links both, for its themes.
 notify = "=8.2.2"
 # The channel that carries a file change from notify's thread to the window. gpui-component already links it.

@@ -19,6 +19,7 @@ const MODULE: &str = "ready";
 /// Skip and Remind me in More.
 static ANSWERS: RowSpec = RowSpec {
     place: "ready.answers",
+    home: "ready",
     name: "ready.answers",
     more: "ready.more",
     row: &[

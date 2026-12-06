@@ -1,6 +1,6 @@
 //! Armada: one window of modules (the rail, the Theme settings, the post bar and a Ready to try card) laid out by the dock, and
 //! Customise over them. Picking a theme redraws the window at once and keeps the word in settings.json, where
-//! Classic's Fleet keeps it too; what Customise changes is kept in look.toml, layout.toml and words.toml.
+//! Classic's Fleet keeps it too; what Customise changes is kept in look.toml, layout.json and words.toml.
 //!
 //! The look, the labels and the Theme section are copied from Classic (`crates/bridge-native`) by
 //! `scripts/copy-part`; the modules each copy reached outside itself are the small stand-ins beside them

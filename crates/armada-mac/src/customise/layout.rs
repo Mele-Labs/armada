@@ -1,9 +1,9 @@
 //! A named layout is the dock's own dump, a `DockAreaState`: splits with their sizes in points, tab groups, and
 //! modules named by id at the leaves. The dock moves and resizes; this keeps what it dumped under a name, beside
-//! what the dock has no place for: the order and hiding of each module's buttons.
+//! what the dock has no place for: the order and hiding of each module's buttons, and which blocks each slot holds.
 //!
-//! In layout.toml the dump is written as a [`Node`] tree a person can edit by hand. The dock's own JSON shape
-//! does not fit TOML: a module's leaf holds a JSON `null`, which TOML has no way to write.
+//! layout.json is JSON, as block documents are, so an agent can patch a slot by its id. The dump is written as a
+//! [`Node`] tree a person can edit by hand, which reads more plainly than the dock's own shape.
 
 use std::collections::BTreeMap;
 
@@ -12,18 +12,16 @@ use gpui_base::dock::{DockAreaState, PanelInfo, PanelState};
 use serde::{Deserialize, Serialize};
 
 /// The layouts Armada ships, `Default` and `Wide`.
-const SHIPPED: &str = include_str!("../../layout.toml");
+const SHIPPED: &str = include_str!("../../layout.json");
 
-/// A module's buttons as the person arranged them: their order, which are hidden, and which he moved into its
-/// More menu, in the menu's order. A button the lists do not name keeps its own place after the ones they do.
+/// A module's buttons as the person arranged them: their order, and which are hidden. A button the lists do not
+/// name keeps its own place after the ones they do.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Buttons {
     #[serde(default)]
     pub order: Vec<String>,
     #[serde(default)]
     pub hidden: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub more: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -33,6 +31,9 @@ pub struct Layout {
     pub dock: DockAreaState,
     #[serde(default)]
     pub buttons: BTreeMap<String, Buttons>,
+    /// Each slot he changed, by id, with its blocks in order. A slot it does not name holds what it ships with.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub slots: BTreeMap<String, Vec<String>>,
 }
 
 /// Every named layout and the one in force.
@@ -44,7 +45,7 @@ pub struct Layouts {
 
 impl Layouts {
     pub fn shipped() -> Layouts {
-        toml::from_str(SHIPPED).expect("layout.toml is the shape Layouts reads")
+        serde_json::from_str(SHIPPED).expect("layout.json is the shape Layouts reads")
     }
 
     pub fn current(&self) -> &Layout {
@@ -82,7 +83,7 @@ pub fn modules(state: &DockAreaState) -> Vec<String> {
 /// The names the dock writes for its splits and tab groups.
 const CONTAINERS: [&str; 2] = ["StackPanel", "TabPanel"];
 
-/// One place in a layout as layout.toml writes it: a split, a tab group, or a module on its own.
+/// One place in a layout as layout.json writes it: a split, a tab group, or a module on its own.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Node {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -123,7 +124,7 @@ impl Node {
             }),
             (PanelInfo::Tabs { active_index }, _) => Ok(Node { tabs: panel.children.iter().map(|child| child.panel_name.clone()).collect(), active: *active_index, ..Node::default() }),
             (PanelInfo::Panel(info), name) if info.is_null() && panel.children.is_empty() => Ok(Node { module: Some(name.to_string()), ..Node::default() }),
-            (_, name) => Err(format!("{name} holds what layout.toml cannot write")),
+            (_, name) => Err(format!("{name} holds what layout.json cannot write")),
         }
     }
 
@@ -169,7 +170,7 @@ mod tree {
 
     pub fn serialize<S: Serializer>(dock: &DockAreaState, to: S) -> Result<S::Ok, S::Error> {
         if dock.left_dock.is_some() || dock.right_dock.is_some() || dock.bottom_dock.is_some() {
-            return Err(S::Error::custom("layout.toml keeps no side docks"));
+            return Err(S::Error::custom("layout.json keeps no side docks"));
         }
         Node::of(&dock.center).map_err(S::Error::custom)?.serialize(to)
     }
@@ -226,15 +227,16 @@ mod tests {
     #[test]
     fn a_layout_written_reads_back_the_same() {
         let layouts = Layouts::shipped();
-        let text = toml::to_string(&layouts).expect("the layouts are written");
-        let read: Layouts = toml::from_str(&text).expect("the layouts read back");
+        let text = serde_json::to_string_pretty(&layouts).expect("the layouts are written");
+        let read: Layouts = serde_json::from_str(&text).expect("the layouts read back");
         assert_eq!(read, layouts);
     }
 
     #[test]
     fn a_hand_edit_that_breaks_the_tree_is_refused_with_its_line() {
-        let broken = SHIPPED.replacen("sizes = [380.0, 180.0, 140.0]", "sizes = [380.0, 180.0]", 1);
-        let why = toml::from_str::<Layouts>(&broken).expect_err("a split short of a size is refused").to_string();
+        let broken = SHIPPED.replacen("180.0,\n          140.0", "180.0", 1);
+        assert_ne!(broken, SHIPPED);
+        let why = serde_json::from_str::<Layouts>(&broken).expect_err("a split short of a size is refused").to_string();
         assert!(why.contains("one size for each place") && why.contains("line"), "{why}");
     }
 

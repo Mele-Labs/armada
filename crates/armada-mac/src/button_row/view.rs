@@ -8,13 +8,13 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    actions, prelude::*, Action, App, Bounds, ClickEvent, Context, Entity, EventEmitter, FocusHandle, KeyBinding, KeyBindingContextPredicate, MouseDownEvent, Pixels, Point, Subscription, Task, Window,
+    actions, Action, App, Bounds, ClickEvent, Context, Entity, EventEmitter, FocusHandle, KeyBinding, KeyBindingContextPredicate, MouseDownEvent, Pixels, Point, Subscription, Task, Window,
 };
 
 use super::gesture::{marker, target, Lift, Spots};
 use super::menu::moves;
-use super::placed::{Placed, Side};
 use super::RowSpec;
+use crate::customise::placed::Placed;
 use crate::customise::Customise;
 use crate::prefs;
 
@@ -95,7 +95,7 @@ impl ButtonRow {
     }
 
     fn placed(&self, cx: &App) -> Placed {
-        Placed::of(&self.spec.shipped_row(), &self.spec.shipped_menu(), self.spec.more, self.customise.read(cx).buttons(self.spec.place))
+        Placed::of(&self.spec.shipped(), Some(self.spec.more), self.customise.read(cx).slots())
     }
 
     fn handle(&self, id: &str) -> Option<&FocusHandle> {
@@ -104,9 +104,8 @@ impl ButtonRow {
 
     /// Keep `placed` in the layout in force, as Customise keeps any change, and so through a restart.
     fn keep(&mut self, placed: Placed, cx: &mut Context<Self>) {
-        let before = self.customise.read(cx).buttons(self.spec.place).cloned();
-        let (place, kept) = (self.spec.place, placed.kept(before.as_ref()));
-        self.customise.update(cx, |this, cx| this.place_buttons(place, kept, cx));
+        let kept = placed.kept();
+        self.customise.update(cx, |this, cx| this.place_slots(kept, cx));
     }
 
     fn down(&mut self, id: &'static str, event: &MouseDownEvent, cx: &mut Context<Self>) {
@@ -129,7 +128,7 @@ impl ButtonRow {
         self.lift = Some(Lift { id: press.id, grip: press.pointer - origin, pointer: press.pointer, target: None, menu_was_open: self.more_open.is_some() });
         self.moves = None;
         self.swallow = true;
-        self.retarget();
+        self.retarget(cx);
         cx.notify();
     }
 
@@ -140,21 +139,25 @@ impl ButtonRow {
         }
         if let Some(lift) = &mut self.lift {
             lift.pointer = pointer;
-            self.retarget();
+            self.retarget(cx);
             cx.notify();
         }
     }
 
-    /// Where the carried control lands from here, and its line. Over More, More opens.
-    fn retarget(&mut self) {
+    /// Where the carried control lands from here, and its line: none over a slot that does not take it. Over More,
+    /// More opens.
+    fn retarget(&mut self, cx: &App) {
+        let placed = self.placed(cx);
+        let slots = self.spec.slots();
         let Some(lift) = &mut self.lift else { return };
         let spots = self.spots.borrow();
-        lift.target = target(lift.pointer, lift.id, &spots, self.slack.get());
+        let id = lift.id;
+        lift.target = target(lift.pointer, id, &spots, self.slack.get(), slots, |slot| placed.fits(id, slot));
         if self.more_open.is_none() && spots.more.is_some_and(|more| more.contains(&lift.pointer)) {
             self.more_open = Some(0);
         }
         let thick = self.slack.get() * 0.25;
-        self.line = lift.target.and_then(|to| marker(to, lift.id, &spots, thick));
+        self.line = lift.target.and_then(|to| marker(to, lift.id, &spots, thick, slots));
     }
 
     fn let_go(&mut self, cx: &mut Context<Self>) {
@@ -191,7 +194,7 @@ impl ButtonRow {
     }
 
     fn open_moves(&mut self, id: &'static str, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        if moves(&self.placed(cx), id).is_empty() {
+        if moves(&self.placed(cx), id, self.spec.slots()).is_empty() {
             return;
         }
         self.moves = Some(Moves { id, at, active: 0 });
@@ -203,7 +206,7 @@ impl ButtonRow {
     fn open_menu(&mut self, _: &OpenMenu, window: &mut Window, cx: &mut Context<Self>) {
         let below = |row: &ButtonRow, id: &str| row.spots.borrow().of(id).map(|bounds| bounds.bottom_left());
         if let (Some(active), true) = (self.more_open, self.menu_focus.is_focused(window)) {
-            if let Some(id) = self.placed(cx).menu.get(active).copied() {
+            if let Some(id) = self.placed(cx).slot(self.spec.more).get(active).copied() {
                 let at = below(self, id).unwrap_or_default();
                 return self.open_moves(id, at, window, cx);
             }
@@ -247,8 +250,8 @@ impl ButtonRow {
 
     fn step(&mut self, by: isize, cx: &mut Context<Self>) {
         let count = match (&self.moves, self.more_open) {
-            (Some(open), _) => moves(&self.placed(cx), open.id).len(),
-            (None, Some(_)) => self.placed(cx).menu.len(),
+            (Some(open), _) => moves(&self.placed(cx), open.id, self.spec.slots()).len(),
+            (None, Some(_)) => self.placed(cx).slot(self.spec.more).len(),
             (None, None) => return,
         };
         let active = match (&mut self.moves, &mut self.more_open) {
@@ -265,11 +268,11 @@ impl ButtonRow {
     fn pick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let placed = self.placed(cx);
         if let Some(open) = self.moves.take() {
-            if let Some((_, next)) = moves(&placed, open.id).into_iter().nth(open.active) {
+            if let Some((_, next)) = moves(&placed, open.id, self.spec.slots()).into_iter().nth(open.active) {
                 let landed = next.spot(open.id);
                 self.keep(next, cx);
                 match landed {
-                    Some(spot) if spot.side == Side::Menu => {
+                    Some(spot) if spot.slot == self.spec.more => {
                         self.more_open = self.more_open.map(|_| spot.at);
                         if self.more_open.is_some() {
                             self.menu_focus.focus(window, cx);
@@ -285,7 +288,7 @@ impl ButtonRow {
                     }
                 }
             }
-        } else if let Some(id) = self.more_open.take().and_then(|active| placed.menu.get(active).copied()) {
+        } else if let Some(id) = self.more_open.take().and_then(|active| placed.slot(self.spec.more).get(active).copied()) {
             if let Some(handle) = self.handle(self.spec.more) {
                 handle.clone().focus(window, cx);
             }

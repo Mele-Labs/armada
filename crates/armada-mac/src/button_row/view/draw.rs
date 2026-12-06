@@ -5,10 +5,10 @@ use gpui::{anchored, canvas, deferred, div, prelude::*, AnyElement, Context, Dis
 
 use super::super::gesture::Lift;
 use super::super::menu::{item, menu_box, moves};
-use super::super::placed::{Placed, Side};
 use super::super::{Control, Kind};
 use super::{ButtonRow, MenuDown, MenuPick, MenuUp, Moves, CONTEXT, MENU_CONTEXT};
 use crate::customise::kit::{icon, tip};
+use crate::customise::placed::Placed;
 use crate::customise::tokens::look_for;
 use crate::labels::labelled;
 use crate::look::{token, Look};
@@ -49,7 +49,10 @@ impl Render for ButtonRow {
         self.spots.borrow_mut().clear();
         self.slack.set(look.length(token::SPACE_4));
         let carried = self.lift.as_ref().map(|lift| lift.id);
-        let over_more = self.lift.as_ref().is_some_and(|lift| lift.target.is_some_and(|to| to.side == Side::Menu));
+        let more = self.spec.more;
+        let over_more = self.lift.as_ref().is_some_and(|lift| lift.target.is_some_and(|to| to.slot == more));
+        // While one is carried, More is edged only where its menu takes it, so a slot that refuses stays dark.
+        let more_fits = carried.is_some_and(|id| placed.fits(id, more));
         let spots = self.spots.clone();
         let mut row = div()
             .id(SharedString::from(self.spec.place))
@@ -62,9 +65,9 @@ impl Render for ButtonRow {
             .items_center()
             .gap(look.length(token::SPACE_2))
             .child(canvas(move |bounds, _, _| spots.borrow_mut().row_area = Some(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full());
-        for id in &placed.row {
+        for id in placed.slot(self.spec.place) {
             if let Some(control) = self.spec.control(id) {
-                row = row.child(self.control(control, carried == Some(control.id), over_more, &look, cx));
+                row = row.child(self.control(control, carried == Some(control.id), (more_fits, over_more), &look, cx));
             }
         }
         if let Some(active) = self.more_open {
@@ -84,7 +87,9 @@ impl Render for ButtonRow {
 }
 
 impl ButtonRow {
-    fn control(&self, control: &'static Control, carried: bool, over_more: bool, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+    /// `lit` is whether More takes the carried control, and whether it is over More now.
+    fn control(&self, control: &'static Control, carried: bool, lit: (bool, bool), look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        let (more_fits, over_more) = lit;
         let id = control.id;
         let more = id == self.spec.more;
         let prefs = &prefs::get().button_row;
@@ -99,7 +104,8 @@ impl ButtonRow {
             .when(control.kind == Kind::Secondary, |face| face.hover(move |style| style.bg(hover)))
             .when(control.kind == Kind::Approve, |face| face.hover(move |style| style.opacity(hover_opacity)))
             .when(carried, |face| face.opacity(left_opacity))
-            .when(more && over_more, |face| face.bg(look.color(token::ACCENT_FAINT)).border_color(lit))
+            .when(more && more_fits, |face| face.border_color(lit))
+            .when(more && over_more, |face| face.bg(look.color(token::ACCENT_FAINT)))
             .tooltip(tip(words::get(control.tip)))
             .child(
                 canvas(
@@ -145,7 +151,7 @@ impl ButtonRow {
             }))
             .relative()
             .child(canvas(move |bounds, _, _| spots.borrow_mut().menu_area = Some(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full());
-        for (at, id) in placed.menu.iter().copied().enumerate() {
+        for (at, id) in placed.slot(self.spec.more).iter().copied().enumerate() {
             let Some(control) = self.spec.control(id) else { continue };
             let spots = self.spots.clone();
             let one = item(look, SharedString::from(format!("more-{id}")), words::get(id), control.icon, at == active && self.moves.is_none())
@@ -178,7 +184,7 @@ impl ButtonRow {
                     cx.notify();
                 }
             }));
-        for (at, (word, _)) in moves(placed, open.id).into_iter().enumerate() {
+        for (at, (word, _)) in moves(placed, open.id, self.spec.slots()).into_iter().enumerate() {
             let one = item(look, SharedString::from(format!("move-{word}")), words::get(word), None, at == open.active).on_click(cx.listener(move |this, _, window, cx| {
                 if let Some(open) = &mut this.moves {
                     open.active = at;

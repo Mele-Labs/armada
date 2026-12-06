@@ -218,6 +218,7 @@ dependencies = [
  "ipc",
  "notify",
  "serde",
+ "serde_json",
  "smol",
  "store",
  "toml 0.8.23",

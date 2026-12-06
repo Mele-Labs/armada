@@ -2,7 +2,8 @@
 
 use gpui::{div, prelude::*, Div, FontWeight, SharedString, Stateful};
 
-use super::placed::{Placed, Side};
+use super::gesture::Slots;
+use crate::customise::placed::Placed;
 use crate::customise::kit::icon;
 use crate::look::{token, Look};
 
@@ -45,25 +46,32 @@ pub fn item(look: &Look, id: impl Into<SharedString>, word: &'static str, glyph:
         .child(word)
 }
 
-/// The moves `id` can make from where it stands, each with its word and the row it leaves: to the other side, then
-/// one step back and one on. A move that changes nothing is left out.
-pub fn moves(placed: &Placed, id: &'static str) -> Vec<(&'static str, Placed)> {
+/// The moves `id` can make from where it stands, each with its word and the row it leaves: to the end of the other
+/// slot, then one step back and one on. A move that changes nothing, or that a slot refuses, is left out.
+pub fn moves(placed: &Placed, id: &'static str, slots: Slots) -> Vec<(&'static str, Placed)> {
     let Some(spot) = placed.spot(id) else { return Vec::new() };
-    let words = match spot.side {
-        Side::Row => ["button_row.to_more", "button_row.left", "button_row.right"],
-        Side::Menu => ["button_row.to_row", "button_row.up", "button_row.down"],
+    let (other, words) = match spot.slot == slots.row {
+        true => (slots.menu, ["button_row.to_more", "button_row.left", "button_row.right"]),
+        false => (slots.row, ["button_row.to_row", "button_row.up", "button_row.down"]),
     };
-    [placed.crossed(id), placed.stepped(id, -1), placed.stepped(id, 1)].into_iter().zip(words).filter_map(|(next, word)| next.map(|next| (word, next))).collect()
+    [placed.to_end(id, other), placed.stepped(id, -1), placed.stepped(id, 1)].into_iter().zip(words).filter_map(|(next, word)| next.map(|next| (word, next))).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
+
+    use crate::customise::blocks::Block;
 
     #[test]
     fn button_row_each_control_offers_the_moves_it_can_make() {
-        let placed = Placed::of(&["good", "more", "explain"], &["how", "skip"], "more", None);
-        let said = |id| moves(&placed, id).into_iter().map(|(word, _)| word).collect::<Vec<_>>();
+        let slots = Slots { row: "ready.answers", menu: "ready.more" };
+        let button = Block { kind: "button", home: "ready" };
+        let of = |ids: &[&'static str]| ids.iter().map(|id| (*id, button)).collect::<Vec<_>>();
+        let shipped = [(slots.row, of(&["good", "more", "explain"])), (slots.menu, of(&["how", "skip"]))];
+        let placed = Placed::of(&shipped, Some("more"), &BTreeMap::new());
+        let said = |id| moves(&placed, id, slots).into_iter().map(|(word, _)| word).collect::<Vec<_>>();
         assert_eq!(said("good"), ["button_row.to_more", "button_row.right"]);
         assert_eq!(said("explain"), ["button_row.to_more", "button_row.left"]);
         assert_eq!(said("skip"), ["button_row.to_row", "button_row.up"]);
