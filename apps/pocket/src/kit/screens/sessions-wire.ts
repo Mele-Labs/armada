@@ -1298,11 +1298,11 @@ export function rowsOfThread(
             : {
                 brief: row.brief,
               }),
-          // A walk with takes is answered in its window, so its card answers nothing.
+          // A walk with takes is answered by take: its card has an Approve for each.
           ...(row.variations === undefined || row.variations.length === 0
             ? {}
             : {
-                takes: row.variations.length,
+                takes: row.variations.map((take) => take.name),
               }),
         });
         break;

@@ -9,6 +9,7 @@ import {
   askedText,
   readOf,
   sameWalk,
+  takeApprovedText,
   walkCardsOf,
   walkCarded,
   walkRowOf,
@@ -217,20 +218,59 @@ describe("a walk's answers", () => {
     });
   });
 
-  it("takes no press on a walk with takes", () => {
-    const job = walksJob(NOW);
-    const shown = job.thread.rows.find((one) => one.kind === "window" && one.id === "w1-18")!;
-    Object.assign(shown, {
-      variations: [
-        {
-          letter: "A",
-          name: "Pennant",
-          url: "armada://walk/needs-band?take=A",
-        },
-      ],
+  describe("a walk with takes", () => {
+    const withTakes = (...words: string[]) => {
+      const job = walksJob(NOW);
+      const shown = job.thread.rows.find((one) => one.kind === "window" && one.id === "w1-18")!;
+      Object.assign(shown, {
+        variations: [
+          {
+            name: "Week bar",
+            url: "armada://walk/needs-band?take=A",
+          },
+          {
+            name: "Week curve",
+            url: "armada://walk/needs-band?take=B",
+          },
+        ],
+      });
+      words.forEach((text, at) => {
+        job.thread.rows.push(message(`late-${String(at)}`, "2026-12-04T11:59:00Z", "you", text));
+      });
+      return sessionOfThread(job.thread);
+    };
+
+    it("takes a press, with an Approve for each take", () => {
+      expect(card(withTakes(), "Needs you band")).toMatchObject({
+        answerable: true,
+        takes: [
+          "Week bar",
+          "Week curve",
+        ],
+      });
     });
-    expect(card(sessionOfThread(job.thread), "Needs you band")).toMatchObject({
-      answerable: false,
+
+    it("sends the line Fleet's take_pressed reads: the letter by place, the name, the walk's address", () => {
+      expect(takeApprovedText(BAND, 0, "Week bar")).toBe("Approved A, Week bar: armada://walk/needs-band");
+      expect(takeApprovedText(BAND, 1, "Week curve")).toBe(
+        "Approved B, Week curve: armada://walk/needs-band",
+      );
+    });
+
+    it("folds the card to its Approved line, naming the take", () => {
+      const session = withTakes(takeApprovedText(BAND, 1, "Week curve"));
+      expect(card(session, "Needs you band")).toMatchObject({
+        folded: true,
+        answered: "Approved",
+      });
+      const line = session.rows
+        .map((row) => walkRowOf(row, session.rows))
+        .find((one) => one?.kind === "walk" && one.form === "did");
+      expect(line).toMatchObject({
+        form: "did",
+        word: "Approved",
+        title: "Needs you band · Week curve",
+      });
     });
   });
 });

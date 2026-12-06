@@ -74,6 +74,8 @@ export type WalkFacts =
       answered?: "Approved" | "Shipped";
       /** Whether Approve and Ask for changes take a press. */
       answerable: boolean;
+      /** The names of the walk's takes, each with an Approve of its own. */
+      takes?: readonly string[];
       brief?: string;
       noted?: string;
       /** Each step's picture and words, where the build is ready and took them. */
