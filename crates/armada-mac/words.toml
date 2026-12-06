@@ -214,13 +214,6 @@ close = "Close"
 font = "Font"
 size = "Size"
 
-[rename]
-title = "Rename"
-reset = "Reset"
-reset_tip = "Back to Armada's word"
-save = "Rename"
-save_tip = "Keep this name"
-
 # The toolbar over a picked part, and the ways to open it.
 [pick]
 toolbar = "Change this"
@@ -286,3 +279,10 @@ no_fleet = "Fleet is not running"
 other_fleet = "Fleet is a different build"
 no_repository = "Fleet holds no repository"
 refused = "Fleet refused it"
+
+[rename]
+title = "Rename"
+save = "Rename"
+save_tip = "Keep this name"
+reset = "Reset"
+reset_tip = "Back to Armada's word"
