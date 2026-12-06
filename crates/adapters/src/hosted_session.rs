@@ -28,6 +28,7 @@ use ipc::SessionMode;
 use serde::Serialize;
 
 use crate::harness::HeadlessAgent;
+use crate::mac_build::Standing;
 use crate::operator_prompt::OperatorPrompt;
 
 /// What the ledger calls the harness a hosted session runs in: the name the
@@ -635,30 +636,44 @@ fn subcommand<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<&'a str> {
 }
 
 /// Whether `line` compiles the repository in place: a `cargo build`, `check` or `clippy`, or an
-/// `armada check build`. A line [`segments`] cannot read is not judged.
-pub fn builds_in_place(line: &str) -> bool {
+/// `armada check build`. A line [`segments`] cannot read is not judged. A cargo build of only
+/// `crates/armada-mac` is not in place: it is a workspace and a `target/` of its own. `cwd` is where the
+/// line starts; a `cd` before the build moves it.
+pub fn builds_in_place(line: &str, cwd: &str) -> bool {
     let Some(segments) = segments(line) else {
         return false;
     };
-    segments.iter().any(|segment| {
-        let segment = segment.trim().trim_start_matches(['(', '{', ' ']);
-        let mut words = segment.split_whitespace().peekable();
-        let launched = words.peek().is_some_and(|first| LAUNCHERS.contains(first));
-        while let Some(&word) = words.peek() {
-            let program = word.rsplit('/').next().unwrap_or(word);
-            let ahead = word.contains('=') || (launched && program != "cargo" && program != "armada");
-            if !ahead {
-                break;
-            }
-            words.next();
+    let mut standing = Standing::at(cwd);
+    for segment in &segments {
+        if segment_builds(segment, &standing) {
+            return true;
         }
-        let program = words.next().unwrap_or_default();
-        match program.rsplit('/').next() {
-            Some("cargo") => subcommand(words).is_some_and(|sub| BUILDS.contains(&sub)),
-            Some("armada") => words.next() == Some("check") && words.next() == Some("build"),
-            _ => false,
+        standing = standing.after(segment.trim());
+    }
+    false
+}
+
+fn segment_builds(segment: &str, standing: &Standing) -> bool {
+    let segment = segment.trim().trim_start_matches(['(', '{', ' ']);
+    let mut words = segment.split_whitespace().peekable();
+    let launched = words.peek().is_some_and(|first| LAUNCHERS.contains(first));
+    while let Some(&word) = words.peek() {
+        let program = word.rsplit('/').next().unwrap_or(word);
+        let ahead = word.contains('=') || (launched && program != "cargo" && program != "armada");
+        if !ahead {
+            break;
         }
-    })
+        words.next();
+    }
+    let program = words.next().unwrap_or_default();
+    match program.rsplit('/').next() {
+        Some("cargo") => {
+            let args: Vec<&str> = words.collect();
+            subcommand(args.iter().copied()).is_some_and(|sub| BUILDS.contains(&sub)) && !standing.builds_only_the_app(&args)
+        }
+        Some("armada") => words.next() == Some("check") && words.next() == Some("build"),
+        _ => false,
+    }
 }
 
 fn checks(segment: &str) -> bool {
