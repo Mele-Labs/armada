@@ -382,6 +382,7 @@ impl TitleBar {
                                 .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
                                 .child("Plan limits"),
                         )
+                        .children(self.face.week_pace.as_ref().map(|week| super::pace_card::week(week, look)))
                         .children(table)
                         .children(sections)
                         .child(

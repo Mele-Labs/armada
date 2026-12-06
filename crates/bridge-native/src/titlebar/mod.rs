@@ -27,6 +27,7 @@ pub mod offers;
 mod notes_row;
 mod origin;
 pub mod pace;
+mod pace_card;
 mod pace_scenes;
 pub mod parts;
 mod projects;

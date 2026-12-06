@@ -1011,6 +1011,8 @@ pub const NO_PROJECT: &str = "No project";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Face {
     pub usage: Usage,
+    /// The week against its pace at the head of the plan card, in the take a walk draws. Only the takes' scenes fill it.
+    pub week_pace: Option<super::pace_card::WeekPace>,
     /// The harnesses beside the machine's own agent, each with its arcs in the rings and its row in the card's table.
     /// Empty while Fleet reads no other: the rings are then the two limits alone.
     pub harnesses: Vec<Harness>,
@@ -1053,6 +1055,7 @@ impl Face {
     pub fn bare() -> Face {
         Face {
             usage: Usage::Hidden,
+            week_pace: None,
             harnesses: Vec::new(),
             build: None,
             offers: None,

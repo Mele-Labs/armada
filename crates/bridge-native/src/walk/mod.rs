@@ -454,10 +454,17 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: usage_pacing::NAME,
-        title: "Fleet paces the week: the weekly ring against its pace, a Job held while the week is ahead, and the share and margin in Settings",
+        title: "Fleet paces the week: the weekly ring against its pace, the card's week as a bar, a Job held while the week is ahead, and the share and margin in Settings",
         screen: Screen::Jobs,
         scenario: "usage-pacing",
-        steps: usage_pacing::STEPS,
+        steps: &usage_pacing::STEPS,
+    },
+    Walk {
+        name: usage_pacing::CURVE,
+        title: "Fleet paces the week: the weekly ring against its pace, the card's week as a curve, a Job held while the week is ahead, and the share and margin in Settings",
+        screen: Screen::Jobs,
+        scenario: "usage-pacing",
+        steps: &usage_pacing::CURVE_STEPS,
     },
     Walk {
         name: "first-mate",
