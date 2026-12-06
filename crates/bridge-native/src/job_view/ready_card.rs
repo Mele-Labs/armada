@@ -1687,7 +1687,7 @@ impl JobView {
 
     /// Try it and the steps under it: the one press that runs every step in order, then a row for each step with the kind it is,
     /// the exact line, and where it stands.
-    fn try_steps(&self, card: &ThreadReadyToTry, parts: &Parts, look: &Look, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn try_steps(&self, card: &ThreadReadyToTry, parts: &Parts, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = card.id.as_str();
         let away = self.try_elsewhere(cx);
         let again = failed_step(card).is_some();

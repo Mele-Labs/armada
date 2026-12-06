@@ -2820,7 +2820,12 @@ impl JobView {
         });
         let mut how: Vec<AnyElement> = vec![heading("How to try it").into_any_element()];
         how.extend(look_at.map(IntoElement::into_any_element));
-        how.extend(steps);
+        // A build tried in the Job's own slot runs from here: Try it, a row per step with where it stands, and the Mac that holds the slot.
+        if card.in_slot && !card.steps.is_empty() {
+            how.push(self.try_steps(card, &super::ready_card::Parts::of(card), look, cx));
+        } else {
+            how.extend(steps);
+        }
         labelled(
             div()
                 .id(SharedString::from(format!("review-build:{}", card.id)))
@@ -3224,6 +3229,19 @@ mod tests {
             assert_eq!(view.item_row(&item, review, cx).verdict, Some(Verdict::Approved));
             assert_ne!(review.at.as_deref(), Some(key.as_str()), "the next ask comes up");
         });
+    }
+
+    #[gpui::test]
+    fn a_build_tried_in_the_jobs_slot_draws_try_it_and_a_row_per_step_on_the_sheet(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, redraw};
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "ready-to-try-work-repo", "tool-edit", gpui::size(px(1400.), px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.open_review(window, cx));
+        redraw(cx);
+        choose_in(&view, cx, "tool-edit", Kind::Build);
+        assert!(drawn(cx, Role::Button, "Try it"), "the build runs from the sheet that reviews it");
+        for step in ["Start the web server", "Seed a declined card", "Open the checkout page", "Pay with the declined card"] {
+            assert!(drawn(cx, Role::Image, &format!("{step}, waiting")), "{step} has its own row");
+        }
     }
 
     /// `jobs-screens`' mock-01 with the review sheet open on its plan v2, which a judge has read. `tune` changes the record first.
