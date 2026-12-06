@@ -1209,4 +1209,9 @@ mod tests {
     fn the_block_review_walk_plays_to_its_end(cx: &mut TestAppContext) {
         plays(cx, "native-blocks-review");
     }
+
+    #[gpui::test]
+    fn the_cockpit_home_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "cockpit-home");
+    }
 }
