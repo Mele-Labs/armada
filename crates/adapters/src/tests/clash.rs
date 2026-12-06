@@ -94,6 +94,41 @@ fn what_a_worktree_changed_is_its_commits_and_its_uncommitted_files_and_none_of_
     assert_eq!(changed_here(&one, &base), Ok(vec!["f.txt".into(), "new.txt".into()]));
 }
 
+/// `one` on `f.txt` of its own, then `main` moves on in `g.txt` and a new `m.txt`.
+fn one_wrote_f_and_main_moved_on() -> (TempRepo, PathBuf, String) {
+    let (repo, one, _two) = two_worktrees();
+    edit(&one, "f.txt", 5, "one");
+    repo.git(&["-C", &one.to_string_lossy(), "commit", "-qam", "one's f"]);
+    repo.commit_one("g.txt", "g, changed on the base\n", "change g");
+    repo.commit_one("m.txt", "m\n", "add m");
+    let base = repo.head_str();
+    (repo, one, base)
+}
+
+#[test]
+fn a_merge_of_the_base_staged_and_not_committed_leaves_the_bases_files_out_of_what_the_worktree_wrote() {
+    let (repo, one, base) = one_wrote_f_and_main_moved_on();
+    repo.git(&["-C", &one.to_string_lossy(), "merge", "-q", "--no-commit", "--no-ff", &base]);
+    assert_eq!(repo.git(&["-C", &one.to_string_lossy(), "rev-parse", "--verify", "MERGE_HEAD"]), base, "the merge is under way");
+    assert_eq!(changed_here(&one, &base), Ok(vec!["f.txt".into()]));
+}
+
+#[test]
+fn a_merge_of_the_base_committed_leaves_the_bases_files_out_of_what_the_worktree_wrote() {
+    let (repo, one, base) = one_wrote_f_and_main_moved_on();
+    repo.git(&["-C", &one.to_string_lossy(), "merge", "-q", "--no-ff", "-m", "merge main", &base]);
+    assert_eq!(changed_here(&one, &base), Ok(vec!["f.txt".into()]));
+}
+
+#[test]
+fn a_file_changed_on_top_of_a_staged_merge_of_the_base_is_still_the_worktrees_write() {
+    let (repo, one, base) = one_wrote_f_and_main_moved_on();
+    repo.git(&["-C", &one.to_string_lossy(), "merge", "-q", "--no-commit", "--no-ff", &base]);
+    std::fs::write(one.join("g.txt"), "g, then the worktree's own\n").expect("written");
+    std::fs::write(one.join("new.txt"), "new\n").expect("written");
+    assert_eq!(changed_here(&one, &base), Ok(vec!["f.txt".into(), "g.txt".into(), "new.txt".into()]));
+}
+
 #[test]
 fn a_base_that_changed_another_file_is_clean() {
     let (repo, one, _two) = two_worktrees();

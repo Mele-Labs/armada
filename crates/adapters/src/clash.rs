@@ -98,12 +98,20 @@ pub fn changed_above(worktree: &Path, base: &str, under: &[std::path::PathBuf]) 
             met = tip;
         }
     }
-    let listed = git(worktree, &["diff", "--name-only", "-z", &met, &tree_of(worktree)?])?;
-    Ok(listed
-        .split('\0')
-        .filter(|name| !name.is_empty())
-        .map(str::to_string)
-        .collect())
+    let tree = tree_of(worktree)?;
+    let mut changed = names(&git(worktree, &["diff", "--name-only", "-z", &met, &tree])?);
+    // A merge of the base under way (staged, not committed) leaves the base's files in the tree while
+    // `met` is still where the branch was cut. A file that is the base's own version is its write.
+    let tip = rev_parse(worktree, &format!("{base}^{{commit}}"))?;
+    if tip != met {
+        let apart = names(&git(worktree, &["diff", "--name-only", "-z", &tip, &tree])?);
+        changed.retain(|name| apart.contains(name));
+    }
+    Ok(changed)
+}
+
+fn names(listed: &str) -> Vec<String> {
+    listed.split('\0').filter(|name| !name.is_empty()).map(str::to_string).collect()
 }
 
 /// The commit on `tip`'s first-parent line that brought `path` in since the worktree's `HEAD` and
