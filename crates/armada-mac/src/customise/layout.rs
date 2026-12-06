@@ -14,14 +14,16 @@ use serde::{Deserialize, Serialize};
 /// The layouts Armada ships, `Default` and `Wide`.
 const SHIPPED: &str = include_str!("../../layout.toml");
 
-/// A module's buttons as the person arranged them: their order, and which are hidden. A button the list does
-/// not name keeps its own place after the ones it does.
+/// A module's buttons as the person arranged them: their order, which are hidden, and which he moved into its
+/// More menu, in the menu's order. A button the lists do not name keeps its own place after the ones they do.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Buttons {
     #[serde(default)]
     pub order: Vec<String>,
     #[serde(default)]
     pub hidden: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -217,7 +219,7 @@ mod tests {
         for layout in &layouts.layouts {
             let mut found = modules(&layout.dock);
             found.sort();
-            assert_eq!(found, ["bar", "rail", "themes"], "{}", layout.name);
+            assert_eq!(found, ["bar", "rail", "ready", "themes"], "{}", layout.name);
         }
     }
 
@@ -231,7 +233,7 @@ mod tests {
 
     #[test]
     fn a_hand_edit_that_breaks_the_tree_is_refused_with_its_line() {
-        let broken = SHIPPED.replacen("sizes = [560.0, 140.0]", "sizes = [560.0]", 1);
+        let broken = SHIPPED.replacen("sizes = [380.0, 180.0, 140.0]", "sizes = [380.0, 180.0]", 1);
         let why = toml::from_str::<Layouts>(&broken).expect_err("a split short of a size is refused").to_string();
         assert!(why.contains("one size for each place") && why.contains("line"), "{why}");
     }

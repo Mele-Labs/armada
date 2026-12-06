@@ -22,6 +22,8 @@ pub struct Prefs {
     pub history: History,
     pub customise: CustomisePrefs,
     pub density: Density,
+    pub button_row: ButtonRowPrefs,
+    pub ready: ReadyPrefs,
     /// The type roles by name: `body`, `heading`, `code`, `label`.
     #[serde(rename = "type")]
     pub roles: BTreeMap<String, Role>,
@@ -40,6 +42,10 @@ pub struct Keys {
     pub export: String,
     pub quit: String,
     pub close: String,
+    pub more: String,
+    pub menu_up: String,
+    pub menu_down: String,
+    pub menu_pick: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -60,6 +66,25 @@ pub struct CustomisePrefs {
 #[derive(Clone, Debug, Deserialize)]
 pub struct Density {
     pub scales: Vec<String>,
+}
+
+/// How a button is picked up off a row with a More menu, and how it looks while carried.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ButtonRowPrefs {
+    pub hold_ms: u64,
+    pub hover_opacity: f32,
+    pub lifted_opacity: f32,
+    pub left_opacity: f32,
+}
+
+/// How strongly the Ready to try card's state colour tints its parts, as Classic draws them.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ReadyPrefs {
+    pub band_tint: f32,
+    pub band_edge: f32,
+    pub chip_tint: f32,
+    /// The card's corner, as a share of the large radius.
+    pub corner_scale: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -124,5 +149,6 @@ mod tests {
         let laid: Prefs = toml::Value::Table(table).try_into().expect("still settings");
         assert_eq!(laid.history.keep, 10);
         assert_eq!(laid.keys.undo, prefs.keys.undo);
+        assert!(prefs.button_row.hold_ms > 0);
     }
 }

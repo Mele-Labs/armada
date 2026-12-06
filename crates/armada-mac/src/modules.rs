@@ -41,7 +41,7 @@ pub struct ModuleSpec {
     pub buttons: &'static [ButtonSpec],
 }
 
-pub static MODULES: [ModuleSpec; 3] = [
+pub static MODULES: [ModuleSpec; 4] = [
     ModuleSpec {
         id: "rail",
         name: "module.rail",
@@ -78,6 +78,31 @@ pub static MODULES: [ModuleSpec; 3] = [
         weights: &[token::WEIGHT_MEDIUM],
         roles: &["body", "label"],
         buttons: &[ButtonSpec { id: "bar.attach", icon: "paperclip", primary: false }, ButtonSpec { id: "bar.post", icon: "send", primary: true }],
+    },
+    ModuleSpec {
+        id: "ready",
+        name: "module.ready",
+        ground: token::BG_BASE,
+        colours: &[
+            token::BG_BASE,
+            token::BG_RAISED,
+            token::BG_OVERLAY,
+            token::FG_DEFAULT,
+            token::FG_MUTED,
+            token::FG_INVERSE,
+            token::STATUS_COMPLETED_SUCCESS,
+            token::BORDER_DEFAULT,
+            token::BORDER_STRONG,
+            token::BORDER_SUBTLE,
+            token::BG_HOVER,
+            token::ACCENT,
+            token::ACCENT_FAINT,
+        ],
+        spacing: &[token::SPACE_1, token::SPACE_2, token::SPACE_3, token::SPACE_4],
+        edges: &[token::RADIUS_LG, token::RADIUS_MD, token::RADIUS_SM, token::BORDER_WIDTH],
+        weights: &[token::WEIGHT_HEADING, token::WEIGHT_MEDIUM],
+        roles: &["body", "label"],
+        buttons: &[],
     },
 ];
 
@@ -365,7 +390,7 @@ mod tests {
                 assert!(gpui::AssetSource::load(&crate::assets::Assets, &path).ok().flatten().is_some(), "{}", button.icon);
             }
         }
-        for icon in ["eye", "eye-off", "grip-vertical", "palette", "rotate-ccw", "triangle-alert", "x", "undo-2", "download", "check", "life-buoy", "folder-open"] {
+        for icon in ["eye", "eye-off", "grip-vertical", "palette", "rotate-ccw", "triangle-alert", "x", "undo-2", "download", "check", "life-buoy", "folder-open", "ellipsis", "message-circle-question-mark", "messages-square", "play", "skip-forward", "clock", "circle-dot"] {
             assert!(gpui::AssetSource::load(&crate::assets::Assets, &crate::assets::icon_path(icon)).ok().flatten().is_some(), "{icon}");
         }
     }

@@ -1,0 +1,230 @@
+//! How the row draws: its controls as Classic's answers, More's menu and a control's moves under them, and while one
+//! is carried, the control under the pointer and the line where it would land.
+
+use gpui::{anchored, canvas, deferred, div, prelude::*, AnyElement, Context, DispatchPhase, Div, FontWeight, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Role, SharedString, Window};
+
+use super::super::gesture::Lift;
+use super::super::menu::{item, menu_box, moves};
+use super::super::placed::{Placed, Side};
+use super::super::{Control, Kind};
+use super::{ButtonRow, MenuDown, MenuPick, MenuUp, Moves, CONTEXT, MENU_CONTEXT};
+use crate::customise::kit::{icon, tip};
+use crate::customise::tokens::look_for;
+use crate::labels::labelled;
+use crate::look::{token, Look};
+use crate::{prefs, words};
+
+/// A control's face, as Classic draws an answer: the word, with More's glyph after it and any other glyph before.
+fn face(control: &Control, more: bool, look: &Look) -> Div {
+    let base = div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(look.length(token::SPACE_1) + look.length(token::BORDER_WIDTH) * 2.)
+        .h(look.length(token::H_CONTROL))
+        .px(look.length(token::SPACE_2))
+        .rounded(look.length(token::RADIUS_MD))
+        .border(look.length(token::BORDER_WIDTH))
+        .text_size(look.length(token::TEXT_XS))
+        .line_height(look.length(token::LEADING_XS))
+        .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)));
+    let (ground, edge, ink) = match control.kind {
+        Kind::Approve => (token::STATUS_COMPLETED_SUCCESS, token::STATUS_COMPLETED_SUCCESS, token::FG_INVERSE),
+        Kind::Secondary => (token::BG_OVERLAY, token::BORDER_STRONG, token::FG_DEFAULT),
+    };
+    let glyph = control.icon.map(|name| icon(look, name, look.color(if more { token::FG_MUTED } else { ink })));
+    let base = base.bg(look.color(ground)).border_color(look.color(edge)).text_color(look.color(ink));
+    if more {
+        base.child(words::get(control.id)).children(glyph)
+    } else {
+        base.children(glyph).child(words::get(control.id))
+    }
+}
+
+impl Render for ButtonRow {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = look_for(self.module, cx);
+        let placed = self.placed(cx);
+        self.spots.borrow_mut().clear();
+        self.slack.set(look.length(token::SPACE_4));
+        let carried = self.lift.as_ref().map(|lift| lift.id);
+        let over_more = self.lift.as_ref().is_some_and(|lift| lift.target.is_some_and(|to| to.side == Side::Menu));
+        let spots = self.spots.clone();
+        let mut row = div()
+            .id(SharedString::from(self.spec.place))
+            .key_context(CONTEXT)
+            .on_action(cx.listener(Self::open_menu))
+            .on_action(cx.listener(Self::cancel))
+            .relative()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .child(canvas(move |bounds, _, _| spots.borrow_mut().row_area = Some(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full());
+        for id in &placed.row {
+            if let Some(control) = self.spec.control(id) {
+                row = row.child(self.control(control, carried == Some(control.id), over_more, &look, cx));
+            }
+        }
+        if let Some(active) = self.more_open {
+            row = row.child(self.more_menu(&placed, active, carried, &look, cx));
+        }
+        if let Some(open) = &self.moves {
+            row = row.child(self.moves_menu(&placed, open, &look, cx));
+        }
+        if self.press.is_some() || self.lift.is_some() {
+            row = row.child(self.follow(cx));
+        }
+        if let Some(lift) = &self.lift {
+            row = row.children(self.ghost(lift, &look));
+        }
+        labelled(row, Role::Toolbar, words::get(self.spec.name))
+    }
+}
+
+impl ButtonRow {
+    fn control(&self, control: &'static Control, carried: bool, over_more: bool, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        let id = control.id;
+        let more = id == self.spec.more;
+        let prefs = &prefs::get().button_row;
+        let (hover_opacity, left_opacity) = (prefs.hover_opacity, prefs.left_opacity);
+        let hover = look.color(token::BG_HOVER);
+        let lit = look.color(token::ACCENT);
+        let spots = self.spots.clone();
+        let mut button = face(control, more, look)
+            .id(SharedString::from(id))
+            .cursor_pointer()
+            .focus_visible(move |style| style.border_color(lit))
+            .when(control.kind == Kind::Secondary, |face| face.hover(move |style| style.bg(hover)))
+            .when(control.kind == Kind::Approve, |face| face.hover(move |style| style.opacity(hover_opacity)))
+            .when(carried, |face| face.opacity(left_opacity))
+            .when(more && over_more, |face| face.bg(look.color(token::ACCENT_FAINT)).border_color(lit))
+            .tooltip(tip(words::get(control.tip)))
+            .child(
+                canvas(
+                    move |bounds, _, _| {
+                        let mut spots = spots.borrow_mut();
+                        spots.row.push((id, bounds));
+                        if more {
+                            spots.more = Some(bounds);
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            )
+            .relative()
+            .on_mouse_down(MouseButton::Left, cx.listener(move |this, event, _, cx| this.down(id, event, cx)))
+            .on_click(cx.listener(move |this, event, window, cx| this.clicked(id, event, window, cx)))
+            .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| this.open_moves(id, event.position, window, cx)));
+        if let Some(handle) = self.handle(id) {
+            button = button.track_focus(handle);
+        }
+        labelled(button, Role::Button, words::get(id)).into_any_element()
+    }
+
+    fn more_menu(&self, placed: &Placed, active: usize, carried: Option<&'static str>, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        let opacity = prefs::get().button_row.left_opacity;
+        let spots = self.spots.clone();
+        let mut list = menu_box(look, "more-menu")
+            .key_context(MENU_CONTEXT)
+            .track_focus(&self.menu_focus)
+            .on_action(cx.listener(|this, _: &MenuUp, _, cx| this.step(-1, cx)))
+            .on_action(cx.listener(|this, _: &MenuDown, _, cx| this.step(1, cx)))
+            .on_action(cx.listener(|this, _: &MenuPick, window, cx| this.pick(window, cx)))
+            .on_mouse_down_out(cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                let on_more = this.spots.borrow().more.is_some_and(|more| more.contains(&event.position));
+                if this.lift.is_none() && this.moves.is_none() && !on_more {
+                    this.more_open = None;
+                    cx.notify();
+                }
+            }))
+            .relative()
+            .child(canvas(move |bounds, _, _| spots.borrow_mut().menu_area = Some(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full());
+        for (at, id) in placed.menu.iter().copied().enumerate() {
+            let Some(control) = self.spec.control(id) else { continue };
+            let spots = self.spots.clone();
+            let one = item(look, SharedString::from(format!("more-{id}")), words::get(id), control.icon, at == active && self.moves.is_none())
+                .when(carried == Some(id), |one| one.opacity(opacity))
+                .tooltip(tip(words::get(control.tip)))
+                .relative()
+                .child(canvas(move |bounds, _, _| spots.borrow_mut().menu.push((id, bounds)), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
+                .on_mouse_down(MouseButton::Left, cx.listener(move |this, event, _, cx| this.down(id, event, cx)))
+                .on_click(cx.listener(move |this, event, window, cx| this.clicked(id, event, window, cx)))
+                .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| this.open_moves(id, event.position, window, cx)));
+            list = list.child(labelled(one, Role::MenuItem, words::get(id)));
+        }
+        let at = self.spots.borrow().more.map(|more| more.bottom_left());
+        let list = labelled(list, Role::Menu, words::get(self.spec.more));
+        div().absolute().child(deferred(anchored().position(at.unwrap_or_default()).snap_to_window().child(list)).with_priority(1)).into_any_element()
+    }
+
+    fn moves_menu(&self, placed: &Placed, open: &Moves, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        // A right-click on another control opens its own moves on the same press: only these shut.
+        let drawn = (open.id, open.at);
+        let mut list = menu_box(look, "moves-menu")
+            .key_context(MENU_CONTEXT)
+            .track_focus(&self.menu_focus)
+            .on_action(cx.listener(|this, _: &MenuUp, _, cx| this.step(-1, cx)))
+            .on_action(cx.listener(|this, _: &MenuDown, _, cx| this.step(1, cx)))
+            .on_action(cx.listener(|this, _: &MenuPick, window, cx| this.pick(window, cx)))
+            .on_mouse_down_out(cx.listener(move |this, _, _, cx| {
+                if this.moves.as_ref().is_some_and(|now| now.id == drawn.0 && now.at == drawn.1) {
+                    this.moves = None;
+                    cx.notify();
+                }
+            }));
+        for (at, (word, _)) in moves(placed, open.id).into_iter().enumerate() {
+            let one = item(look, SharedString::from(format!("move-{word}")), words::get(word), None, at == open.active).on_click(cx.listener(move |this, _, window, cx| {
+                if let Some(open) = &mut this.moves {
+                    open.active = at;
+                }
+                this.pick(window, cx);
+            }));
+            list = list.child(labelled(one, Role::MenuItem, words::get(word)));
+        }
+        let list = labelled(list, Role::Menu, words::get("button_row.menu"));
+        div().absolute().child(deferred(anchored().position(open.at).snap_to_window().child(list)).with_priority(2)).into_any_element()
+    }
+
+    /// The pointer, wherever it goes in the window, while a control is held or carried.
+    fn follow(&self, cx: &mut Context<Self>) -> AnyElement {
+        let this = cx.entity().downgrade();
+        canvas(
+            |_, _, _| {},
+            move |_, _, window, _| {
+                let moving = this.clone();
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture {
+                        let _ = moving.update(cx, |row, cx| row.moved_to(event.position, cx));
+                    }
+                });
+                let letting = this.clone();
+                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
+                        let _ = letting.update(cx, |row, cx| row.let_go(cx));
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_full()
+        .into_any_element()
+    }
+
+    /// The carried control under the pointer, and the line where it would land.
+    fn ghost(&self, lift: &Lift, look: &Look) -> Vec<AnyElement> {
+        let Some(control) = self.spec.control(lift.id) else { return Vec::new() };
+        let carried = face(control, false, look).opacity(prefs::get().button_row.lifted_opacity).shadow(look.shadows(token::SHADOW_OVERLAY));
+        let mut drawn = vec![div().absolute().child(deferred(anchored().position(lift.pointer - lift.grip).child(carried)).with_priority(3)).into_any_element()];
+        if let Some(line) = self.line {
+            let bar = div().w(line.size.width).h(line.size.height).rounded(look.length(token::RADIUS_SM)).bg(look.color(token::ACCENT));
+            drawn.push(div().absolute().child(deferred(anchored().position(line.origin).child(bar)).with_priority(3)).into_any_element());
+        }
+        drawn
+    }
+}

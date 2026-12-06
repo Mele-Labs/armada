@@ -13,8 +13,14 @@ undo = "cmd-z"
 next_layout = "cmd-alt-l"
 export = "cmd-alt-e"
 quit = "cmd-q"
-# Shuts the rename popover or the token panel.
+# Shuts the rename popover or the token panel, and puts back a button being carried.
 close = "escape"
+# On a row with a More menu: opens More from More, or a button's own menu from that button.
+more = "shift-f10"
+# In an open menu.
+menu_up = "up"
+menu_down = "down"
+menu_pick = "enter"
 
 [recovery]
 # Hold this key while Armada starts to open on the default setup, with yours kept to fix:
@@ -28,6 +34,26 @@ keep = 50
 [customise]
 # A colour whose contrast against the ground it sits on falls below this is warned of.
 min_contrast = 4.5
+
+[button_row]
+# How long a button on a row with a More menu is held before it lifts and follows the pointer. A release
+# before this is a press.
+hold_ms = 350
+# Looks good under the pointer, as Classic draws it.
+hover_opacity = 0.9
+# The carried button, and the place it left, while it is carried.
+lifted_opacity = 0.9
+left_opacity = 0.35
+
+[ready]
+# The Ready to try card's head band: its state colour mixed into the raised ground by this share, and its lower
+# edge in that colour at this opacity.
+band_tint = 0.18
+band_edge = 0.4
+# The state chip's ground: the state colour at this opacity.
+chip_tint = 0.16
+# The card's corner, as a share of the large radius.
+corner_scale = 1.5
 
 [density]
 # What density scales, by the start of a token's name.

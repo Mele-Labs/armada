@@ -1,4 +1,4 @@
-//! Armada: one window of modules (the rail, the Theme settings and the post bar) laid out by the dock, and
+//! Armada: one window of modules (the rail, the Theme settings, the post bar and a Ready to try card) laid out by the dock, and
 //! Customise over them. Picking a theme redraws the window at once and keeps the word in settings.json, where
 //! Classic's Fleet keeps it too; what Customise changes is kept in look.toml, layout.toml and words.toml.
 //!
@@ -10,6 +10,7 @@
 
 #[allow(dead_code)]
 mod assets;
+mod button_row;
 mod customise;
 mod fleet;
 mod keymap;
@@ -22,6 +23,7 @@ mod modules;
 #[cfg(test)]
 mod no_literals;
 mod prefs;
+mod ready;
 #[allow(dead_code)]
 mod settings;
 mod shell;
@@ -34,6 +36,7 @@ use customise::{Customise, Handle, Reach, Setup, Store};
 use fleet::FleetConnection;
 use look::LookController;
 use modules::{Bar, Module, Rail};
+use ready::ReadyCard;
 use settings::overlay::SettingsOverlay;
 use shell::Shell;
 
@@ -45,6 +48,7 @@ pub fn run() {
         gpui_component::init(cx);
         look::init(cx);
         shell::bind(cx);
+        button_row::bind(cx);
         let options = WindowOptions { titlebar: Some(TitlebarOptions { title: Some(words::get("window.title").into()), ..Default::default() }), ..Default::default() };
         let opened = cx.open_window(options, |window, cx| {
             // Held at launch, the recovery key opens on the defaults and keeps his own setup aside.
@@ -63,10 +67,12 @@ pub fn run() {
             let themes = cx.new(|cx| SettingsOverlay::new(fleet, look, window, cx));
             let rail = cx.new(|cx| Rail::new(customise.clone(), cx));
             let bar = cx.new(|cx| Bar::new(customise.clone(), window, cx));
+            let ready = cx.new(|cx| ReadyCard::new(customise.clone(), cx));
             let modules = [
                 cx.new(|cx| Module::new("rail", rail.into(), cx)),
                 cx.new(|cx| Module::new("themes", themes.into(), cx)),
                 cx.new(|cx| Module::new("bar", bar.into(), cx)),
+                cx.new(|cx| Module::new("ready", ready.into(), cx)),
             ];
             modules::register(&modules, cx);
             cx.new(|cx| Shell::new(customise, window, cx))

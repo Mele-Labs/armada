@@ -10,7 +10,7 @@ name = "Default"
 
 [layouts.dock]
 split = "column"
-sizes = [560.0, 140.0]
+sizes = [380.0, 180.0, 140.0]
 
 [[layouts.dock.children]]
 split = "row"
@@ -23,6 +23,9 @@ tabs = ["rail"]
 tabs = ["themes"]
 
 [[layouts.dock.children]]
+tabs = ["ready"]
+
+[[layouts.dock.children]]
 tabs = ["bar"]
 
 [[layouts]]
@@ -30,7 +33,7 @@ name = "Wide"
 
 [layouts.dock]
 split = "row"
-sizes = [200.0, 600.0, 360.0]
+sizes = [180.0, 520.0, 460.0]
 
 [[layouts.dock.children]]
 tabs = ["rail"]
@@ -39,4 +42,11 @@ tabs = ["rail"]
 tabs = ["themes"]
 
 [[layouts.dock.children]]
+split = "column"
+sizes = [220.0, 480.0]
+
+[[layouts.dock.children.children]]
+tabs = ["ready"]
+
+[[layouts.dock.children.children]]
 tabs = ["bar"]

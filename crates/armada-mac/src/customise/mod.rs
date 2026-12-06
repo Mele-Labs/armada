@@ -419,6 +419,12 @@ impl Customise {
         self.change(|setup| setup.layouts.current_mut().buttons.entry(module.to_string()).or_default().reorder(drawn, moved, before), cx);
     }
 
+    /// A button row's arrangement, as he left it by holding and dragging: kept like any other change, with
+    /// Customise on or off.
+    pub fn place_buttons(&mut self, place: &str, kept: Buttons, cx: &mut Context<Self>) {
+        self.change(|setup| _ = setup.layouts.current_mut().buttons.insert(place.to_string(), kept), cx);
+    }
+
     pub fn undo(&mut self, cx: &mut Context<Self>) {
         let Some(before) = self.undo.pop() else { return };
         let moved = before.layouts.current().dock != self.setup.layouts.current().dock;
