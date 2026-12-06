@@ -1215,4 +1215,9 @@ mod tests {
         // Look and choose is drawn in the waiting amber; a second hover on it panicked as the Job opened.
         plays_through(cx, "native-ways-look", 1);
     }
+
+    #[gpui::test]
+    fn the_cockpit_home_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "cockpit-home");
+    }
 }
