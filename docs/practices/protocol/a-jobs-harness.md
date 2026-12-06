@@ -57,3 +57,24 @@ On Codex the call is `codex exec --json --sandbox read-only` in the bay, with th
 Signed in through a proxy, the call goes through it as a Job's turns do: [a harness installed and signed in](a-harness-installed-and-signed-in.md).
 It has no `--restricted`, so it can read the whole disk, and no refusal of `.armada/` and no turn cap, where the agent CLI has all three.
 That is read from Codex's documentation and not measured. Codex is not installed where it was written.
+
+## A Job an agent starts, on a harness
+
+Since 6 Dec 2026. `start_another_session` could not name an agent CLI, so a Job's agent always started its Jobs on the machine's own.
+**Three optional fields join `StartAnotherSession` and `StartAnotherSessions`**, at the top and on each entry of `jobs`: `harness`, `model` and `effort`, with the meaning and the refusals `StartSession`'s have.
+No operation, route, event kind or error code moves.
+The protocol ID moves with `crates/ipc/src` and the operation file, and there is no number to take.
+The agent sends them and Bridge never does, so Bridge's half is nothing, and Pocket's generated types do not carry the type.
+
+| Field | Side | Says |
+| --- | --- | --- |
+| `harness` | Agent sends | The agent CLI the new Job runs on, by a name `runs_on` gives. Absent is the machine's own. Refused 422 `fleet.session_harness_unknown` or `fleet.session_harness_not_installed`, by the check `start_session` makes, before anything is made |
+| `model` | Agent sends | The model it runs on. Absent is the machine's own default. It stands over the proposer's reading of the brief |
+| `effort` | Agent sends | The effort it runs at. Absent is the CLI's own |
+
+**The harness is checked before the start goes to a first mate**, so the Job that asked is refused at once and not told later that starting it was refused.
+The fields ride on the start a first mate holds, so one it allows, or one that lapses, begins on them.
+**A batch refuses each Job as a call of its own would**, and a refused one leaves the others started.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+The event stream is neither better nor worse: a Job started on Codex publishes what any Job does.
+The unbounded sink and the missing resync message are untouched.
