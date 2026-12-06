@@ -118,7 +118,11 @@ impl ButtonRow {
     /// The part a control is to Customise: its label and colour are his to set, and any but More can be hidden.
     fn part(&self, id: &'static str) -> Part {
         let does = self.spec.control(id).map_or("", |control| words::get(control.tip));
-        let shipped = values([("label", Value::from(words::get(id))), ("colour", Value::from("")), ("key", Value::from("")), ("does", Value::from(does))]);
+        let colour = match self.spec.control(id).map(|control| control.kind) {
+            Some(super::Kind::Approve) => "status-completed-success",
+            _ => "bg-overlay",
+        };
+        let shipped = values([("label", Value::from(words::get(id))), ("colour", Value::from(colour)), ("key", Value::from("")), ("does", Value::from(does))]);
         Part::new(id, "button", self.spec.home, NameIn::Field("label"), true, id != self.spec.more, shipped)
     }
 

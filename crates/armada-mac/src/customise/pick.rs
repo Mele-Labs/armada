@@ -51,6 +51,11 @@ impl Part {
         Part { block, kind, home, name, colour, hide, shipped, drawn: cfg!(debug_assertions).then(Location::caller) }
     }
 
+    pub fn colour_key<'a>(&'a self, customise: &'a Customise) -> &'a str {
+        let value = customise.part_colour(self.block);
+        if value.is_empty() { self.shipped.get("colour").and_then(Value::as_str).unwrap_or("") } else { value }
+    }
+
     /// Its name as drawn now: his where he set it.
     pub fn word(&self, customise: &Customise) -> String {
         match self.name {
@@ -307,7 +312,7 @@ impl Customise {
                 input.update(cx, |input, cx| input.focus(window, cx));
                 Bar::Rename { input, _events: events }
             }
-            BarKind::Colour => Bar::Colour(colour::Mixing::new(self.part_colour(part.block), window, cx)),
+            BarKind::Colour => Bar::Colour(colour::Mixing::new(part.colour_key(self), window, cx)),
             BarKind::Note => Bar::Note(note::Noting::new(self.draft("ask", part.block).unwrap_or_default().to_string(), window, cx)),
         };
         if let Some(picked) = self.pick.picked.as_mut() {

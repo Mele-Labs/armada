@@ -130,8 +130,7 @@ pub fn draw(customise: &Entity<Customise>, noting: &Noting, look: &Look) -> AnyE
         .child(Textarea::new(&noting.input).appearance(false));
     let busy = matches!(noting.state, Sending::Sending { .. } | Sending::Sent { .. });
     let sending = customise.clone();
-    let send = div()
-        .id("ask-send")
+    let send = super::kit::interactive(div().id("ask-send"), look)
         .flex()
         .items_center()
         .gap(look.length(token::SPACE_1))
@@ -140,7 +139,7 @@ pub fn draw(customise: &Entity<Customise>, noting: &Noting, look: &Look) -> AnyE
         .rounded(look.length(token::RADIUS_MD))
         .bg(look.color(if busy { token::BG_HOVER } else { token::ACCENT }))
         .text_color(look.color(if busy { token::FG_MUTED } else { token::FG_INVERSE }))
-        .when(!busy, |send| send.cursor_pointer())
+        .when(!busy, |send| send.cursor_pointer().hover({ let hover = look.color(token::ACCENT_HOVER); move |style| style.bg(hover) }))
         .child(icon(look, "send", look.color(if busy { token::FG_MUTED } else { token::FG_INVERSE })))
         .child(words::get("ask.send"))
         .tooltip(tip(words::get("ask.send_tip")))

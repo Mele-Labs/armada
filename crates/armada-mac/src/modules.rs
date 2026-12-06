@@ -242,7 +242,7 @@ fn draw_button(module: &'static ModuleSpec, button: &'static ButtonSpec, drawn: 
         .rounded(look.length(token::RADIUS_MD))
         .when(button.primary, |face| face.px(look.length(token::SPACE_3)))
         .when(button.primary, |face| face.bg(ground))
-        .when(!button.primary, move |face| face.hover(move |style| style.bg(hover)))
+        .when(!button.primary && !on, move |face| face.hover(move |style| style.bg(hover)))
         .child(icon(look, button.icon, colour))
         .when(button.primary, |face| {
             face.child(

@@ -104,7 +104,7 @@ fn shown(value: &Value, look: &Look) -> Div {
 fn locked(name: &str, value: &Value, word: &'static str, look: &Look) -> AnyElement {
     let muted = look.color(token::FG_MUTED);
     let lock = div().id(id("lock", name)).flex_none().child(icon(look, "lock", muted)).tooltip(tip(words::get("fields.locked_tip")));
-    let line = div().id(id("locked", name)).flex().items_center().gap(look.length(token::SPACE_1)).child(div().flex_1().min_w_0().truncate().text_color(muted).child(text_of(value))).child(labelled(lock, Role::Image, words::get("fields.locked")));
+    let line = div().id(id("locked", name)).tooltip(tip(text_of(value))).flex().items_center().gap(look.length(token::SPACE_1)).child(div().flex_1().min_w_0().truncate().text_color(muted).child(text_of(value))).child(labelled(lock, Role::Image, words::get("fields.locked")));
     labelled(line, Role::Label, word).into_any_element()
 }
 
@@ -112,12 +112,12 @@ fn locked(name: &str, value: &Value, word: &'static str, look: &Look) -> AnyElem
 fn toggle(customise: &Entity<Customise>, block: &'static str, name: &'static str, on: bool, word: &'static str, look: &Look) -> AnyElement {
     let customise = customise.clone();
     let (glyph, said, ink) = if on { ("toggle-right", "fields.shown", token::ACCENT) } else { ("toggle-left", "fields.hidden", token::FG_MUTED) };
-    let press = div()
-        .id(id("toggle", name))
+    let press = super::kit::interactive(div().id(id("toggle", name)), look)
         .flex()
         .items_center()
         .gap(look.length(token::SPACE_1))
         .cursor_pointer()
+        .hover({ let ink = look.color(token::ACCENT); move |style| style.text_color(ink) })
         .child(icon(look, glyph, look.color(ink)))
         .child(words::get(said))
         .on_click(move |_, _, cx| customise.update(cx, |this, cx| this.set_field(block, name, Value::Bool(!on), cx)));
@@ -133,13 +133,13 @@ fn hues(customise: &Entity<Customise>, block: &'static str, name: &'static str, 
         let colour = look.color_named(hue).unwrap_or_else(|_| look.unknown_marker());
         let customise = customise.clone();
         let next = if picked { Value::Null } else { Value::String(hue.clone()) };
-        let swatch = div()
-            .id(id(hue, name))
+        let swatch = super::kit::interactive(div().id(id(hue, name)), look)
             .flex_none()
             .size(look.length(token::SPACE_4))
             .rounded(look.length(token::SPACE_4))
             .bg(colour)
             .cursor_pointer()
+            .hover({ let edge = look.length(token::BORDER_WIDTH); move |style| style.border_color(ring).border(edge) })
             .when(picked, |one| one.border(look.length(token::BORDER_WIDTH) * 2.).border_color(ring))
             .tooltip(tip(said))
             .on_click(move |_, _, cx| customise.update(cx, |this, cx| this.set_field(block, name, next.clone(), cx)));
@@ -157,8 +157,7 @@ fn choices_of(customise: &Entity<Customise>, block: &'static str, name: &'static
         let next: Vec<Value> = choices.iter().filter(|one| if *one == choice { !on } else { held.contains(&one.as_str()) }).map(|one| Value::String(one.clone())).collect();
         let customise = customise.clone();
         let ink = look.color(if on { token::ACCENT } else { token::FG_SUBTLE });
-        let chip = div()
-            .id(id(choice, name))
+        let chip = super::kit::interactive(div().id(id(choice, name)), look)
             .flex()
             .items_center()
             .justify_center()
@@ -167,6 +166,7 @@ fn choices_of(customise: &Entity<Customise>, block: &'static str, name: &'static
             .border(look.length(token::BORDER_WIDTH))
             .border_color(look.color(if on { token::ACCENT } else { token::BORDER_SUBTLE }))
             .cursor_pointer()
+            .hover({ let hover = look.color(token::BG_HOVER); move |style| style.bg(hover) })
             .child(icon(look, choice, ink))
             .tooltip(tip(said))
             .on_click(move |_, _, cx| customise.update(cx, |this, cx| this.set_field(block, name, Value::Array(next.clone()), cx)));

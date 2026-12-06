@@ -313,6 +313,12 @@ impl Render for Shell {
             .id("armada-shell")
             .key_context(CONTEXT)
             .track_focus(&self.focus)
+            .when(on || self.customise.read(cx).picked_part().is_some(), |root| root.on_key_down(|event, window, cx| {
+                if event.keystroke.key == "tab" {
+                    if event.keystroke.modifiers.shift { window.focus_prev(cx); } else { window.focus_next(cx); }
+                    cx.stop_propagation();
+                }
+            }))
             .size_full()
             .flex()
             .flex_col()

@@ -12,6 +12,7 @@ mod ask;
 #[allow(dead_code)]
 mod assets;
 mod button_row;
+mod capture;
 mod cards;
 mod customise;
 mod feed;
@@ -58,7 +59,7 @@ pub fn run() {
         let opened = cx.open_window(options, |window, cx| {
             // Held at launch, the recovery key opens on the defaults and keeps his own setup aside.
             let safe = shell::launch_key_held(&window.modifiers(), &prefs::get().recovery.launch_key);
-            let store = Store::at(Reach::Everywhere);
+            let store = if capture::requested() { None } else { Store::at(Reach::Everywhere) };
             let (mine, unread) = store.as_ref().map(Store::read).unwrap_or_else(|| (Setup::shipped(), Default::default()));
             let (setup, held) = if safe { (Setup::shipped(), Some(mine)) } else { (mine, None) };
             let customise = cx.new(|cx| {
@@ -94,6 +95,11 @@ pub fn run() {
             }
         })
         .detach();
+        if let Some(handle) = opened.ok().filter(|_| capture::requested()) {
+            cx.defer(move |cx| {
+                let _ = cx.update_window(handle.into(), |_, window, cx| capture::save(window, cx));
+            });
+        }
         cx.activate(true);
     });
 }

@@ -74,7 +74,7 @@ ring_after_ms = 150
 # The Colour popover: its swatches, the custom picker's square and hue strip, and the knob on each.
 [colour]
 swatch = 26.0
-sv_width = 220.0
+sv_width = 328.0
 sv_height = 140.0
 hue_height = 12.0
 knob = 12.0

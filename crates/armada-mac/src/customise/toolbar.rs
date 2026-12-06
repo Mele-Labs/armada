@@ -185,18 +185,21 @@ fn tool(
 ) -> AnyElement {
     let hover = look.color(token::BG_HOVER);
     let customise = customise.clone();
-    let button = div()
-        .id(id)
+    let button = super::kit::interactive(div().id(id), look)
         .flex()
         .flex_none()
         .items_center()
         .justify_center()
-        .size(look.length(token::H_CONTROL_SM))
+        .h(look.length(token::H_CONTROL_LG))
+        .min_w(look.length(token::H_CONTROL_LG))
+        .when(id == "pick-done", |button| button.gap(look.length(token::SPACE_1))
+            .px(look.length(token::SPACE_2)).text_color(look.color(token::ACCENT)))
         .rounded(look.length(token::RADIUS_MD))
         .cursor_pointer()
         .when(lit, |button| button.bg(look.color(token::ACCENT_FAINT)))
         .hover(move |style| style.bg(hover))
         .child(face)
+        .when(id == "pick-done", |button| button.child(words::get(word)))
         .tooltip(tip(words::get(tooltip)))
         .on_click(move |_: &ClickEvent, window, cx| {
             cx.stop_propagation();
@@ -214,14 +217,16 @@ fn toolbar(customise: &Entity<Customise>, look: &Look, cx: &App) -> Vec<AnyEleme
     let Some(spot) = this.picking().spots.borrow().get(part.block).copied() else { return Vec::new() };
     let pick = &prefs::get().pick;
     let gap = px(pick.gap);
-    let pill_h = look.length(token::H_CONTROL_SM) + look.length(token::SPACE_1) * 2. + look.length(token::BORDER_WIDTH) * 2.;
+    let pill_h = look.length(token::H_CONTROL_LG) + look.length(token::SPACE_1) * 2. + look.length(token::BORDER_WIDTH) * 2.;
     let above = spot.top() - gap - pill_h >= Pixels::ZERO;
     let (at, anchor, offset) = if above { (spot.top_center(), gpui::Anchor::BottomCenter, -gap) } else { (spot.bottom_center(), gpui::Anchor::TopCenter, gap) };
     let open = picked.bar.as_ref().map(Bar::kind);
     let pill = pill(customise, part, open, this, look);
-    let mut drawn = vec![deferred(anchored().position(at).anchor(anchor).offset(point(Pixels::ZERO, offset)).snap_to_window().child(pill)).with_priority(4).into_any_element()];
+    let mut stack = div().flex().items_start().gap(look.length(token::SPACE_2))
+        .when(above, |stack| stack.flex_col_reverse())
+        .when(!above, |stack| stack.flex_col())
+        .child(pill);
     if let Some(bar) = &picked.bar {
-        let below = if above { gap } else { gap * 2. + pill_h };
         let face = match bar {
             Bar::Rename { input, .. } => rename(customise, input, look),
             Bar::Colour(mixing) => colour::draw(customise, mixing, part, this, look),
@@ -232,7 +237,7 @@ fn toolbar(customise: &Entity<Customise>, look: &Look, cx: &App) -> Vec<AnyEleme
         let framed = surface(look, "pick-bar")
             .key_context(BAR)
             .rounded(look.length(token::RADIUS_LG))
-            .p(look.length(token::SPACE_2))
+            .p(look.length(token::SPACE_3))
             .items_start()
             .on_action(move |_: &CloseBar, window, cx| closing.update(cx, |this, cx| this.close_bar_focus(window, cx)))
             .on_action(move |_: &SendNote, window, cx| sending.update(cx, |this, cx| this.send_note(window, cx)))
@@ -242,22 +247,26 @@ fn toolbar(customise: &Entity<Customise>, look: &Look, cx: &App) -> Vec<AnyEleme
             BarKind::Colour => "colour.title",
             BarKind::Note => "ask.title",
         });
-        drawn.push(deferred(anchored().position(spot.bottom_center()).anchor(gpui::Anchor::TopCenter).offset(point(Pixels::ZERO, below)).snap_to_window().child(labelled(framed, Role::Dialog, name))).with_priority(4).into_any_element());
+        stack = stack.child(labelled(framed, Role::Dialog, name));
     }
-    drawn
+    vec![deferred(anchored().position(at).anchor(anchor).offset(point(Pixels::ZERO, offset))
+        .snap_to_window_with_margin(look.length(token::SPACE_2)).child(stack)).with_priority(4).into_any_element()]
 }
 
 /// The toolbar: the part's name, then Rename, Colour, Hide, Fields and Ask, then Done.
 fn pill(customise: &Entity<Customise>, part: &Part, open: Option<BarKind>, this: &Customise, look: &Look) -> AnyElement {
-    let muted = look.color(token::FG_MUTED);
+    let muted = look.color(token::FG_DEFAULT);
     let ink = look.color(token::FG_DEFAULT);
-    let name = div().max_w(look.length(token::SPACE_12) * 2.).truncate().px(look.length(token::SPACE_2)).text_color(muted).child(SharedString::from(part.word(this)));
+    let name = div().max_w(look.length(token::SPACE_12) * 2.).truncate().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).px(look.length(token::SPACE_3)).text_color(muted).child(SharedString::from(part.word(this)));
     let mut tools = vec![name.into_any_element()];
     tools.push(tool(customise, look, "pick-rename", icon(look, "pencil", ink).into_any_element(), "pick.rename", "pick.rename", open == Some(BarKind::Rename), |this, window, cx| this.open_bar(BarKind::Rename, window, cx)));
     if part.colour {
-        let dot = look.colour_of(this.part_colour(part.block)).unwrap_or(look.color(token::BORDER_STRONG));
+        let dot = look.colour_of(part.colour_key(this)).unwrap_or(look.color(token::BORDER_STRONG));
         let face = div().size(look.length(token::SPACE_3)).rounded(look.length(token::H_CONTROL_SM)).bg(dot).border(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_DEFAULT));
         tools.push(tool(customise, look, "pick-colour", face.into_any_element(), "pick.colour", "pick.colour", open == Some(BarKind::Colour), |this, window, cx| this.open_bar(BarKind::Colour, window, cx)));
+    }
+    if this.part_colour(part.block).starts_with('#') {
+        tools.push(colour::custom_chip(look));
     }
     if part.hide {
         let hidden = this.is_hidden(part.home, part.block);
@@ -273,7 +282,7 @@ fn pill(customise: &Entity<Customise>, part: &Part, open: Option<BarKind>, this:
     let pill = surface(look, "pick-toolbar")
         .key_context(TOOLBAR)
         .track_focus(&this.picking().focus)
-        .rounded(look.length(token::H_CONTROL_SM))
+        .rounded(look.length(token::RADIUS_LG))
         .on_action(move |_: &RenamePart, window, cx| renaming.update(cx, |this, cx| this.open_bar(BarKind::Rename, window, cx)))
         .on_action(move |_: &ColourPart, window, cx| colouring.update(cx, |this, cx| this.open_bar(BarKind::Colour, window, cx)))
         .on_action(move |_: &HidePart, window, cx| hiding.update(cx, |this, cx| this.hide_part(window, cx)))
@@ -295,8 +304,7 @@ fn rename(customise: &Entity<Customise>, input: &Entity<InputState>, look: &Look
         .bg(look.color(token::BG_BASE))
         .child(Input::new(input).appearance(false));
     let saving = customise.clone();
-    let save = div()
-        .id("pick-rename-save")
+    let save = super::kit::interactive(div().id("pick-rename-save"), look)
         .flex()
         .items_center()
         .h(look.length(token::H_CONTROL_SM))
@@ -306,6 +314,7 @@ fn rename(customise: &Entity<Customise>, input: &Entity<InputState>, look: &Look
         .text_color(look.color(token::FG_INVERSE))
         .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
         .cursor_pointer()
+        .hover({ let hover = look.color(token::ACCENT_HOVER); move |style| style.bg(hover) })
         .child(words::get("rename.save"))
         .tooltip(tip(words::get("rename.save_tip")))
         .on_click(move |_, window, cx| {
