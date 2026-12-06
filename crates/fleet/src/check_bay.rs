@@ -6,8 +6,9 @@
 //! `check_bay:` Commands. While it is on, a Job is refused builds in its own slot
 //! ([`Fleet::bay_refused`]), so the bay's run is the one compile a change gets before its tests.
 //!
-//! **One car at a time per repository**, behind every Check a Drone waits on. A newer push of a Job
-//! replaces its car still queued, and a car is timed from the push it carries to the verdict.
+//! **One car at a time per repository**, behind every Check a Drone waits on. A newer push of a Job's
+//! branch replaces that branch's car still queued, so a Job that works in two slots on two branches has
+//! a car for each, and a car is timed from the push it carries to the verdict.
 //! The worktree is always at the same path, so a car rebuilds only what differs from the last.
 
 use std::collections::BTreeMap;
@@ -57,11 +58,12 @@ pub struct CheckBay {
 }
 
 impl CheckBay {
-    /// A push of `car.job` in `repository`. Replaces the Job's car still queued.
+    /// A push of `car.branch` by `car.job` in `repository`. Replaces that branch's car still queued: the
+    /// Job's cars on its other branches stay. A push that named no branch is a line of its own.
     pub fn asked(&self, repository: &str, car: Car) {
         let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
         let line = lines.entry(repository.to_string()).or_default();
-        match line.queued.iter_mut().find(|one| one.job == car.job) {
+        match line.queued.iter_mut().find(|one| one.job == car.job && one.branch == car.branch) {
             Some(older) => *older = car,
             None => line.queued.push(car),
         }
@@ -109,14 +111,18 @@ pub enum Verdict {
     Failed { command: String, tail: String },
 }
 
-/// What the Job is told of its car at the commit whose first seven characters are `sha7`, `took` after
-/// its push was heard.
-pub fn bay_said(sha7: &str, took: Duration, verdict: &Verdict) -> String {
+/// What the Job is told of its car at the commit whose first seven characters are `sha7`, on `branch`
+/// where the push named one, `took` after its push was heard.
+pub fn bay_said(sha7: &str, branch: Option<&str>, took: Duration, verdict: &Verdict) -> String {
     let took = spoken(took);
+    let at = match branch {
+        Some(branch) => format!("{sha7} on {branch}"),
+        None => sha7.to_string(),
+    };
     match verdict {
-        Verdict::Passed => format!("Check bay passed at {sha7}, {took} after the push."),
+        Verdict::Passed => format!("Check bay passed at {at}, {took} after the push."),
         Verdict::Errors(errors) => {
-            let mut said = format!("Check bay failed at {sha7}, {took} after the push:");
+            let mut said = format!("Check bay failed at {at}, {took} after the push:");
             for error in errors.iter().take(LISTED) {
                 let at = match error.line {
                     Some(line) => format!("{}:{line}", error.path),
@@ -131,7 +137,7 @@ pub fn bay_said(sha7: &str, took: Duration, verdict: &Verdict) -> String {
             said
         }
         Verdict::Failed { command, tail } => format!(
-            "Check bay failed at {sha7}, {took} after the push: `{command}` named no error with a file and line. \
+            "Check bay failed at {at}, {took} after the push: `{command}` named no error with a file and line. \
              Its last lines:\n```\n{}\n```",
             tail.trim_end()
         ),
@@ -168,8 +174,20 @@ impl Fleet {
         if !self.bay_on(repository) {
             return;
         }
-        let car = Car { job: session.id.clone(), worktree: self.worktree_of(&session.cwd), branch, heard: Instant::now() };
-        self.check_bay().asked(repository, car);
+        let worktree = self.slot_on(repository, &session.id, branch.as_deref()).unwrap_or_else(|| self.worktree_of(&session.cwd));
+        self.check_bay().asked(repository, Car { job: session.id.clone(), worktree, branch, heard: Instant::now() });
+    }
+
+    /// The slot the Job holds that has `branch` checked out. **A Job holds more than the slot its `cwd`
+    /// names**, so a push of a branch worked in another slot is read there and not in the first.
+    fn slot_on(&self, repository: &str, job: &str, branch: Option<&str>) -> Option<String> {
+        let branch = branch?;
+        let served = self.repositories().serving(repository)?;
+        let root = served.root().trim_end_matches('/');
+        crate::slot_holders::slots_of(&served, job)
+            .into_iter()
+            .map(|slot| adapter_traits::slot_path(root, slot))
+            .find(|at| adapters::leasing::checked_out(Path::new(at)).as_deref() == Some(branch))
     }
 
     /// A shell line of a Job that builds in place, refused while the bay is on for its repository.
@@ -256,12 +274,13 @@ impl Fleet {
         let took = car.heard.elapsed();
         self.said(Level::Info, "the Check bay checked a car", &id, [
             ("job", FieldValue::Str(car.job.clone())),
+            ("branch", FieldValue::Str(car.branch.clone().unwrap_or_default())),
             ("commit", FieldValue::Str(short(&sha))),
             ("passed", FieldValue::Bool(verdict == Verdict::Passed)),
             ("waited_ms", FieldValue::Int(i64::try_from(waited.as_millis()).unwrap_or(i64::MAX))),
             ("took_ms", FieldValue::Int(i64::try_from(took.as_millis()).unwrap_or(i64::MAX))),
         ]);
-        let said = bay_said(&short(&sha), took, &verdict);
+        let said = bay_said(&short(&sha), car.branch.as_deref(), took, &verdict);
         // A pass asks nothing of the Job; errors do.
         let _ = if verdict == Verdict::Passed {
             self.told_informing_by_fleet(&car.job, &said, ipc::Notice::CheckBay).await
