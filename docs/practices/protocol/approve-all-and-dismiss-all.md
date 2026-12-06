@@ -7,7 +7,7 @@ On 19 Nov 2026 he removed Approve all and Dismiss all, so the review sheet answe
 `docs/concepts/artifact.md`, *Several at once*.
 **Additive only**: two operations, two routes and their body and answer types. No field of an existing type, no event kind and no error kind is new.
 Bridge's half was `classic-final:packages/protocol/src/job-artifacts.ts`, written by hand.
-Classic did not call them.
+The Electron Bridge did not call them.
 Native's review sheet calls them with one item each: A answers the chosen ask and D dismisses it.
 
 | Where | Side | Carries |

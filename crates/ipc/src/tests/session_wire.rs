@@ -40,6 +40,7 @@ pub(super) fn a_record() -> SessionRecord {
         so_far: None,
         standing: None,
         held_until: None,
+        pace_held: None,
         snoozed_until: None,
         prioritised: false,
         context_breakdown: None,

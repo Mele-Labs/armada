@@ -214,12 +214,19 @@ impl JobView {
             return false;
         }
         let input = panel.search.input.clone();
+        // A folded list holds the search, so the search opens it.
+        let over = panel.tab != PullTab::Files || !panel.list_beside.get();
         // Where the list stands over the files, its head scrolls with them, so the body goes back to its top.
         if panel.tab == PullTab::Files && !panel.list_beside.get() {
             panel.scroll.set_offset(point(panel.scroll.offset().x, px(0.)));
         }
         if panel.tab != PullTab::Files {
             self.pull_tab(PullTab::Files, window, cx);
+        }
+        if over {
+            if let Some(panel) = self.pull_panel_mut() {
+                panel.list_open = true;
+            }
         }
         input.update(cx, |input, cx| input.focus(window, cx));
         cx.notify();

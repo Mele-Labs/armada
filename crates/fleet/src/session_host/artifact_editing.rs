@@ -14,7 +14,7 @@ use store::{AttachmentState, Holder, KeptOwnerRevision};
 
 use super::documents::{folder_of, keep, revisions_named};
 use super::drafting::{DRAFT_PREFIX, DRAFT_ROW, PR_DRAFT, PR_DRAFT_TEXT};
-use super::page_words::words_changed;
+use super::page_words::{ticks_changed, words_changed};
 use super::sketching::titled_folder;
 use crate::daemon::Fleet;
 
@@ -150,17 +150,21 @@ impl Fleet {
             .ok_or_else(|| self.unkept("the revision he edited could not be read"))?;
         let number = artifact.revisions.len() as u32;
         let changes = words_changed(&base, &html, number).map_err(|why| self.hosted_refusal(EDIT_NOT_WORDS, &why))?;
-        if changes.is_empty() {
+        let ticked = ticks_changed(&base, &html);
+        if changes.is_empty() && !ticked {
             return Ok(());
         }
-        let lines: Vec<String> =
-            changes.iter().map(|one| format!("- {}: \"{}\" → \"{}\"", one.section, quoted(&one.old), quoted(&one.new))).collect();
-        let then = format!("The page at {} holds his words. Build on them.", super::documents::shown_page(&path));
-        self.told_of_edit(id, edited_told(&artifact.title, number + 1, &lines, &then)).await?;
+        // A tick is his and is read from the page, so a save that only ticks sends the job nothing.
+        if !changes.is_empty() {
+            let lines: Vec<String> =
+                changes.iter().map(|one| format!("- {}: \"{}\" → \"{}\"", one.section, quoted(&one.old), quoted(&one.new))).collect();
+            let then = format!("The page at {} holds his words. Build on them.", super::documents::shown_page(&path));
+            self.told_of_edit(id, edited_told(&artifact.title, number + 1, &lines, &then)).await?;
+        }
         let kept = self
             .page_rewritten(id, &path, written.clone(), &html)
             .await
-            .ok_or_else(|| self.unkept("his Edit was sent to the job, and his page could not be written"))?;
+            .ok_or_else(|| self.unkept(if changes.is_empty() { "his tick was not kept" } else { "his Edit was sent to the job, and his page could not be written" }))?;
         self.his_revision(id, &path, kept.len() as u32).await?;
         // Problems with its sketches were the agent's to hear about on its own revision, and his Edit changed none.
         let home = self.page_home(id, &path);

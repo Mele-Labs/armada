@@ -1,6 +1,7 @@
 //! The servers a hosted job's process has connected, read and acted on through
 //! the control lines its input takes. The CLI pushes no line when a server's
 //! state changes, so the state is read by asking.
+//! The interrupt that cuts a running turn off is one of these lines too.
 //!
 //! **Bytes enter through `ipc::decode`**, for `crate::transcript`'s reason.
 
@@ -112,6 +113,7 @@ enum Asked<'a> {
     McpSetServers {
         servers: &'a BTreeMap<String, McpConfig>,
     },
+    Interrupt,
 }
 
 /// The line that asks `asked` of a process, with no newline.
@@ -126,6 +128,13 @@ pub fn mcp_request(request_id: &str, asked: McpRequest<'_>) -> String {
     };
     ipc::encode(&Asking { kind: "control_request", request_id, request })
         .expect("strings and a flag always encode")
+}
+
+/// The line that cuts the running turn off, as Esc does in the CLI: the process and its background
+/// work keep running, and input written behind the turn is the next turn. With no newline.
+pub fn interrupt_request(request_id: &str) -> String {
+    ipc::encode(&Asking { kind: "control_request", request_id, request: Asked::Interrupt })
+        .expect("a string always encodes")
 }
 
 #[derive(Deserialize)]

@@ -327,7 +327,13 @@ pub fn closing(plan: &KeptPlan, kept: &[KeptGate], seen: &[Seen]) -> Vec<KeptGat
         if kept.iter().chain(&closed).any(|one| one.gate == word && one.source == fact.source) {
             continue;
         }
-        if let Some(group) = gated.into_iter().find(|group| !is_closed(&closed, &group.id, word)) {
+        // **A fact from before this version closes no group the version added**: that gate was not open when
+        // it was given, so an old Keep never closes a new preview group (bug armada-4oty).
+        let added_since = |group: &str| {
+            fact.at.as_str() < plan.recorded_at.as_str()
+                && plan.changes.as_ref().is_some_and(|changes| changes.iter().any(|one| one.kind == "added" && one.id == group))
+        };
+        if let Some(group) = gated.into_iter().find(|group| !is_closed(&closed, &group.id, word) && !added_since(&group.id)) {
             closed.push(row(&closed, &group.id));
         }
     }

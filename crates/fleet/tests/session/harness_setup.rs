@@ -11,9 +11,9 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use adapter_traits::Secret;
-use adapters::{CodexProxy, HostedHarness};
+use adapters::{CodexProxy, CodexReading, HostedHarness};
 use api::{Refusal, Settings};
-use ipc::{HarnessProxy, HarnessSetup, HarnessSignedIn, InstallHarness, SignInHarness};
+use ipc::{HarnessProxy, HarnessSetup, HarnessSignedIn, InstallHarness, PlanWindow, RingBand, SignInHarness};
 
 use fleet::harness_setup::{ProxyKeys, SetupRun};
 use fleet::test_support::tmp::TempDir;
@@ -227,4 +227,44 @@ async fn a_refused_key_is_not_kept_and_the_account_sign_in_forgets_a_proxy() {
     assert!(rig.stand_in.codex_proxy.lock().unwrap().is_none());
     assert_eq!(rig.fleet.harness_setup().proxy(), None);
     assert_eq!(now(&rig).why, None);
+}
+
+/// Whether the models Fleet serves name Codex as a harness a Job may run on.
+fn models_say_installed(rig: &Rig) -> bool {
+    rig.fleet.models_now().runs_on.iter().find(|one| one.name == codex()).expect("Codex's models").installed
+}
+
+#[tokio::test]
+async fn a_codex_installed_outside_armada_is_found_when_the_models_or_the_row_are_read() {
+    for read_by_models in [true, false] {
+        let rig = rig();
+        let home = TempDir::new();
+        let bin = planted(&rig, &home);
+        let read = |rig: &Rig| if read_by_models { models_say_installed(rig) } else { now(rig).installed };
+        assert!(!read(&rig), "nothing on the PATH yet");
+
+        let at = script(&Path::new(&bin).join("codex"), "exit 0");
+        assert!(read(&rig), "put on the PATH by something other than Fleet's install");
+        assert_eq!(rig.stand_in.codex.lock().unwrap().as_deref(), Some(at.as_str()));
+        assert!(now(&rig).installed && models_say_installed(&rig));
+    }
+}
+
+#[tokio::test]
+async fn an_account_sign_in_reads_codexs_windows_once_without_waiting_for_a_turn() {
+    let rig = rig();
+    let home = TempDir::new();
+    let bin = planted(&rig, &home);
+    rig.fleet.hosts().processes().codex_installed_at(script(&Path::new(&bin).join("codex"), "exit 0"));
+    *rig.stand_in.codex_reading.lock().unwrap() = Some(CodexReading {
+        windows: vec![PlanWindow { kind: "five_hour".into(), percent_used: 42, resets_at: None, band: RingBand::default() }],
+        context: None,
+    });
+    assert!(rig.fleet.hosts().plan_usage().harnesses.is_empty());
+
+    Arc::clone(&rig.fleet).sign_in_harness(SignInHarness { harness: codex(), proxy: None }).await.expect("pressed");
+
+    eventually(|| async { rig.fleet.hosts().plan_usage().harnesses.first().is_some_and(|row| row.read_at.is_some()) }).await;
+    let rows = rig.fleet.hosts().plan_usage().harnesses;
+    assert_eq!(rows[0].windows.iter().map(|one| (one.kind.as_str(), one.percent_used)).collect::<Vec<_>>(), [("five_hour", 42)]);
 }

@@ -165,11 +165,37 @@ fn a_play_that_logs_why_it_stopped_ends_on_that_why() {
 #[test]
 fn the_row_carries_the_first_walks_pictures_and_fails_at_the_first_walk_that_did_not_play() {
     let shot = |say: &str| ipc::WalkShot { say: say.into(), picture: format!("/{say}.png") };
-    let both = after_plays([("sidebar".to_string(), Ok(vec![shot("one")])), ("footer".to_string(), Ok(vec![shot("two")]))]);
-    assert_eq!(both.map(|shots| shots.into_iter().map(|shot| shot.say).collect::<Vec<_>>()), Ok(vec!["one".to_string()]));
+    let both = after_plays([("sidebar".to_string(), Ok(vec![shot("one")])), ("footer".to_string(), Ok(vec![shot("two")]))], &[]);
+    assert_eq!(both.map(|pictures| pictures.shots.into_iter().map(|shot| shot.say).collect::<Vec<_>>()), Ok(vec!["one".to_string()]));
 
-    let failed = after_plays([("sidebar".to_string(), Ok(vec![shot("one")])), ("footer".to_string(), Err(STEP.to_string()))]);
+    let failed = after_plays([("sidebar".to_string(), Ok(vec![shot("one")])), ("footer".to_string(), Err(STEP.to_string()))], &[]);
     assert_eq!(failed.map(|_| ()), Err(format!("the walk footer did not play: {STEP}")));
+}
+
+#[test]
+fn every_takes_pictures_are_kept_under_its_name_in_the_takes_order() {
+    let shot = |say: &str| ipc::WalkShot { say: say.into(), picture: format!("/{say}.png") };
+    let takes = [("Week bar".to_string(), "week-bar".to_string()), ("Week curve".to_string(), "week-curve".to_string())];
+    let plays = [
+        ("week-bar".to_string(), Ok(vec![shot("bar one"), shot("bar two")])),
+        ("week-curve".to_string(), Ok(vec![shot("curve one")])),
+    ];
+    let pictures = after_plays(plays, &takes).expect("both played");
+    let says = |shots: &[ipc::WalkShot]| shots.iter().map(|shot| shot.say.as_str()).collect::<Vec<_>>().join(",");
+    assert_eq!(says(&pictures.shots), "bar one,bar two", "the first walk's, as native's card draws them");
+    let named: Vec<(&str, String)> = pictures.take_shots.iter().map(|take| (take.take.as_str(), says(&take.shots))).collect();
+    assert_eq!(named, [("Week bar", "bar one,bar two".to_string()), ("Week curve", "curve one".to_string())]);
+}
+
+#[test]
+fn a_take_that_is_the_walk_shown_keeps_the_pictures_of_the_one_play_and_no_pictures_leave_no_takes() {
+    let shot = |say: &str| ipc::WalkShot { say: say.into(), picture: format!("/{say}.png") };
+    let takes = [("Shown".to_string(), "sidebar".to_string()), ("Other".to_string(), "footer".to_string())];
+    let pictures = after_plays([("sidebar".to_string(), Ok(vec![shot("one")])), ("footer".to_string(), Ok(vec![shot("two")]))], &takes).expect("played");
+    assert_eq!(pictures.take_shots.iter().map(|take| (take.take.as_str(), take.shots[0].say.as_str())).collect::<Vec<_>>(), [("Shown", "one"), ("Other", "two")]);
+
+    let none = after_plays([("sidebar".to_string(), Ok(Vec::new())), ("footer".to_string(), Ok(Vec::new()))], &takes).expect("played");
+    assert!(none.take_shots.is_empty(), "an app with no headless play draws no empty headings: {none:?}");
 }
 
 #[test]

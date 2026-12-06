@@ -413,6 +413,7 @@ async fn a_walk_builds_step_picture_is_read_back_and_nothing_beside_it_is() {
     let other = rig.start().await;
     let first = planted(&rig, "walk-shot-1.png", "\u{89}PNG one");
     let second = planted(&rig, "walk-shot-2.png", "\u{89}PNG two");
+    let take = planted(&rig, "walk-shot-take.png", "\u{89}PNG a take's");
     let beside = planted(&rig, "walk-shot-beside.png", "\u{89}PNG not a step");
     let shot = |path: &PathBuf, say: &str| WalkShot { say: say.into(), picture: path.to_str().unwrap().into() };
     let build = WalkBuild {
@@ -421,6 +422,7 @@ async fn a_walk_builds_step_picture_is_read_back_and_nothing_beside_it_is() {
         at: Instant::carried("2026-12-04T09:00:00.000Z"),
         why: None,
         shots: vec![shot(&first, "The band"), shot(&second, "The chip")],
+        take_shots: vec![ipc::TakeShots { take: "Week bar".into(), shots: vec![shot(&take, "The bar")] }],
         noted: None,
     };
     let window = SessionRow::Window {
@@ -443,10 +445,14 @@ async fn a_walk_builds_step_picture_is_read_back_and_nothing_beside_it_is() {
         read(&id, &second).await.unwrap(),
         ShownFile::Picture { media_type: "image/png".into(), bytes: "\u{89}PNG two".as_bytes().to_vec() }
     );
+    assert_eq!(
+        read(&id, &take).await.unwrap(),
+        ShownFile::Picture { media_type: "image/png".into(), bytes: "\u{89}PNG a take's".as_bytes().to_vec() }
+    );
     for refused in [read(&id, &beside).await, read(&other, &first).await] {
         assert!(matches!(&refused, Err(Refusal::NotFound(why)) if why.code == "fleet.shown_file_not_shown"), "{refused:?}");
     }
-    for path in [&first, &second, &beside] {
+    for path in [&first, &second, &take, &beside] {
         std::fs::remove_file(path).ok();
     }
 }

@@ -36,7 +36,7 @@ use ipc::{SessionRow, WalkBuild, WalkBuildState};
 
 use crate::approved_looks::tail_of;
 use crate::daemon::Fleet;
-use crate::walk_plays::{after_plays, failed_told, Play, Stopped};
+use crate::walk_plays::{after_plays, failed_told, Pictures, Play, Stopped};
 
 /// Under Fleet's support folder: `<repository key>/trees/<job>` and `<repository key>/bins/<commit>`.
 pub const DIR: &str = "walk-builds";
@@ -275,6 +275,11 @@ pub fn walk_names(url: &str, takes: &[ipc::WindowTake]) -> Vec<String> {
     std::iter::once(url).chain(takes.iter().map(|take| take.url.as_str())).filter_map(crate::native_walks::walk_name).map(str::to_string).collect()
 }
 
+/// Each take's name paired with its walk, as `native_walks` pairs them for the bar's takes dropdown.
+fn takes_of(takes: &[ipc::WindowTake]) -> Vec<(String, String)> {
+    takes.iter().filter_map(|take| crate::native_walks::walk_name(&take.url).map(|walk| (take.name.clone(), walk.to_string()))).collect()
+}
+
 impl Fleet {
     /// Where the Job's commit is and where its repository's builds are kept, or why it has none:
     /// **committed work only**, so a Job that holds no slot has no commit of its own. **The commit is
@@ -337,15 +342,15 @@ impl Fleet {
                 // His build is linked in as the build of `commit`, so the ask builds nothing and only plays the walk.
                 let his = self.walk_in_his_build(&place, &commit, url).await;
                 if his && place.walks.shots().is_none() {
-                    return (WalkBuild { state: WalkBuildState::Ready, commit, at: self.instant(), why: None, shots: Vec::new(), noted: None }, None);
+                    return (WalkBuild { state: WalkBuildState::Ready, commit, at: self.instant(), why: None, shots: Vec::new(), take_shots: Vec::new(), noted: None }, None);
                 }
-                let build = WalkBuild { state: WalkBuildState::Building, commit: commit.clone(), at: self.instant(), why: None, shots: Vec::new(), noted: None };
+                let build = WalkBuild { state: WalkBuildState::Building, commit: commit.clone(), at: self.instant(), why: None, shots: Vec::new(), take_shots: Vec::new(), noted: None };
                 (build, Some(Ask { session: session.to_string(), url: url.to_string(), commit, place, answer: None }))
             }
             Err(why) => {
                 let text = format!("Your native walk {url} cannot be built: {why}. The person is not asked about it until it builds.");
                 self.walk_builds().owed(session, text, ipc::Notice::WalkFailed);
-                (WalkBuild { state: WalkBuildState::Failed, commit: String::new(), at: self.instant(), why: Some(why), shots: Vec::new(), noted: None }, None)
+                (WalkBuild { state: WalkBuildState::Failed, commit: String::new(), at: self.instant(), why: Some(why), shots: Vec::new(), take_shots: Vec::new(), noted: None }, None)
             }
         }
     }
@@ -448,7 +453,7 @@ impl Fleet {
                 }
                 continue;
             }
-            let building = WalkBuild { state: WalkBuildState::Building, commit: head.clone(), at: self.instant(), why: None, shots: Vec::new(), noted: settled };
+            let building = WalkBuild { state: WalkBuildState::Building, commit: head.clone(), at: self.instant(), why: None, shots: Vec::new(), take_shots: Vec::new(), noted: settled };
             if self.walk_build_set(session, &url, None, building).await {
                 self.walk_builds().asked(Ask { session: session.to_string(), url, commit: head.clone(), place: place.clone(), answer: None });
             }
@@ -516,7 +521,7 @@ impl Fleet {
     /// A walk that has gone, or moved to a newer commit, since it was asked for is not built. **A walk
     /// that does not play is Failed, never Ready**, and the Job is told which and where it stopped.
     pub async fn walk_built(self: &Arc<Self>, ask: &Ask) {
-        let Some((SessionRow::Window { build: Some(held), .. }, names)) = self.walk_row_of(&ask.session, &ask.url).await else { return };
+        let Some((SessionRow::Window { build: Some(held), variations, .. }, names)) = self.walk_row_of(&ask.session, &ask.url).await else { return };
         if held.commit != ask.commit || held.state != WalkBuildState::Building {
             return;
         }
@@ -546,15 +551,15 @@ impl Fleet {
                         break;
                     }
                 }
-                after_plays(plays).map_err(|why| (why, Stopped::Play))
+                after_plays(plays, &takes_of(&variations)).map_err(|why| (why, Stopped::Play))
             }
             Err(why) => Err((why, Stopped::Build)),
         };
-        let (state, why, shots) = match &played {
-            Ok(shots) => (WalkBuildState::Ready, None, shots.clone()),
-            Err((why, _)) => (WalkBuildState::Failed, Some(why.clone()), Vec::new()),
+        let (state, why, Pictures { shots, take_shots }) = match &played {
+            Ok(pictures) => (WalkBuildState::Ready, None, pictures.clone()),
+            Err((why, _)) => (WalkBuildState::Failed, Some(why.clone()), Pictures::default()),
         };
-        let build = WalkBuild { state, commit: ask.commit.clone(), at: self.instant(), why, shots, noted: None };
+        let build = WalkBuild { state, commit: ask.commit.clone(), at: self.instant(), why, shots, take_shots, noted: None };
         if !self.walk_build_set(&ask.session, &ask.url, Some(&ask.commit), build).await {
             return;
         }

@@ -8,8 +8,8 @@
 
 This document exists so "Bridge" has one stable, correct link target, not to duplicate journey content.
 Bridge is a shell rather than a domain concept: it owns the chrome, and the work happens in the journeys that mount inside it.
-**Armada Classic, the Electron Bridge, is deleted** and readable at the tag `classic-final`.
-What the native Bridge is and how it differs from Classic is [Native Bridge](native-bridge.md).
+**The Electron Bridge is deleted** and readable at the tag `classic-final`.
+What the native Bridge is and how it differs from the Electron Bridge is [Native Bridge](native-bridge.md).
 
 ## What it is
 
@@ -51,8 +51,8 @@ Run and edit a Manifest reads a project's Checks and Commands, runs any one of t
 
 ## Top-level shell
 
-**This section is the shell Armada Classic drew.**
-The native Bridge keeps its places and keys, and where it departs is [Native Bridge](native-bridge.md), *Where native departs from Armada Classic*.
+**This section is the shell the Electron Bridge drew.**
+The native Bridge keeps its places and keys, and where it departs is [Native Bridge](native-bridge.md), *Where native departs from the Electron Bridge*.
 
 Bridge's shell is a **title row** across the top and, beneath it, a **full-width window** where the journeys mount.
 There is no left column and no rail: the places a person moves between are the title row's tabs and, under System, a strip of pages.

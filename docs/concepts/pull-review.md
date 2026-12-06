@@ -422,7 +422,7 @@ The wire is [the owner's notes on a pull request's lines](../practices/protocol/
 
 ## Native Reviews
 
-**Native redesigns Reviews and does not port this tab.** The row for Reviews in [Native Bridge](native-bridge.md), under Where native departs from Armada Classic, owns what the screen draws.
+**Native redesigns Reviews and does not port this tab.** The row for Reviews in [Native Bridge](native-bridge.md), under Where native departs from the Electron Bridge, owns what the screen draws.
 It reads the routes Fleet already serves for the lists, the page, the seen heads and the review, and adds two things on top.
 
 | Native adds | What it does |

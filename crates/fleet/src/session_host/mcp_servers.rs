@@ -80,7 +80,7 @@ pub fn on_wire(servers: Vec<McpServer>) -> Vec<ipc::SessionMcpServer> {
 
 impl super::Hosts {
     /// A control line's request id no other line this Fleet wrote has had.
-    fn next_control(&self) -> String {
+    pub(super) fn next_control(&self) -> String {
         format!("armada-{}", self.minted.fetch_add(1, std::sync::atomic::Ordering::SeqCst))
     }
 }

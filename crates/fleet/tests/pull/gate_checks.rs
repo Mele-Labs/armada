@@ -6,7 +6,9 @@ use ipc::{PlanGate, PlanGroupInput, SessionId, SessionPlanGroup, SessionRecord};
 
 use fleet_support::session_host::{rig_placing, Rig};
 use fleet_support::session_plan::{group, plan, read, recorded, running};
-use fleet::gate_checks::{verdict, Asked, Ended, GateRuns, Verdict};
+use checks_runner::{Attempt, Output};
+use fleet::gate_checks::{ended_of, verdict, Asked, Ended, GateRuns, Verdict};
+use verification::Exit;
 
 const SHA: &str = "1b500c4e9a7d3f20c8b1a64d5e7f0392a1c4b8de";
 
@@ -122,6 +124,38 @@ async fn only_tests_already_red_close_the_gate_and_the_close_names_them() {
     let close = first_group(&rig, &id).await.gate_closed.expect("closed");
     assert_eq!(close.fact, "Checks passed at 1b500c4, 1 already red on main");
     assert_eq!(close.already_red, names(&["tests::a"]));
+}
+
+fn attempt(exit: Exit, stdout: &str, stderr: &str) -> Attempt {
+    Attempt { exit, output: Output { stdout: stdout.into(), stderr: stderr.into(), truncated: false } }
+}
+
+#[test]
+fn a_run_that_names_no_test_did_not_reach_the_tests_and_says_how_it_ended() {
+    let stderr = "   Compiling fleet v0.1.0\nerror[E0425]: cannot find value `x` in this scope\n  --> crates/fleet/src/a.rs:3:5\n\nerror: could not compile `fleet`\n";
+    let ended = ended_of(&attempt(Exit::Code(101), "", stderr));
+    let Ended::NotRun { why } = &ended else { panic!("kept as {ended:?}") };
+    assert!(why.starts_with("it exited 101 before naming a test. Its last lines:\n"), "{why}");
+    assert!(why.ends_with("error: could not compile `fleet`"), "{why}");
+    let Verdict::NotRun { said } = verdict("1b500c4", &ended) else { panic!("not red: the tests were not reached") };
+    assert!(said.starts_with("Checks could not run at 1b500c4: it exited 101"), "{said}");
+
+    let cut = ended_of(&attempt(Exit::TimedOut { after: std::time::Duration::from_secs(900) }, "", ""));
+    assert_eq!(cut, Ended::NotRun { why: "it ran past its budget of 900s, and printed nothing.".into() });
+
+    let named = "        Summary [   1.2s] 3 tests run: 2 passed, 1 failed\n        FAIL [   0.018s] (1/3) fleet tests::b\n";
+    assert_eq!(ended_of(&attempt(Exit::Code(100), named, "")), Ended::Failed { failed: names(&["tests::b"]), red_at_base: Vec::new() });
+}
+
+#[tokio::test]
+async fn a_run_that_did_not_reach_the_tests_keeps_no_red_and_the_gate_stays_open() {
+    let rig = rig_placing(None);
+    let id = with_a_checks_gate(&rig).await;
+    assert!(rig.fleet.gate_check_began(id.as_str(), SHA).await);
+    rig.fleet.gate_checked(id.as_str(), SHA, Ended::NotRun { why: "it exited 101 before naming a test, and printed nothing.".into() }).await;
+    let group = first_group(&rig, &id).await;
+    assert!(group.gate_closed.is_none());
+    assert!(group.gate_checks.is_none(), "neither red nor still running");
 }
 
 #[tokio::test]

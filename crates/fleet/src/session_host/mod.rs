@@ -18,6 +18,8 @@ mod commanding;
 mod started_places;
 mod annotating;
 mod build_turns;
+mod harness_plan;
+pub mod pacing;
 mod note_resolving;
 mod check_marking;
 pub(crate) mod asking;
@@ -144,6 +146,7 @@ mod places;
 mod process;
 pub(crate) mod processes;
 mod running_stop;
+mod sending_now;
 mod system;
 pub(crate) mod proposing;
 pub mod queueing;
@@ -426,12 +429,14 @@ impl Hosts {
 
     /// Take the reading the store kept as the one held, where none is. What is held after, which is a
     /// fresher one where a session reported first.
-    pub fn plan_restored(&self, mut kept: ipc::PlanUsage) -> ipc::PlanUsage {
+    /// The other harnesses' kept rows fill only those signed in now that nothing has read yet.
+    pub fn plan_restored(&self, kept: ipc::PlanUsage) -> ipc::PlanUsage {
         let mut held = self.plan.lock().expect("the reading is not held across a panic");
-        if held.windows.is_empty() {
-            kept.windows = banded(kept.windows);
-            *held = kept;
+        if held.windows.is_empty() && !kept.windows.is_empty() {
+            held.windows = banded(kept.windows);
+            held.read_at = kept.read_at;
         }
+        harness_plan::restored(&mut held.harnesses, kept.harnesses);
         held.clone()
     }
 
@@ -447,10 +452,8 @@ impl Hosts {
         if !windows.is_empty() && held.windows == windows {
             return None;
         }
-        *held = ipc::PlanUsage {
-            windows,
-            read_at: Some(ipc::Instant::carried(at)),
-        };
+        held.windows = windows;
+        held.read_at = Some(ipc::Instant::carried(at));
         Some(held.clone())
     }
 
@@ -642,6 +645,9 @@ pub struct State {
     /// When the turn running now began, by Fleet's clock, for the timeline's account of how long it
     /// took. Set when the process says a turn started and taken when one ends.
     pub turn_began: Option<String>,
+    /// The `turn_began` of the turn Send now wrote an interrupt to, so a second press before it ends
+    /// does not cut off the turn his message starts. In memory.
+    pub interrupted: Option<String>,
     /// The last thing the agent said to the person in the turn running now, so the turn's end can say
     /// how it ended. Cleared when a turn starts. In memory.
     pub said: Option<String>,
@@ -655,6 +661,9 @@ pub struct State {
     pub on_your_words: bool,
     /// The Operator's own session, set when its process is placed.
     pub operator: bool,
+    /// Its process reads words written mid-turn only as its next turn, so his rows stay queued until the
+    /// turn ends. Set when its process is placed.
+    pub words_wait_for_turn_end: bool,
     /// What its tool calls show it doing. In memory.
     pub activity: activity::Activity,
     /// Whether the proposer is reading the request it was dispatched with, and the turns that
@@ -773,11 +782,13 @@ impl State {
             cut_off: Vec::new(),
             reattached_busy: false,
             turn_began: None,
+            interrupted: None,
             said: None,
             carded: false,
             pages: HashMap::new(),
             on_your_words: false,
             operator: false,
+            words_wait_for_turn_end: false,
             activity: activity::Activity::default(),
             proposal: proposing::ProposalState::default(),
             spawns: crate::file_touching::Spawns::default(),

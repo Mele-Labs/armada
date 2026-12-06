@@ -22,6 +22,8 @@ pub mod explain_button;
 pub mod feature_gallery;
 pub mod file_viewer;
 pub mod first_mate;
+pub mod harness_picker;
+pub mod usage_pacing;
 pub mod leads;
 pub mod fleet;
 pub mod ideas_tab;
@@ -30,6 +32,7 @@ pub mod move_to_project;
 pub mod new_project;
 pub mod notes;
 pub mod other_mac_quiet;
+pub mod send_now;
 pub mod project_filter;
 pub mod project_switch;
 pub mod blocks_document;
@@ -444,6 +447,27 @@ static EDGE: [Step; total(EDGE_PARTS)] = joined(EDGE_PARTS);
 /// Every walk this build can play, by name.
 pub static WALKS: &[Walk] = &[
     Walk {
+        name: harness_picker::NAME,
+        title: "The agent a Job runs on: the composer's menu, installing and signing in Codex, a review run's agent, Settings, and the title bar's usage rings by agent",
+        screen: Screen::Jobs,
+        scenario: "job-view-composer",
+        steps: harness_picker::STEPS,
+    },
+    Walk {
+        name: usage_pacing::NAME,
+        title: "Fleet paces the week: the weekly ring against its pace, the card's week as a bar, a Job held while the week is ahead, and the share and margin in Settings",
+        screen: Screen::Jobs,
+        scenario: "usage-pacing",
+        steps: &usage_pacing::STEPS,
+    },
+    Walk {
+        name: usage_pacing::CURVE,
+        title: "Fleet paces the week: the weekly ring against its pace, the card's week as a curve, a Job held while the week is ahead, and the share and margin in Settings",
+        screen: Screen::Jobs,
+        scenario: "usage-pacing",
+        steps: &usage_pacing::CURVE_STEPS,
+    },
+    Walk {
         name: "first-mate",
         title: "First mate: its row, and the item it brings you",
         screen: Screen::App,
@@ -463,6 +487,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::App,
         scenario: "jobs-pairing",
         steps: &other_mac_quiet::STEPS,
+    },
+    Walk {
+        name: "send-now",
+        title: "Send now: a message queued behind a running turn cuts the turn off, from its button and from ⇧⌘↵",
+        screen: Screen::JobsInApp,
+        scenario: "send-now",
+        steps: &send_now::STEPS,
     },
     Walk {
         name: "leads",
@@ -1300,7 +1331,8 @@ pub static WALKS: &[Walk] = &[
             step("] to Comments, its count on its tab: what was said, the reviews and the threads on the diff with their file and line, in the order they were said", Verb::Key("]"), "list", "Comments"),
             step("Send to Job at a thread's foot hands the thread to the Job. Nothing is posted to the forge", Verb::Wheel("list", "Comments", 700), "button", "Send to Job on crates/config/settings.toml:16"),
             step("] steps to Checks", Verb::Key("]"), "list", "Checks"),
-            step("] again: Files. The list stands over the files here, and beside them under the head on a wide pane", Verb::Key("]"), "tree", "Files"),
+            step("] again: Files. The list stands over the files here, folded to its name, and beside them under the head on a wide pane", Verb::Key("]"), "button", "Files"),
+            press_on("Its name opens the list", "button", "Files", "tree", "Files"),
             press_on("A file the test map knows carries its marks. No test reaches forge.ts, and a press on its mark says so", "button", "Tests reaching forge.ts", "list", "apps/desktop/src/main/forge.ts, tests"),
             press_on("A note of his that a Job resolved waits behind Show resolved", "button", "Show resolved (1)", "button", "Hide resolved"),
             step("It stands under its line, with the Job that resolved it", Verb::Wheel("group", "apps/desktop/src/main/forge.ts", 900), "img", "Resolved by Fix the merge line freshness chip"),
@@ -1311,7 +1343,7 @@ pub static WALKS: &[Walk] = &[
             step("\u{2192} again, then \u{2193} steps down every row, the tests included", Verb::Keys(&["right", "down", "down", "down"]), "button", "apps/desktop/src/main/settings.test.ts, Declared in the Manifest, desktop:test"),
             step("Enter on a test that is a file opens it as a tab", Verb::Key("enter"), "tab", "Job column: settings.test.ts"),
             step("Esc", Verb::Key("escape"), "list", "Pull requests"),
-            press_on("#2209 again: its tab comes forward on Files, where it was left", "button", "Pull request #2209 Open pull requests in Armada", "tree", "Files"),
+            press_on("#2209 again: its tab comes forward on Files, where it was left", "button", "Pull request #2209 Open pull requests in Armada", "button", "Files"),
             step("Down to settings.toml's lines", Verb::Wheel("group", "apps/desktop/src/main/forge.ts", 2000), "group", "crates/config/settings.toml"),
             step("The head stays put while the files scroll under it, the hairline its edge", Verb::Look, "tablist", "Pull request"),
             press_on("A changed line's gutter starts a note for the Job. It shows while the pointer is on the line, and Tab reaches it", "button", "Note for the job on +openPullRequestsIn = \"armada\"", "form", "Note for the job"),
@@ -1324,7 +1356,7 @@ pub static WALKS: &[Walk] = &[
             press_on("Edit opens the saved note in a box of its own, while the other box stays open", "button", "Edit the note", "button", "Save note"),
             step("Esc shuts the panel. What he typed stays kept under each box's key", Verb::Key("escape"), "list", "Pull requests"),
             press_on("#2209 again", "button", "Pull request #2209 Open pull requests in Armada", "region", "Status"),
-            step("] ] ] to Files", Verb::Keys(&["]", "]", "]"]), "tree", "Files"),
+            step("] ] ] to Files", Verb::Keys(&["]", "]", "]"]), "button", "Files"),
             step("Down to settings.toml's lines", Verb::Wheel("group", "apps/desktop/src/main/forge.ts", 2000), "group", "crates/config/settings.toml"),
             press_on("The same line's gutter opens the box with his words still in it", "button", "Note for the job on +# Where a link to a pull request opens: armada or browser.", "form", "Note for the job"),
             step("The notes bar sends what is unsent to the Job that holds the pull request, or by the caret to another", Verb::Wheel("group", "crates/config/settings.toml", -2000), "group", "Notes for the job"),
@@ -1336,15 +1368,15 @@ pub static WALKS: &[Walk] = &[
             step("The box at the foot writes a comment, an approval or a request for changes", Verb::Type("Looks right once the default is in."), "textbox", "Comment"),
             step("\u{2318}\u{21a9} sends it, as the button does", Verb::Key("cmd-enter"), "textbox", "Comment"),
             press_on("A commit opens Files on the files it changed alone", "button", "Read the setting once, in main", "button", "Show all"),
-            press_on("Show all goes back to every file", "button", "Show all", "tree", "Files"),
-            step("Every file again, and no Show all", Verb::Absent("button", "Show all"), "tree", "Files"),
+            press_on("Show all goes back to every file", "button", "Show all", "button", "Files"),
+            step("Every file again, and no Show all", Verb::Absent("button", "Show all"), "button", "Files"),
             step("Esc shuts the panel", Verb::Key("escape"), "list", "Pull requests"),
             press_on("The forge says it conflicts with main, so the head says Conflicts and offers no Merge. The failing checks stand on their own plate", "button", "Pull request #2213 Read write clashes from Fleet", "region", "Failing checks"),
             press_on("Notify Job tells the Job which ones", "button", "Notify Job", "button", "Notified"),
             step("Esc", Verb::Key("escape"), "list", "Pull requests"),
             step("Further down, one a judge has read", Verb::Wheel("list", "Pull requests", 420), "button", "Pull request #2418 Move sign-in to session tokens"),
             press_on("Its panel opens on Overview", "button", "Pull request #2418 Move sign-in to session tokens", "list", "Overview"),
-            step("Files", Verb::Keys(&["]", "]", "]"]), "tree", "Files"),
+            step("Files", Verb::Keys(&["]", "]", "]"]), "button", "Files"),
             step("In Armada Classic a note with no line has nowhere to show. Native puts it at the top of Files.", Verb::Look, "list", "Notes from the judge"),
             step("A note on a line stands under that line, as in Armada Classic", Verb::Wheel("list", "Notes from the judge", 700), "list", "Notes on crates/api/src/auth/middleware.rs:88"),
             step("Esc", Verb::Key("escape"), "list", "Pull requests"),
@@ -1382,6 +1414,25 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "narrow-files",
+        title: "Files on a narrow screen: the list starts folded and a press opens it",
+        screen: Screen::Jobs,
+        scenario: "job-pulls",
+        steps: &[
+            press_on("A Job with five pull requests", "row", "Fix the merge line freshness chip", "button", "Add tab: Job column"),
+            press_on("The top pane's +", "button", "Add tab: Job column", "menuitem", "Pull Requests"),
+            press_on("Pull Requests", "menuitem", "Pull Requests", "list", "Pull requests"),
+            press_on("A pull request opens its panel", "button", "Pull request #2209 Open pull requests in Armada", "button", "3rd in merge queue"),
+            step("] ] ] to Files. The window is narrow, so the list starts folded to its name, and the files have the room", Verb::Keys(&["]", "]", "]"]), "button", "Files"),
+            step("The files are under it, and no list of them", Verb::Absent("tree", "Files"), "button", "Files"),
+            press_on("Its name opens the list, over the files", "button", "Files", "tree", "Files"),
+            step("Its fold and unfold acts and its search come with it", Verb::Look, "button", "Files"),
+            press_on("A file pressed in the list is scrolled to", "treeitem", "crates/config/settings.toml", "group", "crates/config/settings.toml"),
+            press_on("Pressed again, the name folds the list", "button", "Files", "button", "Files"),
+            step("Folded again", Verb::Absent("tree", "Files"), "button", "Files"),
+        ],
+    },
+    Walk {
         name: "native-pr-tab-fixes",
         title: "A pull request's tabs, and its Files read like the code",
         screen: Screen::Jobs,
@@ -1391,15 +1442,15 @@ pub static WALKS: &[Walk] = &[
             press_on("The top pane's +", "button", "Add tab: Job column", "menuitem", "Pull Requests"),
             press_on("Pull Requests", "menuitem", "Pull Requests", "list", "Pull requests"),
             press_on("#2209 opens in a tab of its own", "button", "Pull request #2209 Open pull requests in Armada", "tab", "Job column: Pull request #2209"),
-            step("] ] ] to Files", Verb::Keys(&["]", "]", "]"]), "tree", "Files"),
+            step("] ] ] to Files", Verb::Keys(&["]", "]", "]"]), "button", "Files"),
             press_on("Back to the list", "tab", "Job column: Pull Requests", "list", "Pull requests"),
             press_on("#2214 opens in a second tab beside it", "button", "Pull request #2214 Read the forge again when it answers empty", "tab", "Job column: Pull request #2214"),
             press_on("Back to the list", "tab", "Job column: Pull Requests", "list", "Pull requests"),
-            press_on("#2209 again: no third tab. Its tab comes forward on Files, where it was left", "button", "Pull request #2209 Open pull requests in Armada", "tree", "Files"),
+            press_on("#2209 again: no third tab. Its tab comes forward on Files, where it was left", "button", "Pull request #2209 Open pull requests in Armada", "button", "Files"),
             step("The head in two lines: the title on one line with its act at the end, in where it stands, then the repository, the branch, who opened it and its size. Under it the strip holds his notes. Where it stands is said once, by the head's button", Verb::Look, "button", "1 note for Fix the merge line freshness chip"),
             press_on("The queue button, 3rd in merge queue, opens the merge line as a card under it. This pull request's row is marked, and the page draws no box for it", "button", "3rd in merge queue", "region", "Merge line"),
             step("[ [ [ to Overview, which shuts the card: the strip in the same place", Verb::Keys(&["[", "[", "["]), "button", "1 note for Fix the merge line freshness chip"),
-            step("] ] ] past Comments and Checks back to Files: the strip in the same place on each", Verb::Keys(&["]", "]", "]"]), "tree", "Files"),
+            step("] ] ] past Comments and Checks back to Files: the strip in the same place on each", Verb::Keys(&["]", "]", "]"]), "button", "Files"),
             press_on("The count in the notes bar opens the list of his unsent notes, each by its file and line and the first line of its words. The one whose line a push took away stands under Off the diff", "button", "1 note for Fix the merge line freshness chip", "listitem", "apps/desktop/src/main/forge.ts:52 Open the panel on the pull request's own tab."),
             step("The bin on a row removes that note at once", Verb::Gone, "button", "Remove the note on apps/desktop/src/main/forge.ts:52"),
             step("Down to settings.toml's lines, each with its old and new number in two columns before its sign", Verb::Wheel("group", "apps/desktop/src/main/forge.ts", 2000), "group", "crates/config/settings.toml"),
@@ -1415,6 +1466,7 @@ pub static WALKS: &[Walk] = &[
             step("Its merge box: the chips in their hues, then who is left to talk to and who approved. A team is a row with its own dot, its people beside it each with a glyph for their state, and a team asked that none of its people took up says so", Verb::Look, "status", "Nobody picked it up"),
             step("] ] ] to Files: each line in its language's colours, over the added and removed grounds", Verb::Keys(&["]", "]", "]"]), "group", "crates/fleet/src/forge.rs"),
             press_on("A file's head folds it to the head, which keeps its path and its figures", "button", "Fold crates/fleet/src/forge.rs", "button", "Unfold crates/fleet/src/forge.rs"),
+            press_on("The list stands folded to its name over the files, and a press opens it", "button", "Files", "tree", "Files"),
             press_on("Fold all, in the file list's head, folds every file", "button", "Fold all files", "button", "Unfold all files"),
             press_on("Unfold all opens them again", "button", "Unfold all files", "button", "Fold crates/fleet/src/forge.rs"),
             step("The comment box at the foot stands as one row while it is empty", Verb::Look, "textbox", "Comment"),
@@ -2379,6 +2431,19 @@ pub static WALKS: &[Walk] = &[
             in_page("A pick: Faded row", "radio", "Pick Faded row", None, true),
             in_page("Send casts the pick", "button", "Send", Some(("region", "Pick a mark")), true),
             step("A narrow window folds the contents into a menu and puts the notes under the page", Verb::Width(820), "button", "Contents"),
+        ],
+    },
+    Walk {
+        name: "page-ticks",
+        title: "A Job's page: a box he ticks, kept on the page and sent to nobody",
+        screen: Screen::Jobs,
+        scenario: "page-ticks",
+        steps: &[
+            press_on("A Job that put a page of stores to him: a table with a Keep box on each row", "row", "Draft the release note", "article", "Document: Stores to keep, Revision 1"),
+            step("Open reads it on its own", Verb::OpenIn("Document: Stores to keep, Revision 1", "Open"), "region", "Reader: Stores to keep"),
+            in_page("The table: Redis is ticked, Memcached is not. The column's heading names the box, so the box has no label beside it", "region", "Stores", None, false),
+            in_page("A press on the empty box ticks it", "checkbox", "Keep Memcached", None, true),
+            in_page("It stands ticked, in the accent with a white tick. The page is saved as his revision and the Job is told nothing", "checkbox", "Keep Memcached", None, false),
         ],
     },
     Walk {
@@ -3440,10 +3505,10 @@ pub static WALKS: &[Walk] = &[
             step("The permission mode is a menu", Verb::Press, "button", "Permission mode"),
             step("↓ to Ask, which asks before it edits or runs anything", Verb::Key("down"), "menu", "Permission mode"),
             step("Enter picks it, and the box says so at once", Verb::Key("enter"), "button", "Permission mode"),
-            step("The model and effort picker opens upward", Verb::Press, "button", "Model Sonnet 5.5, effort low"),
+            step("The model and effort picker opens upward", Verb::Press, "button", concat!(crate::settings::mock::own_agent!(), ", model Sonnet 5.5, effort low")),
             step("The arrows move the model and slide the effort", Verb::Key("up"), "dialog", "Model and effort"),
             step("Right slides the effort up", Verb::Key("right"), "dialog", "Model and effort"),
-            step("Esc puts it away; the trigger names the pick", Verb::Key("escape"), "button", "Model Opus 5.5, effort medium"),
+            step("Esc puts it away; the trigger names the pick", Verb::Key("escape"), "button", concat!(crate::settings::mock::own_agent!(), ", model Opus 5.5, effort medium")),
             step("The quick bar keeps lines he saved, pinned first", Verb::Look, "button", "Keep going"),
             step("A right press on a line opens its menu", Verb::RightPress("Keep going"), "menuitem", "Unpin"),
             step("Esc shuts it", Verb::Key("escape"), "button", "Keep going"),

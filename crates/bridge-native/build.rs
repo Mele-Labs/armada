@@ -75,6 +75,20 @@ fn main() {
     table.push_str("];\n");
 
     fs::write(out.join("look_sources.rs"), table).expect("the source table is written");
+
+    // The marks lucide has none of, by file stem: the id the wire carries for a harness is the stem,
+    // so no source file spells one.
+    println!("cargo:rerun-if-changed=../../packages/icons/marks");
+    let mut marks = String::from("// Written by build.rs from packages/icons/marks. Not a file in the tree.\n\n");
+    marks.push_str("/// One mark an id, as the SVG it is drawn from.\npub const MARKS: &[(&str, &[u8])] = &[\n");
+    for file in sorted(&manifest.join("..").join("..").join("packages").join("icons").join("marks"), "svg") {
+        let stem = file.file_stem().and_then(|stem| stem.to_str()).expect("a mark file has a name");
+        marks.push_str(&format!(
+            "    ({stem:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../packages/icons/marks/{stem}.svg\"))),\n"
+        ));
+    }
+    marks.push_str("];\n");
+    fs::write(out.join("marks.rs"), marks).expect("the marks table is written");
 }
 
 /// The files of one extension in a directory, by name, so the table does not depend on read order.
