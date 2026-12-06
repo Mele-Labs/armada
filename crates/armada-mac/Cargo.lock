@@ -209,7 +209,10 @@ dependencies = [
 name = "armada-mac"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "config",
+ "core-model",
+ "getrandom 0.3.4",
  "gpui-base",
  "gpui-component",
  "gpui-kit-assets",

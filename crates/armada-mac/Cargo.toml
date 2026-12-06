@@ -17,9 +17,13 @@ doctest = false
 # of crates and Linux system libraries that no Linux CI job should build. Its own lockfile sits beside this file.
 [workspace]
 
-# The root's `forbid`: this crate calls no `unsafe` API.
-[lints.rust]
+# The root's `forbid`, declared by this crate's own workspace and inherited as the root's crates inherit theirs:
+# this crate calls no `unsafe` API.
+[workspace.lints.rust]
 unsafe_code = "forbid"
+
+[lints]
+workspace = true
 
 [dependencies]
 gpui = { package = "gpui-pre", version = "=0.3.11", features = ["test-support"] }
@@ -33,6 +37,11 @@ gpui-base = "=0.9.0"
 gpui-kit-assets = "=0.9.0"
 # The wire's shapes the theme part names: a mod's summary and the default theme word.
 ipc = { path = "../ipc" }
+# The log envelope's own type, so a line from here joins to a line from Fleet, as in Classic.
+core-model = { path = "../core-model" }
+# A log line's timestamp and run id, as in Classic. Its lockfile already holds both versions.
+chrono = "0.4"
+getrandom = "0.3"
 # The theme setting's handle, and settings.json as Fleet reads and writes it.
 config = { path = "../config" }
 # Reads and writes Fleet's settings file for the Themes module, the same file Fleet keeps.
