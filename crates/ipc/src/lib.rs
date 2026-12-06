@@ -539,7 +539,7 @@ pub use error::{
     RunId, WireError, WireValue,
 };
 pub use event::{
-    Cursor, Delivered, Event, Missed, Resync, SessionRemoved, StreamMessage,
+    Cursor, Delivered, Event, EventReach, Missed, Resync, SessionRemoved, StreamMessage,
 };
 pub use files::FilesFound;
 pub use file_copies::{FileRead, FileSaved, JobWithEdit, SaveFile, StartJobWithEdit};

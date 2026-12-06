@@ -37,8 +37,9 @@ pub trait Queries: Send + Sync + 'static {
     ///
     /// **Not an operation, and on no route of its own** — [`resolve_job`]'s
     /// shape one question over. Named, it is that Manifest where Fleet serves
-    /// it and refused where not; absent is the first repository. The agent
-    /// door names the one its session stands in.
+    /// it and refused where not; absent, Fleet refuses it rather than answer
+    /// inside the first repository. The agent door names the one its session
+    /// stands in.
     ///
     /// [`resolve_job`]: Queries::resolve_job
     fn scope(
