@@ -18,3 +18,90 @@ group.light = "Light"
 group.mods = "From mods"
 # Under the field when the pick could not be kept.
 not_saved = "The theme was not saved"
+
+[menu]
+app = "Armada"
+quit = "Quit Armada"
+view = "View"
+customise = "Customise"
+next_layout = "Next layout"
+undo = "Undo change"
+export = "Export layout"
+
+# The window's modules, by id: what Customise names each one.
+[module]
+rail = "Rail"
+themes = "Themes"
+bar = "Bar"
+tokens = "Tokens"
+tokens_tip = "Change the values this module draws with"
+drag = "Drag onto another module's edge to move it"
+# The line between two modules, which is dragged to resize them.
+resize = "Resize"
+# The band along a module's top that holds its name.
+band = "Modules"
+# A module this build doesn't know, kept in the layout.
+unknown = "Module"
+
+[rail]
+voyages = "Voyages"
+projects = "Projects"
+settings = "Settings"
+
+[bar]
+placeholder = "Write a post"
+attach = "Attach"
+post = "Post"
+
+[customise]
+title = "Customise"
+undo = "Undo"
+undo_tip = "Undo the last change"
+reset_layout = "Reset layout"
+reset_layout_tip = "Put this layout back as Armada ships it"
+tokens = "Tokens"
+tokens_tip = "Change the values every module draws with"
+export = "Export"
+export_tip = "Write this layout, your tokens and your words to one file in a mod's shape"
+exported = "Exported to"
+export_failed = "The export was not written"
+not_saved = "Your change was not saved"
+done = "Done"
+hide = "Hide"
+show = "Show"
+hidden = "Hidden. Press Show to bring it back"
+drag_button = "Drag to reorder"
+# Beside a file in the support folder that has a line Armada can't read. The file's name and TOML's own reason follow.
+unread = "A line in this file can't be read. Your changes to it wait until it's fixed"
+
+# Shown when the window opened on the defaults because the recovery key was held.
+[safe]
+said = "Opened on the defaults. Your own setup is kept."
+open_mine = "Open my setup"
+start_fresh = "Start from the defaults"
+start_fresh_tip = "Keeps your setup as a version, then saves the defaults over it"
+
+[tokens]
+title = "Tokens"
+this_module = "This module"
+everywhere = "Everywhere"
+colours = "Colours"
+type = "Type"
+spacing = "Spacing"
+borders = "Borders and corners"
+weight = "Weight"
+density = "Density"
+reset = "Reset"
+reset_tip = "Back to the theme's value"
+low_contrast = "Hard to read on this module's background"
+# A value in look.toml that isn't a colour, a length or a number the token takes.
+unreadable = "This value can't be read, so the theme's is drawn"
+close = "Close"
+# Beside a type role's two values.
+font = "Font"
+size = "Size"
+
+[rename]
+title = "Rename"
+reset = "Reset"
+reset_tip = "Back to Armada's word"

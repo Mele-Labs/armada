@@ -36,9 +36,6 @@ pub fn name() -> &'static str {
     words::get("theme.title")
 }
 
-/// How many rows the list shows before it scrolls.
-const ROWS_SHOWN: f32 = 8.;
-
 /// A mod Armada ships is named `built-in:` and its folder's name; its title is the folder's name.
 const BUILT_IN: &str = "built-in:";
 
@@ -391,7 +388,8 @@ impl SettingsOverlay {
             window,
         );
         let list = (self.theme.open && focused && !shown.is_empty() && !off).then(|| self.theme_list(&shown, &word, look, window, cx));
-        let label = div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(name());
+        let label = div().id("theme-label").text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(name());
+        let label = crate::customise::renameable(label, "theme.title", look, cx);
         let body = div()
             .flex()
             .flex_col()
@@ -461,7 +459,7 @@ impl SettingsOverlay {
             .id("theme-list")
             .relative()
             .w(wide)
-            .max_h(look.length(token::H_MENU_ITEM) * ROWS_SHOWN)
+            .max_h(look.length(token::H_MENU_ITEM) * crate::prefs::get().theme.rows_shown)
             .overflow_y_scroll()
             .track_scroll(&self.theme.scroll)
             .mt(look.length(token::SPACE_1))

@@ -146,6 +146,20 @@ impl Look {
         look
     }
 
+    /// This look with each length whose name starts with one of `scales` `by` times its own: density.
+    pub fn spaced(&self, by: f32, scales: &[String]) -> Look {
+        let mut look = self.clone();
+        look.resolved.lengths.iter_mut().filter(|(name, _)| scales.iter().any(|start| name.starts_with(start.as_str()))).for_each(|(_, one)| *one *= by);
+        look
+    }
+
+    /// The text a token was written as, before it was resolved: `var(--fg-default)`, `#4A9EDB`. What Customise
+    /// shows for a value.
+    pub fn declared(&self, name: &str) -> Option<String> {
+        let key = token_key(name);
+        self.layer.get(&key).or_else(|| sources::defaults().get(&key)).cloned()
+    }
+
     /// `dark`, `light`, a catalogue id or a mod's name: what is drawn, which may not be what was chosen.
     pub fn id(&self) -> &str {
         &self.id
@@ -368,6 +382,18 @@ mod tests {
         assert_eq!(dark.shadows(token::SHADOW_PRIMARY).len(), 2);
         assert!(dark.easing(token::EASE).is_some());
         assert_eq!(dark.duration(token::TOOLTIP_DELAY), Duration::from_millis(400));
+    }
+
+    #[test]
+    fn a_value_laid_over_moves_what_follows_it_and_density_scales_only_spacing() {
+        let dark = Look::dark();
+        let laid = dark.laid_over([("--fg-default".to_string(), "#FFFFFF".to_string())].into());
+        assert_ne!(laid.color(token::FG_DEFAULT), dark.color(token::FG_DEFAULT));
+        assert_eq!(laid.color(token::TEXT_BODY), laid.color(token::FG_DEFAULT));
+        assert_eq!(laid.declared("--fg-default").as_deref(), Some("#FFFFFF"));
+        let dense = dark.spaced(2.0, &["--space-".to_string()]);
+        assert_eq!(dense.length(token::SPACE_2), dark.length(token::SPACE_2) * 2.0);
+        assert_eq!(dense.length(token::TEXT_SM), dark.length(token::TEXT_SM));
     }
 
     #[test]

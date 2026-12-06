@@ -1,4 +1,4 @@
-//! Stand-in for Classic's `SettingsOverlay`: only what the Theme section reads of it, drawn as the window itself.
+//! Stand-in for Classic's `SettingsOverlay`: only what the Theme section reads of it, drawn as the Themes module.
 //! Classic's overlay holds every section, a sidebar and Fleet's wire; this one holds the theme field, the theme
 //! settings.json keeps (`crate::fleet`) and the look in force. Its keys reach the field as Classic's do, ahead of
 //! the window.
@@ -9,8 +9,7 @@ use gpui::{div, prelude::*, App, Context, Entity, Keystroke, MouseButton, Subscr
 
 use super::theme::ThemeField;
 use crate::fleet::FleetConnection;
-use crate::labels::label_root;
-use crate::look::{token, ActiveLook as _, LookController};
+use crate::look::{token, LookController};
 use crate::words;
 
 /// Why a pick was not kept, in the words shown under the field.
@@ -108,7 +107,8 @@ impl SettingsOverlay {
             return true;
         }
         let bare = !(key.modifiers.platform || key.modifiers.control || key.modifiers.alt);
-        if key.key == "tab" && bare && !self.theme.focus.is_focused(window) {
+        let typing = window.context_stack().iter().any(|context| context.contains(crate::keymap::TEXT_BOX));
+        if key.key == "tab" && bare && !typing && !self.theme.focus.is_focused(window) {
             window.focus(&self.theme.focus, cx);
             return true;
         }
@@ -118,7 +118,7 @@ impl SettingsOverlay {
 
 impl Render for SettingsOverlay {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let look = cx.look().clone();
+        let look = crate::customise::tokens::look_for("themes", cx);
         let page = div()
             .id("armada-page")
             .size_full()
@@ -127,7 +127,8 @@ impl Render for SettingsOverlay {
             .p(look.length(token::SPACE_6))
             .bg(look.color(token::BG_BASE))
             .text_color(look.color(token::FG_DEFAULT))
-            .font_family(look.font_stack(token::FONT_SANS).into_iter().next().unwrap_or_default())
+            .font_family(look.font_stack(crate::customise::tokens::TYPE_BODY_FONT).into_iter().next().unwrap_or_default())
+            .text_size(look.length(crate::customise::tokens::TYPE_BODY_SIZE))
             // A press away from the field shuts its list, as one outside Classic's does.
             .on_mouse_down(
                 MouseButton::Left,
@@ -138,6 +139,6 @@ impl Render for SettingsOverlay {
                 }),
             )
             .child(self.render_theme(&look, window, cx));
-        label_root(page)
+        page
     }
 }

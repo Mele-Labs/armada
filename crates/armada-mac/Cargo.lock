@@ -210,12 +210,15 @@ name = "armada-mac"
 version = "0.0.0"
 dependencies = [
  "config",
+ "gpui-base",
  "gpui-component",
  "gpui-kit-assets",
  "gpui-pre",
  "gpui-pre-platform",
  "ipc",
+ "notify",
  "serde",
+ "smol",
  "store",
  "toml 0.8.23",
  "wuff",
