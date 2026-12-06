@@ -120,6 +120,31 @@ VoiceOver reads them, walks and notes aim at them, and tests find elements by th
 That covers documents, sketch mocks, walks of web pages and the Browser tool.
 The host is Apple's WKWebView, laid over its pane's frame, with the page's picture drawn in its place while a sheet covers it or a walk plays with no window.
 
+## Copying a part into another crate
+
+**`scripts/copy-part` copies a module out of `crates/bridge-native/src` with only the files it reaches, and lists what it stops at.**
+Run it when a new crate takes a screen or a piece of one, so the agent doing it reads the report rather than the crate.
+It needs Python 3 and nothing else: it reads `mod` and `use` lines, and never builds.
+
+```bash
+scripts/copy-part job_view/composer.rs --cut job_view --cut fleet --cut log          # dry run: the report only
+scripts/copy-part look --cut fleet --cut log --into crates/<new crate> --write        # copies into <new crate>/src/
+```
+
+| Part of the report | What it means |
+|---|---|
+| Files and lines | What `--write` copies, each at its own path under `src/`, so `crate::` and `super::` paths stay valid |
+| Crossings, by cut | Each name the part uses inside a `--cut` module, with its `file:line` sites: the stand-ins the new crate has to write. A start module inside a cut is copied, and its siblings are cut. `lib.rs` is always a crossing, since the root declares every module |
+| `mod` lines owed | The declarations a parent module that is not copied has to carry, `lib.rs` included |
+| `include_str!` files, `build.rs` | Files the part embeds, and lines that need the source crate's `build.rs`. Embedded files inside the crate are copied; ones outside it are named |
+| Crates | The external crates the part names, with their spec lines from `crates/bridge-native/Cargo.toml` |
+
+**Without `--write` it writes nothing.** With it, a file that differs at the destination is skipped and named, and the exit status is 1; `--force` overwrites it.
+It refuses to write into `crates/bridge-native`.
+`--json` prints the same report for an agent, and `--why src/<file>` prints the chain of references that pulled one file in, which is how a cut is chosen.
+The crate is densely joined: `look` alone reaches 736 of its 749 files until `fleet` and `log` are cut, after which it is 7 files.
+Its test is `python3 scripts/test_copy_part.py`, on a small crate written into a scratch folder.
+
 ## Load
 
 | Rule | Detail |
