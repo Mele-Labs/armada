@@ -67,6 +67,8 @@ exported = "Exported to"
 export_failed = "The export was not written"
 not_saved = "Your change was not saved"
 done = "Done"
+done_tip = "Leave Customise. Your changes are already saved"
+layouts = "Layouts"
 hide = "Hide"
 show = "Show"
 hidden = "Hidden. Press Show to bring it back"
@@ -78,6 +80,7 @@ unread = "A line in this file can't be read. Your changes to it wait until it's 
 [safe]
 said = "Opened on the defaults. Your own setup is kept."
 open_mine = "Open my setup"
+open_mine_tip = "Open on your own setup again"
 start_fresh = "Start from the defaults"
 start_fresh_tip = "Keeps your setup as a version, then saves the defaults over it"
 

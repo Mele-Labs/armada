@@ -297,7 +297,8 @@ impl Render for Shell {
             (state.on(), state.holding(), state.panel())
         };
         let body_font = look.font_stack(TYPE_BODY_FONT).into_iter().next();
-        let unread = if on || panel.is_some() { Vec::new() } else { Vec::new() };
+        // In Customise the band's glyph says it; outside, a hand edit he can't read still warns.
+        let unread = if on { Vec::new() } else { unread_notices(self.customise.read(cx).unread(), &look) };
         let modules = div()
             .relative()
             .flex_1()

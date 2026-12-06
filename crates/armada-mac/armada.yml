@@ -18,6 +18,8 @@ checks:
     when:
       - "src/**"
       - "words.toml"
+      - "settings.toml"
+      - "layout.toml"
       - "build.rs"
       - "Cargo.toml"
       - "Cargo.lock"

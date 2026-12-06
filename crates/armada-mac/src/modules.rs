@@ -365,7 +365,7 @@ mod tests {
                 assert!(gpui::AssetSource::load(&crate::assets::Assets, &path).ok().flatten().is_some(), "{}", button.icon);
             }
         }
-        for icon in ["eye", "eye-off", "grip-vertical", "palette", "rotate-ccw", "triangle-alert", "x", "undo-2"] {
+        for icon in ["eye", "eye-off", "grip-vertical", "palette", "rotate-ccw", "triangle-alert", "x", "undo-2", "download", "check", "life-buoy", "folder-open"] {
             assert!(gpui::AssetSource::load(&crate::assets::Assets, &crate::assets::icon_path(icon)).ok().flatten().is_some(), "{icon}");
         }
     }
