@@ -26,6 +26,8 @@ pub struct CallRows {
     /// The rows of calls settled lately, by call: a latest call put outside the lock can land after
     /// one, and puts it again so it does not stand as running.
     settled: VecDeque<(String, SessionRow)>,
+    /// The thread's stored rows were swept for words held before this Fleet started, which `queued` never saw.
+    swept: bool,
 }
 
 struct Call {
@@ -127,10 +129,21 @@ impl CallRows {
         if let Some(one) = self.calls.iter_mut().find(|one| one.call == call) {
             one.answered = true;
         }
-        match takes_words && !self.holds_the_turn() {
+        match self.reads_now(takes_words) {
             true => self.read(),
             false => Vec::new(),
         }
+    }
+
+    /// Whether the agent reads the person's held rows with a call's answer: it takes words mid-turn
+    /// (`takes_words`) and nothing holds the turn.
+    pub fn reads_now(&self, takes_words: bool) -> bool {
+        takes_words && !self.holds_the_turn()
+    }
+
+    /// Whether the stored rows are yet to be swept for words held across a restart: true the first time.
+    pub fn sweep_due(&mut self) -> bool {
+        !std::mem::replace(&mut self.swept, true)
     }
 
     /// The person's held rows, read: the turn ended, or the process went.
@@ -443,6 +456,22 @@ impl Fleet {
             let moved = subagent_of(&row);
             self.row_put(id, row).await;
             self.subagent_moved(id, moved);
+        }
+    }
+
+    /// The agent read the person's words, `read` being the rows just put: a row stored `queued` that this
+    /// Fleet does not hold, since it restarted while the CLI held it, was read too. Once per thread.
+    pub async fn forgotten_words_read(&self, id: &str, read: &[SessionRow]) {
+        if !self.hosts().of(id).state().call_rows.sweep_due() {
+            return;
+        }
+        let Ok(rows) = self.rows_of(id).await else { return };
+        let held = rows.into_iter().filter(|row| matches!(row, SessionRow::Message { queued: true, .. }));
+        for mut row in held.filter(|row| read.iter().all(|put| put.id() != row.id())) {
+            if let SessionRow::Message { queued, .. } = &mut row {
+                *queued = false;
+            }
+            self.row_put(id, row).await;
         }
     }
 
