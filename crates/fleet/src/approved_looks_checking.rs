@@ -52,8 +52,8 @@ pub enum Compared {
     Unrun(String),
 }
 
-/// Whether `look` is one to set against `branch` at `head`: approved on that branch, or **its walk named on
-/// a line the branch adds to `base`**. A Job that holds several branches is never held on a walk approved on
+/// Whether `look` is one to set against `branch` at `head`: approved on that branch, or **its walk named as a
+/// quoted literal on a line the branch adds to `base`**. A Job that holds several branches is never held on a walk approved on
 /// one at the tip of another, where the walk need not exist (bug 01m8zkycz1003aredpbawdmpch).
 fn belongs(slot: &Path, look: &KeptLook, branch: Option<&str>, head: &str, base: &str) -> bool {
     if branch.is_some() && look.branch.as_deref() == branch {
@@ -64,12 +64,10 @@ fn belongs(slot: &Path, look: &KeptLook, branch: Option<&str>, head: &str, base:
     diff.lines().filter(|line| line.starts_with('+') && !line.starts_with("+++")).any(|line| names(line, &look.walk))
 }
 
-/// Whether `line` holds `walk` as a whole name, not as part of a longer one.
+/// Whether `line` holds `walk` as a string literal, `"walk"` or `'walk'`, the way a walk is declared. A note
+/// that names it in prose or backticks does not put the walk in the branch (bug armada-u5z5).
 fn names(line: &str, walk: &str) -> bool {
-    let part = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
-    line.match_indices(walk).any(|(at, _)| {
-        !line[..at].chars().next_back().is_some_and(part) && !line[at + walk.len()..].chars().next().is_some_and(part)
-    })
+    ['"', '\''].iter().any(|quote| line.contains(&format!("{quote}{walk}{quote}")))
 }
 
 /// The commit of `approved` merged with `base`'s tip, made in `slot`'s own object store and on no branch.
