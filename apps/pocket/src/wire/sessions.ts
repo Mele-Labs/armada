@@ -14,6 +14,7 @@ import type { JudgeReading } from "./judge";
 import type { InFlight } from "./lifecycles";
 import type { LiveWait } from "./live-waits";
 import type { LoadoutSummary } from "./loadout";
+import type { PaceHeld } from "./plan-usage";
 import type { CheckAsk, CheckLeftovers } from "./pr-checks";
 import type { PullRequestDraft } from "./pull-requests";
 import type { QuizView } from "./quiz";
@@ -969,6 +970,12 @@ export type SessionRecord = {
    * and the session ending. Absent on a session that is not held.
    */
   held_until?: Instant;
+  /**
+   * The week is ahead of pace and Fleet is holding the notices it would start this Job's turns
+   * with. Cleared when they are told. Absent on a Job that has none held, and on every Job while the
+   * week is on pace. `docs/concepts/machine.md`, *Fleet paces the week*.
+   */
+  pace_held?: PaceHeld;
   /**
    * The person snoozed this Job until this instant. The snooze paused it, and what it raised stays
    * on it with no push, card, banner or sound until then, when it is resumed. Cleared when the time comes and by

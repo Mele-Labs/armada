@@ -172,7 +172,7 @@ impl Fleet {
     /// **The one check for every word**, so no notice is sent past it: a project's first mate, a Job waiting for a slot, a word switched off for every Job, the person's mute, then
     /// the Fleet mods' rule (the Job's own, else the repository's, else everywhere's, of those whose
     /// pattern finds words in this notice) with the first of its conditions that holds, then the
-    /// notice as it has always been sent, or held while the Job is out of usage.
+    /// notice as it has always been sent, or held while the Job is out of usage or the week is ahead of its pace.
     pub(super) async fn noticed(self: &Arc<Self>, session: &str, text: &str, news: bool, notice: ipc::Notice) -> Result<Told, Refusal> {
         self.noticed_as(session, text, news, false, notice).await
     }
@@ -209,6 +209,11 @@ impl Fleet {
                 if self.limit_holds(session, notice).await =>
             {
                 self.held_for_limit(session, text, news, notice).await;
+                Ok(Told::Withheld)
+            }
+            // While the week is ahead of its pace, Fleet's own word waits for the lowest Jobs.
+            Verdict::Does(ipc::Does::Call | ipc::Does::Tell) | Verdict::Tell if self.pace_holds(session, notice).await => {
+                self.held_for_pace(session, text, news, notice).await;
                 Ok(Told::Withheld)
             }
             Verdict::Does(ipc::Does::Call) => {

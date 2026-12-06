@@ -98,6 +98,7 @@ fn lived_in(number: usize, history: usize, state: SessionState, title: String) -
         so_far: None,
         standing: None,
         held_until: None,
+        pace_held: None,
         snoozed_until: None,
         prioritised: false,
         context_breakdown: None,

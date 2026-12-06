@@ -42,6 +42,7 @@ pub struct LedgerReads {
     waiting: WaitingReads,
     /// When the limit the session hit resets, while it is held for one.
     limited: Option<String>,
+    pace_held: Option<ipc::PaceHeld>,
     snoozed: Option<String>,
     /// The store names this Job as the prioritised one, whether or not it has ended.
     prioritised: bool,
@@ -344,7 +345,9 @@ impl Sessions for Fleet {
                     .map_err(fault)?;
             }
             SessionFact::Measured { usage, plan, context_breakdown } => {
-                plan_moved = self.hosts().plan_read(plan, &now);
+                let read = self.hosts().plan_read(plan, &now);
+                // The pace is judged on the reading it moved with, so Bridge is told both at once.
+                plan_moved = self.pace_judged().or(read);
                 if let Some(kept) = plan_moved.as_ref().and_then(|usage| ipc::encode(usage).ok()) {
                     store.keep_plan_reading(&kept).map_err(fault)?;
                 }

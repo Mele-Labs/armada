@@ -222,6 +222,8 @@ struct Row {
     snoozed: Option<chrono::DateTime<chrono::Local>>,
     /// Waiting for a worktree slot, as its glyph's tooltip says it (`slot_wait`).
     slot_wait: Option<SharedString>,
+    /// Held while the week is ahead of its pace, as its glyph's tooltip says it (`pace_hold`).
+    pace_held: Option<SharedString>,
     /// Waits on another Job, as Fleet says it (`live_wait`).
     live_wait: Option<crate::live_wait::Mark>,
     ended: bool,
@@ -1169,6 +1171,7 @@ fn lines_led(
         prioritised: job.prioritised && job.state != SessionState::Ended,
         snoozed: job.snoozed_until.as_ref().and_then(crate::snooze::local_of),
         slot_wait: job.slot_wait.as_ref().map(|wait| crate::slot_wait::said(wait).into()),
+        pace_held: job.pace_held.as_ref().filter(|_| job.state != SessionState::Ended).map(|held| crate::pace_hold::said(held, crate::snooze::now(), crate::settings::time::held()).into()),
         live_wait: job.live_wait.as_ref().map(crate::live_wait::mark),
         ended: job.state == SessionState::Ended,
         handing_off: handing_off(job),
@@ -1292,6 +1295,7 @@ fn lines_led(
                 prioritised: false,
                 snoozed: None,
                 slot_wait: None,
+                pace_held: None,
                 live_wait: None,
                 ended: false,
                 handing_off: false,
@@ -1771,6 +1775,7 @@ impl JobsList {
             // The title bar's picker lists what Fleet serves; the bar has no Fleet of its own to watch.
             if let Some(bar) = crate::titlebar::live(cx) {
                 let (usage, downshift) = (fleet.read(cx).held().plan_usage.clone(), fleet.read(cx).held().downshift.clone());
+                let harnesses = crate::titlebar::harnesses_of(usage.as_ref(), &fleet.read(cx).held().jobs, chrono::Utc::now());
                 let build = fleet.read(cx).held().build.clone();
                 let offers = fleet.read(cx).held().offers.clone();
                 let notes = fleet.read(cx).held().build_notes.clone();
@@ -1783,7 +1788,7 @@ impl JobsList {
                 }
                 bar.update(cx, |bar, cx| {
                     bar.set_fleet(&link, cx);
-                    bar.set_usage(usage.as_ref(), downshift.as_ref(), cx);
+                    bar.set_usage(usage.as_ref(), downshift.as_ref(), harnesses, cx);
                     bar.set_build(build.as_ref(), cx);
                     bar.set_offers(offers.as_ref(), cx);
                     bar.set_disk(disk.as_ref(), cx);
@@ -3969,6 +3974,18 @@ impl JobsList {
                 said,
             )
         });
+        // Held while the week is ahead of its pace asks him nothing either: the plan's battery beside the state, Fleet's reason and time in
+        // the tooltip.
+        let pace_held = row.pace_held.clone().map(|said| {
+            labelled(
+                div()
+                    .id(SharedString::from(format!("pace-held-{}", row.id)))
+                    .child(svg().path(icon_path("battery-low")).size(mark_glyph).text_color(look.color(token::STATUS_AWAITING_REVIEW)))
+                    .tooltip(tip(said.clone())),
+                Role::Image,
+                said,
+            )
+        });
         // A Job that waits on another wears a clock with Fleet's sentence. Where the wait paused it, the clock stands for the pause
         // mark; otherwise it sits beside the state.
         let wait_mark = row.live_wait.clone().map(|wait| {
@@ -4084,7 +4101,7 @@ impl JobsList {
                         Role::Image,
                         "Prioritised",
                     ))
-                }).children(quiet).children(slot_wait).children(wait_beside).children(earlier_mark.take()).children(mac_dot.take()).children(state.map(|((glyph, said), hue)| {
+                }).children(quiet).children(slot_wait).children(pace_held).children(wait_beside).children(earlier_mark.take()).children(mac_dot.take()).children(state.map(|((glyph, said), hue)| {
                     let said = moved_said.clone().unwrap_or(said);
                     labelled(
                         div()

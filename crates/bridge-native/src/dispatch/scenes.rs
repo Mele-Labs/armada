@@ -42,6 +42,7 @@ pub fn rest(records: &[SessionRecord]) -> Face {
         more: Vec::new(),
         reading: Reading::Idle,
         tuning: Tuning {
+            choices: crate::mock::models(),
             default_model: Some("Opus".into()),
             models: vec!["Sonnet".into(), "Haiku".into()],
             efforts: ["low", "medium", "high", "xhigh", "max"].iter().map(|one| one.to_string().into()).collect(),

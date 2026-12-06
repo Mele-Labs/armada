@@ -1186,6 +1186,21 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_harness_picker_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "harness-picker");
+    }
+
+    #[gpui::test]
+    fn the_usage_pacing_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "usage-pacing");
+    }
+
+    #[gpui::test]
+    fn the_usage_pacing_curve_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "usage-pacing-curve");
+    }
+
+    #[gpui::test]
     fn the_pull_request_panes_walk_plays_to_its_end(cx: &mut TestAppContext) {
         plays(cx, "native-pr-panes");
     }

@@ -357,6 +357,12 @@ pub struct StopSession {
     pub session_id: SessionId,
 }
 
+/// `send_now`: cut the running turn off so his messages queued behind it go as the next turn. Since 5 Dec 2026.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SendNow {
+    pub session_id: SessionId,
+}
+
 /// `retry_handoff`: run again the hand off that failed on this Job. The person's press is the consent.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RetryHandoff {
@@ -843,8 +849,8 @@ pub enum SessionRow {
         /// mute a notice by it. Absent on every row kept before it existed.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         notice: Option<String>,
-        /// The person's words, held by the agent's CLI until the call its turn waits on returns.
-        /// **The row is replaced by id** with it false once the agent has read them.
+        /// The person's words, written while a turn runs and not yet taken in by the agent. `send_now`
+        /// cuts the turn off for them. **The row is replaced by id** with it false once the agent has read them.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         queued: bool,
         /// When the person edited these words after the agent had been sent them (`edit_session_message`).

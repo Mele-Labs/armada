@@ -311,7 +311,7 @@ The bare keys stand down in the filter, the add box and the file's text box, whi
 What stays in Kit's own screen, since it is a state of the screen and not a key: `Esc` and `Enter` on the question before a plugin is removed, `Esc` and `Enter` in the add box, `Esc` and `⌘S` while a file is edited, and `Esc` out of the filter.
 
 **The Usage page has a scope of its own, `usage`, in the native Bridge.**
-It has no tab and no key to reach it, as in Classic: the palette finds it by the name Usage, or by tokens, burn, spend or plan usage.
+It has no tab and no key to reach it, as in the Electron Bridge: the palette finds it by the name Usage, or by tokens, burn, spend or plan usage.
 `j`, `k` and the arrows move the row down the table of settings that change the burn and on down the kinds of waste.
 `Enter` or `Space` on a kind opens the panel of the Jobs it hit and shuts it where it is open; on a setting it opens the list of values it takes, and `a` sends the value the list stands on.
 The keys go on down the open panel's Jobs, and `Enter` or `Space` on one opens that Job's Tokens tab.

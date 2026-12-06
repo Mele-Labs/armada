@@ -305,6 +305,9 @@ pub enum PageToHost {
     },
     /// His vote: `cast_page_vote`'s body without the `session_id`.
     Vote { artifact: String, revision: u32, vote: String, result: VoteResult },
+    /// His tick of an `armada-tick` box, `tick` its id. The host saves the page with `checked` set or cleared on that element
+    /// alone, as his Edit, and sends the Job nothing. The kit has drawn the box as he left it.
+    Tick { artifact: String, revision: u32, tick: String, checked: bool },
 }
 
 /// What the host sends back to the sealed page for it to draw, tagged by `kind`: Fleet's answer, or its refusal.
@@ -314,12 +317,14 @@ pub enum PageToHost {
 pub enum HostToPage {
     Pressed { press: PagePress },
     Voted { cast: VoteCast },
-    /// Fleet's refusal of a press (`action`) or a vote (`vote`), with the error's own `code` and `message`.
+    /// Fleet's refusal of a press (`action`), a vote (`vote`) or a tick (`tick`), with the error's own `code` and `message`.
     Refused {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         action: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         vote: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tick: Option<String>,
         code: String,
         message: String,
     },

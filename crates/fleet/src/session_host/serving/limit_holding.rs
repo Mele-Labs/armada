@@ -36,6 +36,10 @@ impl Fleet {
             if self.out_of_usage(&session).await {
                 continue;
             }
+            // A notice that waits for the week to come back on pace is told when it has, not before.
+            if self.hosts().pace_ahead().is_some() && self.pace_lowest(&session).await {
+                continue;
+            }
             let Ok(held) = self.store().lock().await.take_held_notices(&session) else {
                 continue;
             };

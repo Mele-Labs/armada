@@ -394,6 +394,10 @@ impl HostedSessions for FakeDaemon {
         Err(nothing_hosted())
     }
 
+    async fn send_now(&self, _asked: ipc::SendNow) -> Result<SessionRecord, Refusal> {
+        Err(nothing_hosted())
+    }
+
     async fn set_session_workflow(self: Arc<Self>, _set: SetSessionWorkflow) -> Result<SessionRecord, Refusal> {
         self.session_row.lock().expect("session row").clone().ok_or_else(nothing_hosted)
     }

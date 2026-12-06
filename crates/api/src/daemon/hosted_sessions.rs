@@ -337,6 +337,13 @@ pub trait HostedSessions: Send + Sync + 'static {
         stopped: StopSession,
     ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
 
+    /// `send_now`: cuts the running turn off so his queued messages go as the next turn. Nothing
+    /// is written with no turn running or nothing of his queued.
+    fn send_now(
+        &self,
+        asked: ipc::SendNow,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+
     /// `retry_handoff`: runs the hand off that failed again, and answers the new Job.
     fn retry_handoff(
         self: std::sync::Arc<Self>,

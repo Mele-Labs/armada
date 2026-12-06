@@ -35,6 +35,7 @@ fn to_host() -> Vec<PageToHost> {
             vote: "take".to_string(),
             result: VoteResult::Pick { take: "a".to_string(), notes: BTreeMap::from([("b".to_string(), "no".to_string())]) },
         },
+        PageToHost::Tick { artifact: "/r/a.html".to_string(), revision: 2, tick: "keep-1".to_string(), checked: true },
     ]
 }
 
@@ -42,8 +43,9 @@ fn to_page() -> Vec<HostToPage> {
     vec![
         HostToPage::Pressed { press: a_press() },
         HostToPage::Voted { cast: a_cast() },
-        HostToPage::Refused { action: Some("go".to_string()), vote: None, code: "fleet.page_action_unknown".to_string(), message: "No such action.".to_string() },
-        HostToPage::Refused { action: None, vote: Some("take".to_string()), code: "fleet.page_vote_unknown".to_string(), message: "No such vote.".to_string() },
+        HostToPage::Refused { action: Some("go".to_string()), vote: None, tick: None, code: "fleet.page_action_unknown".to_string(), message: "No such action.".to_string() },
+        HostToPage::Refused { action: None, vote: Some("take".to_string()), tick: None, code: "fleet.page_vote_unknown".to_string(), message: "No such vote.".to_string() },
+        HostToPage::Refused { action: None, vote: None, tick: Some("keep-1".to_string()), code: "fleet.edit_not_newest".to_string(), message: "Not the newest.".to_string() },
     ]
 }
 
@@ -90,6 +92,16 @@ fn the_kit_s_own_spelling_reads_and_an_absent_key_leaves_none() {
     assert_eq!(
         refused,
         json!({"armada":1,"kind":"refused","action":"go","code":"fleet.page_action_unknown","message":"No such action."})
+    );
+}
+
+#[test]
+fn a_tick_spells_its_box_and_whether_it_is_checked() {
+    let tick: PageMessage<PageToHost> =
+        decode("a page's message", br#"{"armada":1,"kind":"tick","artifact":"/r/a.html","revision":2,"tick":"keep-1","checked":false}"#).unwrap();
+    assert_eq!(
+        tick.message,
+        PageToHost::Tick { artifact: "/r/a.html".to_string(), revision: 2, tick: "keep-1".to_string(), checked: false }
     );
 }
 

@@ -36,7 +36,7 @@ are not repeated: see `how-the-owner-decides`, `armada-voice` and
   `offer_preview`** (3 Dec). His Refresh preview builds `apps/pocket` from the
   preview and installs it where the Phone Gateway serves his phone from
   (`scripts/restart`, `install_pocket_app`); the steps end on reloading Pocket.
-- **Armada Classic's mock walks are gone** with the Electron Bridge; a walk of
+- **The Electron Bridge's mock walks are gone**; a walk of
   the Bridge is native, as above.
 
 ## Asking and handing over

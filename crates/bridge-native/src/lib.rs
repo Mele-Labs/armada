@@ -49,6 +49,7 @@ mod fleet_asks;
 mod frames;
 mod grid;
 mod graph;
+mod harness_setup;
 mod hiding;
 mod history;
 // Nothing draws the Cockpit's home grid yet; its blocks wait for it.
@@ -113,6 +114,7 @@ mod settings;
 mod since_looked;
 mod sketch;
 mod switches;
+mod pace_hold;
 mod slot_wait;
 mod snooze;
 mod sketch_png;
