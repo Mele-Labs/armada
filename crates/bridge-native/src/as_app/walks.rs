@@ -163,6 +163,12 @@ fn explain_opens_a_talk_and_the_answer_comes_into_it() {
     plays("explain-button");
 }
 
+/// The Voyage pane on its fixture: the plan, what depends on what, the crew's side, and a note typed and kept with Return.
+#[test]
+fn the_voyage_pane_keeps_a_note_with_return() {
+    plays("voyage-pane");
+}
+
 /// `--check` draws a walk the same each time it is played, so a replay against the pictures he approved
 /// drifts only when the screen did: the merge strip pulses and tells the time, and its second play,
 /// set against its first, reports no step drifted.

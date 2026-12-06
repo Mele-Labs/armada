@@ -44,6 +44,7 @@ pub mod table_cells;
 pub mod terminal;
 pub mod title_bar;
 pub mod toasts;
+pub mod voyage_pane;
 pub mod window;
 
 /// What a step does when it is reached, before its target is ringed.
@@ -272,6 +273,8 @@ pub enum Screen {
     FeatureGallery,
     /// The Project place on its Ideas tab, on `ideas::mock`.
     Ideas,
+    /// A Voyage's page alone, on `voyage_pane/mock.rs`.
+    VoyagePane,
 }
 
 
@@ -491,6 +494,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Ideas,
         scenario: "ideas-tab",
         steps: &ideas_tab::STEPS,
+    },
+    Walk {
+        name: "voyage-pane",
+        title: "The Voyage pane: its plan, what depends on what, the crew now, and a note added",
+        screen: Screen::VoyagePane,
+        scenario: "voyage-pane",
+        steps: &voyage_pane::STEPS,
     },
     Walk {
         name: "usage",

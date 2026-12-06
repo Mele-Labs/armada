@@ -248,6 +248,13 @@ impl Stage {
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: screen.into(), focus })
             }
+            Screen::VoyagePane => {
+                super::strip_marks::leave(cx);
+                let screen = cx.new(|cx| crate::voyage_pane::VoyagePane::mock(window, cx));
+                let focus = Focus { keys: screen.read(cx).focus.clone(), within: screen.read(cx).within.clone() };
+                window.focus(&focus.keys, cx);
+                Ok(Stage { view: screen.into(), focus })
+            }
             Screen::Ideas => {
                 super::strip_marks::leave(cx);
                 let screen = cx.new(|cx| crate::project_board::ProjectScreen::mock(None, window, cx));

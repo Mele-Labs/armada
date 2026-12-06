@@ -217,7 +217,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The same Jobs, for the thread find walk.
         "thread-find" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs behind the Features gallery, which draws its own mock features.
-        "feature-gallery" | "ideas-tab" => include_bytes!("../fixtures/jobs-many.json"),
+        "feature-gallery" | "ideas-tab" | "voyage-pane" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, the second in Armada, with Fleet's line about how its work lands in its thread.
         "delivery-line" => include_bytes!("../fixtures/jobs-delivery-line.json"),
         // The same Jobs, the second with the review tools a rule ran on its pull request, drawn in its thread.
