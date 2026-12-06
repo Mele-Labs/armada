@@ -681,7 +681,7 @@ pub(crate) fn agent_trigger(runs_on: &[HarnessChoice], harness: Option<&str>, fa
     let one = harness.and_then(|name| runs_on.iter().find(|one| one.name == name)).or_else(|| runs_on.iter().find(|one| one.default));
     let Some(one) = one else { return trigger_name(fallback.0, fallback.1, model, effort) };
     let default = default_of(one, fallback.1);
-    // Fleet hands a harness only a model it offers (`model_for`), so a Job's Claude model on Codex runs Codex's own.
+    // Fleet hands a harness only a model it offers (`model_for`), so a model left from another harness gives way to this one's own.
     let model = model.filter(|name| one.models.is_empty() || one.models.iter().any(|offered| offered.name == *name));
     let (shown, _) = trigger_name(Some(one.models.as_slice()), &default, model, effort);
     (format!("{} \u{b7} {shown}", one.name), format!("{}, model {shown}, effort {}", one.name, effort.unwrap_or("auto")))
@@ -732,12 +732,12 @@ mod tests {
 
     #[test]
     fn a_job_moved_to_a_harness_that_does_not_offer_its_model_shows_that_harness_s_own() {
-        // The Job kept "opus" from the agent CLI; Fleet starts Codex without it, so Codex runs its own default.
-        let runs_on = [choice("Claude Code", true, &["sonnet", "opus"]), choice("Codex", false, &["gpt-6-luna", "gpt-5.6-luna"])];
-        let (shown, said) = agent_trigger(&runs_on, Some("Codex"), (None, "opus"), Some("opus"), Some("high"));
-        assert_eq!(shown, "Codex \u{b7} gpt-6-luna");
-        assert_eq!(said, "Codex, model gpt-6-luna, effort high");
+        // The Job kept "opus" from the default harness; Fleet starts "second" without it, so "second" runs its own default.
+        let runs_on = [choice("first", true, &["sonnet", "opus"]), choice("second", false, &["gpt-6-luna", "gpt-5.6-luna"])];
+        let (shown, said) = agent_trigger(&runs_on, Some("second"), (None, "opus"), Some("opus"), Some("high"));
+        assert_eq!(shown, "second \u{b7} gpt-6-luna");
+        assert_eq!(said, "second, model gpt-6-luna, effort high");
         // A model the harness offers is still shown.
-        assert_eq!(agent_trigger(&runs_on, Some("Codex"), (None, "opus"), Some("gpt-5.6-luna"), None).0, "Codex \u{b7} gpt-5.6-luna");
+        assert_eq!(agent_trigger(&runs_on, Some("second"), (None, "opus"), Some("gpt-5.6-luna"), None).0, "second \u{b7} gpt-5.6-luna");
     }
 }
