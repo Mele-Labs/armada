@@ -360,9 +360,29 @@ fn verify_roadmap() -> ExitCode {
 
 /// The repository root, found by walking up from this crate's manifest.
 pub fn repo_root() -> PathBuf {
-    let mut dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    root_of(std::env::var_os("CARGO_MANIFEST_DIR"))
+}
+
+/// The root above `manifest`, the manifest `cargo run` names as it starts the
+/// task. **Not the one it was built from**: a slot's xtask is built in the warm
+/// checkout, so it checked the warm checkout's docs and passed a slot's stale
+/// ones (armada-34n3). Built in, only where nothing names one.
+fn root_of(manifest: Option<std::ffi::OsString>) -> PathBuf {
+    let mut dir = manifest.map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")), PathBuf::from);
     dir.pop();
     dir
+}
+
+#[cfg(test)]
+mod root {
+    use super::*;
+
+    #[test]
+    fn the_root_is_the_checkout_cargo_ran_the_task_in_not_the_one_it_was_built_in() {
+        let slot = root_of(Some("/repo/.armada/slots/slot-3/xtask".into()));
+        assert_eq!(slot, PathBuf::from("/repo/.armada/slots/slot-3"));
+        assert_eq!(root_of(None), PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().expect("a parent"));
+    }
 }
 
 /// Every file under `dir` with one of `exts`, sorted, as repo-relative paths.
