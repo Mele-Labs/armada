@@ -983,10 +983,15 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   margin: 0 0 var(--space-4);
   overflow-x: auto;
 }
+/* A table fits the screen and its sentences wrap at the spaces. Only what cannot shrink, such as code, a figure or too many
+   columns, is wider than the box and scrolls in it. `break-word` keeps a word whole in the column's least width, where the
+   page's `anywhere` would let every column shrink to a letter and nothing ever scroll. */
 .pk-doc__page.armada-doc__page .pk-doc__scroll > table {
-  inline-size: max-content;
-  min-inline-size: 100%;
+  inline-size: 100%;
   margin: 0;
+}
+.pk-doc__page .pk-doc__scroll :is(td, th) {
+  overflow-wrap: break-word;
 }
 .pk-doc__answers {
   display: grid;
