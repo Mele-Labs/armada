@@ -1,5 +1,5 @@
 {
-  "description": "What the window is built of. Every part is a block of a kind, and every container a slot that takes some kinds. Each kind's fields are a JSON Schema: a property marked readOnly is locked, any other he may change. A confined kind stays in the slots of the home it ships in. A slot names the kinds it takes and its home; one that takes none refuses every drop.",
+  "description": "What the window is built of. Every part is a block of a kind, and every container a slot that takes some kinds. Each kind's fields are a JSON Schema: a property marked readOnly is locked, any other he may change, with an input its type chooses. A string named colour takes one of the theme's state hues; an array whose items list an enum takes any of those. A confined kind stays in the slots of the home it ships in. A slot names the kinds it takes and its home; one that takes none refuses every drop.",
   "kinds": {
     "button": {
       "confined": true,
@@ -42,7 +42,7 @@
           "name_shown": { "type": "boolean" },
           "avatar_shown": { "type": "boolean" },
           "time_shown": { "type": "boolean" },
-          "reactions": { "type": "array", "items": { "type": "string" } },
+          "reactions": { "type": "array", "items": { "type": "string", "enum": ["thumbs-up", "heart", "check", "eye", "party-popper"] } },
           "messages": { "type": "array", "readOnly": true }
         }
       }

@@ -325,7 +325,8 @@ impl Render for Shell {
             .children(unread)
             .child(self.cards.clone())
             .child(modules)
-            .children(self.rename(&look, cx));
+            .children(self.rename(&look, cx))
+            .children(crate::customise::field_panel::draw(&self.customise, &look, cx));
         label_root(root)
     }
 }

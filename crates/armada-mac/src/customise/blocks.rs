@@ -22,8 +22,8 @@ pub struct KindSpec {
     /// Kept in the slots of the home it ships in.
     #[serde(default)]
     pub confined: bool,
-    /// A JSON Schema of the kind's fields. Only `properties` and each one's `readOnly` are read here: nothing
-    /// edits a field's value yet, so nothing validates one.
+    /// A JSON Schema of the kind's fields. Only `properties`, and each one's `type`, `readOnly` and `items.enum`,
+    /// are read: enough to choose the input a field is edited with ([`Property::input`]). Nothing validates a value.
     pub schema: KindSchema,
 }
 
@@ -38,6 +38,51 @@ pub struct Property {
     /// Locked: it stays as shipped.
     #[serde(default, rename = "readOnly")]
     pub read_only: bool,
+    /// `string`, `boolean`, `number` or `array`.
+    #[serde(default, rename = "type")]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub items: Option<Items>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Items {
+    /// The values an array may hold, where it names them.
+    #[serde(default, rename = "enum")]
+    pub choices: Vec<String>,
+}
+
+/// How a field is edited, by its schema alone: no kind has code of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Input<'a> {
+    /// `readOnly`: its value, a lock, and no input.
+    Locked,
+    Text,
+    Number,
+    Toggle,
+    /// A string field named `colour`: one of the theme's state hues.
+    Colour,
+    /// An array whose items name their values: each one on or off.
+    Choices(&'a [String]),
+    /// Anything else: its value, shown.
+    Shown,
+}
+
+impl Property {
+    pub fn input(&self, name: &str) -> Input<'_> {
+        match (self.read_only, self.kind.as_deref(), name) {
+            (true, _, _) => Input::Locked,
+            (false, Some("string"), "colour") => Input::Colour,
+            (false, Some("string"), _) => Input::Text,
+            (false, Some("number"), _) => Input::Number,
+            (false, Some("boolean"), _) => Input::Toggle,
+            (false, Some("array"), _) => match &self.items {
+                Some(items) if !items.choices.is_empty() => Input::Choices(&items.choices),
+                _ => Input::Shown,
+            },
+            _ => Input::Shown,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -111,6 +156,22 @@ mod tests {
         assert!(fields("composer").contains(&("text_box".to_string(), false)));
         assert!(fields("thread").contains(&("messages".to_string(), false)));
         assert!(fields("card").contains(&("header".to_string(), true)));
+    }
+
+    #[test]
+    fn blocks_each_field_is_edited_by_its_schema_and_a_locked_one_has_no_input() {
+        let schema = Schema::read(SHIPPED).expect("blocks.json reads");
+        let input = |kind: &str, name: &str| schema.kinds[kind].schema.properties[name].input(name);
+        assert_eq!(input("button", "label"), Input::Text);
+        assert_eq!(input("button", "colour"), Input::Colour);
+        assert_eq!(input("button", "does"), Input::Locked);
+        assert_eq!(input("card", "header"), Input::Text);
+        assert_eq!(input("card", "body"), Input::Locked);
+        assert_eq!(input("thread", "name_shown"), Input::Toggle);
+        assert_eq!(input("thread", "messages"), Input::Locked);
+        assert!(matches!(input("thread", "reactions"), Input::Choices(choices) if choices.iter().any(|one| one == "thumbs-up")));
+        assert_eq!(input("composer", "height"), Input::Number);
+        assert_eq!(input("document", "blocks"), Input::Shown);
     }
 
     #[test]

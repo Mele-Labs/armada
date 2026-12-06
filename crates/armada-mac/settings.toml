@@ -64,6 +64,11 @@ burst = 20
 burst_ms = 100
 per_step = 8
 
+[fields]
+# The colours a block's colour field offers, as the theme's state hues by token name. A field holds the name, so
+# the colour follows the theme.
+hues = ["status-completed-success", "status-running", "status-awaiting-review", "status-completed-failed", "status-escalated", "status-not-started"]
+
 [density]
 # What density scales, by the start of a token's name.
 scales = ["--space-", "--pad-", "--gap-", "--h-"]

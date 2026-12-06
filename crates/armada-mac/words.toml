@@ -162,3 +162,49 @@ size = "Size"
 title = "Rename"
 reset = "Reset"
 reset_tip = "Back to Armada's word"
+
+# A block's field panel in Customise.
+[fields]
+title = "Edit"
+reset = "Reset"
+reset_tip = "Back to how this ships"
+locked = "Locked"
+locked_tip = "Locked: an agent wrote this, so it stays as written"
+shown = "Shown"
+hidden = "Hidden"
+
+# A field's name in the panel, by its name in blocks.json.
+[field]
+label = "Label"
+colour = "Colour"
+key = "Key"
+does = "Does"
+header = "Header"
+body = "Body"
+name_shown = "Name"
+avatar_shown = "Avatar"
+time_shown = "Time"
+reactions = "Reactions"
+messages = "Messages"
+height = "Height"
+buttons = "Buttons"
+text_box = "Text box"
+name = "Name"
+blocks = "Blocks"
+
+# A colour field's choices: the theme's state hues.
+[hue]
+status-completed-success = "Green"
+status-running = "Blue"
+status-awaiting-review = "Amber"
+status-completed-failed = "Red"
+status-escalated = "Purple"
+status-not-started = "Grey"
+
+# A thread's reactions.
+[reaction]
+thumbs-up = "Thumbs up"
+heart = "Heart"
+check = "Done"
+eye = "Seen"
+party-popper = "Party"

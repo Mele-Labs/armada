@@ -82,6 +82,12 @@ pub fn get(id: &'static str) -> &'static str {
     id
 }
 
+/// The word for an id made at run time, such as a field's by its name in blocks.json. None where there is none.
+pub fn find(id: &str) -> Option<&'static str> {
+    let table = WORDS.get_or_init(|| RwLock::new(kept(defaults())));
+    table.read().ok().and_then(|words| words.get(id).copied())
+}
+
 fn defaults() -> HashMap<String, String> {
     flat(DEFAULTS).unwrap_or_else(|why| {
         crate::log::warn("words.toml was not read", [("why", why.into())]);

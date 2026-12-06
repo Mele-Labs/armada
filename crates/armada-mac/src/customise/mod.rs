@@ -8,6 +8,8 @@
 
 pub mod blocks;
 pub mod export;
+pub mod field_panel;
+pub mod fields;
 pub mod kit;
 pub mod layout;
 pub mod panel;
@@ -231,6 +233,8 @@ pub struct Customise {
     held: Option<Setup>,
     panel: Option<PanelFor>,
     renaming: Option<Renaming>,
+    /// A block whose fields are open, beside it.
+    editing: Option<fields::Editing>,
     said: Option<String>,
     /// The files with a line that does not read. They are not written over until he fixes them.
     unread: Unread,
@@ -266,6 +270,7 @@ impl Customise {
             held,
             panel: None,
             renaming: None,
+            editing: None,
             said: None,
             unread,
             saving: None,
@@ -317,6 +322,7 @@ impl Customise {
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
         self.on = !self.on;
         if !self.on {
+            self.shut_fields(cx);
             self.panel = None;
             self.renaming = None;
             self.said = None;
@@ -325,9 +331,9 @@ impl Customise {
         cx.notify();
     }
 
-    /// Shut what stands over the window: the rename popover first, then the token panel.
+    /// Shut what stands over the window: a block's fields or the rename popover first, then the token panel.
     pub fn close(&mut self, cx: &mut Context<Self>) {
-        if self.renaming.take().is_none() {
+        if !self.shut_fields(cx) && self.renaming.take().is_none() {
             self.panel = None;
         }
         cx.notify();
@@ -441,6 +447,7 @@ impl Customise {
 
     /// Press `id`'s word to rename it, at `at`.
     pub fn open_rename(&mut self, id: &'static str, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.shut_fields(cx);
         let input = cx.new(|cx| InputState::new(window, cx).default_value(words::get(id)));
         let events = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, _, cx| {
             if let InputEvent::PressEnter { .. } = event {

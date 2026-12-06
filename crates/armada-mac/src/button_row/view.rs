@@ -15,8 +15,10 @@ use super::gesture::{marker, target, Lift, Spots};
 use super::menu::moves;
 use super::RowSpec;
 use crate::customise::placed::Placed;
+use crate::customise::fields::Values;
 use crate::customise::Customise;
-use crate::prefs;
+use crate::{prefs, words};
+use serde_json::Value;
 
 mod draw;
 #[cfg(test)]
@@ -188,11 +190,22 @@ impl ButtonRow {
             if self.more_open.is_some() {
                 self.menu_focus.focus(window, cx);
             }
+        } else if self.customise.read(cx).on() {
+            self.edit(id, window, cx);
         } else {
             self.more_open = None;
             cx.emit(Pressed(id));
         }
         cx.notify();
+    }
+
+    /// In Customise a press opens the button's fields beside it, rather than doing what it does.
+    fn edit(&mut self, id: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(control) = self.spec.control(id) else { return };
+        let at = self.spots.borrow().of(id).map(|bounds| bounds.top_right()).unwrap_or_default();
+        let shipped: Values = [("label", words::get(id)), ("colour", ""), ("key", ""), ("does", words::get(control.tip))].into_iter().map(|(name, value)| (name.to_string(), Value::String(value.to_string()))).collect();
+        self.more_open = None;
+        self.customise.update(cx, |this, cx| this.open_fields(id, "button", shipped, at, window, cx));
     }
 
     fn open_moves(&mut self, id: &'static str, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {

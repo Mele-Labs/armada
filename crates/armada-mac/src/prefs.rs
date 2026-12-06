@@ -25,6 +25,7 @@ pub struct Prefs {
     pub button_row: ButtonRowPrefs,
     pub ready: ReadyPrefs,
     pub feed: FeedPrefs,
+    pub fields: FieldPrefs,
     /// The type roles by name: `body`, `heading`, `code`, `label`.
     #[serde(rename = "type")]
     pub roles: BTreeMap<String, Role>,
@@ -96,6 +97,13 @@ pub struct FeedPrefs {
     pub burst: u32,
     pub burst_ms: u64,
     pub per_step: u64,
+}
+
+/// What a block's field panel offers.
+#[derive(Clone, Debug, Deserialize)]
+pub struct FieldPrefs {
+    /// The colours a colour field takes, by token name.
+    pub hues: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

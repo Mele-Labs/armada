@@ -1,6 +1,7 @@
 //! A named layout is the dock's own dump, a `DockAreaState`: splits with their sizes in points, tab groups, and
 //! modules named by id at the leaves. The dock moves and resizes; this keeps what it dumped under a name, beside
-//! what the dock has no place for: the order and hiding of each module's buttons, and which blocks each slot holds.
+//! what the dock has no place for: the order and hiding of each module's buttons, which blocks each slot holds,
+//! and the field values he set on a block.
 //!
 //! layout.json is JSON, as block documents are, so an agent can patch a slot by its id. The dump is written as a
 //! [`Node`] tree a person can edit by hand, which reads more plainly than the dock's own shape.
@@ -34,6 +35,10 @@ pub struct Layout {
     /// Each slot he changed, by id, with its blocks in order. A slot it does not name holds what it ships with.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub slots: BTreeMap<String, Vec<String>>,
+    /// Each block he edited, by id, with the values he set by field name, as its kind's schema in blocks.json
+    /// names them. A field it does not name draws as shipped.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fields: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
 }
 
 /// Every named layout and the one in force.
