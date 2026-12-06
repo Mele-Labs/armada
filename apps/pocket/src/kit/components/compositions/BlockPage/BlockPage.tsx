@@ -618,6 +618,8 @@ function Table({
                         <span className="pk-blk__status-dot" aria-hidden="true" />
                         {textOf(cell)}
                       </span>
+                    ) : kind === "text" ? (
+                      <Inline text={textOf(cell)} />
                     ) : (
                       textOf(cell)
                     )}

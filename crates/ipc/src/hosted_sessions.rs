@@ -38,6 +38,11 @@ pub struct StartSession {
     pub manifest_id: ManifestId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// The agent CLI the Job runs on, by a name [`ModelChoices::runs_on`](crate::ModelChoices::runs_on)
+    /// gives. Absent is the machine's own, `harness.agent`. Refused where it names none, or
+    /// one this machine has not installed. Since 5 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
     /// Absent is the machine's own default, as Dispatch's `Auto`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
@@ -267,6 +272,11 @@ pub struct AnswerSessionAsk {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TuneSession {
     pub session_id: SessionId,
+    /// The agent CLI the Job runs on from its next turn, as [`StartSession::harness`]. **A
+    /// different one switches the Job**: its process ends and the next turn starts fresh on
+    /// this one, told what the Job has done so far. Since 5 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -512,6 +522,10 @@ pub struct HostedFacts {
     /// What the agent is held on, while it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked: Option<CallInFlight>,
+    /// The agent CLI the Job was given, by its name in `runs_on`; absent is the machine's own.
+    /// **A tune sends it back as it is** unless the person picked another. Since 5 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     /// The model the CLI resolved for the running process, as its `init` line names it:

@@ -210,6 +210,7 @@ pub fn dispatch(port: u16, manifest: ManifestId, words: String, notes: Vec<Outgo
         then.push(DispatchThen::Message(DispatchMessage { text: window_text(&out.raw, &out.key), attachments, mentions: Vec::new(), sketches: Vec::new() }));
     }
     let start = StartSession {
+        harness: None,
         manifest_id: manifest,
         title: None,
         model: None,

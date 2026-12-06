@@ -13,4 +13,6 @@ notes = """
 Refused with nothing changed: 409 `fleet.session_not_snoozable` for an ended Job ("This Job has ended, so it cannot be snoozed."); 422 `fleet.snooze_unreadable` for an `until` that is not a time; 422 `fleet.no_such_session`; and a pause `pause_session` refuses, such as 409 `fleet.session_pause_refused`. A wake of an ended Job, or of one not snoozed, is not refused and answers its row. Snoozing again moves the time.
 
 Publishes `session.changed`. `agent_access` is `No`: a snooze is the person's.
+
+**A Job held from another Mac is snoozed or woken there**: the call is passed on as the act `snooze`, queued while that Mac sleeps, and what it answers is passed back; the holding Mac keeps the time and wakes it. Since 5 Dec 2026.
 """

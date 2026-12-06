@@ -41,6 +41,8 @@ pub fn supplied() -> Supplied {
         .words(keys::MODELS_SESSION, HeadlessAgent::session_model())
         .words(keys::MODELS_REVIEW, HeadlessAgent::review_model())
         .words(keys::MODELS_JUDGE, HeadlessAgent::judge_model())
+        .words(keys::MODELS_REVIEW_HARNESS, HeadlessAgent::harness_name())
+        .words(keys::MODELS_JUDGE_HARNESS, HeadlessAgent::harness_name())
         .words(keys::MODELS_PROPOSER, HeadlessAgent::proposer_model())
         .words(keys::MODELS_RETRO, HeadlessAgent::retro_model())
         .words(keys::MODELS_SECOND_OPINION, HeadlessAgent::second_opinion_model())

@@ -78,7 +78,8 @@ fn band_of(source: WaitingSource) -> Band {
         | WaitingSource::AccountSignIn
         | WaitingSource::FleetAsk
         | WaitingSource::CheckLeftovers
-        | WaitingSource::CheckAsk => Band::Blocks,
+        | WaitingSource::CheckAsk
+        | WaitingSource::Component => Band::Blocks,
     }
 }
 

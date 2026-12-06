@@ -199,6 +199,7 @@ fn asks_first_mate_since(item: &WaitingItem, passed_up: &[String], incoming: &[(
         WaitingSource::Walk
         | WaitingSource::Draft
         | WaitingSource::Sketch
+        | WaitingSource::Component
         | WaitingSource::Document
         | WaitingSource::ReadyToTry
         | WaitingSource::GoalMet => raised_unprompted(item, passed_up, incoming),

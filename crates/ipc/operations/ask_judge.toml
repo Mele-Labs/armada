@@ -10,5 +10,5 @@ notes = """
 
 **Only a press starts one.** The Job keeps one reading per `(kind, id)`, and a new one replaces the one before it with a fresh `id`. A reading already `reading` for the same artifact is answered, not started twice. The Judge replaces the old Session judge and the plan's adversarial review.
 
-**The type is read for the Job's repository and project** (`list_judge_types`) and its prompt is what the Judge is asked to look for; the reading carries `judge` and `judge_name`. A `judge` nobody defines there is a 422 `fleet.judge_type_unknown` naming it. 404 `fleet.no_such_session` where no Job has that id. 409 `fleet.session_closed` for a Job that ended.
+**The type is read for the Job's repository and project** (`list_judge_types`) and its prompt is what the Judge is asked to look for; the reading carries `judge` and `judge_name`. A `judge` nobody defines there is a 422 `fleet.judge_type_unknown` naming it. The reading runs on `models.judgeHarness`, the agent CLI or Codex; one this machine has not installed is a 422 `fleet.review_harness_not_installed`, and nothing is spent. 404 `fleet.no_such_session` where no Job has that id. 409 `fleet.session_closed` for a Job that ended.
 """

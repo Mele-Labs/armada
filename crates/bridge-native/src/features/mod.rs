@@ -17,7 +17,7 @@ mod floor_map;
 pub(crate) mod floor_home;
 pub mod gallery;
 mod gallery_view;
-mod librarian;
+pub(crate) mod librarian;
 pub(crate) mod looked;
 pub(crate) mod mock;
 mod model;
@@ -753,6 +753,13 @@ impl FeaturesScreen {
     /// The project the library on screen belongs to, or the one asked for until it arrives.
     pub fn project_shown(&self, cx: &gpui::App) -> Option<String> {
         self.shown_project(cx)
+    }
+
+    /// The title of the feature of this slug in the library held, for the Design place's Used in chips. None where the library
+    /// is not read or holds no such feature.
+    pub fn title_of(&self, slug: &str) -> Option<String> {
+        let Load::Read(library) = &self.library else { return None };
+        library.areas.iter().flat_map(|area| area.features.iter()).find(|row| row.slug == slug).map(|row| row.title.clone())
     }
 
     /// A feature of the library opens in its page, with the keys on it.

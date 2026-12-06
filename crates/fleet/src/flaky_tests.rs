@@ -333,6 +333,7 @@ impl Fleet {
         let manifest = served.manifest().id().as_str().to_string();
         let started = self
             .start_session(StartSession {
+                harness: None,
                 project: None,
                 manifest_id: ManifestId::carried(&manifest),
                 title: Some(fix_title(test)),

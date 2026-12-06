@@ -223,4 +223,16 @@ impl Settings for Fleet {
     async fn set_up_mac(&self) -> Result<ipc::MacSetup, Refusal> {
         self.mac_set_up().await
     }
+
+    async fn get_harness_setup(&self) -> Result<ipc::HarnessSetups, Refusal> {
+        Ok(self.harness_setups_now())
+    }
+
+    async fn install_harness(self: Arc<Self>, install: ipc::InstallHarness) -> Result<ipc::HarnessSetup, Refusal> {
+        self.harness_install_pressed(&install.harness)
+    }
+
+    async fn sign_in_harness(self: Arc<Self>, sign_in: ipc::SignInHarness) -> Result<ipc::HarnessSetup, Refusal> {
+        self.harness_sign_in_pressed(sign_in)
+    }
 }

@@ -3464,27 +3464,26 @@ mod score_tests {
         assert_eq!((pick.take.as_deref(), pick.marks.is_empty()), (Some("rail"), true));
     }
 
-    /// In the sheet a score vote's answer is Send: it waits for a mark, names the blank takes once, then sends the marks.
+    /// In the sheet a score vote's answer is Send: it waits for a pick, then sends the pick, the parts kept and the rest dropped.
     #[gpui::test]
     fn a_score_vote_in_the_sheet_sends_its_marks(cx: &mut gpui::TestAppContext) {
         let (view, cx) = super::super::parts_fold::rooted_job(cx, "score-takes", CHAT_MARK_JOB, gpui::size(px(1400.), px(900.)), |_| {});
         view.update_in(cx, |view, window, cx| assert!(view.open_named(SCORE_ID, window, cx)));
         super::super::parts_fold::redraw(cx);
         assert!(view.read_with(cx, |view, _| view.review_open()), "an asking vote opens in the sheet");
-        assert_eq!(label(&view, cx), ("Send".to_string(), false), "Send waits until anything is marked");
+        assert_eq!(label(&view, cx), ("Send".to_string(), false), "Send waits until a take is picked");
         let key = super::super::parts_card::part_key(SCORE_ID, "samples");
-        view.update(cx, |view, cx| view.cycle_mark(&key, 2, "metrics", cx));
+        view.update(cx, |view, cx| view.toggle_kept(&key, 2, "metrics", cx));
+        assert_eq!(label(&view, cx), ("Send".to_string(), false), "a part kept is no pick");
+        view.update(cx, |view, cx| view.pick_scored(&key, 1, cx));
         assert_eq!(label(&view, cx), ("Send".to_string(), true));
-        view.update_in(cx, |view, window, cx| view.review_primary(window, cx));
-        super::super::parts_fold::redraw(cx);
-        assert!(super::super::parts_fold::drawn(cx, Role::Status, "Design review and Incident have no marks yet"));
-        assert!(view.read_with(cx, |view, _| view.mock_part_posts().is_empty()));
-        view.update(cx, |view, cx| view.score_line_away(&key, cx));
         view.update_in(cx, |view, window, cx| view.review_primary(window, cx));
         super::super::parts_fold::redraw(cx);
         let posts = view.read_with(cx, |view, _| view.mock_part_posts().to_vec());
         assert_eq!(posts.len(), 1);
-        assert_eq!(posts[0].marks, [ipc::VoteMark { take: "weekly".into(), part: "metrics".into(), keep: true }]);
+        let kept: Vec<(&str, &str)> = posts[0].marks.iter().filter(|mark| mark.keep).map(|mark| (mark.take.as_str(), mark.part.as_str())).collect();
+        assert_eq!(kept, [("incident", "header"), ("incident", "timeline"), ("incident", "callout"), ("weekly", "metrics")]);
+        assert!(posts[0].marks.iter().any(|mark| (mark.take.as_str(), mark.part.as_str(), mark.keep) == ("review", "header", false)), "the rest go as dropped");
     }
 
     /// ← on the first take of a score vote in the sheet puts the last one large, and → on the last puts the first.

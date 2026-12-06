@@ -572,6 +572,21 @@ const ROUTES: &[Route] = &[
         path: "/sessions/kept_styles",
     },
     Route {
+        operation: "get_design_library",
+        method: "GET",
+        path: "/sessions/design_library",
+    },
+    Route {
+        operation: "propose_component",
+        method: "POST",
+        path: "/sessions/component",
+    },
+    Route {
+        operation: "answer_component",
+        method: "POST",
+        path: "/sessions/component/answer",
+    },
+    Route {
         operation: "show_file",
         method: "POST",
         path: "/sessions/show_file",

@@ -355,6 +355,10 @@ impl JobView {
                 _ => {}
             }
         }
+        // The retro beside the thread lists its items in the same layout, so its Find box is made as it opens.
+        if let Some(job) = self.retro_panel() {
+            self.keep_list_find(&job, super::side_list::Tab::Retro, window, cx);
+        }
         // The System tab's 5 s read runs only while that tab is in front; this stops it otherwise.
         self.want_system(window, cx);
     }
@@ -864,8 +868,8 @@ impl JobView {
         }
         let Some(job) = self.shown.clone() else { return };
         let (tab_id, title, icon) = self.panel_tab_of(&of, &job, cx);
-        // The retro stands in the right pane, beside the done card it was opened from.
-        let pane = if matches!(of, Of::Retro { .. }) { ViewPane::Top } else { ViewPane::Thread };
+        // Every panel, the retro too, opens as a tab beside the thread (the owner's ruling, 4 Dec 2026).
+        let pane = ViewPane::Thread;
         let focus = cx.focus_handle();
         // A panel opened from another gives the keys back where the first was opened from.
         let open = self.panes.panel.take();
@@ -1036,6 +1040,17 @@ impl JobView {
 
     /// A file of the Job's repository, read-only, as Fleet reads it (`GET /sessions/repository_file`).
     /// A path a call named may be absolute, `~/` led or the repository's own; Fleet places each.
+    /// The Job shown and its repository, where a file pressed in its thread opens in the viewer: on mock data only,
+    /// until Fleet answers the viewer.
+    pub(super) fn file_viewer_of(&self, cx: &App) -> Option<(String, String)> {
+        if self.fleet.is_some() || !cx.has_global::<crate::file_view::files::Source>() {
+            return None;
+        }
+        let job = self.shown.clone()?;
+        let repository = self.record(&job, cx)?.manifest_id.clone()?;
+        Some((job.to_string(), repository.as_str().to_string()))
+    }
+
     pub(super) fn open_file(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
         if self.fleet.is_none() {
             let read = crate::mock::repository_file(&path)
@@ -1298,6 +1313,10 @@ impl JobView {
         let plain = !event.keystroke.modifiers.modified();
         let retro = self.retro_panel();
         if key == "escape" {
+            // In the retro's Find box, or on its chips or Group menu, Esc is the list's before it closes the tab.
+            if retro.as_ref().is_some_and(|job| self.list_holds_escape(job, super::side_list::Tab::Retro, window, cx)) {
+                return;
+            }
             // Esc unticks the retro's items first, and a second Esc closes it.
             if !retro.as_ref().is_some_and(|job| self.retro_clear(job, cx)) {
                 self.close_panel(window, cx);
@@ -1306,11 +1325,8 @@ impl JobView {
         } else if let Some(job) = retro.as_ref().filter(|_| key == "enter" && event.keystroke.modifiers.platform && !event.keystroke.modifiers.alt && !event.keystroke.modifiers.control) {
             self.retro_together(job, window, cx);
             cx.stop_propagation();
-        } else if let Some((job, item)) = retro.as_ref().filter(|_| key == "space" && plain).and_then(|job| self.retro_focused(job, window).map(|item| (job, item))) {
+        } else if let Some((job, item)) = retro.as_ref().filter(|_| key == "space" && plain).and_then(|job| self.retro_focused(job, window, cx).map(|item| (job, item))) {
             self.retro_tick(job, &item, cx);
-            cx.stop_propagation();
-        } else if let Some(job) = self.retro_panel().filter(|_| matches!(key, "up" | "down") && !event.keystroke.modifiers.modified()) {
-            self.retro_key(&job, key == "down", window, cx);
             cx.stop_propagation();
         } else if matches!(key, "[" | "]") && !event.keystroke.modifiers.modified() && self.issue_panel().is_some() {
             self.issue_panel_key(cx);
@@ -1358,7 +1374,7 @@ impl JobView {
             }
             Of::Watch(watch) => (format!("Watch {}", watch.name).into(), None, self.watch_body(watch, look, cx)),
             Of::Rule { job, rule } => (format!("Rule: {}", self.rule_label(job, rule, cx)).into(), None, self.rule_body(job, rule, look, cx)),
-            Of::Retro { job } => ("Retro".into(), None, self.retro_body(job, look, cx)),
+            Of::Retro { job } => ("Retro".into(), None, self.retro_body(job, look, window, cx)),
             Of::Mod { name, title, kind } => (title.clone().into(), None, self.mod_body(name, title, *kind, look, cx)),
         };
         let subtitle = subtitle.map(|path| {

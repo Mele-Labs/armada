@@ -306,6 +306,7 @@ impl JobView {
             }
         }
         let runs = self.blocks_runs(&job);
+        let more = self.quiz_more(&job, &path, held.document().map(|one| one.as_ref()), cx);
         // The card open in the gutter, on the one page of the document that holds its talk.
         let talks = held.place != Place::Card && Some(held.place) == self.blocks_talk_place(&job, &path, cx);
         let open = reader.filter(|_| talks).and_then(|reader| reader.margin.pop.as_ref()).and_then(|pop| match &pop.what {
@@ -313,7 +314,7 @@ impl JobView {
             crate::job_view::margin::Pop::New => Some(super::Open::New),
             crate::job_view::margin::Pop::Resolved => None,
         });
-        World { project, when, live, notes, votes, jobs, pulls, runs, open }
+        World { project, when, live, notes, votes, jobs, pulls, runs, more, open }
     }
 
     /// Each command run in Job `job`'s view, as its run reads: its glyph and words.
@@ -372,6 +373,7 @@ impl JobView {
             BlockEvent::Run(command) => self.run_item(command.clone(), window, cx),
             // A document keeps its notes as margin threads: this is a draft's alone.
             BlockEvent::Noted { .. } | BlockEvent::Edited { .. } | BlockEvent::EditLeft => {}
+            BlockEvent::More { row } => self.quiz_more_pressed(page, row, window, cx),
             BlockEvent::Link(address) => {
                 if crate::job_parts::pulls::pull_address(address).is_some() {
                     self.blocks_uncover(window, cx);
@@ -850,6 +852,48 @@ mod tests {
         redraw(cx);
         let selected = page.read_with(cx, |page, _| page.selected.clone());
         assert_eq!(selected, Some((TABLE.to_string(), words)), "the drag selects the cell's words and no others");
+    }
+
+    /// A link in a text cell is pressable as a prose link is. A drag that starts on it still selects, and a press on the
+    /// rest of the table opens nothing.
+    #[gpui::test]
+    fn a_link_in_a_table_cell_opens_as_a_prose_link_does(cx: &mut gpui::TestAppContext) {
+        const WROTE: &str = "findings-job";
+        const SAMPLE: &str = "check-bay.json";
+        const LINK: &str = "runs-table#c2.1";
+        const CODE: &str = "runs-table#c2.0";
+        let (view, cx) = rooted_job(cx, "blocks-document", WROTE, size(px(2400.), px(1200.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.open_document(SAMPLE, window, cx));
+        redraw(cx);
+        redraw(cx);
+        redraw(cx);
+        let page = view.read_with(cx, |view, _| view.block_pages.get(Place::Tab, WROTE, SAMPLE)).expect("the tab draws the page from its blocks");
+        page.update(cx, |page, cx| page.go_to("runs-table", cx));
+        redraw(cx);
+        let laid = |cx: &mut gpui::VisualTestContext, key: &str| page.read_with(cx, |page, _| page.gutter.words.get(key).map(|laid| laid.get().0)).expect("the cell's words were laid out");
+        let (link, code) = (laid(cx, LINK), laid(cx, CODE));
+        assert!(link.size.width > px(0.), "the link's cell was laid out: {link:?}");
+        // The walk hovers it by the words it shows.
+        assert!(drawn(cx, Role::Cell, "Plugin manifest"), "the cell is named by its visible words");
+        // The cell beside it is code and no link: a press there opens nothing.
+        cx.simulate_mouse_move(code.center(), None, Modifiers::default());
+        cx.simulate_click(code.center(), Modifiers::default());
+        redraw(cx);
+        assert_eq!(cx.opened_url(), None, "a press on words that are no link opens nothing");
+        // A drag that starts on the link selects its words and follows nothing.
+        let (from, to) = (point(link.left() + px(2.), link.center().y), point(link.right() - px(2.), link.center().y));
+        cx.simulate_mouse_move(from, None, Modifiers::default());
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        assert_eq!(cx.opened_url(), None, "a drag from a link follows nothing");
+        assert!(page.read_with(cx, |page, _| page.selected.is_some()), "and selects the words it covers");
+        // A press on the link follows it, as a prose link does.
+        cx.simulate_mouse_move(link.center(), None, Modifiers::default());
+        cx.simulate_click(link.center(), Modifiers::default());
+        redraw(cx);
+        assert_eq!(cx.opened_url().as_deref(), Some("https://example.com/plugin-manifest"));
     }
 
     /// The chart's readout stood over Comment and Request change once he pressed the chart: while the bar stands, no

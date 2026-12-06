@@ -219,8 +219,11 @@ fn new_file(worktree: &Path, path: &str) -> Result<String, NotChecked> {
 
 /// Where `name` is written as a whole word in code under `under` in the worktree as it stands,
 /// tracked or not, as `path:line`, at most `limit`. **A word inside a string literal or a comment is
-/// no read.** No match is an empty answer.
-pub fn named_in(worktree: &Path, name: &str, under: &[&str], limit: usize) -> Result<Vec<String>, NotChecked> {
+/// no read.** In a Rust file the word counts only where it is `from`'s type: a path through `from::`,
+/// a `use from::{..}` or `use from::*` import (unless the file defines or imports another `name`),
+/// or an import through a re-export (`pub use from::..`) the worktree holds. `std::cell::Cell` is
+/// never `ipc::Cell`. No match is an empty answer.
+pub fn named_in(worktree: &Path, name: &str, from: &str, under: &[&str], limit: usize) -> Result<Vec<String>, NotChecked> {
     if name.is_empty() || name.starts_with('-') {
         return Err(NotChecked(format!("`{name}` is not a name")));
     }
@@ -230,21 +233,27 @@ pub fn named_in(worktree: &Path, name: &str, under: &[&str], limit: usize) -> Re
         .map_err(|why| NotChecked(format!("git grep could not run: {why}")))?;
     match ran.status.code() {
         Some(0 | 1) => {
-            let mut code: Vec<(String, Vec<String>)> = Vec::new();
+            let mut code: Vec<(String, Vec<String>, Option<Resolved>)> = Vec::new();
+            let reexported = reexports(worktree, name, from);
             let mut found = Vec::new();
             for line in String::from_utf8_lossy(&ran.stdout).lines() {
                 let mut parts = line.splitn(3, ':');
                 let (Some(path), Some(at)) = (parts.next(), parts.next()) else { continue };
                 let Ok(number) = at.parse::<usize>() else { continue };
-                if !code.iter().any(|(held, _)| held == path) {
+                if !code.iter().any(|(held, _, _)| held == path) {
                     // A file that cannot be read keeps its grep lines: the text match stands.
                     let lines = std::fs::read_to_string(worktree.join(path))
                         .map(|text| code_lines(&text, path.ends_with(".rs")))
                         .unwrap_or_default();
-                    code.push((path.to_string(), lines));
+                    let resolved = (path.ends_with(".rs") && !lines.is_empty()).then(|| Resolved::of(&lines.join("\n"), name, from, reexported));
+                    code.push((path.to_string(), lines, resolved));
                 }
-                let lines = &code.iter().find(|(held, _)| held == path).expect("pushed above").1;
-                if lines.is_empty() || lines.get(number - 1).is_some_and(|code| has_word(code, name)) {
+                let (_, lines, resolved) = code.iter().find(|(held, _, _)| held == path).expect("pushed above");
+                let reads = |line: &str| match resolved {
+                    Some(resolved) => resolved.reads(line, name, from),
+                    None => has_word(line, name),
+                };
+                if lines.is_empty() || lines.get(number - 1).is_some_and(|code| reads(code)) {
                     found.push(format!("{path}:{number}"));
                     if found.len() == limit {
                         break;
@@ -254,6 +263,83 @@ pub fn named_in(worktree: &Path, name: &str, under: &[&str], limit: usize) -> Re
             Ok(found)
         }
         _ => Err(NotChecked(format!("git grep: {}", said(&ran)))),
+    }
+}
+
+/// The files of the worktree that re-export `from`'s `name`, as `pub use from::..` names it.
+fn reexports(worktree: &Path, name: &str, from: &str) -> bool {
+    let pattern = format!("pub.*use {from}::");
+    let args = ["--no-optional-locks", "grep", "-l", "-I", "--untracked", "--no-color", "-E", &pattern, "--", "*.rs"];
+    let Ok(ran) = read_in(&worktree.to_string_lossy(), "git", &args) else { return false };
+    String::from_utf8_lossy(&ran.stdout).lines().any(|path| {
+        std::fs::read_to_string(worktree.join(path)).is_ok_and(|text| {
+            use_statements(&code_lines(&text, true).join("\n"))
+                .iter()
+                .any(|(public, statement)| *public && statement.starts_with(&format!("{from}::")) && (statement.ends_with("::*") || has_word(statement, name)))
+        })
+    })
+}
+
+/// Every `use` statement of Rust code with strings and comments blanked: whether it is public, and
+/// its text with the white space taken out.
+fn use_statements(code: &str) -> Vec<(bool, String)> {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut out = Vec::new();
+    for (at, _) in code.match_indices("use") {
+        let before = &code[..at];
+        let after = &code[at + 3..];
+        if before.chars().next_back().is_some_and(word) || !after.starts_with(char::is_whitespace) {
+            continue;
+        }
+        let Some(end) = after.find(';') else { continue };
+        let head = before.trim_end();
+        let public = head.ends_with("pub") || head.ends_with(')');
+        out.push((public, after[..end].split_whitespace().collect::<String>()));
+    }
+    out
+}
+
+/// How one Rust file names the type: whether a bare `name` is `from`'s.
+struct Resolved {
+    bare: bool,
+    reexported: bool,
+}
+
+impl Resolved {
+    fn of(code: &str, name: &str, from: &str, reexported: bool) -> Self {
+        let statements = use_statements(code);
+        let rooted = |statement: &str, root: &str| statement.starts_with(&format!("{root}::"));
+        let ours = statements.iter().any(|(_, s)| rooted(s, from) && (s.ends_with("::*") || s.contains("*,") || s.contains("{*") || has_word(s, name)));
+        let through = reexported
+            && statements.iter().any(|(_, s)| ["crate", "super", "self"].iter().any(|root| rooted(s, root)) && (s.ends_with("::*") || has_word(s, name)));
+        let named_by = |predicate: &dyn Fn(&str) -> bool| statements.iter().any(|(_, s)| predicate(s) && has_word(s, name));
+        // Another `name` the file imports, or defines, is the one a bare use means.
+        let other = named_by(&|s| !rooted(s, from) && !(reexported && ["crate", "super", "self"].iter().any(|root| rooted(s, root))))
+            || ["struct", "enum", "type", "trait", "union"].iter().any(|kind| code.match_indices(&format!("{kind} {name}")).any(|(at, hit)| {
+                let word = |c: char| c.is_alphanumeric() || c == '_';
+                !code[..at].chars().next_back().is_some_and(word) && !code[at + hit.len()..].chars().next().is_some_and(word)
+            }));
+        let explicit = statements.iter().any(|(_, s)| rooted(s, from) && has_word(s, name));
+        Resolved { bare: explicit || ((ours || through) && !other), reexported }
+    }
+
+    /// Whether `line` names `name` as `from`'s type.
+    fn reads(&self, line: &str, name: &str, from: &str) -> bool {
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        line.match_indices(name).any(|(at, hit)| {
+            let (head, tail) = (&line[..at], &line[at + hit.len()..]);
+            if head.chars().next_back().is_some_and(word) || tail.chars().next().is_some_and(word) {
+                return false;
+            }
+            match head.trim_end().strip_suffix("::") {
+                None => self.bare,
+                Some(path) => {
+                    let path = path.trim_end();
+                    let root = path.rsplit(|c: char| !(word(c) || c == ':')).next().unwrap_or_default();
+                    root == from || root.starts_with(&format!("{from}::")) || (self.reexported && ["crate", "super", "self"].iter().any(|r| root.starts_with(r)))
+                }
+            }
+        })
     }
 }
 

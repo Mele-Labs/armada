@@ -1,0 +1,14 @@
+[operations.sign_in_harness]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Fleet signs a harness in: its own account in the browser, or a proxy with an address and a key"
+notes = """
+`POST /harness/sign_in`, `SignInHarness` `{ harness, proxy? }`. Answered with its `HarnessSetup`, `signing_in` now true, and `harness_setup.changed` is published as it starts and as it ends.
+
+**Without `proxy`**, Fleet runs the harness's own sign-in, which opens the browser, as `start_agent_sign_in` does; a clean exit, then the harness saying it is signed in, is `signed_in: account`, and any proxy kept before is forgotten. Ten minutes with no exit is `why`.
+
+**With `proxy` `{ url, key }`**, the URL is `http` or `https`, and the key is asked of the proxy's model list before anything is kept. A list that answers is `signed_in: proxy` with `proxy_url`: the key goes in the macOS Keychain and nowhere else, never answered, logged or written to a file, and every Job started on the harness after runs through the proxy, the key handed to each turn's process on its environment. The models `list_models` serves for the harness are the proxy's, and `settings.changed` follows. A list that does not answer is `why`, and what was kept before stands.
+
+**One at a time**: a press while a sign-in runs starts nothing and answers the state. Refused 422 `fleet.harness_unknown` for a harness Fleet cannot sign in, `fleet.harness_not_installed` where it is not installed, and `fleet.harness_proxy_unacceptable` for a URL that is not `http` or `https` or a blank key. `agent_access` is `Bridge only`: it opens his browser or keeps his key.
+"""

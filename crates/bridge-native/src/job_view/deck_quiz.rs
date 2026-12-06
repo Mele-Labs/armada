@@ -3,9 +3,10 @@
 
 use std::rc::Rc;
 
-use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Role, SharedString, Window};
+use gpui::{div, prelude::*, AnimationExt as _, AnyElement, Context, FontWeight, Role, SharedString, Window};
 
 use super::acts::{button, Mode, Tone, SHEET};
+use crate::card::press::pressed;
 use super::deck::{Deck, Source};
 use super::dock::Pinned;
 use super::keys::{Card, Run};
@@ -103,6 +104,72 @@ fn lit_button(look: &Look, id: SharedString, said: &str, lit: bool, tip_said: &'
         .tooltip(tip(tip_said))
 }
 
+/// A talk under an ask, oldest line first: Discuss on a quiz question and Explain on any ask draw this one. `with` names the
+/// started Job the talk is with, at its head; `waiting` is the turning mark while an answer is on its way; `reply` is the box.
+pub(super) fn talk(look: &Look, id: SharedString, with: Option<&str>, lines: &[(Said, String)], waiting: bool, reply: Option<AnyElement>) -> AnyElement {
+    let muted = look.color(token::FG_MUTED);
+    let head = with.map(|title| {
+        labelled(
+            div()
+                .id(SharedString::from(format!("{id}:with")))
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_1))
+                .px(look.length(token::SPACE_3))
+                .text_size(look.length(token::TEXT_XS))
+                .line_height(look.length(token::LEADING_XS))
+                .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                .text_color(muted)
+                .tooltip(tip("A Job this Job started"))
+                .child(glyph(look, "corner-down-right", Size::Small, muted))
+                .child(div().min_w_0().truncate().child(SharedString::from(title.to_string()))),
+            Role::Label,
+            title.to_string(),
+        )
+    });
+    let said = lines.iter().enumerate().map(|(n, (by, text))| {
+        let you = *by == Said::You;
+        labelled(
+            div()
+                .id(SharedString::from(format!("{id}:line:{n}")))
+                .flex()
+                .flex_col()
+                .px(look.length(token::SPACE_3))
+                .py(look.length(token::SPACE_1))
+                .rounded(look.length(token::RADIUS_MD))
+                .bg(if you { look.color(token::FG_DEFAULT).opacity(0.06) } else { gpui::transparent_black() })
+                .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_SUBTLE)).child(if you { "You" } else { "Agent" }))
+                .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(text.clone()))),
+            Role::ListItem,
+            text.clone(),
+        )
+    });
+    // While the answer is on its way: the working mark turning, and the word, quiet under his ask.
+    let explaining = waiting.then(|| {
+        labelled(
+            div()
+                .id(SharedString::from(format!("{id}:explaining")))
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_2))
+                .px(look.length(token::SPACE_3))
+                .py(look.length(token::SPACE_1))
+                .text_size(look.length(token::TEXT_XS))
+                .text_color(look.color(token::FG_SUBTLE))
+                .child(glyph(look, "loader-circle", Size::Small, look.color(token::TOOL_LOOK)).with_animation(
+                    SharedString::from(format!("{id}:turn")),
+                    gpui::Animation::new(look.duration(token::DURATION_PULSE)).repeat(),
+                    |mark, delta| mark.with_transformation(gpui::Transformation::rotate(gpui::percentage(delta))),
+                ))
+                .child("Explaining"),
+            Role::Status,
+            "Explaining",
+        )
+    });
+    let name = with.map_or_else(|| "Talk".to_string(), |title| format!("Talk with {title}"));
+    labelled(div().id(id.clone()).flex().flex_col().gap(look.length(token::SPACE_1)).children(head).children(said).children(explaining).children(reply), Role::Group, name).into_any_element()
+}
+
 /// What the button row needs of the question in front.
 pub(super) struct Buttons {
     pub front: usize,
@@ -116,6 +183,8 @@ pub(super) struct Buttons {
     /// Whether the talk is open on this question.
     pub talking: bool,
     pub answers: Vec<(String, Vec<String>)>,
+    /// The question in front, in its words, which Explain asks about.
+    pub question: String,
 }
 
 /// What Skip question does.
@@ -194,6 +263,28 @@ impl JobView {
                 if lit { "Discuss, on" } else { "Discuss" },
             )
         });
+        // Explain, beside Discuss: on a round it opens the round's own talk, on any other question a talk of its own.
+        let explain = {
+            let item = match source {
+                Source::Quiz(_) => Some(key.to_string()),
+                Source::Call(call) => Some(format!("ask:{call}")),
+                Source::Lapsed(item) | Source::Waiting(item) => Some(item.clone()),
+            };
+            let mut ask = self.explain_ask(super::explain::deck_key(key, front), b.question.clone(), self.ask_owner(id, key, cx), item, cx);
+            ask.own_talk = quiz;
+            let deck_key = key.to_string();
+            labelled(
+                pressed(super::explain::small_button(look, SharedString::from(format!("answer-explain:{key}")), Tone::Secondary), cx, move |this, window, cx| {
+                    this.explain(ask.clone(), window, cx);
+                    let talking = this.shown.as_ref().and_then(|shown| this.dock_of(shown)).and_then(|dock| dock.decks.get(&deck_key)).and_then(|deck| deck.talking);
+                    if quiz && talking != Some(front) {
+                        this.deck_discuss(&deck_key, front, total, window, cx);
+                    }
+                }),
+                Role::Button,
+                "Explain",
+            )
+        };
         let more = quiz.then(|| {
             let deck_key = key.to_string();
             let lit = b.more;
@@ -251,7 +342,7 @@ impl JobView {
             .flex_wrap()
             .items_center()
             .gap(look.length(token::SPACE_1))
-            .child(div().flex().items_center().gap(look.length(token::SPACE_1)).children(discuss).children(more))
+            .child(div().flex().items_center().gap(look.length(token::SPACE_1)).children(discuss).child(explain).children(more))
             .child(div().flex().items_center().gap(look.length(token::SPACE_1)).ml_auto().children(dismiss).children(skip).child(primary))
             .into_any_element()
     }
@@ -277,10 +368,12 @@ impl JobView {
             .into_any_element()
     }
 
-    /// A question's talk, oldest first, and while it is open a box to reply in.
+    /// A question's talk, oldest first, then what Explain asked on it, and while it is open a box to reply in.
     pub(super) fn quiz_talk(&self, id: &SharedString, key: &str, front: usize, card: &QuizCard, open: bool, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let lines = card.talks.get(front).filter(|lines| !lines.is_empty());
-        if lines.is_none() && !open {
+        let explained = self.explained(&super::explain::deck_key(key, front));
+        let mut lines: Vec<(Said, String)> = card.talks.get(front).cloned().unwrap_or_default();
+        lines.extend(explained.into_iter().flat_map(|held| held.lines.iter().cloned()));
+        if lines.is_empty() && !open {
             return None;
         }
         let reply = open
@@ -288,45 +381,20 @@ impl JobView {
             .flatten()
             .map(|boxed| {
                 let (say_id, say_key, say_round, say_question) = (id.clone(), key.to_string(), card.round.clone(), card.ids.get(front).cloned().unwrap_or_default());
-                div().w_full().child(boxed).capture_action(cx.listener(move |this, action: &gpui_component::input::Enter, window, cx| {
-                    if action.secondary {
-                        return;
-                    }
-                    cx.stop_propagation();
-                    this.deck_say(&say_id, &say_key, &say_round, &say_question, front, window, cx);
-                }))
-            });
-        Some(
-            labelled(
                 div()
-                    .id(SharedString::from(format!("talk:{key}")))
-                    .flex()
-                    .flex_col()
-                    .gap(look.length(token::SPACE_1))
-                    .children(lines.into_iter().flatten().map(|(by, text)| {
-                        let you = *by == Said::You;
-                        div()
-                            .flex()
-                            .flex_col()
-                            .px(look.length(token::SPACE_3))
-                            .py(look.length(token::SPACE_1))
-                            .rounded(look.length(token::RADIUS_MD))
-                            .bg(if you { look.color(token::FG_DEFAULT).opacity(0.06) } else { gpui::transparent_black() })
-                            .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_SUBTLE)).child(if you { "You" } else { "Agent" }))
-                            .child(
-                                div()
-                                    .text_size(look.length(token::TEXT_SM))
-                                    .line_height(look.length(token::LEADING_SM))
-                                    .text_color(look.color(token::FG_DEFAULT))
-                                    .child(SharedString::from(text.clone())),
-                            )
+                    .w_full()
+                    .child(boxed)
+                    .capture_action(cx.listener(move |this, action: &gpui_component::input::Enter, window, cx| {
+                        if action.secondary {
+                            return;
+                        }
+                        cx.stop_propagation();
+                        this.deck_say(&say_id, &say_key, &say_round, &say_question, front, window, cx);
                     }))
-                    .children(reply),
-                Role::Group,
-                "Talk",
-            )
-            .into_any_element(),
-        )
+                    .into_any_element()
+            });
+        let waiting = explained.is_some_and(|held| held.waiting);
+        Some(talk(look, SharedString::from(format!("talk:{key}")), explained.and_then(|held| held.with.as_deref()), &lines, waiting, reply))
     }
 
     /// The step after the last question: keep going, wrap up or his own words.
@@ -490,6 +558,8 @@ impl JobView {
         if let Some(dock) = self.dock_mut() {
             dock.decks.insert(key.to_string(), deck);
         }
+        // The quiz's page draws the same toggle on the question's row.
+        self.blocks_worlds(cx);
         self.aim(&format!("question:{key}"));
         cx.notify();
     }
@@ -976,6 +1046,48 @@ mod tests {
         let (_, body) = posted.iter().find(|(route, _)| route == super::super::ready_card::ANSWER_READY).unwrap_or_else(|| panic!("the answer was not sent: {posted:?}"));
         assert!(body.contains(r#""session_id":"mock-02""#) && !body.contains(r#""session_id":"mock-01""#), "sent under the Job that offered it: {body}");
         assert!(view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).is_empty()), "the build leaves the card at once");
+    }
+
+    /// The Needs you card on a started Job's build to try, over a Fleet that records what is posted.
+    fn build_card_over_fleet(cx: &mut TestAppContext) -> (Entity<JobView>, std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>, &mut VisualTestContext) {
+        let row = r#"{"id":"try:mock-02","source":"ready_to_try","text":"Ready to try","since":"2026-12-04T09:00:00Z","glyph":{"kind":"waiting","said":"Ready to try"},"act":{"kind":"none"},"dismiss":"plain","from":{"session_id":"mock-02","title":"Block schema and the first six blocks"}}"#;
+        let card = r#"{"kind":"ready_to_try","id":"try:feature/blocks@t","at":"2026-12-04T09:00:00Z","offered_at":"2026-12-04T09:00:00Z","branch":"feature/blocks","tip":"t","about":"The first six blocks","in_build":true,"state":"open"}"#;
+        let (view, posted, cx) = alone_over_fleet(cx, "fleet.session_waiting_unheld", "to_review", row, &[("mock-02", card)]);
+        assert!(drawn(cx, Role::Article, "Build to try: The first six blocks"), "the card is on the build");
+        (view, posted, cx)
+    }
+
+    /// Discuss on a build to try opens the talk under the card with its box taking the keys, and sends the Job nothing.
+    #[gpui::test]
+    fn discuss_on_a_build_to_try_opens_the_talk_with_nothing_sent(cx: &mut TestAppContext) {
+        let (view, posted, cx) = build_card_over_fleet(cx);
+        assert!(!drawn(cx, Role::TextInput, "Reply"), "no talk before the press");
+        pressed(cx, Role::Button, "Discuss");
+        settle(cx);
+        assert!(drawn(cx, Role::TextInput, "Reply"), "the talk's box is under the card");
+        let held = view.read_with(cx, |view, _| view.explained("ask:try:feature/blocks@t").map(|held| (held.lines.len(), held.waiting)));
+        assert_eq!(held, Some((0, false)), "the talk holds no line and waits on nothing");
+        assert!(!drawn(cx, Role::Status, "Explaining"), "nothing is on its way");
+        assert!(cx.update(|window, cx| view.read(cx).explain_typing(window, cx)), "the box takes the keys");
+        let posted = posted.lock().expect("the log").clone();
+        assert!(!posted.iter().any(|(route, _)| route == super::super::composer::MESSAGE), "no message went: {posted:?}");
+    }
+
+    /// His question typed in Discuss's box goes to the Job that offered the build on Enter, naming the item on screen.
+    #[gpui::test]
+    fn discuss_sends_his_question_on_enter(cx: &mut TestAppContext) {
+        let (view, posted, cx) = build_card_over_fleet(cx);
+        pressed(cx, Role::Button, "Discuss");
+        cx.simulate_input("Which blocks are new?");
+        cx.simulate_keystrokes("enter");
+        settle(cx);
+        let posted = posted.lock().expect("the log").clone();
+        let (_, body) = posted.iter().find(|(route, _)| route == super::super::composer::MESSAGE).unwrap_or_else(|| panic!("the question was not sent: {posted:?}"));
+        assert!(body.contains("Which blocks are new?"), "his words as typed: {body}");
+        assert!(!body.contains("Explain this in plain words"), "no Explain ask went with them: {body}");
+        assert!(body.contains(r#""session_id":"mock-02""#), "sent to the Job that offered the build: {body}");
+        let lines = view.read_with(cx, |view, _| view.explained("ask:try:feature/blocks@t").map(|held| held.lines.iter().map(|(_, text)| text.clone()).collect::<Vec<_>>()));
+        assert_eq!(lines, Some(vec!["Which blocks are new?".to_string()]), "his question stands in the talk");
     }
 
     /// A question a started Job asks stands on the card flat, as the card's own question: titled by its words and named Question,

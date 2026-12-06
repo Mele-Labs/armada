@@ -186,6 +186,21 @@ fn asked_since_shown<'a>(rows: impl Iterator<Item = &'a SessionRow>, url: &str) 
     asked
 }
 
+/// His Approve or Ship it on the walk at `url` since it was last shown, from the card or the walk's own bar.
+fn verdict_since_shown<'a>(rows: impl Iterator<Item = &'a SessionRow>, url: &str) -> Option<&'static str> {
+    let mut said = None;
+    for row in rows {
+        match row {
+            SessionRow::Window { url: shown, .. } if same_walk(shown, url) => said = None,
+            SessionRow::Message { from: SessionVoice::You, text, .. } if super::rows::approved_address(text).is_some_and(|on| same_walk(on, url)) => {
+                said = Some(if text.starts_with("Shipped: ") { "Ship it" } else { "Approve" });
+            }
+            _ => {}
+        }
+    }
+    said
+}
+
 /// The row that last showed the walk at `url`.
 fn last_shown<'a>(rows: impl Iterator<Item = &'a SessionRow>, url: &str) -> Option<String> {
     rows.filter_map(|row| match row {
@@ -211,15 +226,19 @@ fn stands(walk: &Walked) -> bool {
 }
 
 /// What the card of a walk draws, so a change in any of it measures the card again.
-fn signature(walk: &Walked, asked: bool) -> String {
+fn signature(walk: &Walked, asked: bool, verdict: Option<&str>) -> String {
     let shots = walk.build.as_ref().map_or(0, |build| build.shots.len());
-    format!("{:?}|{shots}|{}|{}|{asked}", read_of(walk.build.as_ref()), walk.brief.is_some(), walk.takes)
+    format!("{:?}|{shots}|{}|{}|{asked}|{verdict:?}", read_of(walk.build.as_ref()), walk.brief.is_some(), walk.takes)
 }
 
 /// The cards the thread ends in, one for each walk that stands, in the order they were shown.
 pub(super) fn cards(items: &[ThreadItem]) -> Vec<Extra> {
     let rows = rows_of(items);
-    walks_in(rows.clone()).into_iter().filter(stands).map(|walk| Extra::Walk(walk.url.clone(), signature(&walk, asked_since_shown(rows.clone(), &walk.url).is_some()))).collect()
+    walks_in(rows.clone())
+        .into_iter()
+        .filter(stands)
+        .map(|walk| Extra::Walk(walk.url.clone(), signature(&walk, asked_since_shown(rows.clone(), &walk.url).is_some(), verdict_since_shown(rows.clone(), &walk.url))))
+        .collect()
 }
 
 /// What the cards remember, by the walk's address.
@@ -501,7 +520,8 @@ impl JobView {
         let build = walk.build.as_ref();
         let shots: &[WalkShot] = build.map_or(&[], |build| build.shots.as_slice());
         let state = &page.cards.walks;
-        let sent = state.sent.get(url).copied();
+        // An Approve sent from the walk's own window counts as one pressed here.
+        let sent = state.sent.get(url).copied().or_else(|| self.thread(self.shown.as_deref()?, cx).and_then(|held| verdict_since_shown(rows_of(&held.items), url)));
         // His Ask for changes folds the card to his line: the line his message draws in the thread, or the card's own until it comes.
         let asked = self.walk_asked(url, page, cx);
         let asked_line = match asked.as_ref().filter(|_| !state.unfolded.contains(url)) {
@@ -561,7 +581,7 @@ impl JobView {
             let key = key.clone();
             move |this, event: &KeyDownEvent, window, cx| {
                 // Keys typed in the Ask for changes box are its words: a space there must not open the step full size.
-                if event.keystroke.modifiers.modified() || this.walk_note_typing(&key, window, cx) {
+                if event.keystroke.modifiers.modified() || this.walk_note_typing(&key, window, cx) || this.explain_typing(window, cx) {
                     return;
                 }
                 match event.keystroke.key.as_str() {
@@ -823,6 +843,15 @@ impl JobView {
                         .child(button("walk-ask-send", "Send", Weight::Pick, "Send it back with this note", !blank, Box::new(move |this, window, cx| this.walk_ask_send(&send, window, cx)))),
                 )
         });
+        // Explain stands beside Open walk; its talk opens under the walk, over the foot.
+        let explain_key = super::explain::walk_key(url);
+        let explain = {
+            let owner = self.shown.as_ref().map_or_else(String::new, |job| job.to_string());
+            let ask = self.explain_ask(explain_key.clone(), walk.title.clone(), owner, Some(format!("walk:{url}")), cx);
+            let base = press(SharedString::from(format!("walk-explain:{key}")), "Explain".into(), Some(super::explain::GLYPH), None, Weight::Plain, look).tooltip(tip(super::explain::TIP));
+            labelled(pressed(base, cx, move |this, window, cx| this.explain(ask.clone(), window, cx)), Role::Button, format!("Explain {}", walk.title)).into_any_element()
+        };
+        let talk = self.explain_talk(&explain_key, look, cx).map(|talk| div().px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_3)).child(talk));
         let foot = div()
             .flex()
             .flex_wrap()
@@ -834,12 +863,13 @@ impl JobView {
             .border_t(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_SUBTLE))
             .child(open)
+            .child(explain)
             .child(div().flex_1())
             .children(ask)
             .children(approve)
             .children(ship);
 
-        Some(labelled(frame.child(head).children(brief).children(said).children(refused).children(view).children(note).child(foot), Role::Article, name).into_any_element())
+        Some(labelled(frame.child(head).children(brief).children(said).children(refused).children(view).children(note).children(talk).child(foot), Role::Article, name).into_any_element())
     }
 
     /// His Ask for changes as one line: the pencil, the Changes asked chip, his note cut to the line, the time, and where the walk's
@@ -942,6 +972,25 @@ mod tests {
 
     const STRIP: &str = "armada://walk/stripMarks";
     const NOTE: &str = "make it bigger";
+
+    /// His Approve from the walk's own window, with the window still open, settles the card as a press on it does; a showing
+    /// since asks again.
+    #[test]
+    fn an_approve_from_the_walk_window_settles_the_card() {
+        let row = |json: &str| ipc::decode::<SessionRow>("row", json.as_bytes()).expect("the row decodes");
+        let shown = row(r#"{"kind":"window","id":"w1","at":"2026-12-05T10:00:00Z","title":"Strip marks","url":"armada://walk/stripMarks"}"#);
+        let other = row(r#"{"kind":"message","id":"m0","at":"2026-12-05T10:01:00Z","from":{"kind":"you"},"text":"Approved: armada://walk/keys"}"#);
+        let approved = row(r#"{"kind":"message","id":"m1","at":"2026-12-05T10:02:00Z","from":{"kind":"you"},"text":"Approved: armada://walk/stripMarks"}"#);
+        let shipped = row(r#"{"kind":"message","id":"m2","at":"2026-12-05T10:02:00Z","from":{"kind":"you"},"text":"Shipped: armada://walk/stripMarks"}"#);
+        let again = row(r#"{"kind":"window","id":"w2","at":"2026-12-05T10:05:00Z","title":"Strip marks","url":"armada://walk/stripMarks"}"#);
+        assert_eq!(verdict_since_shown([&shown, &other].into_iter(), STRIP), None, "an approve of another walk is not this one's");
+        assert_eq!(verdict_since_shown([&shown, &approved].into_iter(), STRIP), Some("Approve"));
+        assert_eq!(verdict_since_shown([&shown, &shipped].into_iter(), STRIP), Some("Ship it"));
+        assert_eq!(verdict_since_shown([&shown, &approved, &again].into_iter(), STRIP), None, "shown again, it asks again");
+        let walk = walks_in([&shown, &approved].into_iter()).remove(0);
+        assert!(stands(&walk) || !is_native(&walk.url), "the card still stands while the window is open");
+        assert_ne!(signature(&walk, false, None), signature(&walk, false, Some("Approve")), "the approve measures the card again");
+    }
 
     fn bounds(cx: &mut VisualTestContext, role: Role, name: &str) -> Bounds<Pixels> {
         cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds))

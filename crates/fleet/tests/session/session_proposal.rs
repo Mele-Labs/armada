@@ -64,8 +64,11 @@ fn picked(record: &SessionRecord) -> Vec<ProposedField> {
     record.proposal.clone().map(|one| one.picked).unwrap_or_default()
 }
 
+/// What was written to the `process`th process, which is nothing until Fleet has started it: a start reads
+/// the plugins first, so a test that waits on this waits for the start too.
 fn sent(rig: &Rig, process: usize) -> Vec<String> {
-    rig.stand_in.process(process).sent.lock().unwrap().clone()
+    let started = rig.stand_in.started.lock().unwrap();
+    started.get(process).map(|one| one.2.sent.lock().unwrap().clone()).unwrap_or_default()
 }
 
 async fn entered(rig: &Rig) -> Vec<TimelineEvent> {
@@ -241,6 +244,7 @@ async fn a_change_in_a_panel_clears_that_fields_mark_and_no_other() {
     // A model chosen, the effort left as it was.
     Arc::clone(&rig.fleet)
         .tune_session(TuneSession {
+            harness: None,
             session_id: id.clone(),
             model: Some("a-model".to_string()),
             effort: Some("high".to_string()),
@@ -753,6 +757,7 @@ async fn a_blank_workflow_on_the_start_is_a_custom_job_whatever_the_proposer_ans
 async fn a_start_naming_a_workflow_the_repository_does_not_hold_is_refused_and_makes_no_job() {
     let rig = proposing(FakeJudge::that_fails("not asked"));
     let mut start = ipc::StartSession {
+        harness: None,
         manifest_id: rig.manifest.clone(),
         title: None,
         model: None,
@@ -786,6 +791,7 @@ async fn a_model_change_tells_the_turn_that_starts_on_it_and_enters_its_event() 
 
     Arc::clone(&rig.fleet)
         .tune_session(TuneSession {
+            harness: None,
             session_id: id.clone(),
             model: Some("another-model".to_string()),
             effort: None,
@@ -818,6 +824,7 @@ async fn an_effort_change_is_told_and_entered_the_same_way() {
 
     Arc::clone(&rig.fleet)
         .tune_session(TuneSession {
+            harness: None,
             session_id: id.clone(),
             model: None,
             effort: Some("high".to_string()),

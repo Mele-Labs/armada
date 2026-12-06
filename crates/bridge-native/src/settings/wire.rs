@@ -96,6 +96,8 @@ pub(crate) fn request<T: DeserializeOwned + Send + 'static>(port: u16, ask: Ask,
             let said = refusal.said.clone().unwrap_or_else(|| format!("Fleet answered {status}"));
             return Err(Refused { key, said, code: refusal.code.clone(), refusal: Some(refusal) });
         }
+        // A 204 has no body: a caller that reads nothing of it asks for `Option<IgnoredAny>`.
+        let bytes = if status == 204 { b"null".to_vec() } else { bytes };
         ipc::decode::<T>(what, &bytes).map_err(|why| Refused::said(why.to_string()))
     })
 }

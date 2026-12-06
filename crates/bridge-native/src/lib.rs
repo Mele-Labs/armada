@@ -33,6 +33,7 @@ mod clash_mark;
 mod context_ring;
 mod crash;
 mod deep_link;
+mod design;
 mod dictation;
 mod diff;
 mod dispatch;
@@ -58,6 +59,7 @@ mod job_tokens;
 mod job_view;
 mod judge_chips;
 mod judge_types;
+mod ideas;
 mod inspect;
 mod instance;
 mod jobs;
@@ -113,6 +115,7 @@ mod switches;
 mod slot_wait;
 mod snooze;
 mod sketch_png;
+mod file_view;
 mod syntax;
 mod terminal;
 mod titlebar;
@@ -305,6 +308,7 @@ pub fn init_app(cx: &mut App) {
     annotate::bind(cx);
     dispatch::screen::bind(cx);
     history::bind(cx);
+    file_view::bind(cx);
     terminal::init(cx);
     keymap::install(&keymap::Rebinding::default(), cx);
     menu::install(cx);
@@ -334,7 +338,8 @@ impl Render for Shell {
                 .text_color(text)
                 .capture_any_mouse_down(ui_sounds::pressed)
                 .child(self.screen.clone())
-                .children(option_pictures::over(window, cx)),
+                .children(option_pictures::over(window, cx))
+                .children(file_view::over(window, cx)),
         )
     }
 }
@@ -463,6 +468,10 @@ pub fn run() -> ExitCode {
     });
     app.run(move |cx: &mut App| {
         init_app(cx);
+        // The finder and the viewer read the mock's files until Fleet answers them.
+        if !matches!(mode, Mode::Live) {
+            file_view::use_mock(cx);
+        }
         // Only the live app keeps what he typed across a restart: a walk, a mock and a test never read or write his file.
         if matches!(mode, Mode::Live) {
             crash::install(cx);
@@ -554,6 +563,13 @@ pub fn run() -> ExitCode {
                             titlebar::scenes::begin(cx);
                             let screen = cx.new(|cx| JobsScreen::new(jobs, None, window, cx));
                             let held = cx.new(|cx| cockpit::CockpitScreen::mock_vitals(screen, window, cx));
+                            return cx.new(|_| Shell { screen: held.into(), _fleet: None });
+                        }
+                        // And the Design place's.
+                        if design::is_scenario(&scenario) {
+                            titlebar::scenes::begin(cx);
+                            let screen = cx.new(|cx| JobsScreen::new(jobs, None, window, cx));
+                            let held = cx.new(|cx| cockpit::CockpitScreen::mock_design(screen, window, cx));
                             return cx.new(|_| Shell { screen: held.into(), _fleet: None });
                         }
                         let screen = cx.new(|cx| JobsScreen::new(jobs, Some(threads), window, cx)).into();

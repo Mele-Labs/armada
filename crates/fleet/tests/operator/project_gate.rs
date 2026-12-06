@@ -113,6 +113,7 @@ async fn a_repository_two_projects_hold_is_inside_both_and_is_not_held() {
 async fn a_job_of_another_project_is_held_and_so_is_a_file_under_its_repository_at_the_gate() {
     let two = two().await;
     let start = ipc::StartSession {
+        harness: None,
         project: Some(two.b.clone()),
         manifest_id: two.second.clone(),
         title: Some("Beta's Job".into()),
@@ -152,6 +153,7 @@ async fn a_job_of_another_project_is_held_and_so_is_a_file_under_its_repository_
 /// A Job started in `manifest` for `project`, or for none.
 pub(crate) async fn job_in(rig: &Rig, manifest: &ManifestId, project: Option<&str>, title: &str) -> String {
     let start = ipc::StartSession {
+        harness: None,
         project: project.map(str::to_string),
         manifest_id: manifest.clone(),
         title: Some(title.into()),

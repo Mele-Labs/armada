@@ -72,6 +72,33 @@ pub(crate) async fn write_session_retro(
     }
 }
 
+/// The newest retro's *What it worked with* part. Empty until a retro is written.
+pub(crate) async fn get_retro_worked_with(
+    State(served): State<Served>,
+    Path(NamedSession { session_id }): Path<NamedSession>,
+) -> Response {
+    match served.retros().get_retro_worked_with(session_id).await {
+        Ok(worked) => answer(StatusCode::OK, &worked, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// Hand the updates he ticked to the Job, as one message of his.
+pub(crate) async fn hand_retro_worked_with(
+    State(served): State<Served>,
+    Path(NamedSession { session_id }): Path<NamedSession>,
+    body: Bytes,
+) -> Response {
+    let hand: ipc::HandWorked = match ipc::decode_body("a hand of a retro's updates", &body) {
+        Ok(hand) => hand,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.retros_shared().hand_retro_worked_with(session_id, hand).await {
+        Ok(worked) => answer(StatusCode::OK, &worked, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// Every written retro's items in one state, newest first.
 pub(crate) async fn list_lessons(
     State(served): State<Served>,

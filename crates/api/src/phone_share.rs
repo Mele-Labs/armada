@@ -59,6 +59,10 @@ enum Ruling {
     Dispatch,
     /// A project's first mate, the path's `:project`: one the phone does not see is answered as not there.
     ProjectInPath,
+    /// A project's page, the path's `:project` in `/projects/:project/pages/:page`.
+    PageInPath,
+    /// A new idea, the body's `project`, answered with the projects cut as [`Ruling::Projects`] cuts them.
+    TaskInBody,
     /// The notes held for the first mates, cut to those of a project it sees or of none.
     Notes,
     /// The sub projects, cut to those of a project it sees.
@@ -145,6 +149,9 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
         {
             Some(Ruling::ProjectInPath)
         }
+        // A project's ideas: the list rides on `/projects`, an idea's page is read, and a new one added.
+        "/projects/:project/pages/:page" if get => Some(Ruling::PageInPath),
+        "/projects/tasks" if post => Some(Ruling::TaskInBody),
         "/first_mate/notes" if get => Some(Ruling::Notes),
         "/sub_projects" if get => Some(Ruling::SubProjects),
         act if post && ACTS.contains(&act) => Some(Ruling::JobInBody),
@@ -411,6 +418,29 @@ pub(crate) async fn to_the_phone(State(served): State<Served>, request: Request,
             }
             refused(Refusal::NotFound(ipc::WireError::raised("fleet.no_such_project", format!("there is no project {project}"), served.run_id().clone())))
         }
+        Ruling::PageInPath => {
+            // `/projects/<project>/pages/<page>`: the project is the third segment.
+            let project = request.uri().path().split('/').nth(2).unwrap_or_default().to_string();
+            if !project.is_empty() && served.other_macs().project_for_phone(&project).await {
+                return next.run(request).await;
+            }
+            refused(Refusal::NotFound(ipc::WireError::raised("fleet.no_such_project", format!("there is no project {project}"), served.run_id().clone())))
+        }
+        Ruling::TaskInBody => {
+            let (parts, body) = request.into_parts();
+            let Ok(bytes) = to_bytes(body, MOST_READ).await else {
+                return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+            };
+            let project = ipc::decode::<NamesAProject>("a new idea's project", &bytes).ok().and_then(|named| named.project).unwrap_or_default();
+            if project.is_empty() || !served.other_macs().project_for_phone(&project).await {
+                return refused(Refusal::NotFound(ipc::WireError::raised("fleet.no_such_project", format!("there is no project {project}"), served.run_id().clone())));
+            }
+            match read::<Projects>(next.run(Request::from_parts(parts, Body::from(bytes))).await).await {
+                Some(Ok(projects)) => answer(StatusCode::OK, &served.other_macs().projects_for_phone(projects).await, served.run_id()),
+                Some(Err(as_said)) => as_said,
+                None => StatusCode::BAD_GATEWAY.into_response(),
+            }
+        }
         Ruling::Notes => match read::<FirstMateNotes>(next.run(request).await).await {
             Some(Ok(mut list)) => {
                 let mut notes = Vec::with_capacity(list.notes.len());
@@ -549,6 +579,9 @@ mod tests {
         assert_eq!(ruling(&Method::GET, "/features"), Some(Ruling::ProjectInQuery));
         assert_eq!(ruling(&Method::GET, "/projects/project/:project/first_mate"), Some(Ruling::ProjectInPath));
         assert_eq!(ruling(&Method::POST, "/projects/project/:project/first_mate/acts/:act/undo"), Some(Ruling::ProjectInPath));
+        assert_eq!(ruling(&Method::GET, "/projects/:project/pages/:page"), Some(Ruling::PageInPath));
+        assert_eq!(ruling(&Method::POST, "/projects/tasks"), Some(Ruling::TaskInBody));
+        assert_eq!(ruling(&Method::POST, "/projects/:project/pages/:page"), None, "the phone reads a page and writes none");
         assert_eq!(ruling(&Method::GET, "/first_mate/notes"), Some(Ruling::Notes));
         assert_eq!(ruling(&Method::GET, "/sub_projects"), Some(Ruling::SubProjects));
         assert_eq!(ruling(&Method::POST, "/sessions/waiting/later"), Some(Ruling::JobInBody));

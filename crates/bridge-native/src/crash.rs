@@ -544,6 +544,7 @@ pub(crate) fn fix_dispatch(crash: &Crash, files: Vec<(String, Vec<u8>)>, reposit
         Some(_) => format!("Armada quit at {at} on this crash, which macOS reported. Find the cause and fix it.\n\n{}\n{}", crash.panic, crash.location),
     };
     let start = StartSession {
+        harness: None,
         manifest_id: repository,
         title: None,
         model: None,

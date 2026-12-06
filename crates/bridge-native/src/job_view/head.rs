@@ -532,6 +532,7 @@ impl JobView {
             })
             .flatten();
         let start = ipc::StartSession {
+            harness: None,
             manifest_id,
             title: None,
             model: None,
@@ -1135,6 +1136,7 @@ impl JobView {
             text.push_str(&format!("\nreason: {reason}"));
         }
         let start = ipc::StartSession {
+            harness: None,
             manifest_id,
             title: None,
             model: None,
@@ -1522,6 +1524,7 @@ fn route_of(act: &str) -> Option<&'static str> {
         "stop" => "/sessions/stop",
         "pause" => "/sessions/pause",
         "resume" => "/sessions/resume",
+        "snooze" | "wake" => "/sessions/snooze",
         "name" => "/sessions/name",
         "land" => "/sessions/auto_land",
         "release" => "/sessions/release_holds",

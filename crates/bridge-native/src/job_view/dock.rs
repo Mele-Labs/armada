@@ -44,6 +44,8 @@ pub(super) struct DockState {
     /// Questions that already opened the panel, so one opens it once.
     pub seen: HashSet<String>,
     pub decks: HashMap<String, Deck>,
+    /// Answered rows of a quiz's page whose More like this went to the Job, by `<page>|<row>`.
+    pub more_asked: HashSet<String>,
     pub perms: HashMap<String, Perm>,
     /// Lapsed questions answered or skipped.
     pub hidden: HashSet<String>,
@@ -100,6 +102,8 @@ pub(super) struct DockState {
     pub asks_known: Option<HashSet<String>>,
     /// How tall the draft's words were last drawn on the card, so it knows whether they are cut.
     pub ask_body_tall: Rc<std::cell::Cell<gpui::Pixels>>,
+    /// The talks Explain opened, by the key of the ask each stands under (`explain.rs`).
+    pub explains: HashMap<String, super::explain::Explained>,
 }
 
 /// How many draws a run started from a row is kept in view for.
@@ -273,6 +277,7 @@ fn mark_tip(icon: &'static str, said: SharedString, row: Option<&NeedsYouRow>, b
         NeedsYouAct::Steps { command: None, .. } => "Opens the steps.",
         NeedsYouAct::ApprovePr { .. } => "Opens the pull request.",
         NeedsYouAct::OpenJob { .. } => "Opens that Job.",
+        NeedsYouAct::OpenComponent { .. } => "Opens the component in the Design place.",
         NeedsYouAct::Message => "Goes to the message box.",
         NeedsYouAct::QueueStuck { .. } => "The buttons on the row act on the queue.",
         NeedsYouAct::Restart { .. } => "Switches the build.",
@@ -766,7 +771,7 @@ impl JobView {
             })
             .collect();
         let folded_ask: Option<SharedString> = (carded && self.ask_folded(id)).then(|| self.front_ask_name(id, cx)).flatten();
-        // A new ask came in while the band was folded: a chip stands before the name, dark against the amber so it is seen.
+        // A new ask came in while the band was folded: a chip stands before the name, dark against the amber with light words, so it is seen.
         let new_chip = (folded_ask.is_some() && self.dock_of(id).is_some_and(|dock| !dock.new_since_fold.is_empty())).then(|| {
             let enter = look.duration(token::DURATION_ENTER);
             // One welcome: it plays in the frames after the chip first appears and never again, where the band is drawn again or
@@ -779,7 +784,7 @@ impl JobView {
             });
             let welcome = began.elapsed() < enter;
             let (pad, size) = (look.length(token::SPACE_2), look.length(token::TEXT_2XS));
-            let chip = div().rounded_full().bg(look.color(token::BG_BASE)).text_color(look.color(token::FG_INVERSE)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("New");
+            let chip = div().rounded_full().bg(look.color(token::BG_BASE)).text_color(look.color(token::FG_DEFAULT)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("New");
             // gpui draws no scaled box, so the chip grows by its words and its padding, 1.0 to 1.15 and back, as one swell.
             let chip = if welcome {
                 chip.with_animation("needs-new-welcome", Animation::new(enter), move |chip, at| {
@@ -1330,7 +1335,7 @@ impl JobView {
 
     /// What a press on a row does, as Fleet's `act` says. A row a Job below raised acts in that Job.
     pub(super) fn press_row(&mut self, key: &str, item: &str, act: &NeedsYouAct, window: &mut Window, cx: &mut Context<Self>) {
-        let own = !matches!(act, NeedsYouAct::OpenJob { .. } | NeedsYouAct::Walk { .. } | NeedsYouAct::None | NeedsYouAct::QueueStuck { .. });
+        let own = !matches!(act, NeedsYouAct::OpenJob { .. } | NeedsYouAct::OpenComponent { .. } | NeedsYouAct::Walk { .. } | NeedsYouAct::None | NeedsYouAct::QueueStuck { .. });
         if let Some(owner) = own.then(|| self.started_owner(|row| row.id == item, cx)).flatten() {
             let (key, item, act) = (key.to_string(), item.to_string(), act.clone());
             self.under_owner(&owner, window, cx, move |this, window, cx| this.press_row(&key, &item, &act, window, cx));
@@ -1371,6 +1376,10 @@ impl JobView {
                 self.to_composer(window, cx);
             }
             NeedsYouAct::OpenJob { id } => self.open_job(id.clone(), cx),
+            NeedsYouAct::OpenComponent { project, name } => {
+                self.set_needs(false, None, window, cx);
+                crate::cockpit::open_component(project.clone(), name.clone(), cx);
+            }
             NeedsYouAct::Done { .. } => self.open_row_box(item, RowBoxFor::Note, window, cx),
             NeedsYouAct::Walk { url } => {
                 self.set_needs(false, None, window, cx);

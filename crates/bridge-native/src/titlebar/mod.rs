@@ -312,6 +312,7 @@ pub fn bind(cx: &mut App) {
             "command_palette" => Asked::Palette,
             "open_kit" => Asked::Place("kit"),
             "open_vitals" => Asked::Place("vitals"),
+            "open_design" => Asked::Place("design"),
             "open_settings" => Asked::Settings,
             "refresh" => Asked::Refresh,
             "deck_tabs" => {

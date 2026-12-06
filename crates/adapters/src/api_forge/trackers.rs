@@ -48,6 +48,14 @@ impl Trackers for ApiTrackers {
         crate::tracker_providers::links_over(choice, Some(&self.forge))
     }
 
+    fn built_in(&self) -> Vec<adapter_traits::BuiltInTracker> {
+        crate::tracker_providers::built_in()
+    }
+
+    fn refused(&self, choice: &TrackerChoice) -> Option<String> {
+        crate::tracker_providers::refused(choice)
+    }
+
     fn backlog(&self, choice: &TrackerChoice) -> Option<Arc<dyn adapter_traits::Backlog + Send + Sync>> {
         crate::tracker_providers::backlog_over(choice)
     }

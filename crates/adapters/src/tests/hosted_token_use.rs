@@ -48,6 +48,13 @@ fn a_launch_tells_the_cli_when_to_compact_and_holds_the_value_to_the_range_it_re
 }
 
 #[test]
+fn a_forked_launch_carries_the_compaction_window_as_a_new_one_does() {
+    let name = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
+    let forked = launching().forking("0d2e9a14-5b7c-4c38-a1f6-8e3b7d4c2a90", "A copy of another Job.").expect("a fork").compacting_at(200_000);
+    assert_eq!(env_of(&forked, name).as_deref(), Some("200000"), "a fork's process is told, not only a new session's");
+}
+
+#[test]
 fn a_launch_tells_the_cli_how_long_to_hold_a_subagents_cache_and_ignores_any_other_word() {
     let name = "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL";
     assert_eq!(env_of(&launching(), name), None, "nothing set leaves the CLI's own");

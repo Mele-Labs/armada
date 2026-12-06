@@ -1131,7 +1131,9 @@ impl JobView {
 
     pub(super) fn ask_tune(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         let (mode, model, effort) = self.tuning(&id, cx);
-        let body = ipc::encode(&TuneSession { session_id: Self::session_id(&id), model, effort, mode });
+        // No picker yet: the Job keeps the harness it has.
+        let harness = self.record(&id, cx).and_then(|job| job.hosted.as_ref()).and_then(|hosted| hosted.harness.clone());
+        let body = ipc::encode(&TuneSession { harness, session_id: Self::session_id(&id), model, effort, mode });
         let job = id.clone();
         let done: Done = Box::new(move |this, answer, _, cx| {
             match answer {

@@ -145,6 +145,12 @@ impl Refs {
         Some(path[..end].to_string())
     }
 
+    /// The file a press on a link opens, with the lines its `:12` or `:12-20` suffix names.
+    pub(super) fn file_at(address: &str) -> Option<(String, Option<(u32, u32)>)> {
+        let (path, lines) = crate::file_view::parse_lines(address.strip_prefix(FILE)?);
+        Some((path.to_string(), lines))
+    }
+
     /// The words with each Job they name written as a link, and code left alone: a code span that is exactly
     /// a Job's id, or a web address, is the link; a number or a name inside a fence or a span is not.
     pub(super) fn linked(&self, text: &str) -> String {

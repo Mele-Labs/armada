@@ -84,9 +84,12 @@ pub(in crate::job_view) struct TalkCard {
     pub page: gpui::WeakEntity<BlockPage>,
 }
 
-/// A block's id and the ids of every block it holds.
+/// A block's id and the ids of every block it holds, and of a table's rows.
 pub(super) fn ids_in(block: &Block) -> Vec<String> {
     let mut all: Vec<String> = vec![super::key_of(block)];
+    if let ipc::blocks::BlockBody::Table { row_ids, .. } = &block.body {
+        all.extend(row_ids.iter().cloned());
+    }
     for child in block.children() {
         all.extend(ids_in(child));
     }

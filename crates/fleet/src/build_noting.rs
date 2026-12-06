@@ -554,6 +554,7 @@ impl Fleet {
         };
         let brief = started_brief(&note, &title, &words);
         let start = StartSession {
+            harness: None,
             project: None,
             manifest_id: ManifestId::carried(&manifest),
             title: None,

@@ -8,6 +8,8 @@ use ipc::{
 };
 
 use super::FakeDaemon;
+use std::sync::Arc;
+
 use crate::{Refusal, Settings};
 
 /// The fake's one setting, at what it ships.
@@ -74,6 +76,18 @@ impl Settings for FakeDaemon {
 
     async fn set_up_mac(&self) -> Result<ipc::MacSetup, Refusal> {
         Ok(ipc::MacSetup { step: ipc::MacSetupStep::Gateway, working: true, login: None, why: None, address: None })
+    }
+
+    async fn get_harness_setup(&self) -> Result<ipc::HarnessSetups, Refusal> {
+        Ok(ipc::HarnessSetups::default())
+    }
+
+    async fn install_harness(self: Arc<Self>, install: ipc::InstallHarness) -> Result<ipc::HarnessSetup, Refusal> {
+        Ok(ipc::HarnessSetup { harness: install.harness, installing: true, ..Default::default() })
+    }
+
+    async fn sign_in_harness(self: Arc<Self>, sign_in: ipc::SignInHarness) -> Result<ipc::HarnessSetup, Refusal> {
+        Ok(ipc::HarnessSetup { harness: sign_in.harness, installed: true, signing_in: true, ..Default::default() })
     }
 
     async fn get_settings(&self) -> Result<SettingsList, Refusal> {

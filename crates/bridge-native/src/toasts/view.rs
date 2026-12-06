@@ -532,6 +532,7 @@ fn failure_dispatch(headline: &str, failure: &Failure, repository: ipc::Manifest
     let facts = crate::refusal::debug_text(headline, &failure.refusal, failure.build.as_ref(), &failure.report);
     let text = format!("Fleet refused a call the native Bridge made. Find why and fix it.\n\n{facts}");
     let start = ipc::StartSession {
+        harness: None,
         manifest_id: repository,
         title: None,
         model: None,
@@ -825,7 +826,7 @@ impl Toasts {
             }
         });
         for tool in ask.tools {
-            let run = ipc::StartReviewRun { number: asked.number, kind: ipc::ReviewRunKind::Tool, name: tool.clone(), again: true, place: None, finding: None, since: None };
+            let run = ipc::StartReviewRun { number: asked.number, kind: ipc::ReviewRunKind::Tool, name: tool.clone(), again: true, place: None, finding: None, since: None, harness: None, model: None };
             let answer = self.ask_run(asked.manifest_id.as_str().to_string(), run, cx);
             let name = tool.clone();
             let task = cx.spawn(async move |this, cx| {

@@ -133,6 +133,7 @@ async fn a_job_starts_in_a_copy_that_lists_its_repository_and_is_refused_by_one_
     assert!(rig.fleet.job_shared(job.as_str()).await, "shared with the Mac that keeps the copy");
 
     let start = ipc::StartSession {
+        harness: None,
         project: Some("p-elsewhere".into()),
         manifest_id: rig.manifest.clone(),
         title: Some("Build the pane".to_string()),

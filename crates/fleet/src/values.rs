@@ -71,6 +71,7 @@ pub fn values_set(values: &Values) -> Option<ValuesSet> {
         delivery: values.delivery.map(|delivery| delivery.as_wire().to_string()),
         workflows_off: values.workflows_off.clone(),
         review_on_new_pr: values.review_on_new_pr.clone(),
+        review_harness: values.review_harness.clone(),
     })
 }
 
@@ -132,7 +133,7 @@ pub fn resolved_wire(resolved: &ResolvedValues) -> ipc::ResolvedValues {
         layout: word(&resolved.layout, Clone::clone),
         theme: word(&resolved.theme, Clone::clone),
         density: word(&resolved.density, Clone::clone),
-        tracker: Some(ipc::ResolvedTracker { value: resolved.tracker.value.as_ref().map(tracker_wire), from: layer_wire(resolved.tracker.from) }),
+        tracker: Some(ipc::ResolvedTracker { value: resolved.tracker.value.as_ref().map(tracker_wire), from: layer_wire(resolved.tracker.from), built_in: Vec::new(), refused: None }),
         reviews: Some(reviews_wire(
             &resolved.reviews.all(),
             layer_wire(resolved.reviews.nearest_layer()),
@@ -353,9 +354,17 @@ impl Fleet {
                 _ => {}
             }
         }
+        let review_harness = match written.review_harness.as_deref().map(str::trim).filter(|name| !name.is_empty()) {
+            None => None,
+            Some(name) => Some(adapters::HostedHarness::named(name).map(|harness| harness.name().to_string()).ok_or_else(|| {
+                let known: Vec<&str> = adapters::HostedHarness::ALL.iter().map(|one| one.name()).collect();
+                self.values_refused(format!("`{name}` is not an agent a review runs on: it is one of {}", known.join(", ")))
+            })?),
+        };
         Ok(Values {
             workflows_off,
             review_on_new_pr,
+            review_harness,
             tracker,
             reviews,
             agent_starts,
@@ -459,6 +468,7 @@ impl Fleet {
             delivery: None,
             workflows_off: Vec::new(),
             review_on_new_pr: Vec::new(),
+            review_harness: None,
         }
     }
 
@@ -549,7 +559,20 @@ impl Fleet {
     /// `get_values`.
     pub async fn values_asked(&self, project: Option<String>, repository: Option<ManifestId>) -> Result<ipc::ResolvedValues, Refusal> {
         let project = project.map(|id| id.trim().to_string()).filter(|id| !id.is_empty());
-        let wire = resolved_wire(&self.values_resolved(project.as_deref(), repository.as_ref()).await?);
+        let resolved = self.values_resolved(project.as_deref(), repository.as_ref()).await?;
+        let mut wire = resolved_wire(&resolved);
+        if let Some(tracker) = wire.tracker.as_mut() {
+            let choice = resolved.tracker.value.as_ref().map_or_else(adapter_traits::TrackerChoice::of_the_forge, |named| {
+                adapter_traits::TrackerChoice::named(named.provider.as_deref(), &named.keys)
+            });
+            tracker.built_in = self
+                .trackers()
+                .built_in()
+                .into_iter()
+                .map(|one| ipc::TrackerBuiltIn { provider: one.provider.to_string(), name: one.name.to_string(), forge: one.forge })
+                .collect();
+            tracker.refused = self.trackers().refused(&choice);
+        }
         match project {
             Some(project) => {
                 let mut wire = self.project_values_annotated(wire, &project, repository.as_ref()).await?;
@@ -639,6 +662,9 @@ impl Fleet {
         }
         if !save.values.review_on_new_pr.is_empty() {
             return Err(self.values_refused("Kit offers no review on a new pull request: that is a project's".to_string()));
+        }
+        if save.values.review_harness.is_some() {
+            return Err(self.values_refused("Kit names no review agent: a project names its own, and the machine's is models.reviewHarness".to_string()));
         }
         let values = self.values_read(&save.values)?;
         let path = self.kit_folder().join(KIT_FILE);

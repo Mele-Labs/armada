@@ -81,6 +81,7 @@ impl Fleet {
             .or_else(|| title_of(first.words()))
             .unwrap_or_else(|| UNTITLED.to_string());
         let begun = StartSession {
+            harness: None,
             project: None,
             manifest_id: manifest,
             title: Some(title.clone()),

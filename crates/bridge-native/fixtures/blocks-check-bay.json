@@ -312,8 +312,8 @@
    ],
    "rows": [
     [
-     "armada/blocks-schema",
-     "Block schema",
+     "`armada/blocks-schema`",
+     "**Block schema**",
      {
       "text": "Failed",
       "tone": "danger"
@@ -321,7 +321,7 @@
      "55 s"
     ],
     [
-     "armada/check-bay-hook",
+     "`armada/check-bay-hook`",
      "Check bay",
      {
       "text": "Running",
@@ -330,8 +330,8 @@
      "27 s"
     ],
     [
-     "armada/plugin-manifest",
-     "Plugin manifest",
+     "`armada/plugin-manifest`",
+     "[Plugin manifest](https://example.com/plugin-manifest)",
      {
       "text": "Running",
       "tone": "info"

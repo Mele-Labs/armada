@@ -66,6 +66,11 @@ pub struct ValuesSet {
     /// Absent offers nothing. A tool the repository does not define is left out of the offer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub review_on_new_pr: Vec<String>,
+    /// The agent a review run about a pull request in one of the project's repositories is asked on, by a name
+    /// `runs_on` gives. **A project's only**, and Fleet refuses one in Kit's values, 422
+    /// `fleet.project_values_refused`, as it does a name it does not know. Absent is `models.reviewHarness`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_harness: Option<String>,
 }
 
 /// How each kind of work is reviewed: `off`, `review` or `review_and_approve`, and for `walks` only `off` or
@@ -155,6 +160,24 @@ pub struct ResolvedTracker {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<BTreeMap<String, String>>,
     pub from: ValueLayer,
+    /// The trackers this build has, the forge's own first: what Settings offers before this Mac's tracker mods,
+    /// which `list_mods` carries.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub built_in: Vec<TrackerBuiltIn>,
+    /// Why `value` cannot be honoured, as every call to its tracker would refuse: a Jira block missing a key it
+    /// needs. Absent where it can, and for a word only a tracker mod answers to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
+}
+
+/// A tracker this build has: the `provider` word a block names it by, and its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrackerBuiltIn {
+    pub provider: String,
+    pub name: String,
+    /// The forge's own, which a block that names no tracker means. Absent on every other.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub forge: bool,
 }
 
 /// How each kind of work is reviewed once the layers are laid over each other, and the layer that said so.

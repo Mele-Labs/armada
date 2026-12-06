@@ -26,7 +26,7 @@ pub struct Focus {
 
 /// The walks about the view button, which open the Jobs list grouped by state as a first start does. The rest were
 /// written against the list grouped by project, where each Job they press stands in view.
-const BY_STATE: [&str; 4] = ["jobs-screens", "native-snooze", "jobs-ended-glyph", "jobs-view"];
+const BY_STATE: [&str; 5] = ["jobs-screens", "native-snooze", "jobs-ended-glyph", "jobs-view", "other-mac-quiet"];
 
 /// The walks that ask him to judge what mocks look like, which draw them in the hidden web view and not as the fixture.
 const REAL_PAGES: [&str; 1] = ["needs-quiz-and-takes"];
@@ -248,6 +248,18 @@ impl Stage {
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: screen.into(), focus })
             }
+            Screen::Ideas => {
+                super::strip_marks::leave(cx);
+                let screen = cx.new(|cx| crate::project_board::ProjectScreen::mock(None, window, cx));
+                screen.update(cx, |screen, cx| {
+                    screen.enter(window, cx);
+                    screen.open_ideas(window, cx);
+                });
+                let (keys, within) = screen.read(cx).ideas_focus(cx);
+                let focus = Focus { keys, within };
+                window.focus(&focus.keys, cx);
+                Ok(Stage { view: screen.into(), focus })
+            }
             Screen::Marks => {
                 crate::titlebar::scenes::begin(cx);
                 super::strip_marks::enter(cx);
@@ -351,14 +363,14 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
         Verb::NoteKey => perform(&Step { verb: Verb::Key("alt-cmd-a"), ..*step }, focus, window, cx),
         Verb::Key(key) => {
             let keystroke = Keystroke::parse(key).map_err(|why| Missed(format!("the key {key} does not parse: {why}")))?;
-            if !focus.within.contains_focused(window, cx) && !crate::option_pictures::holds_keys(window, cx) {
+            if !focus.within.contains_focused(window, cx) && !crate::option_pictures::holds_keys(window, cx) && !crate::file_view::holds_keys(window, cx) {
                 window.focus(&focus.keys, cx);
             }
             strike(keystroke, window, cx);
             Ok(())
         }
         Verb::Keys(keys) => {
-            if !focus.within.contains_focused(window, cx) && !crate::option_pictures::holds_keys(window, cx) {
+            if !focus.within.contains_focused(window, cx) && !crate::option_pictures::holds_keys(window, cx) && !crate::file_view::holds_keys(window, cx) {
                 window.focus(&focus.keys, cx);
             }
             for key in keys {
@@ -583,7 +595,10 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
                 .try_global::<LabelBook>()
                 .and_then(|book| book.drawn(window.window_handle().window_id()).iter().rev().find(|drawn| drawn.role == role && drawn.name == on).cloned())
                 .ok_or_else(|| Missed(format!("nothing named \"{on}\" to press in")))?;
-            let at = point(drawn.bounds.left() + px(12.), drawn.bounds.top() + px(12.));
+            let drawn = reveal(drawn, window, cx);
+            // A table cell's words start past its 12 point padding, so a press there aims a little further in.
+            let inset = if role == gpui::Role::Cell { px(16.) } else { px(12.) };
+            let at = point(drawn.bounds.left() + inset, drawn.bounds.top() + inset);
             window.dispatch_event(
                 PlatformInput::MouseDown(MouseDownEvent { button: MouseButton::Left, position: at, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }),
                 cx,

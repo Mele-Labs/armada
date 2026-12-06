@@ -145,6 +145,8 @@ fn a_fix_is_tagged_fix_and_its_start_carries_the_finding() {
             comment: String::new(),
         }),
         since: None,
+        harness: None,
+        model: None,
     };
     let text = encode(&start).expect("encodes");
     assert!(text.contains(r#""kind":"fix""#) && text.contains(r#""finding":{"title":"Overflow""#), "{text}");

@@ -549,6 +549,20 @@ impl Store {
         rows.collect::<Result<_, _>>().map_err(failed(doing))
     }
 
+    /// Each feature whose page was handed to anyone in `session`, with how it was found, once each: the first handing.
+    pub fn feature_handoffs_of_session(&self, session: &str) -> Result<Vec<(String, String)>, WriteError> {
+        let doing = "reading which feature pages a Job was handed";
+        let mut statement = self
+            .conn
+            .prepare("SELECT feature_id, via FROM feature_handoffs WHERE session_id = ?1 ORDER BY handed_at, feature_id")
+            .map_err(failed(doing))?;
+        let rows = statement.query_map([session], |row| Ok((row.get(0)?, row.get(1)?))).map_err(failed(doing))?;
+        let mut seen = std::collections::BTreeSet::new();
+        rows.filter(|row| row.as_ref().map_or(true, |(id, _): &(String, String)| seen.insert(id.clone())))
+            .collect::<Result<_, _>>()
+            .map_err(failed(doing))
+    }
+
     /// Whether any feature is kept for the project.
     pub fn project_has_features(&self, project: &str) -> Result<bool, WriteError> {
         self.conn

@@ -20,7 +20,9 @@ pub const MOST_CHANGE_CHARS: usize = 200;
 const TOP_FIELDS: [&str; 5] = ["title", "kind", "theme", "changes", "blocks"];
 const THEME_FIELDS: [&str; 8] = ["mode", "neutrals", "accent", "display", "body", "density", "radius", "dividers"];
 const COMMON_FIELDS: [&str; 6] = ["id", "type", "span", "row_span", "surface", "tone"];
-const TYPES: [&str; 14] = ["prose", "heading", "list", "markdown", "callout", "quote", "code", "table", "chart", "takes", "pr", "job", "grid", "stack"];
+const TYPES: [&str; 15] = ["prose", "heading", "list", "markdown", "callout", "quote", "code", "table", "chart", "takes", "pr", "job", "plugin", "grid", "stack"];
+/// Most bytes a plugin block's `ref` weighs, written as JSON: the arguments of one tool call.
+pub const MOST_REF_BYTES: usize = 4 * 1024;
 const SURFACES: [&str; 4] = ["flat", "card", "sunken", "tint"];
 const TONES: [&str; 6] = ["neutral", "accent", "info", "success", "caution", "danger"];
 const GAPS: [&str; 3] = ["sm", "md", "lg"];
@@ -197,30 +199,36 @@ impl Walk {
             "chart" => self.chart(fields, here),
             "takes" => self.takes(fields, here),
             "pr" | "job" => self.card(fields, here, &kind),
+            "plugin" => self.plugin(fields, here),
             _ => self.layout(fields, here, depth, &kind),
         }
     }
 
     fn id(&mut self, id: Option<&Value>, here: &str) {
+        self.id_at(id, &format!("{here}.id"), here);
+    }
+
+    /// An id at `place`, a block's or a table row's, kept as held by `holder`.
+    fn id_at(&mut self, id: Option<&Value>, place: &str, holder: &str) {
         let id = match id {
             None => return,
             Some(Value::String(id)) => id,
             other => {
-                self.problems.push(format!("`{here}.id` is {}. It must be a string", seen(other)));
+                self.problems.push(format!("`{place}` is {}. It must be a string", seen(other)));
                 return;
             }
         };
         if !id_shaped(id) {
             self.problems.push(format!(
-                "`{here}.id` is {}. An id is 1 to {MOST_ID_CHARS} lower case letters, digits and dashes",
+                "`{place}` is {}. An id is 1 to {MOST_ID_CHARS} lower case letters, digits and dashes",
                 seen(Some(&Value::String(id.clone())))
             ));
         } else if RESERVED_IDS.contains(&id.as_str()) {
-            self.problems.push(format!("`{here}.id` `{id}` names a field of the document. Pick another"));
+            self.problems.push(format!("`{place}` `{id}` names a field of the document. Pick another"));
         } else if let Some(first) = self.ids.get(id) {
-            self.problems.push(format!("`{here}.id` `{id}` is taken by `{first}`. Ids are unique in the document"));
+            self.problems.push(format!("`{place}` `{id}` is taken by `{first}`. Ids are unique in the document"));
         } else {
-            self.ids.insert(id.clone(), here.to_string());
+            self.ids.insert(id.clone(), holder.to_string());
         }
     }
 
@@ -295,6 +303,19 @@ impl Walk {
         if rows.len() > MOST_TABLE_ROWS {
             self.problems.push(format!("`{here}.rows` holds {} and a table holds at most {MOST_TABLE_ROWS}", rows.len()));
             return;
+        }
+        match fields.get("row_ids") {
+            None => {}
+            Some(Value::Array(ids)) if ids.len() != rows.len() => {
+                self.problems.push(format!("`{here}.row_ids` holds {} and the table has {} rows. Give each row one id, or leave it out", ids.len(), rows.len()));
+            }
+            Some(Value::Array(ids)) => {
+                for (at, id) in ids.iter().enumerate() {
+                    let place = format!("{here}.row_ids[{at}]");
+                    self.id_at(Some(id), &place, &place);
+                }
+            }
+            other => self.problems.push(format!("`{here}.row_ids` is {}. It must be a list of ids, one a row", seen(other))),
         }
         for (at, row) in rows.iter().enumerate() {
             let place = format!("{here}.rows[{at}]");
@@ -397,6 +418,34 @@ impl Walk {
             }
             other => self.problems.push(format!("`{place}` is {}. It must be `{{\"{kind}\": …}}`", seen(other))),
         }
+        self.snapshot(fields, here);
+    }
+
+    /// A plugin's card: the plugin and the kind by name, the resolver's arguments, and what to draw where it does not answer.
+    fn plugin(&mut self, fields: &Map<String, Value>, here: &str) {
+        for name in ["plugin", "kind"] {
+            match fields.get(name) {
+                Some(Value::String(word)) if id_shaped(word) => {}
+                other => self.problems.push(format!(
+                    "`{here}.{name}` is {}. It must be 1 to {MOST_ID_CHARS} lower case letters, digits and dashes",
+                    seen(other)
+                )),
+            }
+        }
+        match fields.get("ref") {
+            Some(refers @ Value::Object(_)) => {
+                let weight = crate::encode(refers).map(|text| text.len()).unwrap_or(usize::MAX);
+                if weight > MOST_REF_BYTES {
+                    self.problems.push(format!("`{here}.ref` is {weight} bytes and holds at most {MOST_REF_BYTES}"));
+                }
+            }
+            other => self.problems.push(format!("`{here}.ref` is {}. It must be an object, the resolver's arguments", seen(other))),
+        }
+        self.snapshot(fields, here);
+    }
+
+    /// What a card draws where Fleet does not have what it refers to.
+    fn snapshot(&mut self, fields: &Map<String, Value>, here: &str) {
         match fields.get("snapshot") {
             None => {}
             Some(Value::Object(snapshot)) => {
@@ -522,10 +571,11 @@ fn own_fields(kind: &str) -> &'static [&'static str] {
         "callout" => &["text", "title"],
         "quote" => &["text", "cite"],
         "code" => &["text", "lang", "run"],
-        "table" => &["columns", "rows"],
+        "table" => &["columns", "rows", "row_ids"],
         "chart" => &["spec", "graph"],
         "takes" => &["question", "takes"],
         "pr" | "job" => &["ref", "snapshot"],
+        "plugin" => &["plugin", "kind", "ref", "snapshot"],
         "grid" => &["cols", "gap", "blocks"],
         _ => &["direction", "gap", "align", "blocks"],
     }

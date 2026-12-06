@@ -64,6 +64,12 @@ fn grammar_of(path: &str) -> Option<&'static SyntaxReference> {
     grammars().find_syntax_by_extension(extension)
 }
 
+/// A whole file's grammar: its extension's, else its name's, as a shell's `.zshrc` is named. Off the main thread only.
+pub(crate) fn grammar_of_file(path: &str) -> Option<&'static SyntaxReference> {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    grammar_of(path).or_else(|| grammars().find_syntax_by_extension(name))
+}
+
 /// A file's lines read hunk by hunk, by each line's text. Empty where the language is unknown. Off
 /// the main thread only.
 pub fn read(path: &str, lines: &[DiffLine]) -> Read {
@@ -87,7 +93,7 @@ pub fn read(path: &str, lines: &[DiffLine]) -> Read {
 }
 
 /// One line's pieces, carrying the grammar's state on to the next line.
-fn pieces_of(state: &mut ParseState, stack: &mut ScopeStack, code: &str) -> Vec<(Range<usize>, Hue)> {
+pub(crate) fn pieces_of(state: &mut ParseState, stack: &mut ScopeStack, code: &str) -> Vec<(Range<usize>, Hue)> {
     let line = format!("{code}\n");
     let Ok(ops) = state.parse_line(&line, grammars()) else { return Vec::new() };
     let mut pieces: Vec<(Range<usize>, Hue)> = Vec::new();

@@ -138,11 +138,19 @@ export type BlockBody =
        */
       run?: boolean;
     }
-  /** Rows on the page with hairlines between them. A row holds one cell per column. */
+  /**
+   * Rows on the page with hairlines between them. A row holds one cell per column. A text cell's words are inline
+   * markdown as a prose block's are (`code`, **strong**, *em*, links); a status or a number cell is read as written.
+   */
   | {
       type: "table";
       columns: Column[];
       rows: Cell[][];
+      /**
+       * Each row's id, one a row in order, so a note on a row and a press on it name the row across revisions: shaped
+       * as a block's id and unique with them. A row with one takes Discuss. Absent, the rows have none.
+       */
+      row_ids?: string[];
     }
   /**
    * A chart: a Vega-Lite `spec` with its rows in `data.values`, or `graph`, a graph the Job showed
@@ -169,6 +177,21 @@ export type BlockBody =
   | {
       type: "job";
       ref: JobRef;
+      snapshot?: CardSnapshot;
+    }
+  /**
+   * A card a plugin fills: Fleet calls the resolver the plugin names for `kind`, with `ref` as its arguments, and
+   * serves the blocks it answers in this one's place, or `snapshot` where the plugin does not answer. **Bridge never
+   * draws one**: Fleet has put something else in its place before a document is served.
+   */
+  | {
+      type: "plugin";
+      /** The plugin's name, its mod's folder. */
+      plugin: string;
+      /** The kind of reference, one the plugin's `plugin.toml` names a resolver for. */
+      kind: string;
+      /** The resolver tool's arguments. */
+      ref: Record<string, unknown>;
       snapshot?: CardSnapshot;
     }
   /**
@@ -249,7 +272,11 @@ export type CellKind =
   /** A dot in the cell's tone and a word that never wraps. */
   | "status";
 
-/** One cell: its words, or its words with a tone, which a status column draws as its dot. */
+/**
+ * One cell: its words, or its words with a tone, which a status column draws as its dot. The words of a text cell are
+ * inline markdown, read as a prose block's are, with `code`, **strong**, *em* and [links](https://...);
+ * the wire shape is still a string. A status cell's words are one word, drawn as it is written beside its dot.
+ */
 export type Cell =
   | string
   | {

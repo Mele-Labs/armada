@@ -20,7 +20,7 @@ use crate::error::{Fault, LoadError, Refusal};
 use crate::settings::{SHIPPED_THEME, SPACINGS};
 use crate::yaml::{self, Table};
 
-const KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "tracker", "reviews", "agent_starts", "jobs_at_once", "preview", "versions", "delivery", "workflows_off", "review_on_new_pr"];
+const KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "tracker", "reviews", "agent_starts", "jobs_at_once", "preview", "versions", "delivery", "workflows_off", "review_on_new_pr", "review_harness"];
 /// Kit's keys: a tracker and the workflows switched off are a Project's, so Kit's block refuses it as it does any key it has no word for.
 const KIT_KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "reviews", "agent_starts", "jobs_at_once", "preview", "versions", "delivery"];
 const LOOK: &[&str] = &["layout", "theme", "density", "board", "places", "metrics"];
@@ -52,7 +52,7 @@ const AUTO_MERGES_LEGAL: &[&str] = &["never", "checks-pass", "always"];
 
 /// The `values:` block at `key`, refusing every fault with its key. **A key not set is not held**,
 /// and a refused one reads as not set, since a file with any refusal does not load. **`tracker` is read
-/// only where `with_tracker`**, which is a Project's file and not Kit's, and so are `workflows_off` and `review_on_new_pr`.
+/// only where `with_tracker`**, which is a Project's file and not Kit's, and so are `workflows_off`, `review_on_new_pr` and `review_harness`.
 pub(crate) fn read_block(key: &str, root: &Value, with_tracker: bool, out: &mut Vec<Refusal>) -> Values {
     let Some(mut table) = Table::open(key, root, out) else { return Values::default() };
     let pr_mode = table
@@ -118,6 +118,12 @@ pub(crate) fn read_block(key: &str, root: &Value, with_tracker: bool, out: &mut 
             .unwrap_or_default(),
         None => Vec::new(),
     };
+    let review_harness = with_tracker
+        .then(|| table.optional("review_harness"))
+        .flatten()
+        .and_then(|value| yaml::text(&table.at("review_harness"), value, out))
+        .map(|harness| harness.trim().to_string())
+        .filter(|harness| !harness.is_empty());
     table.close(if with_tracker { KEYS } else { KIT_KEYS }, out);
     Values {
         pr_mode,
@@ -133,6 +139,7 @@ pub(crate) fn read_block(key: &str, root: &Value, with_tracker: bool, out: &mut 
         delivery,
         workflows_off,
         review_on_new_pr,
+        review_harness,
     }
 }
 
@@ -316,6 +323,9 @@ pub(crate) fn block_value(values: &Values) -> Option<Value> {
     if !values.review_on_new_pr.is_empty() {
         block.insert(text("review_on_new_pr"), Value::Sequence(values.review_on_new_pr.iter().map(|id| text(id)).collect()));
     }
+    if let Some(harness) = &values.review_harness {
+        block.insert(text("review_harness"), text(harness));
+    }
     (!block.is_empty()).then_some(Value::Mapping(block))
 }
 
@@ -368,6 +378,7 @@ pub fn shipped_values() -> Values {
         delivery: None,
         workflows_off: Vec::new(),
         review_on_new_pr: Vec::new(),
+        review_harness: None,
     }
 }
 

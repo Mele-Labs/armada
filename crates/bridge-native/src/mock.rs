@@ -13,6 +13,8 @@ use ipc::{
 };
 use serde::Deserialize;
 
+pub mod files;
+
 /// The scenario the last [`jobs`] call named, which the message box reads its catalogue by.
 static SCENARIO: Mutex<String> = Mutex::new(String::new());
 
@@ -72,6 +74,34 @@ pub fn asks_from_started(job: &str) -> &'static [(&'static str, u32)] {
     } else {
         &[]
     }
+}
+
+/// What the mock's Job answers to Explain, by the words of the ask it was pressed on: one answer for each ask the
+/// `explain-button` walk presses it on, and a plain one for any other.
+pub const EXPLAINED_VERBS: &str = "Each verb is something the first mate may do on its own, with no question to you first. Tick the ones you trust it with. Anything left unticked still comes to you.";
+pub const EXPLAINED_ENDPOINT: &str = "Nothing in Armada calls /v1/sessions any more. Removing it deletes code no one runs. Keeping it costs nothing today, but it stays in the tests and the docs.";
+pub const EXPLAINED_LAYOUT: &str = "Each take draws the same quiz round another way. Pick the one you would rather answer on your own screen. The Job builds that one and drops the others.";
+pub const EXPLAINED_WALK: &str = "The walk plays the new marks on the merge strip, one step at a time, on mock data. Approve if they read right to you. Ask for changes if one looks wrong.";
+pub const EXPLAINED_WIDTH: &str = "Pocket draws a quiz round on your phone. This asks the narrowest screen a round must fit without scrolling sideways. A narrower width fits more phones and gives each option less room.";
+const EXPLAINED_ANY: &str = "The Job waits on your answer here before it goes on. Nothing changes until you answer.";
+pub const EXPLAINED_AGAIN: &str = "Nothing is sent until you press an answer on the card. Ask again here if anything is still unclear.";
+
+pub fn explanation(about: &str) -> String {
+    let answer = [
+        ("Which verbs should the first mate have?", EXPLAINED_VERBS),
+        ("/v1/sessions", EXPLAINED_ENDPOINT),
+        ("Which round layout reads better?", EXPLAINED_LAYOUT),
+        ("Strip marks", EXPLAINED_WALK),
+        ("Which phone width do the rounds fit?", EXPLAINED_WIDTH),
+    ]
+    .into_iter()
+    .find_map(|(asked, answer)| about.contains(asked).then_some(answer));
+    answer.unwrap_or(EXPLAINED_ANY).to_string()
+}
+
+/// What the mock's Job answers to a follow-up typed in an Explain talk.
+pub fn explanation_again() -> String {
+    EXPLAINED_AGAIN.to_string()
 }
 
 /// The Jobs Job `job` started whose Needs you rows join its own marked `from` that Job, as Fleet sends them since 1 Dec 2026.
@@ -180,12 +210,14 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "usage-week" | "usage-loading" | "usage-empty" | "usage-failed" | "usage-apply-failed" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with the Vitals page on tonight's stall, and on a reading that has not come.
         "vitals-stall" | "vitals-loading" => include_bytes!("../fixtures/jobs-many.json"),
+        // The same Jobs, with the Design place on its fixture components (`design/mock.rs`).
+        "design-place" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with Kit over the Mac link: rows in every mark and a clash, every row the same, and no Mac linked.
         "kit-sync" | "kit-in-step" | "kit-unlinked" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, for the thread find walk.
         "thread-find" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs behind the Features gallery, which draws its own mock features.
-        "feature-gallery" => include_bytes!("../fixtures/jobs-many.json"),
+        "feature-gallery" | "ideas-tab" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, the second in Armada, with Fleet's line about how its work lands in its thread.
         "delivery-line" => include_bytes!("../fixtures/jobs-delivery-line.json"),
         // The same Jobs, the second with the review tools a rule ran on its pull request, drawn in its thread.
@@ -208,7 +240,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "thread-moved" => include_bytes!("../fixtures/jobs-moved.json"),
         "job-bands" => include_bytes!("../fixtures/jobs-bands.json"),
         // Three Jobs that said they are done, their retros pending, written and failed, and the Job an earlier fix was given.
-        "done-card" => include_bytes!("../fixtures/done-card.json"),
+        "done-card" | "retro-worked-empty" => include_bytes!("../fixtures/done-card.json"),
         // The same Jobs, armada's started for his Armada project and sample-web's for Storefront, sample-api's
         // for none, and Quiet the write-clash notices not titled yet.
         "jobs-projects" => include_bytes!("../fixtures/jobs-many.json"),
@@ -270,6 +302,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The same Jobs under his projects as `jobs-projects` has them, with the Side Job not started yet: ⌘T starts it, in the
         // project the title bar names (`started_side_job`).
         "project-filter" => include_bytes!("../fixtures/side-jobs.json"),
+        // The same Jobs, for the file viewer: the checkout page's Job holds its own copy of the cart.
+        "file-viewer" => include_bytes!("../fixtures/side-jobs.json"),
         // The same Jobs on Armada, with Armada's first mate holding two things for him (`first_mate_session`).
         "first-mate" | "leads" => include_bytes!("../fixtures/side-jobs.json"),
         // One Job with only its plan waiting on him, as Fleet served it.
@@ -302,6 +336,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "blocks-draft" => include_bytes!("../fixtures/jobs-blocks-draft.json"),
         // One Job holding findings written as blocks, and the three Jobs its cards name.
         "blocks-document" => include_bytes!("../fixtures/jobs-blocks.json"),
+        // One Job whose quiz is in its second round: the round waits on him, and its page is written as blocks.
+        "quiz-blocks" => include_bytes!("../fixtures/jobs-quiz-blocks.json"),
         // One Job planning quiet hours with him on a page: talked in the page's margin, or beside its thread.
         "planning-margin" | "planning-today" => include_bytes!("../fixtures/jobs-planning.json"),
         // Two Jobs past their context limit: one asking whether it carries on in a new Job with a long brief,
@@ -405,7 +441,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if scenario == "check-ask" {
         check_ask_job(&mut sessions);
     }
-    if matches!(scenario, "project-filter" | "first-mate" | "leads") {
+    if matches!(scenario, "project-filter" | "file-viewer" | "first-mate" | "leads") {
         sessions.retain(|one| one.id.as_str() != SIDE_JOB);
     }
     if matches!(scenario, "first-mate" | "leads") {
@@ -414,7 +450,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if scenario == "leads" {
         sessions.push(lead_session()?);
     }
-    if matches!(scenario, "jobs-projects" | "project-filter" | "first-mate" | "leads") {
+    if matches!(scenario, "jobs-projects" | "project-filter" | "file-viewer" | "first-mate" | "leads") {
         let facts = |project: &str| {
             let raw = format!(r#"{{"turn":{{"state":"idle"}},"mode":"auto","running":false,"project":"{project}"}}"#);
             ipc::decode::<ipc::HostedFacts>("HostedFacts", raw.as_bytes()).map_err(|why| why.to_string())
@@ -1224,6 +1260,11 @@ pub fn threads(scenario: &str) -> Result<HashMap<String, JobThread>, String> {
             all.insert("plan-sm-todo".to_string(), thread);
         }
     }
+    // The checkout page's Job names the line it changed, which opens the file there.
+    if scenario == "file-viewer" {
+        let said = r#"{"session_id":"mock-07","head":{"trail":{"started":"2026-11-09T12:40:00Z"}},"items":[{"kind":"row","row":{"kind":"message","id":"fv-001","at":"2026-11-09T12:41:00Z","from":{"kind":"you"},"text":"The checkout page loads twice. Can you find why?"}},{"kind":"row","row":{"kind":"message","id":"fv-002","at":"2026-11-09T12:48:00Z","from":{"kind":"agent"},"text":"`src/checkout/cart.rs:43` calls `load_cart`, and the next line calls it again, so the page reads the cart twice. I took the second call out on this Job's branch."}}]}"#;
+        all.insert("mock-07".to_string(), ipc::decode::<JobThread>("file viewer thread", said.as_bytes()).map_err(|why| why.to_string())?);
+    }
     for job in jobs(scenario)? {
         let id = job.id.as_str();
         if all.contains_key(id) || refused(scenario, id).is_some() {
@@ -1296,7 +1337,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     }
     let bytes: &[u8] = match scenario {
         "jobs-screens" | "jobs-pairing" | "jobs-other-mac" => return screens_threads(),
-        "job-view" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "first-mate" | "leads" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
+        "job-view" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "file-viewer" | "first-mate" | "leads" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
         "review-grouped" => include_bytes!("../fixtures/review-grouped-threads.json"),
         "review-asks" => include_bytes!("../fixtures/review-asks-threads.json"),
         "one-ask" => include_bytes!("../fixtures/one-ask-threads.json"),
@@ -1330,7 +1371,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         // The box's threads, with Audit the docs index ending on his message that tags a Job in its words and a pull request beside them.
         "sent-messages" => include_bytes!("../fixtures/sent-messages-threads.json"),
         "job-bands" => include_bytes!("../fixtures/bands-threads.json"),
-        "done-card" => include_bytes!("../fixtures/done-card-threads.json"),
+        "done-card" | "retro-worked-empty" => include_bytes!("../fixtures/done-card-threads.json"),
         "needs-plan" => include_bytes!("../fixtures/needs-plan-threads.json"),
         "plan-sketches" => include_bytes!("../fixtures/plan-sketches-threads.json"),
         "plan-track" | "plan-small" => include_bytes!("../fixtures/plan-track-threads.json"),
@@ -1366,6 +1407,8 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "reader" => include_bytes!("../fixtures/reader-threads.json"),
         // The findings Job's thread: the document it wrote as blocks, at its fourth revision.
         "blocks-document" => include_bytes!("../fixtures/blocks-threads.json"),
+        // The quiz Job's thread: its page after two rounds, the second open.
+        "quiz-blocks" => include_bytes!("../fixtures/quiz-blocks-threads.json"),
         "planning-margin" => include_bytes!("../fixtures/planning-margin-threads.json"),
         "planning-today" => include_bytes!("../fixtures/planning-today-threads.json"),
         // One Job holding a page whose own drawing and whose vote's takes each hold a sketch.
@@ -1937,6 +1980,8 @@ pub fn page_source(page: &str, revision: u32, his: &[String]) -> Result<String, 
         ("marks", 1) => Ok(include_str!("../fixtures/page-sketches-source.html").to_string()),
         // The findings written as blocks: every revision the mock keeps reads as the fourth.
         ("check-bay.json", 1..=4) => Ok(include_str!("../fixtures/blocks-check-bay.json").to_string()),
+        // A quiz's page Fleet wrote as blocks: every revision the mock keeps reads as the third, its second round open.
+        ("quiz-first-mate.json", 1..=3) => Ok(include_str!("../fixtures/blocks-quiz-first-mate.json").to_string()),
         // The design page written as blocks.
         ("better-way-of-working.json", 1..=20) => Ok(include_str!("../fixtures/blocks-better-way-of-working.json").to_string()),
         // A block document only to read, named by its absolute path as Fleet names one.
@@ -2058,7 +2103,7 @@ pub fn lead_picture(job: &str) -> Option<Vec<u8>> {
     let named = SCENARIO.lock().ok()?;
     match (named.as_str(), job) {
         ("ways-look", "mock-02") => Some(br#"{"kind":"sketch","title":"Docs index flow"}"#.to_vec()),
-        ("done-card", "mock-41" | "mock-42") => Some(br#"{"kind":"image","path":"/files/ways-look-stacked.png"}"#.to_vec()),
+        ("done-card" | "retro-worked-empty", "mock-41" | "mock-42") => Some(br#"{"kind":"image","path":"/files/ways-look-stacked.png"}"#.to_vec()),
         _ => None,
     }
 }
@@ -2088,7 +2133,7 @@ pub const FILING_EACH: std::time::Duration = std::time::Duration::from_millis(20
 /// What `GET /sessions/{id}/retro` answers in the scenario last named: the written one of `done-card`.
 pub fn retro(job: &str) -> Option<Vec<u8>> {
     let named = SCENARIO.lock().ok()?;
-    (named.as_str() == "done-card" && job == "mock-42").then(|| include_bytes!("../fixtures/done-card-retro.json").to_vec())
+    (matches!(named.as_str(), "done-card" | "retro-worked-empty") && job == "mock-42").then(|| include_bytes!("../fixtures/done-card-retro.json").to_vec())
 }
 
 /// The bytes of a still the scenarios' questions carry, by the address their options name.
@@ -2102,6 +2147,18 @@ pub fn still(image: &str) -> Option<&'static [u8]> {
     .into_iter()
     .find(|(name, _)| image.contains(name))
     .map(|(_, bytes)| bytes)
+}
+
+/// What `done-card`'s written retro says its Job worked with, and in `retro-worked-empty` the same Job having touched
+/// nothing catalogued. The fixture reads as `ipc::WorkedWith`, the shape Fleet serves at
+/// `/sessions/{id}/retro/worked_with`.
+pub fn worked_with(job: &str) -> Option<Vec<u8>> {
+    let named = SCENARIO.lock().ok()?;
+    match (named.as_str(), job) {
+        ("done-card", "mock-42") => Some(include_bytes!("../fixtures/retro-worked-with.json").to_vec()),
+        ("retro-worked-empty", "mock-42") => Some(br#"{"entries":[]}"#.to_vec()),
+        _ => None,
+    }
 }
 
 /// How many sends the scenario last named refuses before it takes them: one in `sent-messages`, so a
@@ -2585,6 +2642,10 @@ fn mock_act(item: &WaitingItem, job: &str) -> NeedsYouAct {
                     WaitingActKind::Message if act.target != job => NeedsYouAct::OpenJob { id: act.target.clone() },
                     WaitingActKind::Message => NeedsYouAct::Message,
                     WaitingActKind::QueueStuck => NeedsYouAct::QueueStuck { root: act.target.clone() },
+                    WaitingActKind::Component => {
+                        let (project, name) = act.target.split_once('/').unwrap_or(("", &act.target));
+                        NeedsYouAct::OpenComponent { project: project.to_string(), name: name.to_string() }
+                    }
                 },
             }
         }
@@ -2634,7 +2695,7 @@ fn mock_place(item: &WaitingItem, act: &NeedsYouAct) -> (NeedsYouSectionKind, Ne
         WaitingSource::PreviewOffer => (by_act(), Dismiss::Skip),
         WaitingSource::Walk => (Section::Walks, Dismiss::Plain),
         WaitingSource::Draft => (Section::ToReview, Dismiss::Reason),
-        WaitingSource::Sketch | WaitingSource::Document | WaitingSource::Plan => (Section::ToReview, Dismiss::Plain),
+        WaitingSource::Sketch | WaitingSource::Document | WaitingSource::Plan | WaitingSource::Component => (Section::ToReview, Dismiss::Plain),
         // Dismissing a Job's item puts away every build open at that moment, and one offered later raises it again.
         WaitingSource::ReadyToTry => (Section::ToReview, Dismiss::Plain),
         WaitingSource::Done => (Section::Done, Dismiss::Plain),
@@ -2651,6 +2712,7 @@ fn mock_glyph(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
     match item.source {
         WaitingSource::Plan => return glyph(Kind::Plan, "Plan"),
         WaitingSource::Sketch => return glyph(Kind::Sketch, "Sketch"),
+        WaitingSource::Component => return glyph(Kind::Sketch, "Component"),
         WaitingSource::Draft => return glyph(Kind::Draft, "Draft"),
         WaitingSource::Document => return glyph(Kind::Document, "Document"),
         WaitingSource::ReadyToTry => return glyph(Kind::Message, "Ready to try"),
@@ -2919,6 +2981,21 @@ mod tests {
         assert!(view.fold && view.review_in_band, "an open card is in the band though nothing else is owed");
         assert!(view.glyphs.iter().any(|glyph| glyph.kind == ipc::NeedsYouGlyphKind::Message && glyph.said == "Ready to try"), "its mark is named Ready to try");
         assert!(view.sections.iter().filter(|section| section.kind != Section::ToReview).all(|section| section.rows.iter().all(|row| !row.id.starts_with("try:"))));
+    }
+
+    #[test]
+    fn a_proposed_components_row_opens_it_in_the_design_place_of_its_project() {
+        use ipc::{NeedsYouAct, NeedsYouSectionKind as Section, WaitingActKind, WaitingSource};
+        let jobs = super::jobs("job-view").expect("decodes");
+        let mut item = jobs.iter().find(|job| job.id.as_str() == "mock-01").expect("the first Job").waiting_for[0].clone();
+        item.id = "component:armada/Chip".into();
+        item.text = "Approve the Chip component?".into();
+        item.source = WaitingSource::Component;
+        item.options = Vec::new();
+        item.act = Some(ipc::WaitingAct { kind: WaitingActKind::Component, target: "armada/Chip".into(), on: None });
+        let view = super::needs_you("mock-01", &[item], &|_| false);
+        let row = view.sections.iter().find(|section| section.kind == Section::ToReview).expect("to review").rows[0].clone();
+        assert_eq!(row.act, NeedsYouAct::OpenComponent { project: "armada".into(), name: "Chip".into() });
     }
 
     #[test]

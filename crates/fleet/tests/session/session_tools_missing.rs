@@ -186,7 +186,7 @@ async fn a_process_started_later_for_another_reason_is_mended_again() {
 
     // A quiet spell ends the process; the next message starts another, which lacks the door again.
     rig.fleet
-        .tune_session(ipc::TuneSession { session_id: id.clone(), model: None, effort: None, mode: ipc::SessionMode::Auto })
+        .tune_session(ipc::TuneSession { harness: None, session_id: id.clone(), model: None, effort: None, mode: ipc::SessionMode::Auto })
         .await
         .expect("tuned");
     rig.send(&id, "second").await;

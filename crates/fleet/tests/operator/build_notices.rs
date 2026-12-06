@@ -138,6 +138,7 @@ impl Rig {
     pub(super) async fn a_hosted_session(&self) -> String {
         self.fleet
             .start_session(StartSession {
+                harness: None,
                 project: None,
                 manifest_id: ManifestId::carried(self.manifest()),
                 title: None,

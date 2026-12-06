@@ -83,7 +83,7 @@ fn composed(runs: Vec<TextRun>, at: usize, len: usize, base: &TextRun, look: &Lo
 }
 
 /// A run for each stretch of characters drawn alike.
-fn runs(line: &Inline, base: &TextRun, look: &Look, highlights: &[(Range<usize>, Hsla)]) -> Vec<TextRun> {
+pub(in crate::job_view::blocks) fn runs(line: &Inline, base: &TextRun, look: &Look, highlights: &[(Range<usize>, Hsla)]) -> Vec<TextRun> {
     let mono = crate::job_view::rows::mono(look);
     let accent = look.color(token::ACCENT);
     let mut out: Vec<TextRun> = Vec::new();

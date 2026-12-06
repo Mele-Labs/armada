@@ -168,7 +168,7 @@ pub const SECTIONS: &[Section] = &[
     Section { id: "spacing", label: "Spacing", palette: "Spacing", words: &["Spacing", "density", "compact", "default", "roomy", "room", "dense"] },
     Section { id: "code", label: "Code", palette: "Code", words: &["Code", "diff", "diffs", "text size", "font", "line height", "lines", "tab", "tab width", "indent"] },
     Section { id: "pull-requests", label: "Pull requests", palette: "Pull requests", words: &["How work lands", "delivery", "auto land", "draft", "ready", "merging", "merge", "review model", "reviews", "review tools", "offer", "project"] },
-    Section { id: "starting-jobs", label: "Starting Jobs", palette: "Starting Jobs", words: &["Starting Jobs", "start at once", "ask me", "tracker", "issues", "linear", "beads", "project"] },
+    Section { id: "starting-jobs", label: "Starting Jobs", palette: "Starting Jobs", words: &["Starting Jobs", "start at once", "ask me", "tracker", "issues", "jira", "beads", "shortcut", "project"] },
     Section { id: "first-mate", label: "First mate", palette: "First mate", words: &["First mate", "contract", "brings", "asks", "rules", "try", "on its own", "pinned", "files", "project"] },
     Section { id: "claims-store", label: "Claims store", palette: "Claims store", words: &["Claims store", "claims", "store", "deploy", "join", "cloudflare", "token", "address", "team", "macs", "signed in", "project"] },
     Section { id: "look", label: "Look", palette: "Look", words: &["Look", "theme", "layout", "spacing", "density", "project"] },

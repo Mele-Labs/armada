@@ -123,6 +123,7 @@ impl Fleet {
     /// A Job started with his words that holds `notes` from the start, titled with them and not held for his press.
     async fn started_for_notes(self: &Arc<Self>, manifest_id: ManifestId, project: &str, words: &str, notes: Vec<SessionNote>) -> Result<FeatureJob, Refusal> {
         let start = StartSession {
+            harness: None,
             manifest_id,
             title: Some(titled(words)),
             model: None,

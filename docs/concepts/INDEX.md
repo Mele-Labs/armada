@@ -18,6 +18,7 @@ assuming it is restated here.
 | [account.md](account.md) | The GitHub account a machine signs in to, the profiles it joins, and what each profile syncs |
 | [bridge.md](bridge.md) | The command-center shell, native since Armada Classic was deleted — a client of Fleet, not the daemon |
 | [cockpit.md](cockpit.md) | Bridge's first tab: the flight deck, with every Job, the calls waiting on a person, the worktree slots and the merge queue on one screen |
+| [design-library.md](design-library.md) | The components a project reuses, kept in its repository and drawn in the Design place, and how a Job proposes one the person approves |
 | [document.md](document.md) | The HTML page a Job designs to hand a person what it found: where it is written, how it is sealed and read, noted in place and revised by the Job's reply |
 | [doctor.md](doctor.md) | The health-check surface — a passive per-module grid that gates nothing |
 | [autopilot.md](autopilot.md) | A repository working its own backlog: one instruction, caps, every issue it picked, started or set aside, and the decisions it answered |

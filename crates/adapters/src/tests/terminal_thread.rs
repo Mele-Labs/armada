@@ -155,6 +155,18 @@ fn a_transcript_is_found_by_id_under_any_project_directory() {
     assert!(find(&home, "../abc-123").is_none());
 }
 
+/// A Job switched back onto the CLI starts a fresh conversation under its own id: the old one is
+/// set aside, kept beside, and no longer found.
+#[test]
+fn a_conversation_set_aside_is_kept_and_no_longer_found() {
+    let (home, file) = written(&[]);
+    let home = home.root_str();
+    assert_eq!(crate::terminal_thread::set_aside(&home, "abc-123").expect("renamed"), 1);
+    assert!(find(&home, "abc-123").is_none());
+    assert!(file.with_extension("jsonl.set-aside").is_file());
+    assert_eq!(crate::terminal_thread::set_aside(&home, "abc-123").expect("nothing left"), 0);
+}
+
 /// **No markup reaches the thread.** A slash command is a row of its own, as
 /// typed, and its output, the caveat before it, a reminder and another
 /// session's hand-back are the CLI's and are not drawn.

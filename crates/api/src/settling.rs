@@ -72,3 +72,36 @@ pub(crate) async fn set_phone(State(served): State<Served>, body: Bytes) -> Resp
         Err(refusal) => refused(refusal),
     }
 }
+
+/// Every harness Fleet installs and signs in, and where each stands.
+pub(crate) async fn get_harness_setup(State(served): State<Served>) -> Response {
+    match served.settings().get_harness_setup().await {
+        Ok(setups) => answer(StatusCode::OK, &setups, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// Install a harness, in the background, and answer where it stands.
+pub(crate) async fn install_harness(State(served): State<Served>, body: Bytes) -> Response {
+    let install: ipc::InstallHarness = match ipc::decode_body("a harness to install", &body) {
+        Ok(install) => install,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.settings_shared().install_harness(install).await {
+        Ok(setup) => answer(StatusCode::OK, &setup, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// Sign a harness in, in the background, and answer where it stands. **The body may carry a key**:
+/// what is undecodable about it is said by the decoder, which names no value.
+pub(crate) async fn sign_in_harness(State(served): State<Served>, body: Bytes) -> Response {
+    let sign_in: ipc::SignInHarness = match ipc::decode_body("a harness to sign in", &body) {
+        Ok(sign_in) => sign_in,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.settings_shared().sign_in_harness(sign_in).await {
+        Ok(setup) => answer(StatusCode::OK, &setup, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}

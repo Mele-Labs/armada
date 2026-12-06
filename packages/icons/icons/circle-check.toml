@@ -33,3 +33,10 @@
     size = "16px"
     status = "Proposed"
     notes = "The owner's pick on 3 Dec 2026, in the quiz on walk cards that show his answer: Send notes keeps him in the walk and the banner says the notes were sent, with End walk beside it."
+
+[[icons.circle-check.usage]]
+  means = "A file saved, or its edit handed to a new Job, in the viewer's notice"
+  group = "File viewer"
+  size = "16px"
+  status = "Proposed"
+  notes = "Proposed 4 Dec 2026 for the native walk `file-viewer`, for the owner to rule on."

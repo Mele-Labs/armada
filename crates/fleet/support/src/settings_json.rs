@@ -32,6 +32,8 @@ pub fn supplied() -> Supplied {
         .words(s::MODELS_DEFAULT, "a-model")
         .words(s::MODELS_SESSION, "a-model")
         .words(s::MODELS_REVIEW, "a-model")
+        .words(s::MODELS_REVIEW_HARNESS, "a-harness")
+        .words(s::MODELS_JUDGE_HARNESS, "a-harness")
         .words(s::MODELS_JUDGE, "a-model")
         .words(s::MODELS_PROPOSER, "a-model")
         .words(s::MODELS_RETRO, "another-model")

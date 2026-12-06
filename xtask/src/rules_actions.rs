@@ -77,9 +77,11 @@ const SCOPES: &[&str] = &[
     "features",
     "tokens",
     "api client",
+    "file viewer",
     "project board",
     "cockpit home",
     "vitals",
+    "design",
 ];
 
 /// The QWERTY rows, for the one safety rule that is a fact about the layout:

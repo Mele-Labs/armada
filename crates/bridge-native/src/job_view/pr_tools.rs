@@ -400,7 +400,7 @@ impl JobView {
         if let Some(panel) = self.pull_panel_mut() {
             panel.tools.pressing.insert(tool.id.clone());
         }
-        let body = ipc::encode(&StartReviewRun { number, kind: ReviewRunKind::Tool, name: tool.id.clone(), again: true, place: None, finding: None, since: None });
+        let body = ipc::encode(&StartReviewRun { number, kind: ReviewRunKind::Tool, name: tool.id.clone(), again: true, place: None, finding: None, since: None, harness: None, model: None });
         self.post(format!("/review_runs/{}", encoded(&manifest)), body, window, cx, self.tool_answered(number, tool.id));
         cx.notify();
     }

@@ -119,6 +119,23 @@ describe("a document of blocks on the phone", () => {
     expect(host.textContent).not.toContain("opens on the Mac");
   });
 
+  it("draws a table's text cells as inline markdown and keeps a status a dot and a word", () => {
+    draw(CHECK_BAY);
+    const first = host.querySelector("tbody tr")!;
+    const [car, job, result] = [
+      ...first.querySelectorAll("td"),
+    ];
+    expect(car!.querySelector("code.pk-blk__code-inline")?.textContent).toBe(
+      "armada/blocks-schema",
+    );
+    expect(job!.querySelector("strong")?.textContent).toBe("Block schema");
+    expect(car!.textContent).not.toContain("`");
+    expect(job!.textContent).not.toContain("*");
+    expect(result!.querySelector(".pk-blk__status-dot")).not.toBeNull();
+    expect(result!.textContent).toBe("Failed");
+    expect(host.querySelector("tbody a")?.textContent).toBe("Plugin manifest");
+  });
+
   it("draws the plan's pull request cards and code in a grid", () => {
     draw(WORKING);
     expect(kinds()).toEqual(

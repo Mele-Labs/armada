@@ -35,9 +35,11 @@ mod cards;
 pub(crate) mod composer;
 mod deck;
 mod deck_quiz;
+mod quiz_focus;
 mod delivery_line;
 mod draft_doc;
 mod dock;
+mod explain;
 mod stuck_row;
 mod needs_card;
 mod leftovers_card;
@@ -45,6 +47,7 @@ mod check_ask_card;
 mod done;
 mod goal_card;
 mod retro_pane;
+mod retro_worked;
 mod now;
 mod open;
 mod deferred;
@@ -105,6 +108,7 @@ mod live_pill;
 mod page_graphs;
 mod page_sketches;
 mod blocks;
+pub(crate) use blocks::{miniature, rank};
 mod reader;
 mod margin;
 mod reader_draw;
@@ -581,6 +585,8 @@ pub struct JobView {
     find: Option<find::Find>,
     /// The Needs you panel, so its keys work once focus is in it.
     dock_focus: FocusHandle,
+    /// The dim over the rest of the window while he works in a quiz round (`quiz_focus.rs`).
+    quiz_focus: quiz_focus::QuizFocus,
     /// The options of a question asked in pictures, open over the thread (`choose.rs`).
     choose_focus: FocusHandle,
     /// A thread scroll key ran in the frame now drawing: a row it carries out of the list keeps the keys nearby.
@@ -855,6 +861,7 @@ impl JobView {
             focus: cx.focus_handle(),
             pop: None,
             dock_focus: cx.focus_handle(),
+            quiz_focus: Default::default(),
             choose_focus: cx.focus_handle(),
             scroll_keys: false,
             refused_code: None,

@@ -6,7 +6,7 @@ description = "Say something to the job about one question of a quiz, from Discu
 notes = """
 `POST /sessions/quiz/discuss`, body `DiscussQuizQuestion`: `session_id`, `round`, `question` (the question's id) and `text`. Answered with 200.
 
-His words are kept as a margin thread on that question's row of the quiz's page: the thread opens with the question as its quote, or his words join the open one. The job is told as for any margin thread and answers with `answer_thread`, so its reply lands in the same thread. `QuizQuestionView.talk` is read from that thread.
+His words are kept as a margin thread on that question's row of the quiz's page: the thread opens with the question as its quote and the row's id, `q-<id>`, as its block, or his words join the open one. Discuss on a row of the page opens the same thread through the reader's notes (`comment_margin`), so the card and the page talk in one. The job is told as for any margin thread and answers with `answer_thread`, so its reply lands in the same thread. `QuizQuestionView.talk` is read from that thread.
 
 **Refused**: a job Fleet does not host, 422 `fleet.no_such_session`; a round or question the job has none of, 404 `fleet.quiz_unknown`; blank `text`, 422 `fleet.quiz_discuss_blank`.
 

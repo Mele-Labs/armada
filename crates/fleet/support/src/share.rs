@@ -22,6 +22,7 @@ pub async fn shared(rig: &Rig, project: &str, on: bool) {
 
 pub async fn job_in(rig: &Rig, project: Option<&str>) -> SessionId {
     let start = StartSession {
+        harness: None,
         project: project.map(str::to_string),
         manifest_id: rig.manifest.clone(),
         title: Some("Build the pane".to_string()),

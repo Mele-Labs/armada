@@ -198,7 +198,7 @@ async fn a_resume_onto_a_full_pool_shows_the_same_wait() {
     eventually(|| async { rig.turn(&id).await == ipc::SessionTurn::Idle }).await;
     assert!(calls(&rig, &id).await.is_empty(), "it has written nothing");
     rig.fleet
-        .tune_session(TuneSession { session_id: id.clone(), model: None, effort: None, mode: SessionMode::Auto })
+        .tune_session(TuneSession { harness: None, session_id: id.clone(), model: None, effort: None, mode: SessionMode::Auto })
         .await
         .unwrap();
 
