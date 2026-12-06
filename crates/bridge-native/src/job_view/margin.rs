@@ -830,10 +830,26 @@ impl JobView {
         true
     }
 
+    /// The page `page` as Fleet's copy of it is named by the cards and the items that ask about it. A round of talk names its
+    /// page by the file name, so the sheet's item `document:<copy>` is not found by it. `page` itself where nothing holds it.
+    fn page_held(&self, job: &str, page: &str, cx: &gpui::App) -> String {
+        let is = |held: &str| held == page || page_file(held) == page;
+        let carded = self.thread(job, cx).and_then(|held| {
+            held.items.iter().rev().find_map(|item| match item {
+                ThreadItem::Document(card) if is(&card.page) => Some(card.page.clone()),
+                _ => None,
+            })
+        });
+        let asking = || self.review_items(job, cx).into_iter().find_map(|item| super::review::page_of_item(&item.id).filter(|held| is(held)).map(str::to_string));
+        let artifact = || self.artifact_items(job, None).into_iter().find_map(|item| super::reader_sheet::artifact_in(&item).filter(|held| is(held)).map(str::to_string));
+        carded.or_else(asking).or_else(artifact).unwrap_or_else(|| page.to_string())
+    }
+
     /// Open on a round of talk in the thread: the page in its tab, or in the review sheet while it asks him to approve it, with
     /// the round's first thread open in its panel; a passage of a page sent back is shown in the page.
     pub(super) fn margin_open(&mut self, page: &str, thread: Option<&str>, passage: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
+        let page = &self.page_held(&id, page, cx);
         // A page asking again whose card is older than the part of the thread Bridge holds asks as Fleet's artifact of it.
         let carded = self.thread(&id, cx).is_some_and(|held| super::review::document_card(&held.items, page).is_some());
         let asks_unheld = !carded && self.artifact_items(&id, None).iter().any(|item| super::reader_sheet::artifact_in(item) == Some(page));
@@ -1405,33 +1421,55 @@ mod tests {
     /// this path, and a round of margin talk by its file name alone (`ThreadMargin::page`).
     const KEPT: &str = "/fleet/documents/plan-job/.armada/documents/quiet";
 
+    /// The item that asks him to approve the page, named by Fleet's copy of it.
+    fn asks_at_kept(jobs: &mut Vec<ipc::SessionRecord>) {
+        jobs.iter_mut().flat_map(|job| job.waiting_for.iter_mut()).filter(|item| item.id == "document:quiet").for_each(|item| item.id = format!("document:{KEPT}"));
+    }
+
+    /// The page's cards named by Fleet's copy of it, and his Make this change on m1: a round Fleet keeps, named by the page's
+    /// file name.
+    fn cards_at_kept(threads: &mut std::collections::HashMap<String, ipc::JobThread>) {
+        let thread = threads.get_mut("plan-job").expect("the planning Job's thread");
+        for item in &mut thread.items {
+            if let ipc::ThreadItem::Document(card) = item {
+                card.id = card.id.replacen("document:quiet", &format!("document:{KEPT}"), 1);
+                card.page = KEPT.into();
+            }
+        }
+        thread.items.push(ipc::ThreadItem::Margin(ipc::ThreadMargin {
+            id: "margin:4".into(),
+            replaces: None,
+            at: ipc::Instant::carried("2026-11-30T09:00:00Z"),
+            page: "quiet".into(),
+            title: "Quiet hours for notices".into(),
+            kind: ipc::MarginRoundKind::Change,
+            summary: "You asked for a change".into(),
+            waits_on_you: false,
+            threads: vec!["m1".into()],
+            notes: Vec::new(),
+        }));
+    }
+
+    /// Open on a round card in the thread: the card names its page by the file name while the item that asks him to approve
+    /// the page names it by Fleet's copy, so the sheet has to find the page by either.
+    #[gpui::test]
+    fn open_on_a_round_of_a_page_that_asks_opens_the_sheet_with_the_round_thread(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job_with(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), asks_at_kept, cards_at_kept);
+        let card = all_of(cx, Role::Article, "Quiet hours for notices: You asked for a change").pop().expect("the round's card is drawn in the thread");
+        let open = all_of(cx, Role::Button, "Open").into_iter().find(|one| card.contains(&one.center())).expect("the card has its Open");
+        cx.simulate_click(open.center(), Modifiers::none());
+        redraw(cx);
+        redraw(cx);
+        assert!(view.read_with(cx, |view, _| view.review_open()), "the page asks, so it opens in the review sheet");
+        let name = super::super::reader::reader_id(super::RowKind::Document, KEPT);
+        assert_eq!(view.read_with(cx, |view, cx| view.sheet_reader(cx)), Some(("plan-job".into(), name.clone())), "the sheet is on the page");
+        let on = view.read_with(cx, |view, _| view.reader_of("plan-job", &name).map(|held| (held.margin.on.clone(), held.margin.pop.as_ref().map(|pop| pop.what.clone()))));
+        assert_eq!(on, Some((Some("m1".to_string()), Some(super::Pop::Thread("m1".into())))), "the round's thread is open in the panel");
+        assert!(view.read_with(cx, |view, _| !view.row_tab_list("plan-job").iter().any(|tab| tab.key == "quiet" || tab.key == KEPT)), "and the page has no tab");
+    }
+
     #[gpui::test]
     fn in_the_sheet_an_edit_the_agent_suggests_shows_in_its_open_panel_without_closing_the_sheet(cx: &mut gpui::TestAppContext) {
-        let asks_at_kept = |jobs: &mut Vec<ipc::SessionRecord>| {
-            jobs.iter_mut().flat_map(|job| job.waiting_for.iter_mut()).filter(|item| item.id == "document:quiet").for_each(|item| item.id = format!("document:{KEPT}"));
-        };
-        // His Make this change on m1 is a round Fleet keeps, named by the page's file name.
-        let cards_at_kept = |threads: &mut std::collections::HashMap<String, ipc::JobThread>| {
-            let thread = threads.get_mut("plan-job").expect("the planning Job's thread");
-            for item in &mut thread.items {
-                if let ipc::ThreadItem::Document(card) = item {
-                    card.id = card.id.replacen("document:quiet", &format!("document:{KEPT}"), 1);
-                    card.page = KEPT.into();
-                }
-            }
-            thread.items.push(ipc::ThreadItem::Margin(ipc::ThreadMargin {
-                id: "margin:4".into(),
-                replaces: None,
-                at: ipc::Instant::carried("2026-11-30T09:00:00Z"),
-                page: "quiet".into(),
-                title: "Quiet hours for notices".into(),
-                kind: ipc::MarginRoundKind::Change,
-                summary: "You asked for a change".into(),
-                waits_on_you: false,
-                threads: vec!["m1".into()],
-                notes: Vec::new(),
-            }));
-        };
         let (view, cx) = rooted_job_with(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), asks_at_kept, cards_at_kept);
         view.update_in(cx, |view, window, cx| view.margin_open(KEPT, None, None, window, cx));
         redraw(cx);
