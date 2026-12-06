@@ -5,7 +5,7 @@
 import type { SessionThreadRow } from "./kit/components/compositions/SessionThread/SessionThread";
 import type { WalkRead } from "./kit/components/compositions/SessionThread/WalkRow";
 import type { Session } from "./kit/screens/draft/sessions";
-import type { WaitingItem, WalkBuild } from "./wire";
+import type { TakeShots, WaitingItem, WalkBuild } from "./wire";
 
 type Row = Session["rows"][number];
 
@@ -279,14 +279,29 @@ export function walkCardsOf(session: Session): SessionThreadRow[] {
           : {
               noted: noted.at,
             }),
-        // A built walk's step pictures, which Fleet serves the phone from the build's own folder.
-        ...(BUILT.includes(read) && (walk.build?.shots ?? []).length > 0
+        // A built walk's step pictures, which Fleet serves the phone from the build's own folder. A walk with takes shows each
+        // take's own, under its name, in place of the first walk's, so he can tell the takes apart.
+        ...(BUILT.includes(read) && takeShotsOf(walk) !== undefined
           ? {
-              shots: walk.build!.shots!,
+              takeShots: takeShotsOf(walk)!,
             }
-          : {}),
+          : BUILT.includes(read) && (walk.build?.shots ?? []).length > 0
+            ? {
+                shots: walk.build!.shots!,
+              }
+            : {}),
       };
     });
+}
+
+/** Each of the walk's takes with the pictures its own play took, in the takes' order, or none where no take has any. */
+function takeShotsOf(walk: Walked): TakeShots[] | undefined {
+  const kept = walk.build?.take_shots ?? [];
+  const named = walk.takes.map((take) => ({
+    take,
+    shots: kept.find((one) => one.take === take)?.shots ?? [],
+  }));
+  return named.some((one) => one.shots.length > 0) ? named : undefined;
 }
 
 /** The states a card draws its step pictures in: a built walk, not one being built or changed. */

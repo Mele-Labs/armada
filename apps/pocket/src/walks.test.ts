@@ -14,7 +14,7 @@ import {
   walkCarded,
   walkRowOf,
 } from "./walks";
-import type { WaitingItem, WalkBuild } from "./wire";
+import type { TakeShots, WaitingItem, WalkBuild, WalkShot } from "./wire";
 
 const built = (more: Partial<WalkBuild>): WalkBuild => ({
   state: "ready",
@@ -219,9 +219,16 @@ describe("a walk's answers", () => {
   });
 
   describe("a walk with takes", () => {
-    const withTakes = (...words: string[]) => {
+    const withPictures = (take_shots: TakeShots[] | undefined, ...words: string[]) => {
       const job = walksJob(NOW);
       const shown = job.thread.rows.find((one) => one.kind === "window" && one.id === "w1-18")!;
+      if (take_shots !== undefined && shown.kind === "window")
+        Object.assign(shown, {
+          build: {
+            ...shown.build!,
+            take_shots,
+          },
+        });
       Object.assign(shown, {
         variations: [
           {
@@ -239,6 +246,26 @@ describe("a walk's answers", () => {
       });
       return sessionOfThread(job.thread);
     };
+    const withTakes = (...words: string[]) => withPictures(undefined, ...words);
+    const step = (take: string, say: string): WalkShot => ({
+      say,
+      picture: `/walk-builds/armada/shots/3f9c2ab/${take}/1.png`,
+    });
+    const pictured: TakeShots[] = [
+      {
+        take: "Week bar",
+        shots: [
+          step("week-bar", "The bar"),
+        ],
+      },
+      {
+        take: "Week curve",
+        shots: [
+          step("week-curve", "The curve"),
+          step("week-curve", "The curve, held"),
+        ],
+      },
+    ];
 
     it("takes a press, with an Approve for each take", () => {
       expect(card(withTakes(), "Needs you band")).toMatchObject({
@@ -250,8 +277,65 @@ describe("a walk's answers", () => {
       });
     });
 
+    it("carries each take's own pictures under its name, in the takes' order, in place of the first walk's", () => {
+      const found = card(withPictures(pictured), "Needs you band");
+      expect(found.takeShots).toEqual(pictured);
+      expect(found.shots).toBeUndefined();
+    });
+
+    it("pairs a take's pictures by its name, and leaves a take with none empty", () => {
+      const found = card(
+        withPictures([
+          pictured[1]!,
+        ]),
+        "Needs you band",
+      );
+      expect(
+        found.takeShots?.map((one) => [
+          one.take,
+          one.shots.length,
+        ]),
+      ).toEqual([
+        [
+          "Week bar",
+          0,
+        ],
+        [
+          "Week curve",
+          2,
+        ],
+      ]);
+    });
+
+    it("keeps the first walk's pictures where no take has any", () => {
+      const found = card(withPictures([]), "Needs you band");
+      expect(found.takeShots).toBeUndefined();
+      expect(found.shots?.length).toBeGreaterThan(0);
+    });
+
+    it("draws no take's pictures on a card that is not built", () => {
+      const job = walksJob(NOW);
+      const shown = job.thread.rows.find((one) => one.kind === "window" && one.id === "w1-18")!;
+      Object.assign(shown, {
+        variations: [
+          {
+            name: "Week bar",
+            url: "armada://walk/needs-band?take=A",
+          },
+        ],
+        build: {
+          ...(shown.kind === "window" ? shown.build! : {}),
+          state: "building",
+          take_shots: pictured,
+        },
+      });
+      expect(card(sessionOfThread(job.thread), "Needs you band").takeShots).toBeUndefined();
+    });
+
     it("sends the line Fleet's take_pressed reads: the letter by place, the name, the walk's address", () => {
-      expect(takeApprovedText(BAND, 0, "Week bar")).toBe("Approved A, Week bar: armada://walk/needs-band");
+      expect(takeApprovedText(BAND, 0, "Week bar")).toBe(
+        "Approved A, Week bar: armada://walk/needs-band",
+      );
       expect(takeApprovedText(BAND, 1, "Week curve")).toBe(
         "Approved B, Week curve: armada://walk/needs-band",
       );
@@ -263,9 +347,11 @@ describe("a walk's answers", () => {
         folded: true,
         answered: "Approved",
       });
+      // The fixture's thread holds an earlier Approved line of another walk: his answer just now is the last.
       const line = session.rows
         .map((row) => walkRowOf(row, session.rows))
-        .find((one) => one?.kind === "walk" && one.form === "did");
+        .filter((one) => one?.kind === "walk" && one.form === "did")
+        .at(-1);
       expect(line).toMatchObject({
         form: "did",
         word: "Approved",

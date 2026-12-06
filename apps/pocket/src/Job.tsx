@@ -1257,6 +1257,19 @@ export function Thread({
                         <WalkAnswers
                           title={row.title}
                           keep={keep(`walk:${row.url}`)}
+                          {...(row.takeShots === undefined
+                            ? {}
+                            : {
+                                strips: row.takeShots.map((one) =>
+                                  one.shots.length === 0 ? null : (
+                                    <WalkShots
+                                      title={`${row.title}, ${one.take}`}
+                                      shots={one.shots}
+                                      read={(path) => readShownMedia(machine, id, path)}
+                                    />
+                                  ),
+                                ),
+                              })}
                           {...(row.takes === undefined
                             ? {}
                             : {
