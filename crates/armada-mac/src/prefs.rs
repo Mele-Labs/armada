@@ -23,6 +23,9 @@ pub struct Prefs {
     pub customise: CustomisePrefs,
     pub density: Density,
     pub button_row: ButtonRowPrefs,
+    pub pick: PickPrefs,
+    pub colour: ColourPrefs,
+    pub ask: AskPrefs,
     pub ready: ReadyPrefs,
     pub feed: FeedPrefs,
     pub fields: FieldPrefs,
@@ -48,6 +51,14 @@ pub struct Keys {
     pub menu_up: String,
     pub menu_down: String,
     pub menu_pick: String,
+    pub pick: String,
+    pub rename: String,
+    pub colour: String,
+    pub hide: String,
+    pub fields: String,
+    pub ask: String,
+    pub done: String,
+    pub send: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -70,13 +81,50 @@ pub struct Density {
     pub scales: Vec<String>,
 }
 
-/// How a button is picked up off a row with a More menu, and how it looks while carried.
+/// How a button on a row with a More menu looks under the pointer and while carried.
 #[derive(Clone, Debug, Deserialize)]
 pub struct ButtonRowPrefs {
-    pub hold_ms: u64,
     pub hover_opacity: f32,
     pub lifted_opacity: f32,
     pub left_opacity: f32,
+}
+
+/// How a part is picked to change, and how the pick is drawn.
+#[derive(Clone, Debug, Deserialize)]
+pub struct PickPrefs {
+    pub hold_ms: u64,
+    pub still_px: f32,
+    pub ring_width: f32,
+    pub ring_offset: f32,
+    pub hold_ring: f32,
+    pub gap: f32,
+}
+
+/// The Colour popover's sizes and the theme colours it offers.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ColourPrefs {
+    pub swatch: f32,
+    pub sv_width: f32,
+    pub sv_height: f32,
+    pub hue_height: f32,
+    pub knob: f32,
+    pub roles: Vec<ColourRole>,
+}
+
+/// One row of the popover: a role's name, its word under `colour.role.<name>`, and its tokens by name.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ColourRole {
+    pub name: String,
+    pub tokens: Vec<String>,
+}
+
+/// How a note asking for a change is sent to Fleet.
+#[derive(Clone, Debug, Deserialize)]
+pub struct AskPrefs {
+    pub connect_ms: u64,
+    pub answer_ms: u64,
+    pub sent_ms: u64,
+    pub features: Vec<String>,
 }
 
 /// How strongly the Ready to try card's state colour tints its parts, as Classic draws them.
@@ -168,6 +216,6 @@ mod tests {
         let laid: Prefs = toml::Value::Table(table).try_into().expect("still settings");
         assert_eq!(laid.history.keep, 10);
         assert_eq!(laid.keys.undo, prefs.keys.undo);
-        assert!(prefs.button_row.hold_ms > 0);
+        assert!(prefs.pick.hold_ms > 0);
     }
 }

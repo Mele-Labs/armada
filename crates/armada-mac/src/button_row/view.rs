@@ -117,7 +117,7 @@ impl ButtonRow {
         if !self.placed(cx).movable(id) {
             return;
         }
-        let hold = Duration::from_millis(prefs::get().button_row.hold_ms);
+        let hold = Duration::from_millis(prefs::get().pick.hold_ms);
         let task = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(hold).await;
             let _ = this.update(cx, |this, cx| this.lift_up(cx));

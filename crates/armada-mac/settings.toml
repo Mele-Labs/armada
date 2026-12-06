@@ -21,6 +21,18 @@ more = "shift-f10"
 menu_up = "up"
 menu_down = "down"
 menu_pick = "enter"
+# Opens the edit toolbar on the part that has focus. Holding a part still, right-clicking it and ctrl-alt-cmd
+# clicking it open it too.
+pick = "alt-enter"
+# On the edit toolbar: each of its buttons, and Done. Escape closes it too.
+rename = "r"
+colour = "c"
+hide = "h"
+fields = "f"
+ask = "a"
+done = "enter"
+# In the note under a part: sends it to the Job that owns the feature.
+send = "cmd-enter"
 
 [recovery]
 # Hold this key while Armada starts to open on the default setup, with yours kept to fix:
@@ -36,14 +48,55 @@ keep = 50
 min_contrast = 4.5
 
 [button_row]
-# How long a button on a row with a More menu is held before it lifts and follows the pointer. A release
-# before this is a press.
-hold_ms = 350
 # Looks good under the pointer, as Classic draws it.
 hover_opacity = 0.9
 # The carried button, and the place it left, while it is carried.
 lifted_opacity = 0.9
 left_opacity = 0.35
+
+# Picking a part to change: held still for `hold_ms`, a ring filling under the pointer, opens its toolbar. A pointer
+# that moves more than `still_px` first makes it a press, or a drag in Customise.
+[pick]
+hold_ms = 500
+still_px = 4.0
+# The ring round the picked part: its width and its gap from the part's edge.
+ring_width = 2.0
+ring_offset = 3.0
+# The ring that fills while a part is held, across.
+hold_ring = 22.0
+# The toolbar's gap above the part, and the bar's below it.
+gap = 8.0
+
+# The Colour popover: its swatches, the custom picker's square and hue strip, and the knob on each.
+[colour]
+swatch = 26.0
+sv_width = 220.0
+sv_height = 140.0
+hue_height = 12.0
+knob = 12.0
+
+# The theme's colours the popover offers, one row per role, by token name. A part keeps the name, so its colour
+# follows the theme.
+[[colour.roles]]
+name = "accent"
+tokens = ["accent", "accent-hover", "accent-muted"]
+
+[[colour.roles]]
+name = "status"
+tokens = ["status-completed-success", "status-running", "status-awaiting-review", "status-completed-failed", "status-escalated", "status-ready", "status-not-started", "status-handed-in"]
+
+[[colour.roles]]
+name = "surface"
+tokens = ["surface-canvas", "surface-card", "surface-well", "surface-floating", "surface-row-selected"]
+
+# Asking for a change from a part's toolbar: the note goes to Fleet, which hands it to the Job that owns the
+# feature. Fleet is waited on this long to answer, and Sent shows this long before the bar closes.
+[ask]
+connect_ms = 2000
+answer_ms = 10000
+sent_ms = 1500
+# The features a note from the new app is about.
+features = ["native-bridge"]
 
 [ready]
 # The Ready to try card's head band: its state colour mixed into the raised ground by this share, and its lower
