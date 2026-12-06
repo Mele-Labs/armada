@@ -21,6 +21,8 @@ pub const MODELS_ACCOUNT: Words = Words("models.account");
 
 pub const PLAN_DOWNSHIFT_AT: Integer = Integer("plan.downshiftAt");
 pub const PLAN_DOWNSHIFT_TO: Words = Words("plan.downshiftTo");
+pub const PLAN_PACE_SHARE: Integer = Integer("plan.paceShare");
+pub const PLAN_PACE_MARGIN: Integer = Integer("plan.paceMargin");
 pub const PLAN_CONTEXT_HANDOFF: Words = Words("plan.contextHandoff");
 
 /// What a Job whose context passes the Context rule's line is told to do: ask the owner on its card,
@@ -299,6 +301,32 @@ pub(super) const PLAN: &[Entry] = &[
         shipped: Shipped::Supplied,
         applies: Applies::Live,
         row: Some("plan-downshift-model"),
+        env: None,
+        tip: None,
+    },
+    // The weekly window alone, as the downshift line: Fleet paces the week, and the five-hour
+    // window is the plan's own to enforce.
+    Entry {
+        key: PLAN_PACE_SHARE.0,
+        section: Section::Plan,
+        title: "Weekly share",
+        description: "How much of the weekly plan window Armada may use. Past this share of the time elapsed, Fleet holds what it starts in lower Jobs until the week is back on pace.",
+        kind: Kind::Integer { min: 1, max: 100, unit: "percent" },
+        shipped: Shipped::Integer(100),
+        applies: Applies::Live,
+        row: Some("plan-pace-share"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: PLAN_PACE_MARGIN.0,
+        section: Section::Plan,
+        title: "Pace margin",
+        description: "How far past the pace the weekly window may run before it counts as ahead.",
+        kind: Kind::Integer { min: 0, max: 50, unit: "percent" },
+        shipped: Shipped::Integer(5),
+        applies: Applies::Live,
+        row: Some("plan-pace-margin"),
         env: None,
         tip: None,
     },

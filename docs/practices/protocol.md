@@ -206,6 +206,7 @@ If your change touches `crates/ipc`, the route table in
 | [An aside to a Job: `ask_aside`, `list_asides`, `tell_aside`, `session.aside`](protocol/an-aside-to-a-job.md) |
 | [The agents' account signed out: `agent_sign_in.changed`, `get_agent_sign_in`, `start_agent_sign_in`](protocol/the-agents-account-signed-out.md) |
 | [A harness installed and signed in: `get_harness_setup`, `install_harness`, `sign_in_harness`, `harness_setup.changed`](protocol/a-harness-installed-and-signed-in.md) |
+| [Each harness in the plan reading: `PlanUsage.harnesses`](protocol/each-harness-in-the-plan-reading.md) |
 | [A repository's app, run from Bridge: `list_app_runs`, `start_app_run`, `app_run.changed` and four more](protocol/a-repositorys-app-run-from-bridge.md) |
 | [What a workflow lands in: `WorkflowSummary.lands`](protocol/what-a-workflow-lands-in.md) |
 | [How a Job started, and when each step began: `SessionRecord.started`, `SessionRecord.workflow_visits`](protocol/how-a-job-started-and-when-each-step-began.md) |
@@ -2772,6 +2773,25 @@ Where the items' repository keeps a cleanup queue the press is answered at once 
 The owner ruled that his retro items tick and one press gives them all to one Job, with Resolve alone kept for one item.
 `concepts/retro.md`, *Agree and disagree*.
 He then ruled that ticked items go to the project's Cleanup Job through beads where the repository keeps a queue.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+
+## His message sent now: `send_now`, and `queued` behind any running turn
+
+Since 5 Dec 2026.
+`crates/ipc/src/hosted_sessions.rs`, `crates/ipc/src/mac_acts.rs`, `crates/ipc/operations/send_now.toml`, `crates/api/src/hosted_sessions.rs`, `crates/fleet/src/session_host/sending_now.rs`.
+**One operation, one type and one act across Macs**: `send_now` (`POST /sessions/send_now`), `SendNow { session_id }`, answered with the `SessionRecord`, and `JobAct::SendNow`.
+The protocol ID moves with `crates/ipc/src`, the operation files and the route table, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `send_now` | Bridge writes, Fleet reads | Fleet writes the agent's interrupt control line where a turn has begun and a message of his is `queued` behind it. The turn ends as any turn ends, and the words already on the agent's input are the next turn. The process and its background work keep running. With no turn running, or nothing of his queued, nothing is written and the record is answered |
+| `SessionRow::Message.queued` | Fleet writes, Bridge reads | Now set on any message of his written while a turn has begun, not only behind a foreground subagent. Cleared at the round of tool results that hands it over where the agent reads words mid-turn, and at the turn's end where it does not |
+
+**Why.**
+The owner had no way to make a message sent mid-turn land at once, as Esc then typing does in the CLI.
+`concepts/session.md`, *Send now*.
 
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.

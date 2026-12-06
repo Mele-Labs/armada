@@ -22,6 +22,8 @@ pub mod explain_button;
 pub mod feature_gallery;
 pub mod file_viewer;
 pub mod first_mate;
+pub mod harness_picker;
+pub mod usage_pacing;
 pub mod leads;
 pub mod fleet;
 pub mod ideas_tab;
@@ -30,6 +32,7 @@ pub mod move_to_project;
 pub mod new_project;
 pub mod notes;
 pub mod other_mac_quiet;
+pub mod send_now;
 pub mod project_filter;
 pub mod project_switch;
 pub mod blocks_document;
@@ -444,6 +447,27 @@ static EDGE: [Step; total(EDGE_PARTS)] = joined(EDGE_PARTS);
 /// Every walk this build can play, by name.
 pub static WALKS: &[Walk] = &[
     Walk {
+        name: harness_picker::NAME,
+        title: "The agent a Job runs on: the composer's menu, installing and signing in Codex, a review run's agent, Settings, and the title bar's usage rings by agent",
+        screen: Screen::Jobs,
+        scenario: "job-view-composer",
+        steps: harness_picker::STEPS,
+    },
+    Walk {
+        name: usage_pacing::NAME,
+        title: "Fleet paces the week: the weekly ring against its pace, the card's week as a bar, a Job held while the week is ahead, and the share and margin in Settings",
+        screen: Screen::Jobs,
+        scenario: "usage-pacing",
+        steps: &usage_pacing::STEPS,
+    },
+    Walk {
+        name: usage_pacing::CURVE,
+        title: "Fleet paces the week: the weekly ring against its pace, the card's week as a curve, a Job held while the week is ahead, and the share and margin in Settings",
+        screen: Screen::Jobs,
+        scenario: "usage-pacing",
+        steps: &usage_pacing::CURVE_STEPS,
+    },
+    Walk {
         name: "first-mate",
         title: "First mate: its row, and the item it brings you",
         screen: Screen::App,
@@ -463,6 +487,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::App,
         scenario: "jobs-pairing",
         steps: &other_mac_quiet::STEPS,
+    },
+    Walk {
+        name: "send-now",
+        title: "Send now: a message queued behind a running turn cuts the turn off, from its button and from ⇧⌘↵",
+        screen: Screen::JobsInApp,
+        scenario: "send-now",
+        steps: &send_now::STEPS,
     },
     Walk {
         name: "leads",
@@ -3474,10 +3505,10 @@ pub static WALKS: &[Walk] = &[
             step("The permission mode is a menu", Verb::Press, "button", "Permission mode"),
             step("↓ to Ask, which asks before it edits or runs anything", Verb::Key("down"), "menu", "Permission mode"),
             step("Enter picks it, and the box says so at once", Verb::Key("enter"), "button", "Permission mode"),
-            step("The model and effort picker opens upward", Verb::Press, "button", "Model Sonnet 5.5, effort low"),
+            step("The model and effort picker opens upward", Verb::Press, "button", concat!(crate::settings::mock::own_agent!(), ", model Sonnet 5.5, effort low")),
             step("The arrows move the model and slide the effort", Verb::Key("up"), "dialog", "Model and effort"),
             step("Right slides the effort up", Verb::Key("right"), "dialog", "Model and effort"),
-            step("Esc puts it away; the trigger names the pick", Verb::Key("escape"), "button", "Model Opus 5.5, effort medium"),
+            step("Esc puts it away; the trigger names the pick", Verb::Key("escape"), "button", concat!(crate::settings::mock::own_agent!(), ", model Opus 5.5, effort medium")),
             step("The quick bar keeps lines he saved, pinned first", Verb::Look, "button", "Keep going"),
             step("A right press on a line opens its menu", Verb::RightPress("Keep going"), "menuitem", "Unpin"),
             step("Esc shuts it", Verb::Key("escape"), "button", "Keep going"),

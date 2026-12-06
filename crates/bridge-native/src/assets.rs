@@ -15,6 +15,18 @@ pub fn icon_path(name: &str) -> SharedString {
     format!("icons/{name}.svg").into()
 }
 
+include!(concat!(env!("OUT_DIR"), "/marks.rs"));
+
+/// The path a glyph is drawn from, by an id the wire hands over: a mark `packages/icons/marks` holds, else the
+/// lucide glyph of that name. The id is the adapter's, so no source file here spells the vendor it names.
+pub fn glyph_path(id: &str) -> SharedString {
+    if MARKS.iter().any(|(name, _)| *name == id) {
+        format!("marks/{id}.svg").into()
+    } else {
+        icon_path(id)
+    }
+}
+
 /// Armada's mark, as the title bar draws it (`packages/brand`'s `ArmadaMark`).
 pub const MARK: &str = "brand/armada-mark.svg";
 
@@ -26,6 +38,9 @@ impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         if path == MARK {
             return Ok(Some(Cow::Borrowed(include_bytes!("../../../packages/brand/svg/armada-mark.svg"))));
+        }
+        if let Some(mark) = path.strip_prefix("marks/").and_then(|rest| rest.strip_suffix(".svg")) {
+            return Ok(MARKS.iter().find(|(name, _)| *name == mark).map(|(_, bytes)| Cow::Borrowed(*bytes)));
         }
         Ok(AllAssets.load(path).unwrap_or(None))
     }
@@ -50,6 +65,15 @@ mod tests {
         assert_eq!(icon_path("bot"), "icons/bot.svg");
         assert!(has("bot"));
         assert!(!has("no-such-glyph"));
+    }
+
+    #[test]
+    fn a_mark_is_served_under_its_id_and_a_lucide_glyph_under_its_name() {
+        let (id, _) = MARKS.first().expect("the registry has a mark");
+        assert_eq!(glyph_path(id), format!("marks/{id}.svg"));
+        assert!(Assets.load(&glyph_path(id)).ok().flatten().is_some_and(|bytes| bytes.starts_with(b"<svg")));
+        assert_eq!(glyph_path("train-front"), "icons/train-front.svg");
+        assert!(has("train-front"));
     }
 
     #[test]

@@ -587,6 +587,7 @@ pub use session_mcp::{
     SessionMcpServer,
 };
 pub use session_quick::SessionQuick;
+pub use hosted_sessions::SendNow;
 pub use merge_line_view::{MainRedJob, MainView, MergeLineView, MergeLineViews, PullTone, PullView};
 pub use job_mark::{acts_now, asks_him, owed_kind, JobGroup, JobLamp, JobMark, JobState, OwedKind};
 pub use job_compact::{CompactHow, CompactOff, CompactOffer};
@@ -1034,7 +1035,7 @@ pub use model_downshift::{
 pub use agent_sign_in::AgentSignIn;
 pub use harness_setup::{HarnessProxy, HarnessSetup, HarnessSetups, HarnessSignedIn, InstallHarness, SignInHarness};
 pub use plan_usage::{
-    PlanUsage, PlanWindow,
+    HarnessMark, HarnessUsage, PaceHeld, PlanPace, PlanSpend, PlanUsage, PlanWindow,
 };
 pub use for_you::{
     AddForYou, ForYou, ForYouAdded, ForYouBuild, ForYouBy, ForYouChanged, ForYouItem, ForYouKind, ForYouLanding, ForYouOpens, LineForYou,

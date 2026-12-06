@@ -87,6 +87,7 @@ async fn run(served: Served, mac: String, act: JobAct) -> Response {
         JobAct::ArtifactRestore(body) => through!(hosted::restore_artifact, &body),
         JobAct::ArtifactPartAnswer(body) => through!(hosted::answer_part, &body),
         JobAct::Stop(body) => through!(hosted::stop_session, &body),
+        JobAct::SendNow(body) => through!(hosted::send_now, &body),
         JobAct::Close(body) => through!(hosted::close_session, &body),
         JobAct::Pause(body) => through!(hosted::pause_session, &body),
         JobAct::Resume(body) => through!(hosted::resume_session, &body),

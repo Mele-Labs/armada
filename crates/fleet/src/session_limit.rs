@@ -61,6 +61,7 @@ impl Fleet {
                 let _ = self.published_hosted(&id).await;
             }
         }
+        self.pace_ticked().await;
         self.held_notices_told().await;
     }
 }

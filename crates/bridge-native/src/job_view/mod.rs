@@ -1622,6 +1622,7 @@ impl Render for JobView {
         popups.extend(self.render_sketch());
         popups.extend(self.render_picture(window, cx).map(IntoElement::into_any_element));
         popups.extend(self.render_sketch_reading(window, cx).map(IntoElement::into_any_element));
+        popups.extend(self.review_tuner());
         let panes = self.render_panes(&id, thread_body, popups, window, cx);
         // The time from the press that opened the Job to this frame's paint, once per switch.
         let timing = self.switched.take();

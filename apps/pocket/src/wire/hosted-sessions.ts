@@ -542,8 +542,8 @@ export type SessionRow =
        */
       notice?: string;
       /**
-       * The person's words, held by the agent's CLI until the call its turn waits on returns.
-       * **The row is replaced by id** with it false once the agent has read them.
+       * The person's words, written while a turn runs and not yet taken in by the agent. `send_now`
+       * cuts the turn off for them. **The row is replaced by id** with it false once the agent has read them.
        */
       queued?: boolean;
       /**

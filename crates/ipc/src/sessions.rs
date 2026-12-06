@@ -1712,6 +1712,11 @@ pub struct SessionRecord {
     /// and the session ending. Absent on a session that is not held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held_until: Option<Instant>,
+    /// The week is ahead of pace and Fleet is holding the notices it would start this Job's turns
+    /// with. Cleared when they are told. Absent on a Job that has none held, and on every Job while the
+    /// week is on pace. `docs/concepts/machine.md`, *Fleet paces the week*.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace_held: Option<crate::PaceHeld>,
     /// The person snoozed this Job until this instant. The snooze paused it, and what it raised stays
     /// on it with no push, card, banner or sound until then, when it is resumed. Cleared when the time comes and by
     /// `snooze_session` with no `until`; kept through ending, pausing and a repair. Absent on a Job

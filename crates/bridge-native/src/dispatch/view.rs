@@ -110,6 +110,7 @@ impl Render for DispatchSheet {
                 .child(scrim)
                 .child(column)
                 .children(self.popup.as_ref().map(|popup| popup.dropdown.clone()))
+                .children(self.tuner.as_ref().map(|(view, _)| view.clone()))
                 // Outside the frame, so the sheet's own keys stand aside while the pad has them.
                 .children(self.pad.read(cx).is_open().then(|| self.pad.clone())),
             Role::Dialog,
@@ -640,14 +641,13 @@ impl DispatchSheet {
                 .child(labelled(div().id("dispatch-refused").text_color(look.color(token::ERROR)).child(why.clone()), Role::Alert, why))
         });
         let tuning = {
-            let model = self.model.clone().unwrap_or_else(|| "Auto".into());
-            let effort = self.effort.clone().unwrap_or_else(|| "Auto".into());
+            let (offered, default, runs_on) = self.agent_lists();
+            let (shown, name) = crate::job_view::tune::agent_trigger(&runs_on, self.harness.as_deref(), (offered.as_deref(), &default), self.model.as_deref(), self.effort.as_deref());
             div()
                 .flex()
                 .items_center()
                 .gap(look.length(token::SPACE_2))
-                .child(self.pick_button("dispatch-model", "cpu", "Model", model, Rc::clone(&self.at.model), (&self.model_key, self.model_key.is_focused(window)), off, cx.listener(|this, _, window, cx| this.open_model(window, cx)), cx))
-                .child(self.pick_button("dispatch-effort", "zap", "Effort", effort, Rc::clone(&self.at.effort), (&self.effort_key, self.effort_key.is_focused(window)), off, cx.listener(|this, _, window, cx| this.open_effort(window, cx)), cx))
+                .child(self.pick_button("dispatch-model", "bot", name.into(), "The agent, model and effort the Job runs on", shown.into(), Rc::clone(&self.at.model), (&self.model_key, self.model_key.is_focused(window)), off, cx.listener(|this, _, window, cx| this.open_agent(window, cx)), cx))
         };
         let queue = (self.face.queue && !self.holds()).then(|| {
             let live = self.queue_live(cx);
@@ -733,13 +733,14 @@ impl DispatchSheet {
             .child(band)
     }
 
-    /// A Model or Effort pick: a glyph and the value, opening its list.
+    /// The agent pick: a glyph and the harness and model, opening the agent menu.
     #[allow(clippy::too_many_arguments)]
     fn pick_button(
         &self,
         id: &'static str,
         icon: &'static str,
-        name: &'static str,
+        name: SharedString,
+        said: &'static str,
         value: SharedString,
         at: Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
         key: (&FocusHandle, bool),
@@ -765,7 +766,7 @@ impl DispatchSheet {
                 .bg(look.color(token::BG_SUNKEN))
                 .font_family(mono(look))
                 .text_color(look.color(token::FG_DEFAULT))
-                .tooltip(tip(name))
+                .tooltip(tip(said))
                 .when(!off, |pick| pick.cursor_pointer().hover(|style| style.bg(look.color(token::BG_HOVER))).on_click(press))
                 .when(off, |pick| pick.opacity(0.5))
                 .child(canvas(move |bounds, _, _| at.set(Some(bounds)), |_, _, _, _| {}).absolute().size_full())

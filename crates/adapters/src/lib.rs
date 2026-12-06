@@ -96,8 +96,11 @@ pub use codex_turns::{render_codex, render_codex_through, run_turns, CODEX_HARNE
 mod codex_setup;
 pub use codex_setup::{
     ask_proxy_models, codex_on, codex_sign_in_args, codex_signed_in_args, no_codex_installer, proxy_key_into, CodexInstaller,
-    CodexProxy, CodexProxyKeys, BREW_PLACES, CODEX_ACCOUNT_NAME, CODEX_PROXY_KEY_ENV, CODEX_PROXY_NAME, CODEX_PROXY_SERVICE,
+    CodexProxy, CodexProxyKeys, BREW_PLACES, CODEX_ACCOUNT_NAME, CODEX_PROXY_ICON, CODEX_PROXY_KEY_ENV, CODEX_PROXY_NAME, CODEX_PROXY_SERVICE,
 };
+/// What Codex's plan and the proxy's budget have used, read after a turn.
+mod codex_usage;
+pub use codex_usage::{ask_proxy_spend, codex_reading, CodexReading, CODEX_CONTEXT_WINDOW};
 /// Which CLI a hosted Job runs on, chosen per Job.
 mod hosted_harness;
 pub use hosted_harness::{ask_codex_models, codex_models, HostedHarness, CODEX_MODELS};
@@ -252,7 +255,7 @@ pub use tracker_providers::TrackersByProvider;
 pub use mcp::{publish_the_agents_door, publish_the_jobs_servers, Published, REPOSITORY_CONFIG};
 pub use mcp_configured::{ConfigPlaces, ConfigStamp, Configured, McpConfig};
 pub use mcp_control::{
-    control_answer, mcp_request, Answered, ControlAnswer, McpRequest, McpServer, McpSignIn, McpState, SetAnswer,
+    control_answer, interrupt_request, mcp_request, Answered, ControlAnswer, McpRequest, McpServer, McpSignIn, McpState, SetAnswer,
 };
 pub use reading_in::{
     bounded, fetching, forge_facts, forge_node, milestone_read, source_of, text_of_a_page,
