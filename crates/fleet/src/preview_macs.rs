@@ -37,7 +37,8 @@ pub struct Macs {
     pushed: Mutex<BTreeSet<(String, String)>>,
     /// The own (branch, tip) pairs that would not push, and why.
     push_failed: Mutex<BTreeMap<(String, String), String>>,
-    /// The pairs whose Job was told they would not push.
+    /// The pairs whose Job was told they would not push. A branch origin holds for the merge queue is kept with no
+    /// tip, so its Job is told once, not again for each tip it offers while it waits.
     push_told: Mutex<BTreeSet<(String, String)>>,
     /// The (Mac, branch, tip) set the last check ran with.
     counted: Mutex<Vec<(String, String, String)>>,
@@ -356,6 +357,10 @@ impl Fleet {
             if macs.pushed.lock().expect("not poisoned").contains(&key) {
                 continue;
             }
+            // origin refuses the same tip again until the pull request leaves the merge queue.
+            if macs.push_failed.lock().expect("not poisoned").get(&key).is_some_and(|why| adapters::onto_base::push_held_by_forge(why)) {
+                continue;
+            }
             let root = checkout.to_path_buf();
             let pushed = tokio::task::spawn_blocking(move || adapters::onto_base::push_branch(&root, "origin", &branch, &tip)).await;
             match pushed {
@@ -377,16 +382,22 @@ impl Fleet {
         let failed: Vec<((String, String), String)> = macs.push_failed.lock().expect("not poisoned").iter().map(|(key, why)| (key.clone(), why.clone())).collect();
         let offers = self.preview_listed(&*self.store().lock().await);
         for ((branch, tip), why) in failed {
-            if macs.push_told.lock().expect("not poisoned").contains(&(branch.clone(), tip.clone())) {
+            let held = adapters::onto_base::push_held_by_forge(&why);
+            let told_as = (branch.clone(), if held { String::new() } else { tip.clone() });
+            if macs.push_told.lock().expect("not poisoned").contains(&told_as) {
                 continue;
             }
             let Some(offer) = offers.iter().find(|one| one.branch == branch && one.tip == tip) else { continue };
-            let text = format!(
-                "{branch} is on the preview list here, but it could not be pushed to origin, so your other Mac cannot merge it: {}.",
-                why.trim().trim_end_matches('.')
-            );
+            let text = if held {
+                format!("{branch} is on the preview list here, but origin takes no push to it while its pull request is in the merge queue, so your other Mac cannot merge it until it lands.")
+            } else {
+                format!(
+                    "{branch} is on the preview list here, but it could not be pushed to origin, so your other Mac cannot merge it: {}.",
+                    why.trim().trim_end_matches('.')
+                )
+            };
             if matches!(self.told_news_by_fleet(&offer.session_id, &text, ipc::Notice::BuildMoved).await, Ok(true)) {
-                macs.push_told.lock().expect("not poisoned").insert((branch, tip));
+                macs.push_told.lock().expect("not poisoned").insert(told_as);
             }
         }
     }
