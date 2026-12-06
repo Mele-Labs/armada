@@ -35,12 +35,15 @@ gpui-kit-assets = "=0.9.0"
 ipc = { path = "../ipc" }
 # The theme setting's handle, and settings.json as Fleet reads and writes it.
 config = { path = "../config" }
+# Reads and writes Fleet's settings file for the Themes module, the same file Fleet keeps.
 store = { path = "../store" }
+# The layout, look, words and settings files are typed structs, read and written through toml.
 serde = { version = "1", features = ["derive"] }
 # `words.toml` and the person's own words file. Classic's lockfile already holds this version.
 toml = "0.8"
 # Customise watches its files, so a hand edit is drawn at once. gpui-component already links both, for its themes.
 notify = "=8.2.2"
+# The channel that carries a file change from notify's thread to the window. gpui-component already links it.
 smol = "2"
 
 [build-dependencies]
