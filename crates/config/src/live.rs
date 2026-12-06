@@ -280,6 +280,7 @@ fn said(value: Option<&str>) -> String {
 pub struct Adopted {
     moved: Vec<Moved>,
     at_restart: Vec<Frozen>,
+    ignored: Vec<String>,
 }
 
 impl Adopted {
@@ -292,6 +293,12 @@ impl Adopted {
     /// The sections that changed and were not adopted. See [`Frozen`].
     pub fn at_restart(&self) -> &[Frozen] {
         &self.at_restart
+    }
+
+    /// The top-level keys the file holds and this build does not read, ignored rather than refused since the
+    /// build may be older than the file. See [`Manifest::unknown_keys`].
+    pub fn ignored(&self) -> &[String] {
+        &self.ignored
     }
 
     /// Nothing this Fleet reads changed. **The ordinary answer** — a save that
@@ -501,6 +508,7 @@ impl Reloads {
         Ok(Adopted {
             moved: moved(before, after),
             at_restart: self.at_start.against(&AtStart::of(&fresh)),
+            ignored: fresh.unknown_keys().to_vec(),
         })
     }
 }

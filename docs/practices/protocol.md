@@ -2795,3 +2795,21 @@ The owner had no way to make a message sent mid-turn land at once, as Esc then t
 
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+
+## Keys a Manifest holds that Fleet does not read: `ManifestReading.ignored`
+
+Since 6 Dec 2026.
+`crates/ipc/src/reading.rs`, `crates/ipc/operations/get_manifest_reading.toml`, `crates/config/src/live.rs`, `crates/armada/src/watching.rs`.
+**One optional field on an existing type**: `ManifestReading.ignored`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `ManifestReading.ignored` (`get_manifest_reading`, `manifest.reread`) | Fleet writes, Bridge and Jobs read | The top-level keys of `armada.yml` this build does not read, as the file spells them. The rest of the file is adopted. Absent where there are none, and on a refused read |
+
+**Why.**
+An unknown key was said only on the daemon's console, which nobody reading the Manifest's state through Fleet sees (armada-ei7y).
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+An older reader ignores `ignored`.
