@@ -28,6 +28,7 @@ pub fn keep_noticing(
         waits.slot_waits_ended_at_boot().await;
         waits.gate_runs_lost_at_boot().await;
         waits.slot_lines_restored().await;
+        waits.check_bay_restored().await;
     });
     // Away for longer than a few missed beats is an outage, which a stop says it was lost to.
     let started = Arc::clone(&fleet);

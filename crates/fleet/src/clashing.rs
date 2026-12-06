@@ -25,6 +25,7 @@ mod telling;
 
 pub use all::{across, moved};
 pub use checking::{base_of, changed_since_base};
+pub(crate) use checking::own_since_base;
 pub use index::{Opposed, Side, Who, Writes};
 pub use tap::repository_relative;
 pub use telling::listed;

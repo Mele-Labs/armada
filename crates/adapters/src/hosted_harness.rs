@@ -30,6 +30,15 @@ impl HostedHarness {
         }
     }
 
+    /// The command that updates its CLI, for a person to run in a terminal. Codex has no update verb of
+    /// its own, so it is the Homebrew cask's, which is the install Fleet offers first.
+    pub fn update_command(self) -> String {
+        match self {
+            HostedHarness::AgentCli => HeadlessAgent::update_command(),
+            HostedHarness::Codex => format!("brew upgrade --cask {}", crate::codex_setup::BREW_CASK),
+        }
+    }
+
     /// The mark a picker and the usage rings draw it in, by the id `packages/icons` serves it under. **The
     /// one place the ids are spelled**, so the wire carries them and Bridge names no vendor.
     pub fn icon(self) -> &'static str {
