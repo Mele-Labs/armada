@@ -35,12 +35,12 @@ Missing logic is a Fleet change, so Pocket gets it too.
 
 ## The design loop
 
-**A native screen is a port of its Classic screen, never a redesign.**
-It keeps the layout, controls, states and keys Classic had, read at the tag `classic-final`.
+**A native screen is a port of its Electron Bridge screen, never a redesign.**
+It keeps the layout, controls, states and keys the Electron Bridge had, read at the tag `classic-final`.
 A screen the owner has asked to come back with a new layout is not a port: Mods, Doctor, Cleanup and Lessons (armada-gmue, armada-c7ra, armada-ua7n, armada-sgrk).
 Every feature goes through the same five steps, in order.
 
-1. An inventory of the Classic screens: their regions, sizes, spacing and type tokens, controls, states and keys, each with `path:line`.
+1. An inventory of the Electron Bridge screens: their regions, sizes, spacing and type tokens, controls, states and keys, each with `path:line`.
 2. The gpui build, matching the inventory.
 3. A parity check against the inventory, by the Job and then by a checker that did not build it.
 4. The screen shown as a native walk; on his Approve, the branch offered with `offer_preview`, which he tries in his preview after Refresh preview.
@@ -48,10 +48,10 @@ Every feature goes through the same five steps, in order.
 5. Land.
 
 **The parity check passes before any walk is shown.**
-It compares pictures, not code: each step of `--shots` against what the inventory says Classic drew.
+It compares pictures, not code: each step of `--shots` against what the inventory says the Electron Bridge drew.
 The Job looks at every picture itself, and a subagent's own table never signs off.
 Then the orchestrating Job runs a checker agent that did not build the feature, and looks at the pictures before the walk is shown.
-At least these match Classic:
+At least these match the Electron Bridge:
 
 | Area | Matches |
 |---|---|
@@ -155,13 +155,13 @@ Its test is `python3 scripts/test_copy_part.py`, on a small crate written into a
 
 ## What gpui cannot match
 
-**A screen is drawn as Classic drew it, and these are the known gaps.**
+**A screen is drawn as the Electron Bridge drew it, and these are the known gaps.**
 Say the ones a screen shows in the brief of its walk.
-A native walk is shown alone, never beside a picture of the Classic screen (9 Nov 2026).
+A native walk is shown alone, never beside a picture of the Electron Bridge screen (9 Nov 2026).
 
 | Gap | Where it shows | Why |
 |---|---|---|
-| No letter-spacing | The Jobs list's group heads, set at 0.18em in Classic | gpui's text style has no tracking |
+| No letter-spacing | The Jobs list's group heads, set at 0.18em in the Electron Bridge | gpui's text style has no tracking |
 | No weight 600 in Plex Mono | The same heads, which ask for 600 | `packages/tokens/fonts` ships Mono at 400 and 500, and a browser fakes the bold where gpui does not |
 
 ## Targets

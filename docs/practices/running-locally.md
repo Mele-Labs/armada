@@ -116,10 +116,10 @@ The first line printed is `restart: log <path>`; the command then follows the lo
 `ARMADA_RESTART_DETACHED` tells a script called inside one not to detach again, and `scripts/restart-build` sets it, since Fleet already starts it in a session of its own.
 A dry run and `--keep-only` stop no Fleet and run as they are.
 
-**Nothing launches Armada Classic, the Electron Bridge, any more, and every restart removes what it left.**
-`scripts/retire-classic` boots `com.armada.fleet.bridge` out of launchd, deletes its plist, and deletes an `Armada Classic.app` in `~/Applications`, or in `/Applications` where `$HOME` is the account's own.
+**Nothing launches the Electron Bridge any more, and every restart removes what it left.**
+`scripts/retire-classic` boots `com.armada.fleet.bridge` out of launchd, deletes its plist, and deletes the Electron Bridge's `Armada Classic.app` in `~/Applications`, or in `/Applications` where `$HOME` is the account's own.
 Where none of that is there it does nothing, so it runs every time, and a dry run says what it would remove.
-A Classic started by hand from a terminal is left running.
+An Electron Bridge started by hand from a terminal is left running.
 It also deletes `Armada/electron/` and `Armada/node_modules/`, which kept builds used to fill for it.
 
 **Every restart keeps `~/Applications/Armada.app`, so Raycast and Finder list Armada like any other app** (`scripts/app-entry`).
@@ -269,7 +269,7 @@ owner's own `com.armada.fleet`.
 `scripts/keep-build make` copies the `armada` binary, the `bridge-launch` launcher and the native Bridge as `Armada.app` into `~/Library/Application Support/Armada/builds/<UTC stamp>-<short commit>/`, with a `build.toml` of when, which commit, which tree, and on a preview each branch merged in as a `[[job]]` row.
 `keep-build point` then moves `previous` to the old `current` and `current` to the new build, and deletes all but the newest five and the two the links name.
 Its `tree` line is that tree's path, where the annotation layer writes notes, since a kept Bridge has no repository above it.
-A build kept before Armada Classic was retired still carries `bridge`, `bridge_shell`, `electron`, `node_modules` and `page_reload` rows; they are read past and nothing writes them now.
+A build kept before the Electron Bridge was retired still carries `bridge`, `bridge_shell`, `electron`, `node_modules` and `page_reload` rows; they are read past and nothing writes them now.
 **`Armada.app` is the cargo binary renamed to `Contents/MacOS/Armada`**, because the Dock and the app switcher read the executable's file name.
 `scripts/native-app` makes it, and the release job makes the app it ships with the same script, so a restart's app and a release's app are the same bundle.
 `scripts/native-app` also puts Armada Voice, the helper Talk hears and speaks through, in `Contents/Helpers`, and builds it first with `node crates/bridge-native/native/voice/build.mjs` when `Armada Voice.app` is missing from `crates/bridge-native/native/voice/build/` or older than a file in that folder.

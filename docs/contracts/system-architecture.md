@@ -157,7 +157,7 @@ design doc, and it was measurably slow and freeze-prone. A window's overhead
 is the accepted cost of multi-Drone visualization.
 
 **The Bridge is native.**
-Armada Classic, the Electron Bridge, was deleted on the switch day and is read at the tag `classic-final`.
+The Electron Bridge was deleted on the switch day and is read at the tag `classic-final`.
 The rationale above records why a window was chosen over a TUI; [Native Bridge](../concepts/native-bridge.md) owns the move to gpui.
 
 **Review and reply are one loop, not two.** Reviewing and deciding is a

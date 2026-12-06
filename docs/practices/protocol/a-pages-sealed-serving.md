@@ -6,7 +6,7 @@ Since 14 Nov 2026. One kept revision of a Job's page as one HTML answer a client
 **Additive only**: one operation, one route and one refusal code.
 No event kind, no body and no field on an existing type.
 `host_kit`, added on 19 Nov 2026, is an optional query field that is `false` where it is left out.
-Bridge's half is `classic-final:packages/protocol/src/job-artifacts.ts`, written by hand: the query and the messages both ways. Classic does not call it, and native and Pocket host the page later.
+Bridge's half is `classic-final:packages/protocol/src/job-artifacts.ts`, written by hand: the query and the messages both ways. The Electron Bridge does not call it, and native and Pocket host the page later.
 
 | Where | Side | Carries |
 | --- | --- | --- |
@@ -73,9 +73,9 @@ Nothing in one is secret, and the page's origin is opaque.
 | Way | Channel | Reads it |
 | --- | --- | --- |
 | Page to host | `window.webkit.messageHandlers.armada.postMessage(message)`, where the host has that handler | Native: a page in a WKWebView is a top-level page with no parent frame, so `window.parent.postMessage` would only reach the page itself |
-| Page to host | Otherwise `window.parent.postMessage(message, "*")`, target origin `*` | Classic: the page sits in an iframe |
+| Page to host | Otherwise `window.parent.postMessage(message, "*")`, target origin `*` | The Electron Bridge: the page sits in an iframe |
 | Host to page | `window.armadaHost(message)`, called with the same object | Native, with `evaluateJavaScript` |
-| Host to page | A `message` event on the page's window, read only where `event.source` is `window.parent` | Classic's iframe |
+| Host to page | A `message` event on the page's window, read only where `event.source` is `window.parent` | The Electron Bridge's iframe |
 
 The page picks its way to the host once, at load, and both ways in run one handler.
 A message whose `armada` is not `1` is ignored by the page and refused by `ipc`.

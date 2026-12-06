@@ -486,7 +486,7 @@ The link is [Project](project.md), *Sharing with his other Macs*.
 An edit on one Mac crosses to the other where the kind is switched on.
 **Built in Fleet**, 19 Nov 2026, for any number of linked Macs; the wire is [the protocol page](../practices/protocol/kit-over-the-mac-link.md).
 **Drawn in native Kit**, 20 Nov 2026: a bar naming the Mac it crosses to, a switch on each kind in the rail, a mark and a switch on each row, and a clash side by side in the item's detail.
-Classic does not draw it.
+The Electron Bridge does not draw it.
 
 **Each kind is switched on per Mac, and every kind is off until it is switched on.**
 One switch on a kind both sends this Mac's items of it and takes the other Mac's.
@@ -546,7 +546,7 @@ Keeping a side records the other side as agreed, on both Macs.
 ### The shared home, retired
 
 **The repository `<gh login>/armada-home`, a private repository on the person's own GitHub account that every machine signed in to it read and wrote, is retired: Fleet no longer reads or writes it, and nothing deletes it.**
-Since 19 Nov 2026 Classic's page reads no home and every kind off, and each of its acts refuses, naming the link.
+Since 19 Nov 2026 the Electron Bridge's page reads no home and every kind off, and each of its acts refuses, naming the link.
 The rest of this section is what the home did until then.
 Signing in, the identity and the profiles a machine joins are [Account](account.md); Armada holds no account of its own.
 It is a third place beside [Kit's two homes](#kits-two-homes), not a replacement for either: each machine keeps its own `~/.claude` and `~/.armada`, and the repository is what they are compared against.
@@ -593,7 +593,7 @@ Bring never overwrites a file that differs; only choosing a side replaces it.
 A row only on this machine goes into the home at the next Sync, or at once by the person's act; a row only in the home comes here by the person's act alone.
 A server whose key is not on this machine is marked as needing one; the home does not carry the key, so adding it here is the person's.
 
-**The page, in Classic.** Each row carries a mark for how it stands against the home (the same, differs, only on this machine, only in the home, needs a key).
+**The page, in the Electron Bridge.** Each row carries a mark for how it stands against the home (the same, differs, only on this machine, only in the home, needs a key).
 A bar names the repository and offers Sync, and under it a Sync all switch turns the open kind on or off.
 An item's detail carries a Sync to home switch that sends it alone; while its kind is on, the switch reads on and cannot be moved.
 **Switching an item or a kind on sends it to the home at once**: Sync runs, so there is no second act to add it.
