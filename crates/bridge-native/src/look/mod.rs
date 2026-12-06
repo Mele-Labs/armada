@@ -316,7 +316,7 @@ mod tests {
 
     #[test]
     fn every_catalogue_entry_is_a_theme_and_says_its_tone() {
-        assert_eq!(catalogue().len(), 39);
+        assert_eq!(catalogue().len(), 40);
         for entry in catalogue() {
             let look = Look::catalogue(&entry.id).unwrap_or_else(|| panic!("{} has no block", entry.id));
             assert_eq!(look.tone(), entry.tone, "{}", entry.id);
