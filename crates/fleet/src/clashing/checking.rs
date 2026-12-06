@@ -156,6 +156,12 @@ impl Fleet {
         self.verdict_kept(opposed, found, None, named).await;
     }
 
+    /// The worktrees of every live holder in `manifest` but `who`: what a branch of `who`'s may have
+    /// been cut from, so what [`own_since_base`] starts above.
+    pub(super) async fn worktrees_beside(&self, manifest: &str, who: &Who) -> Vec<PathBuf> {
+        beside(&self.worktrees_in(manifest).await, who)
+    }
+
     /// Every live holder's worktrees in `manifest`, as each stands now.
     async fn worktrees_in(&self, manifest: &str) -> Vec<(Who, Vec<PathBuf>)> {
         let mut all = Vec::new();
@@ -339,7 +345,7 @@ pub(super) fn beside(all: &[(Who, Vec<PathBuf>)], who: &Who) -> Vec<PathBuf> {
 }
 
 /// [`changed_since_base`], above the head of any worktree in `under` it was built on.
-pub(super) fn own_since_base(worktree: &Path, base: &str, under: &[PathBuf]) -> Result<BTreeSet<String>, NotChecked> {
+pub(crate) fn own_since_base(worktree: &Path, base: &str, under: &[PathBuf]) -> Result<BTreeSet<String>, NotChecked> {
     clash::changed_above(worktree, &format!("origin/{base}"), under)
         .or_else(|_| clash::changed_above(worktree, base, under))
         .map(|changed| changed.into_iter().collect())

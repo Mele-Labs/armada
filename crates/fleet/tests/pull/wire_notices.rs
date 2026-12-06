@@ -73,8 +73,15 @@ impl Rig {
 
     /// A hosted Job in slot `n`, whose branch has appended `line` to `file`.
     async fn a_job_in_slot(&self, n: u32, file: &str, line: &str) -> String {
+        let id = self.a_job_cut_from(n, "HEAD").await;
+        self.appends(n, file, line);
+        id
+    }
+
+    /// A hosted Job in slot `n`, on a new branch cut from `from`.
+    async fn a_job_cut_from(&self, n: u32, from: &str) -> String {
         let at = self.slot(n);
-        git(self.home.path(), &["worktree", "add", "--quiet", "-b", &format!("branch-{n}"), &at.to_string_lossy()]);
+        git(self.home.path(), &["worktree", "add", "--quiet", "-b", &format!("branch-{n}"), &at.to_string_lossy(), from]);
         let manifest = self.fleet.repositories().first().expect("served").manifest().id().as_str().to_string();
         let id = Arc::clone(&self.fleet)
             .start_session(StartSession {
@@ -100,12 +107,16 @@ impl Rig {
             .as_str()
             .to_string();
         lease_record(&self.root(), n, &format!("branch-{n}"), By::Session(&id));
-        let path = at.join(file);
+        id
+    }
+
+    /// `line` appended to `file` in slot `n`, not committed.
+    fn appends(&self, n: u32, file: &str, line: &str) {
+        let path = self.slot(n).join(file);
         let mut text = std::fs::read_to_string(&path).unwrap();
         text.push_str(line);
         text.push('\n');
         std::fs::write(path, text).unwrap();
-        id
     }
 
     /// Whose pull request `number` is: the Job holds it, so it is not told of its own change.
@@ -207,6 +218,23 @@ async fn a_branch_is_told_of_a_type_only_where_its_own_changed_files_read_it() {
     let [said] = told.as_slice() else { panic!("one word: {told:?}") };
     assert!(said.contains("Read at crates/bridge-native/src/view.rs:2"), "{said}");
     assert!(!said.contains("waiting.rs"), "{said}");
+}
+
+#[tokio::test]
+async fn a_branch_cut_from_anothers_is_not_told_of_a_type_only_the_others_commit_reads() {
+    let rig = a_rig();
+    let first = rig.a_job_in_slot(1, "crates/bridge-native/src/view.rs", "use ipc::SessionRow;").await;
+    git(&rig.slot(1), &["commit", "--quiet", "-am", "the first reads it"]);
+    // Cut from the first's branch, so its commit is in this one's history and is not its write.
+    let second = rig.a_job_cut_from(2, "branch-1").await;
+    rig.appends(2, "docs/notes.md", "more");
+    git(&rig.slot(2), &["commit", "--quiet", "-am", "the second's own"]);
+    rig.the_forge_says(PullQueue::Waiting);
+
+    rig.reads().await;
+
+    assert_eq!(rig.wire_words_to(&first).await.len(), 1, "the branch that wrote the read is told");
+    assert!(rig.wire_words_to(&second).await.is_empty(), "a read carried from another branch is not this one's");
 }
 
 #[tokio::test]
