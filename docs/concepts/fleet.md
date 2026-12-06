@@ -26,6 +26,7 @@ Doctor stays readable when Fleet dies through `armada doctor --json`, a short-li
 
 - **Startup.** Bridge bootstraps a **launchd job**, plist kept at `~/Library/Application Support/Armada/` — deliberately **outside** `~/Library/LaunchAgents`. launchd only auto-loads from the LaunchAgents directories, so a plist elsewhere is never seen at login: **"does not start at boot" becomes structural rather than configured off**.
   `KeepAlive={SuccessfulExit:false}`, `ThrottleInterval` 2, mode 644. launchd parents Fleet to PID 1 at spawn.
+  `SoftResourceLimits` gives it 10240 open files, macOS's `OPEN_MAX`: launchd's own soft limit is 256, and every Check, build and sccache server Fleet starts inherits Fleet's.
 - **Quitting the app.** Does **not** kill Fleet. Jobs keep running, independent of Bridge, because Fleet is not Bridge's descendant.
 - **Bridge stops without a quit, by a crash or a kill.** launchd reopens it.
   `scripts/restart` runs it through `scripts/bridge-launch`, under `KeepAlive={SuccessfulExit:false}` and `ThrottleInterval` 10.
