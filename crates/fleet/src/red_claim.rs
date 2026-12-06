@@ -140,6 +140,10 @@ pub struct Opened {
     pub login: String,
 }
 
+/// How long this Fleet's agents stay signed out before a red it holds is given back: long enough for a
+/// sign-in he is making, short of a red that stands all evening.
+pub const GIVEN_BACK_SIGNED_OUT: i64 = 10 * 60;
+
 impl Fleet {
     /// Run `work` against the store for `root`'s red at `red_commit`. `Ok(None)`
     /// is **no store applies** and nothing was asked; an `Err` is a store that
@@ -225,11 +229,25 @@ impl Fleet {
         self.now().epoch_millis().map_or(0, |millis| millis / 1000)
     }
 
+    /// Whether this Fleet's agents have been signed out for [`GIVEN_BACK_SIGNED_OUT`] seconds, so no Job
+    /// here can act on a red.
+    fn signed_out_too_long(&self) -> bool {
+        let Some(since) = self.agent_sign_in().now().signed_out_since else {
+            return false;
+        };
+        since.to_domain().epoch_millis().is_some_and(|millis| self.unix_seconds() - millis / 1000 >= GIVEN_BACK_SIGNED_OUT)
+    }
+
     /// Whether `holder` is this machine's own row for a take that is over: its
-    /// Session has ended or is unknown here.
+    /// Session has ended or is unknown here, or [`Self::signed_out_too_long`].
+    /// **The store cannot see it**: this Fleet still renews the claim, so it
+    /// gives the red back itself for another Mac's sweep (armada-ajzo).
     async fn is_ours_and_over(&self, holder: &Holder, machine: &str) -> bool {
         if holder.machine != machine {
             return false;
+        }
+        if self.signed_out_too_long() {
+            return true;
         }
         let store = self.store().lock().await;
         match holder.kind {
