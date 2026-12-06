@@ -509,7 +509,7 @@ impl Fleet {
             let live = self.store().lock().await.session(&note.session_id).ok().flatten().is_some_and(|row| row.state != SessionState::Ended);
             if live {
                 let said = asked.verdict.or_else(|| verdict_read(note.verdict.as_deref()));
-                let _ = self.told_news_by_fleet(&note.session_id, &looked_text(&note, said), ipc::Notice::BuildMoved).await;
+                let _ = self.told_informing_by_fleet(&note.session_id, &looked_text(&note, said), ipc::Notice::BuildMoved).await;
             }
         }
         self.build_notes_moved().await;

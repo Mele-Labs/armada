@@ -411,3 +411,26 @@ async fn the_first_condition_that_holds_decides_and_a_mute_still_beats_a_rule_wi
     assert!(!told.expect("answered"), "a mute beats the condition that says tell");
     assert_eq!(notices(&rig, &id).await.len(), 1, "nothing more was written");
 }
+
+#[tokio::test]
+async fn a_notice_that_only_informs_starts_no_turn_for_an_idle_job_and_opens_its_next_one() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    let words = "Fleet and Bridge now run the preview at abc1234.";
+
+    assert!(Arc::clone(&rig.fleet).told_informing_by_fleet(id.as_str(), words, Notice::BuildMoved).await.expect("answered"));
+    assert_eq!(notices(&rig, &id).await, [("build_moved".to_string(), words.to_string())], "on the thread at once");
+    assert!(rig.stand_in.starts().is_empty(), "and no turn was started for it");
+
+    // The same word as news starts one, which is what the informing word spares an idle Job.
+    let other = rig.start().await;
+    assert!(Arc::clone(&rig.fleet).told_news_by_fleet(other.as_str(), words, Notice::BuildMoved).await.expect("answered"));
+    eventually(|| async { rig.stand_in.starts().len() == 1 }).await;
+    assert_eq!(rig.stand_in.starts()[0].session, other.as_str());
+
+    rig.send(&id, "carry on").await;
+    eventually(|| async { rig.stand_in.process_of(id.as_str()).is_some_and(|one| !one.sent.lock().unwrap().is_empty()) }).await;
+    let turn = rig.stand_in.process_of(id.as_str()).expect("started").sent.lock().unwrap()[0].clone();
+    assert!(turn.contains("now run the preview at abc1234") && turn.contains("carry on"), "read with his message: {turn}");
+    assert!(turn.find("abc1234") < turn.find("carry on"), "at the head of it: {turn}");
+}

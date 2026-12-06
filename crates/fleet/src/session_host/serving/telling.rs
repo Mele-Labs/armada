@@ -174,6 +174,11 @@ impl Fleet {
     /// pattern finds words in this notice) with the first of its conditions that holds, then the
     /// notice as it has always been sent, or held while the Job is out of usage.
     pub(super) async fn noticed(self: &Arc<Self>, session: &str, text: &str, news: bool, notice: ipc::Notice) -> Result<Told, Refusal> {
+        self.noticed_as(session, text, news, false, notice).await
+    }
+
+    /// [`Self::noticed`], where `informs` says the word asks nothing of the Job, so an idle one is not woken for it: see [`Self::told_informing_by_fleet`].
+    pub(super) async fn noticed_as(self: &Arc<Self>, session: &str, text: &str, news: bool, informs: bool, notice: ipc::Notice) -> Result<Told, Refusal> {
         let sent = |told: bool| if told { Told::Sent } else { Told::Unheard };
         // A project's first mate waits on its own events, so a word for a Job is settled unsent and never asked again.
         if !notice.heard_by_a_first_mate() && self.is_a_first_mate(session).await {
@@ -213,6 +218,7 @@ impl Fleet {
                 }
                 Ok(sent(told))
             }
+            Verdict::Does(ipc::Does::Tell) | Verdict::Tell if informs && self.informing_held(session, text, notice).await? => Ok(Told::Sent),
             Verdict::Does(ipc::Does::Tell) | Verdict::Tell => {
                 self.fleet_word(session, text, news, Some(Written::Noticed(notice))).await.map(sent)
             }
