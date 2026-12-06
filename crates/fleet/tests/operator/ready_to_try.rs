@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapters::preview_check::{Broke, Compile, Compiler};
-use api::{HostedSessions, Refusal, Sessions};
+use api::{HostedSessions, Next, Refusal, Sessions};
 use ipc::{
     AnswerReadyToTry, AnswerSketch, ArtifactForm, Instant, JobThreadRead, ListTerminals, NoteVerdict, OfferApproved, OfferPreview, PreviewOffered, PreviewState, PreviewStep,
     ReadyAnswer, ReadyState, SessionId, ShowSketch, SketchHow, StopSessionRun, ThreadItem, ThreadReadyToTry, TryReadyToTry, TryStep, TryStepState,
@@ -613,6 +613,39 @@ async fn a_card_whose_offer_left_the_list_is_withdrawn_by_fleet() {
 
     assert!(tries(&rig, &session).await.is_empty(), "the Job's row goes with the offer");
     assert_eq!(card(&rig, &session, &tip).await.state, ReadyState::Withdrawn);
+}
+
+/// armada-ck4v: a card the sweep withdraws, of a branch the preview build does not hold (its offer went when it
+/// merged), is told to the thread a client holds and leaves the record's Needs you. Read fresh it always was;
+/// pushed it was not, so Bridge kept the card open and its row's × did nothing.
+#[tokio::test]
+async fn a_card_the_sweep_withdraws_outside_the_build_is_told_to_its_thread_and_leaves_needs_you() {
+    let rig = a_rig();
+    let (session, tip) = an_offered_job(&rig).await;
+    let id = SessionId::carried(session.as_str());
+    Arc::clone(&rig.fleet).job_thread_served(JobThreadRead { session_id: id.clone(), before: None, limit: None, upto: None }).await.expect("the thread, held");
+    let mut watching = rig.fleet.events().subscribe();
+
+    // The offer leaves the list as a merge takes it: no news to the Job, and the build never held the branch.
+    rig.fleet.store().lock().await.remove_preview_offered(&session, BRANCH).unwrap();
+    rig.fleet.previews_watched().await;
+
+    let (mut told, mut published) = (None, None);
+    while let Ok(Some(Next::Send(delivered))) = tokio::time::timeout(Duration::from_secs(1), watching.next()).await {
+        match delivered.event {
+            ipc::Event::JobThreadTail(tail) if tail.session_id == id => {
+                told = tail.items.into_iter().find_map(|item| match item {
+                    ThreadItem::ReadyToTry(card) if card.tip == tip => Some(card.state),
+                    _ => None,
+                });
+            }
+            ipc::Event::SessionChanged(record) if record.id == id => published = Some(record.waiting_for),
+            _ => {}
+        }
+    }
+    assert_eq!(told, Some(ReadyState::Withdrawn), "the held thread is told the card is withdrawn");
+    let waiting = published.expect("the Job's record is published");
+    assert!(!waiting.iter().any(|one| one.source == ipc::WaitingSource::ReadyToTry), "no Ready to try row: {waiting:?}");
 }
 
 #[tokio::test]

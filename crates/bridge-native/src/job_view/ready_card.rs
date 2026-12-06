@@ -70,8 +70,14 @@ pub(super) enum Standing {
 }
 
 impl Standing {
-    /// What the card is as Fleet sent it, or as he just answered it before Fleet's row says so.
+    /// What the card is as Fleet sent it, or as he just answered it before Fleet's row says so. A card Fleet
+    /// withdrew or replaced stays so whatever he pressed before: no press of his makes either, so it is newer.
     pub(super) fn of(card: &ThreadReadyToTry, pressed: Option<&Answer>) -> Self {
+        match card.state {
+            ReadyState::Withdrawn => return Standing::Withdrawn,
+            ReadyState::Replaced => return Standing::Replaced,
+            _ => {}
+        }
         match pressed {
             Some(Answer::Approved) => return Standing::Good,
             Some(Answer::Skipped) => return Standing::Skipped,
@@ -1986,6 +1992,15 @@ pub(super) mod tests {
         assert_eq!(Standing::of(&open, Some(&Answer::SentBack("More".into()))), Standing::Rework);
         assert_eq!(Standing::of(&open, Some(&Answer::Later("2026-11-16T09:00:00Z".into()))), Standing::Later);
         assert_eq!(Standing::of(&open, Some(&Answer::Skipped)), Standing::Skipped);
+    }
+
+    /// armada-ck4v: he put a build off, then Fleet withdrew it when its offer left the list. The press stayed in the
+    /// page, so the card kept asking and every act on it was refused as withdrawn.
+    #[test]
+    fn a_card_fleet_withdrew_or_replaced_stands_so_over_what_he_pressed_before() {
+        let later = Answer::Later("2026-12-06T07:01:29Z".into());
+        assert_eq!(Standing::of(&card(r#","state":"withdrawn""#), Some(&later)), Standing::Withdrawn);
+        assert_eq!(Standing::of(&card(r#","state":"replaced""#), Some(&later)), Standing::Replaced);
     }
 
     /// A build he skipped is one line like one he approved, and says Skipped where that says Looks good.
