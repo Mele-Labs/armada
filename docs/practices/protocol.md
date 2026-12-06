@@ -2795,3 +2795,38 @@ The owner had no way to make a message sent mid-turn land at once, as Esc then t
 
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+
+## Whose an event is, for a scoped count: `get_events_since?manifest_id=`, and the door naming no Manifest
+
+Since 6 Dec 2026.
+`crates/ipc/src/event.rs`, `crates/api/src/stream.rs`, `crates/fleet/src/scoping.rs`.
+**One type and one refusal**: `EventReach` (`Machine`, `Manifest`, `Unsaid`), read by `Event::reach`, and 422 `fleet.unacceptable_proposal` for a door call that names no Manifest.
+The protocol ID moves with `crates/ipc/src`, and there is no number to take.
+
+A count scoped to one repository keeps the events about its Manifest and the machine's, and leaves out the rest.
+**A kind is the machine's only where `Event::reach` declares it**, so a kind added later is left out of a scoped count until its body names a Manifest or it is declared.
+A body names its Manifest at its top level as `manifest_id`, or inside the one record it carries whole.
+A kind whose `manifest_id` is optional is left out where it is absent.
+
+| Reach | Kinds |
+| --- | --- |
+| Its Manifest, at the top level | `server.starting`, `server.serving`, `server.exited`, `app_run.changed`, `studio.changed`, `studio.deleted`, `studio.job_acted`, `operator.words_sent`, `session.changed`, `autopilot.changed`, `keep_drafts.changed`, `act.failed` |
+| Its Manifest, inside the record | `review_run.changed` (`run`), `review_walk.changed` (`walk`), `timeline.appended` (`event`) |
+| The machine's, counted for every repository | `mods.changed`, `settings.changed`, `vitals.changed`, `plan_usage.changed`, `model_downshift.changed`, `kit.changed`, `home_layout.changed`, `agent_sign_in.changed`, `harness_setup.changed` |
+| Every repository's, whole | `repositories.changed`, `merge_lines.changed`, `merge_line_view.changed`, `write_clashes.changed`, `preview_offers.changed`, `build_notes.changed`, `calls.changed`, `autopilot.decisions_changed`, `projects.changed`, `queued.changed`, `bug_reports.changed`, `fleet_asks.changed` |
+| One Job's, named by `session_id` alone | `session.aside`, `session.story`, `session.row`, `session.subagent`, `session.removed`, `session.for_you`, `job_map.changed`, `graphs.changed`, `terminal.opened`, `terminal.exited`, `terminal.shown`, `browser.request`, `browser.ask_answered`, `watches.changed`, `job_lifecycles.changed`, `job_thread.tail`, `job_thread.changed`, `note.claimed` |
+| A repository's, named by a path or a project | `manifest.reread` (`path`), `checkout_run.finished`, `review_lists.changed` (`project`), `librarian.step` (`project`) |
+
+The last three rows are left out of every scoped count. A count without `manifest_id`, which is Bridge's, counts every kind.
+
+The door refuses a handshake or a call that names no Manifest, where it had answered inside the first repository served.
+The refusal says the door was called without `?manifest_id=`, names the Manifests served, and points a root with no `armada.yml` at `?without_manifest=true`.
+`ping` and `tools/list` are answered as before.
+
+**Why.**
+A session counted another repository's activity in its own window, and a client that named no Manifest was quietly given the first repository's answers.
+`armada-1026`.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+`armada mcp` names its Manifest on every call, so no shipped client is refused.

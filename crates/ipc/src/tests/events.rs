@@ -88,3 +88,26 @@ fn a_subagent_without_a_report_or_items_leaves_no_key_and_reads() {
     assert_eq!(call.report, None);
     assert!(!encode(&call).expect("plain data").contains("report"));
 }
+
+/// Whose an event is, for a scoped count: the Manifest a kind carries inside the record it carries
+/// whole, the machine's where declared, and unsaid where its body names none. `armada-1026`.
+#[test]
+fn an_events_reach_reads_its_manifest_inside_a_carried_record_and_never_guesses() {
+    let walk = crate::Event::ReviewWalkChanged {
+        walk: crate::review_walks::ReviewWalk {
+            id: "01WALK".into(),
+            manifest_id: crate::ManifestId::carried("01MF"),
+            number: 7,
+            state: crate::review_walks::ReviewWalkState::Starting,
+            slot: None,
+            address: String::new(),
+            api: String::new(),
+            failed: None,
+        },
+    };
+    assert_eq!(walk.reach(), crate::EventReach::Manifest("01MF".into()));
+    let kit = crate::Event::KitChanged(crate::KitChanged {});
+    assert_eq!(kit.reach(), crate::EventReach::Machine);
+    let listed = crate::Event::RepositoriesChanged(crate::RepositoryList { repositories: Vec::new() });
+    assert_eq!(listed.reach(), crate::EventReach::Unsaid);
+}
