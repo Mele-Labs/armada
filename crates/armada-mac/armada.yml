@@ -20,6 +20,7 @@ checks:
       - "words.toml"
       - "settings.toml"
       - "layout.toml"
+      - ".config/nextest.toml"
       - "build.rs"
       - "Cargo.toml"
       - "Cargo.lock"
