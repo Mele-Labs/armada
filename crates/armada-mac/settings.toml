@@ -50,3 +50,7 @@ size = "var(--text-xs)"
 [type.label]
 font = "var(--font-sans)"
 size = "var(--text-xs)"
+
+[agents]
+request_timeout_seconds = 5
+status_refresh_seconds = 1

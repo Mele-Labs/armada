@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use gpui::{div, prelude::*, App, Context, Entity, Keystroke, MouseButton, Subscription, Task, Window};
 
+use super::agents::Agents;
 use super::theme::ThemeField;
 use crate::fleet::FleetConnection;
 use crate::look::{token, LookController};
@@ -74,6 +75,7 @@ impl Wire {
 
 pub struct SettingsOverlay {
     pub(super) theme: ThemeField,
+    pub(super) agents: Agents,
     pub(super) wire: Wire,
     /// Whether a pick can be kept. Always: the file needs no Fleet.
     pub(super) live: bool,
@@ -98,7 +100,16 @@ impl SettingsOverlay {
                 cx.stop_propagation();
             }
         });
-        SettingsOverlay { theme, wire: Wire { fleet, look }, live: true, open: true, _subscriptions: vec![focused, blurred, read, keys] }
+        let mut overlay = SettingsOverlay {
+            theme,
+            agents: Agents::default(),
+            wire: Wire { fleet, look },
+            live: true,
+            open: true,
+            _subscriptions: vec![focused, blurred, read, keys],
+        };
+        overlay.read_agents(cx);
+        overlay
     }
 
     /// The field's keys first; Tab from nowhere reaches the field, as Classic's Tab moves through Settings.
@@ -124,6 +135,8 @@ impl Render for SettingsOverlay {
             .size_full()
             .flex()
             .flex_col()
+            .gap(look.length(token::SPACE_6))
+            .overflow_y_scroll()
             .p(look.length(token::SPACE_6))
             .bg(look.color(token::BG_BASE))
             .text_color(look.color(token::FG_DEFAULT))
@@ -138,7 +151,8 @@ impl Render for SettingsOverlay {
                     }
                 }),
             )
-            .child(self.render_theme(&look, window, cx));
+            .child(self.render_theme(&look, window, cx))
+            .child(self.render_agents(&look, cx));
         page
     }
 }
