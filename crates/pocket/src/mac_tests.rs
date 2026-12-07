@@ -393,6 +393,24 @@ async fn a_signed_call_passes_each_way_and_the_wrong_side_gets_404() {
     assert_eq!(asked.send().await.unwrap().status().as_u16(), 404);
 }
 
+/// Home's own link notes each line it reads; served without it, only work's call can move the time.
+#[tokio::test]
+async fn a_paired_macs_own_signed_call_counts_as_hearing_from_it() {
+    let (mut home, work) = (Side::new("Home", &[]).await, Side::new("Work", &[]).await);
+    paired(&home, &work).await;
+    home.stop().await;
+    home.gateway.pairing.store.lock().unwrap().touch_mac(&work.id(), 1).unwrap();
+    let listener = crate::bind_now(home.port).unwrap();
+    let app = router(home.gateway.clone());
+    let serving = tokio::spawn(async move { axum::serve(listener, app).await.ok() });
+
+    let (status, body) = work.call(&home, "GET", "/api/mac/hello").await;
+    assert_eq!(status, 200, "{body}");
+    let heard = home.gateway.pairing.store.lock().unwrap().paired_mac(&work.id()).unwrap().unwrap().last_heard_at;
+    assert!(heard.is_some_and(|at| at > 1), "{heard:?}");
+    serving.abort();
+}
+
 #[tokio::test]
 async fn a_request_this_mac_signs_passes_another_gateways_check() {
     let other = crate::pairing_tests::rig();
