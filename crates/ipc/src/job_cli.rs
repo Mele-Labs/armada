@@ -124,6 +124,11 @@ impl Act {
             },
         };
         for (name, value) in fields {
+            if let Some(path) = looks_like_a_file(value) {
+                return Err(format!(
+                    "`{name}={value}` would send the path `{path}` as text: a `name=value` field is read literally, never as a file. Pass the text itself, or a JSON body with `-` on stdin"
+                ));
+            }
             if self.fields.iter().any(|field| field.name == *name) {
                 arguments.insert(name.clone(), Value::String(value.clone()));
             } else if self.takes_body {
@@ -175,6 +180,14 @@ impl Act {
             ),
         }
     }
+}
+
+/// `@path` with no spaces: a curl-style file reference, which fields never read. None for text that
+/// merely opens with an `@` mention.
+fn looks_like_a_file(value: &str) -> Option<&str> {
+    let path = value.strip_prefix('@')?;
+    let pathlike = path.contains('/') || std::path::Path::new(path).is_file();
+    (pathlike && !path.is_empty() && !path.contains(char::is_whitespace)).then_some(path)
 }
 
 /// A `name=value` word's value as a body field: `true`, `false`, a whole number, or JSON that opens

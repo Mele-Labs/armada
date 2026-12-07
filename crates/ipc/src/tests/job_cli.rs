@@ -83,6 +83,16 @@ fn a_name_the_schema_lists_is_a_top_level_argument_and_any_other_is_in_the_body(
 }
 
 #[test]
+fn a_field_that_names_a_file_is_refused_and_a_mention_is_text() {
+    let all = listed();
+    let propose = act(&all, "start_another_job");
+    let refused = propose.call_message(&pairs(&[("text", "@/tmp/draft.md")]), None, None).expect_err("a path");
+    assert!(refused.contains("read literally"), "{refused}");
+    let said = arguments(&propose.call_message(&pairs(&[("text", "@nick please look")]), None, None).expect("a mention"));
+    assert_eq!(said, json!({ "body": { "text": "@nick please look" } }));
+}
+
+#[test]
 fn a_json_argument_is_the_body_and_a_name_value_word_is_added_to_it() {
     let all = listed();
     let call = act(&all, "waiting_for")
