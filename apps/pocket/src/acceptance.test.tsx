@@ -245,10 +245,16 @@ const jobs = (heading?: string) =>
     ),
   );
 const titles = (heading?: string) => jobs(heading).map((one) => one.getAttribute("aria-label"));
-/** The project picker's choice, set as its select is. */
+/**
+ * The project picker's choice, set as its select is, once it lists that row: a row comes with the first Mac
+ * whose Jobs are in it, and a value the select does not list sets nothing.
+ */
 const pickProject = async (value: string) => {
   const select = host.querySelector<HTMLSelectElement>(
     'select[aria-label="Which project the list shows"]',
+  );
+  await vi.waitFor(() =>
+    expect(Array.from(select!.options).map((one) => one.value)).toContain(value),
   );
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, value);
@@ -480,10 +486,13 @@ describe("Pocket v2 with two Macs", {
     await vi.waitFor(() => expect(jobs()).toHaveLength(16));
     const select = () =>
       host.querySelector<HTMLSelectElement>('select[aria-label="Which project the list shows"]')!;
-    expect(Array.from(select().options).map((one) => one.textContent)).toEqual([
-      "Armada",
-      "store",
-    ]);
+    // The laptop's answer brings the store row; Armada's sixteen are all the studio's.
+    await vi.waitFor(() =>
+      expect(Array.from(select().options).map((one) => one.textContent)).toEqual([
+        "Armada",
+        "store",
+      ]),
+    );
     expect(Array.from(select().querySelectorAll("optgroup")).map((one) => one.label)).toEqual([
       "Not in a project",
     ]);
