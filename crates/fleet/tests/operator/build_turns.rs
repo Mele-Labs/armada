@@ -35,9 +35,18 @@ fn started(program: &Path) -> (Child, u32) {
         .spawn()
         .expect("the shell starts");
     let root = shell.id();
+    let name = program.file_name().and_then(|name| name.to_str()).expect("the stand-in's name");
     let begun = Instant::now();
     loop {
-        if let Some((pid, ..)) = build_turns::rows_for_test(&listing()).into_iter().find(|(_, parent, ..)| *parent == root) {
+        // The child by its name, not by its parent alone: forked and not yet run, it is still
+        // `sh`, and a look then holds no compiler.
+        if let Some(pid) = listing().lines().find_map(|line| {
+            let mut fields = line.split_whitespace();
+            let pid: u32 = fields.next()?.parse().ok()?;
+            let parent: u32 = fields.next()?.parse().ok()?;
+            let comm = fields.skip(1).collect::<Vec<_>>().join(" ");
+            (parent == root && comm.rsplit('/').next() == Some(name)).then_some(pid)
+        }) {
             return (shell, pid);
         }
         assert!(begun.elapsed() < Duration::from_secs(5), "the stand-in never started");
