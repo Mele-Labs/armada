@@ -357,18 +357,18 @@ impl Fleet {
         for (files, by) in shared {
             let holder = holder_key(&by.holder);
             // A file the pair settled which lands first is theirs already: nothing to agree.
-            let settled = store.job_clash(session, &by.holder.id).ok().flatten();
-            let unsettled = files.iter().filter(|file| !settled.as_ref().is_some_and(|clash| clash.settles(&file.named)));
+            let settled = store.job_clashes_between(session, &by.holder.id).unwrap_or_default();
+            let unsettled = files.iter().filter(|file| !settled.iter().any(|clash| clash.settles(&file.named)));
             // A Job started to land last needs no exchange: the other goes first. One he ruled, or that waits on him,
             // is told as any pair's is.
             let yielder = [session, by.holder.id.as_str()].into_iter().find(|one| yielding.contains(*one));
-            if let Some(yielder) = yielder.filter(|_| settled.as_ref().is_none_or(|clash| clash.standing == standing::AGREED)) {
+            if let Some(yielder) = yielder.filter(|_| settled.iter().all(|clash| clash.standing == standing::AGREED)) {
                 let unsettled: Vec<String> = unsettled.map(|file| file.named.clone()).collect();
                 if !unsettled.is_empty() {
                     let (mine, theirs) = ((session, title), (by.holder.id.as_str(), by.title.as_str()));
                     let (yielder, other) = if yielder == session { (mine, theirs) } else { (theirs, mine) };
-                    let clash = self.clash_yielded(settled.as_ref(), yielder, other, &unsettled);
-                    if store.put_job_clash(&clash).is_ok() {
+                    let clash = self.clash_yielded(&settled, yielder, other, &unsettled);
+                    if let Ok(clash) = store.put_job_clash(&clash) {
                         kept.push(clash);
                     }
                 }

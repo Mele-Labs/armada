@@ -352,6 +352,38 @@ async fn two_jobs_that_settle_a_shared_file_are_not_told_of_it_again_and_both_ro
     }
 }
 
+/// armada-y9u6: two Jobs that agree one order for one file and the other order for another keep both. A pair kept one
+/// order, so the second `settle_clash` turned the first file's order round.
+#[tokio::test]
+async fn a_pair_that_settles_two_files_in_opposite_orders_keeps_each_order() {
+    let (shared, remote) = (FakeStore::new(), FakeBeadsRemote::new());
+    let home = mac("home", &shared, &remote).await;
+    let one = home.job("Tidy the log").await;
+    let two = home.job("Quiet the log").await;
+    let settle = |file: &str, first: ipc::ClashFirst| ipc::SettleClash {
+        with: fleet::session_host::address_of(two.as_str()),
+        files: vec![file.into()],
+        first,
+        why: format!("Agreed for {file}."),
+        session_id: Some(one.clone()),
+    };
+
+    Arc::clone(&home.rig.fleet).settle_clash(None, settle("armada.md", ipc::ClashFirst::Me)).await.expect("settled");
+    Arc::clone(&home.rig.fleet).settle_clash(None, settle("tests/artifacts.rs", ipc::ClashFirst::Them)).await.expect("settled");
+
+    for job in [&one, &two] {
+        let clashes = home.record(job).await.clashes;
+        let mut orders: Vec<_> = clashes.iter().map(|clash| (clash.files.clone(), clash.first.clone(), clash.why.clone())).collect();
+        orders.sort();
+        let expected = [
+            (vec![String::from("armada.md")], Some(one.clone()), String::from("Agreed for armada.md.")),
+            (vec![String::from("tests/artifacts.rs")], Some(two.clone()), String::from("Agreed for tests/artifacts.rs.")),
+        ];
+        assert_eq!(orders, expected, "each file keeps its own order on {}", job.as_str());
+        assert_ne!(clashes[0].id, clashes[1].id, "each order is its own row");
+    }
+}
+
 /// Approved 30 Nov 2026: a Job started to land last, as a broad sweep that rebases on fresh main is, needs no exchange.
 /// Where it and another Job write the same file, Fleet keeps the clash with the other first, as the sweep's
 /// `settle_clash` with `first: them` would, and tells neither. A pair where neither yields is told as
