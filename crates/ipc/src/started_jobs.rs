@@ -8,6 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::session_plan::SessionPlan;
 use crate::session_summary::SessionSummary;
 use crate::session_waits::{SessionWait, StartAfter, StartBase, StartCondition};
 use crate::sessions::{SessionId, SessionRecord, SessionStanding, SessionState, WaitingItem};
@@ -83,6 +84,11 @@ pub struct StartedJob {
     /// Present once it ended.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<StartedResult>,
+    /// The plan it asks the Job above it, or its first mate, to approve: headline, groups, tasks and gates, so the
+    /// approval is read before it is given. Present only while `with_parent` or `with_first_mate` holds that ask.
+    /// Since 7 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<SessionPlan>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -94,6 +100,9 @@ impl StartedJob {
     /// carries as an index; `said` is its `all_done` summary, which a record of an ended Job does not.
     pub fn of(record: &SessionRecord, started_by: SessionId, step: Option<String>, said: Option<String>) -> StartedJob {
         let ended = record.state == SessionState::Ended;
+        let asks_plan = record.plan.as_ref().map(|plan| format!("plan:{}", plan.version));
+        let plan_asked =
+            asks_plan.is_some_and(|asks| record.with_parent.iter().chain(&record.with_first_mate).any(|item| item.id == asks));
         StartedJob {
             summary: SessionSummary::of(record),
             started_by,
@@ -115,6 +124,7 @@ impl StartedJob {
                 end_reason: record.end_reason.clone(),
                 summary: said.or_else(|| record.done_summary.clone()),
             }),
+            plan: record.plan.clone().filter(|_| plan_asked),
         }
     }
 }
