@@ -127,7 +127,7 @@ def one_line(log):
 USAGE = ("usage: scripts/restart-build main [--adopt] | preview [--adopt] [--push-as NAME [--tell MAC]] "
          "| preview [--adopt] --at SHA --ref REF | snapshot | train")
 SUPERSEDED = 75  # scripts/preview --at: the ref moved to a newer commit, so a newer request builds
-TAKES_VALUE = ("--push-as", "--tell", "--at", "--ref")
+TAKES_VALUE = ("--push-as", "--tell", "--at", "--ref", "--app")
 # A build of a pushed commit looks at its ref again when it ends, and builds a newer tip: at most this many times.
 CATCH_UP_ROUNDS = 5
 
@@ -160,6 +160,8 @@ def parse(args):
         sys.exit(USAGE)
     if build == "main" and given:
         sys.exit(f"restart-build: {' '.join(given)} is for preview, not main\n{USAGE}")
+    if "--app" in given and (given["--app"] != "pocket" or len(given) != 1):
+        sys.exit("restart-build: --app pocket is a preview on this Mac")
     if "--tell" in given and "--push-as" not in given:
         sys.exit(f"restart-build: --tell needs --push-as, the ref it tells the other Mac to fetch\n{USAGE}")
     if ("--at" in given) != ("--ref" in given):
@@ -192,7 +194,8 @@ def tell(log_path, support, mac, commit, ref):
 def main():
     build, adopt, given = parse(sys.argv[1:])
 
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    scripts = os.path.dirname(os.path.abspath(__file__))
+    root = os.getcwd() if "--app" in given else os.path.dirname(scripts)
     home = os.path.expanduser("~")
     support = os.path.join(home, "Library", "Application Support", "Armada")
     kind = "snapshot" if build in ("snapshot", "train") else "restart-build"
@@ -232,7 +235,7 @@ def main():
         command = [os.environ.get("ARMADA_RESTART_SCRIPT") or os.path.join(root, "scripts", "restart"), "--main"]
         tree = root
     else:
-        preview = os.environ.get("ARMADA_PREVIEW_SCRIPT") or os.path.join(root, "scripts", "preview")
+        preview = os.environ.get("ARMADA_PREVIEW_SCRIPT") or os.path.join(scripts, "preview")
         command = [preview, "--restart"]
         if build == "snapshot":
             command += ["--keep-only", "--picked", os.path.join(support, "preview-picked")]
@@ -242,7 +245,9 @@ def main():
             command += ["--at", given["--at"], "--ref", given["--ref"]]
         elif "--push-as" in given:
             command += ["--push-as", given["--push-as"]]
-        tree = os.path.join(root, ".armada", "preview")
+        if "--app" in given:
+            command += ["--app", given["--app"]]
+        tree = os.path.join(root, ".armada", "preview-pocket" if "--app" in given else "preview")
     if adopt:
         command.append("--adopt")
 

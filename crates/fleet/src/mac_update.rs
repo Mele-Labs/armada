@@ -118,6 +118,12 @@ impl Fleet {
     /// `change_fleet_build`: a preview refresh on a Mac with another linked pushes its commit, so an Update on the
     /// other Mac can build the same one.
     pub async fn fleet_build_changed(&self, asked: &ChangeFleetBuild) -> Result<FleetBuildChanging, Refusal> {
+        if let Some(ipc::PreviewApp::Pocket) = asked.app {
+            if asked.build != BuildSource::Preview || asked.clear.is_some() {
+                return Err(self.update_refused("A Pocket refresh takes only the preview build."));
+            }
+            return self.change_fleet_build_now(asked, &[String::from("--app"), String::from("pocket")]).await;
+        }
         let extra = match asked.build {
             BuildSource::Preview => self.push_as().await.map(|me| vec![String::from("--push-as"), me]).unwrap_or_default(),
             BuildSource::Main => Vec::new(),
@@ -158,7 +164,7 @@ impl Fleet {
             }
             (BuildSource::Main, _) => {}
         }
-        let changing = self.change_fleet_build_now(&ChangeFleetBuild { build: onto.build, adopt: true, clear: None }, &extra).await?;
+        let changing = self.change_fleet_build_now(&ChangeFleetBuild { build: onto.build, app: None, adopt: true, clear: None }, &extra).await?;
         if pressed && !extra.is_empty() {
             self.refresh_pressed(tell).await;
         }

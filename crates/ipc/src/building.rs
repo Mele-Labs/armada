@@ -312,6 +312,9 @@ pub struct ChangeFleetBuild {
     /// `main` restarts onto the latest `origin/main`; `preview` merges the
     /// in-flight branches onto it first and restarts onto that.
     pub build: BuildSource,
+    /// Refresh only this app's preview when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<PreviewApp>,
     /// Restart with a Drone working, and adopt it. **A person's say-so**: the
     /// script refuses without it, and the answer is the refusal.
     #[serde(default)]
@@ -320,6 +323,13 @@ pub struct ChangeFleetBuild {
     /// the restart. Absent leaves the checkout as it is. Since 16 Nov 2026.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear: Option<ClearBlocked>,
+}
+
+/// An app with an independent preview install.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PreviewApp {
+    Pocket,
 }
 
 /// `change_fleet_build`'s answer: the restart has begun, and this is what it

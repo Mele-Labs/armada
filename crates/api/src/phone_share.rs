@@ -349,6 +349,10 @@ pub(crate) async fn to_the_phone(State(served): State<Served>, request: Request,
                     }
                 }
                 let seen = |branch: &str| offers.iter().any(|offer| offer.branch == branch);
+                for branches in list.app_branches.values_mut() {
+                    branches.retain(|branch| seen(branch));
+                }
+                list.pocket_installed.retain(|branch, _| seen(branch));
                 list.refresh = list.refresh.take().and_then(|mut refresh| {
                     refresh.branches.retain(|branch| seen(branch));
                     refresh.keeps.retain(|kept| seen(&kept.branch));

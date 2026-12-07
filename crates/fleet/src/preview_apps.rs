@@ -1,7 +1,7 @@
 //! Routes each offered tip to the previews affected by its changes from main.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ipc::PreviewOfferRow;
@@ -9,6 +9,13 @@ use ipc::PreviewOfferRow;
 use crate::previewing::MAIN;
 
 const APPS: [&str; 3] = ["classic", "mac", "pocket"];
+pub(crate) const TARGETS: [&str; 4] = ["classic", "mac", "pocket", "fleet"];
+
+pub(crate) fn pocket_installed(support: &Path) -> BTreeMap<String, String> {
+    std::fs::read_to_string(support.join("preview-pocket-held")).unwrap_or_default()
+        .lines().skip(2).filter_map(|line| line.split_once('\t'))
+        .map(|(branch, tip)| (branch.to_owned(), tip.to_owned())).collect()
+}
 
 pub(crate) async fn branches(root: Option<PathBuf>, rows: &[PreviewOfferRow]) -> BTreeMap<String, Vec<String>> {
     let Some(root) = root else {
@@ -16,7 +23,8 @@ pub(crate) async fn branches(root: Option<PathBuf>, rows: &[PreviewOfferRow]) ->
     };
     let offers: Vec<_> = rows.iter().map(|row| (row.branch.clone(), row.tip.clone())).collect();
     tokio::task::spawn_blocking(move || {
-        let mut by_app = BTreeMap::<String, Vec<String>>::new();
+        let mut by_app: BTreeMap<String, Vec<String>> =
+            TARGETS.into_iter().map(|target| (target.to_owned(), Vec::new())).collect();
         for (branch, tip) in offers {
             // Disable rename detection so moves between apps count at both ends.
             let Ok(diff) = Command::new("git")

@@ -808,7 +808,15 @@ impl Building {
         let log = std::fs::File::create(support.join(build_start::START_LOG)).map_err(|why| NotChanged::NotStarted(why.to_string()))?;
         let mark = format!("running\n{}\n", build_word(asked.build));
         std::fs::write(&status, &mark).map_err(|why| NotChanged::NotStarted(why.to_string()))?;
-        let mut wrapper = Detached::program(checkout.join(WRAPPER))
+        let wrapper_path = if asked.app.is_some() {
+            std::fs::read_to_string(support.join(SOURCE)).ok()
+                .map(|source| Path::new(source.trim()).join(WRAPPER))
+                .filter(|wrapper| wrapper.is_file())
+                .unwrap_or_else(|| checkout.join(WRAPPER))
+        } else {
+            checkout.join(WRAPPER)
+        };
+        let mut wrapper = Detached::program(wrapper_path)
             .arg(build_word(asked.build))
             .in_directory(checkout)
             .outliving_fleet()

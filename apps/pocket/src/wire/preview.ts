@@ -78,6 +78,8 @@ export type PreviewKept = {
 export type PreviewOffers = {
   /** Oldest offer first. */
   offers: PreviewOfferRow[];
+  app_branches?: Partial<Record<"classic" | "mac" | "pocket" | "fleet", string[]>>;
+  pocket_installed?: Record<string, string>;
   /** Absent when every ready offer is in the build, or the row was skipped. */
   refresh?: PreviewRefresh;
   /** The Macs whose offers this answer leaves out, and why. Since 19 Nov 2026. */

@@ -147,7 +147,7 @@ pub fn refresh_partner(macs: &[Mac]) -> Option<&Mac> {
 pub fn refresh_act(macs: &[Mac]) -> crate::fleet::BuildAct {
     match refresh_partner(macs) {
         Some(other) => crate::fleet::BuildAct::Macs(ipc::UpdateMac { mac: Some(other.id.clone()), this_mac_too: true, build: Some(ipc::BuildSource::Preview), ..Default::default() }),
-        None => crate::fleet::BuildAct::Change(ipc::ChangeFleetBuild { build: ipc::BuildSource::Preview, adopt: false, clear: None }),
+        None => crate::fleet::BuildAct::Change(ipc::ChangeFleetBuild { build: ipc::BuildSource::Preview, app: None, adopt: false, clear: None }),
     }
 }
 
@@ -578,7 +578,7 @@ mod tests {
     #[test]
     fn refresh_preview_moves_both_macs_where_another_is_paired_and_this_one_where_none_is() {
         use crate::fleet::BuildAct;
-        let alone = BuildAct::Change(ipc::ChangeFleetBuild { build: ipc::BuildSource::Preview, adopt: false, clear: None });
+        let alone = BuildAct::Change(ipc::ChangeFleetBuild { build: ipc::BuildSource::Preview, app: None, adopt: false, clear: None });
         assert_eq!(refresh_act(&[this()]), alone);
         let waiting = Mac { id: "x".into(), link: Some(MacLink::ClaimWaiting), ..Default::default() };
         assert_eq!(refresh_act(&[this(), waiting]), alone, "a claim waiting is no Mac to take along");

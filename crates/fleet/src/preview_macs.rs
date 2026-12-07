@@ -297,7 +297,7 @@ impl Fleet {
                 row
             })
             .collect();
-        PreviewOffers { offers: rows, app_branches: Default::default(), refresh: None, left_out: Vec::new(), restarting: false }
+        PreviewOffers { offers: rows, app_branches: Default::default(), pocket_installed: Default::default(), refresh: None, left_out: Vec::new(), restarting: false }
     }
 
     /// Whether another Mac is paired, which is what makes an offer worth pushing.

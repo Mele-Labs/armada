@@ -68,6 +68,7 @@ from=""
 dry_run=false
 adopt=false
 keep_only=false
+app=""
 original_args=("$@")
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -92,11 +93,17 @@ while [[ $# -gt 0 ]]; do
       keep_only=true
       shift
       ;;
+    --app)
+      [[ ${2:-} == pocket ]] || fail "--app currently takes pocket"
+      app="$2"
+      shift 2
+      ;;
     *)
       fail "unknown argument $1 — usage: scripts/restart [--from <worktree>] [--main] [--dry-run] [--adopt] [--keep-only]"
       ;;
   esac
 done
+[[ -z "$app" || ( -n "$from" && "$keep_only" == false ) ]] || fail "--app needs --from"
 
 # **A restart that will change anything runs detached, in a session of its own.**
 # Pocket's Run starts this on a terminal Fleet holds, and booting Fleet out closes it:
@@ -198,6 +205,17 @@ trap release_lock EXIT
 trap 'exit 1' INT TERM HUP
 # A dry run writes nothing, and the lock is a file.
 $dry_run || acquire_lock
+
+# Pocket is served from the installed web assets. Its refresh does not restart
+# Fleet or either Mac app.
+if [[ "$app" == pocket ]]; then
+  if $dry_run; then
+    say "Would build and install Pocket from $src"
+    exit 0
+  fi
+  "$root/scripts/install-pocket-preview" "$src" "$support"
+  exit 0
+fi
 
 # cargo's own default install root, so a `$HOME` overridden for testing does
 # not also relocate where `armada` gets installed — that is shared machine
@@ -559,15 +577,9 @@ pocket_build_cmd() {
 # Where the Gateway serves the app from: a copy outside any source tree, since a
 # later `scripts/preview` rebuilds its tree from scratch and deletes `dist`.
 pocket_app="$support/pocket-app"
-# Copy the built app beside it, then swap it in with a rename, so the Gateway
-# never serves a half-copied folder.
 install_pocket_app() {
-  local fresh="$support/pocket-app.new.$$" old="$support/pocket-app.old.$$"
-  rm -rf "$fresh" "$old"
-  cp -R "$src/apps/pocket/dist" "$fresh" || fail "could not copy $src/apps/pocket/dist to $fresh"
-  if [[ -d "$pocket_app" ]]; then mv "$pocket_app" "$old"; fi
-  mv "$fresh" "$pocket_app"
-  rm -rf "$old"
+  "$root/scripts/install-pocket-preview" "$src" "$support" --install-only
+  rm -f "$support/preview-pocket-held"
 }
 pocket_stamp="$src/apps/pocket/dist/.armada-restart-stamp"
 pocket_stale() {
