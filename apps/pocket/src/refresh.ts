@@ -49,7 +49,11 @@ export const refreshPreview = async (machine: Machine, app?: "pocket"): Promise<
       method: "POST",
       body: {
         build: "preview",
-        ...(app === undefined ? {} : { app }),
+        ...(app === undefined
+          ? {}
+          : {
+              app,
+            }),
         adopt: true,
       },
     });

@@ -1007,7 +1007,13 @@ function RefreshAct({
   return (
     <span className="pk-rv-try__refresh">
       {says === "" ? null : <span className="pk-rv-try__says">{says}</span>}
-      <Tooltip label={scoped ? "Build Pocket with its ready preview branches" : "Build the preview with every ready branch"}>
+      <Tooltip
+        label={
+          scoped
+            ? "Build Pocket with its ready preview branches"
+            : "Build the preview with every ready branch"
+        }
+      >
         <button
           type="button"
           className="pk-bc__act"
@@ -1015,7 +1021,10 @@ function RefreshAct({
           disabled={going}
           onClick={() => {
             setSays("");
-            void attempt(() => refreshPreview(mac.machine, scoped ? "pocket" : undefined), mac.machine).then((refused) => {
+            void attempt(
+              () => refreshPreview(mac.machine, scoped ? "pocket" : undefined),
+              mac.machine,
+            ).then((refused) => {
               if (refused !== null) setSays(refused);
               void readOffers(mac.machine);
             });
