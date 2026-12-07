@@ -14,7 +14,7 @@ mod fixture;
 const HTML: &str = include_str!("../../../armada-mac/design/fixtures/voyage-row/edited.html");
 const MONA: &[u8] = include_bytes!("../../../armada-mac/design/fixtures/voyage-row/mona-sans.woff2");
 const COMMISSIONER: &[u8] = include_bytes!("../../../armada-mac/design/fixtures/voyage-row/commissioner.woff2");
-const WIDTH: f32 = 360.;
+use fixture::REVIEW_WIDTH as WIDTH;
 
 pub(super) static STEPS: &[Step] = &[
     step("Compare the label, spacing, background and trailing action in WebKit HTML and the Mac app.", Verb::Look, "heading", "WebKit HTML"),

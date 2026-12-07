@@ -34,7 +34,6 @@ mod ready;
 mod settings;
 mod shell;
 mod thread;
-#[cfg(any(debug_assertions, test))]
 mod voyage_row_fixture;
 mod web;
 pub mod words;
@@ -60,8 +59,7 @@ pub fn run() {
         button_row::bind(cx);
         customise::toolbar::bind(cx);
         let options = WindowOptions { titlebar: Some(TitlebarOptions { title: Some(words::get("window.title").into()), ..Default::default() }), ..Default::default() };
-        #[cfg(debug_assertions)]
-        if std::env::var_os("ARMADA_MAC_VOYAGE_ROW").is_some() {
+        if std::env::args_os().any(|arg| arg == "--voyage-row-fixture") {
             open_voyage_row(options, cx);
             return;
         }
@@ -114,14 +112,12 @@ pub fn run() {
 }
 
 /// Open the same fixture renderer in the Mac app during development.
-#[cfg(debug_assertions)]
 fn open_voyage_row(options: gpui::WindowOptions, cx: &mut gpui::App) {
-    use gpui::AppContext as _;
 
     let opened = (|| -> Result<(), String> {
         voyage_row_fixture::load_fonts(cx)?;
         let spec = ipc::decode("edited Voyage row", voyage_row_fixture::EDITED.as_bytes()).map_err(|why| why.to_string())?;
-        cx.open_window(options, |_, cx| cx.new(|cx| voyage_row_fixture::VoyageRow::new(spec, cx)))
+        cx.open_window(options, |window, cx| cx.new(|cx| VoyageRowPreview::new(spec, window, cx)))
             .map_err(|why| why.to_string())?;
         Ok(())
     })();
@@ -136,4 +132,45 @@ fn open_voyage_row(options: gpui::WindowOptions, cx: &mut gpui::App) {
         }
     }).detach();
     cx.activate(true);
+}
+
+struct VoyageRowPreview {
+    row: gpui::Entity<voyage_row_fixture::VoyageRow>,
+    focus: gpui::FocusHandle,
+}
+
+impl VoyageRowPreview {
+    fn new(spec: serde_json::Value, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> Self {
+        let row = cx.new(|cx| voyage_row_fixture::VoyageRow::new(spec, cx));
+        cx.observe(&row, |_, _, cx| cx.notify()).detach();
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
+        Self { row, focus }
+    }
+}
+
+impl Render for VoyageRowPreview {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let row = self.row.read(cx);
+        let action = row.focus.clone();
+        let mut column = gpui::div().w(gpui::px(voyage_row_fixture::REVIEW_WIDTH)).child(self.row.clone());
+        if row.invoked.as_deref() == Some("voyage.review") {
+            const ACTIVATED: &str = "Review Voyage activated";
+            column = column.child(labels::labelled(
+                gpui::div().id("fixture-result").child(ACTIVATED),
+                gpui::Role::Status,
+                ACTIVATED,
+            ));
+        }
+        labels::label_root(
+            gpui::div().id("voyage-row-fixture").track_focus(&self.focus)
+                .size_full().flex().justify_center().items_center().child(column)
+                .on_key_down(move |event, window, cx| {
+                    if event.keystroke.key == "tab" && event.keystroke.modifiers == gpui::Modifiers::none() {
+                        action.focus(window, cx);
+                        cx.stop_propagation();
+                    }
+                }),
+        )
+    }
 }

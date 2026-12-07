@@ -10,6 +10,7 @@ use crate::labels::labelled;
 
 const ACTION: &str = "voyage-row.action";
 const LABEL: &str = "voyage-row.label";
+pub const REVIEW_WIDTH: f32 = 360.;
 pub const CSS: &str = include_str!("../design/fixtures/voyage-row/row.css");
 pub const EDITED: &str = include_str!("../design/fixtures/voyage-row/edited.json");
 
