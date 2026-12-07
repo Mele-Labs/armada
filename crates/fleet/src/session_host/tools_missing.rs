@@ -85,7 +85,7 @@ impl Fleet {
                     .then(|| ToolsMissing { harness: harness.name().to_string(), update: harness.update_command(), harness_version: reading.version.clone(), missing });
                 return false;
             }
-            let lines = std::mem::take(&mut state.unstarted);
+            let lines = state.unstarted.take();
             Self::let_go(&mut state);
             state.healed_into = Some(state.generation);
             lines
@@ -137,7 +137,7 @@ impl Fleet {
                 if let Some(asked) = state.asked.take() {
                     self.hosts().asks().withdraw(&asked.call);
                 }
-                let lines = std::mem::take(&mut state.unstarted);
+                let lines = state.unstarted.take();
                 Self::let_go(&mut state);
                 // The replacement is Fleet's own, so a piece it still lacks is marked and not restarted for again.
                 state.healed_into = Some(state.generation);

@@ -29,6 +29,7 @@ mod call_rows;
 pub(crate) mod check_calls;
 pub(crate) mod compacting;
 mod cut_off;
+mod unstarted;
 pub(crate) mod disputing;
 pub(crate) mod bug_reports;
 pub(crate) mod job_asks;
@@ -635,7 +636,7 @@ pub struct State {
     pub resolved_model: Option<String>,
     /// The lines written whose turn has not started, kept so a process that
     /// is gone before it took them is replaced and they are sent again.
-    pub unstarted: Vec<String>,
+    pub unstarted: unstarted::Unstarted,
     /// Those lines have been sent to a replacement once already.
     pub retried: bool,
     /// The process would not start, tried twice, with the turns that waited on it. Start again,
@@ -780,7 +781,7 @@ impl State {
             generation: 0,
             commands: Vec::new(),
             resolved_model: None,
-            unstarted: Vec::new(),
+            unstarted: unstarted::Unstarted::default(),
             retried: false,
             start_failed: None,
             cut_off: Vec::new(),
