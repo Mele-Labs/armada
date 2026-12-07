@@ -16,8 +16,15 @@ The interchange document is UTF-8 JSON. Version 1 exchanges spec-backed componen
 | `fixtures` | Named inputs and controlled outcomes such as loading, empty, error and recovery. Fixture operations run against fixture data. |
 | `extensions` | Namespaced renderer metadata. Preserve opaque payloads on export, and surface unsupported fields when importing. |
 
-The component kind defines its parts, slot rules, field types and allowed variants. Only registered tokens, operations and kinds may drive rendering. Reject a document that violates these rules before binding any operations. Renderer-specific behavior belongs under its namespace in extensions.
+The component kind defines its parts, slot rules, field types and allowed variants.
+Only registered tokens, operations and kinds may drive rendering.
+Reject a document that violates these rules before binding any operations.
+Renderer-specific behavior belongs under its namespace in extensions.
 
-On export, write current values from the rendered component model. Compare parsed JSON values across the round trip. Object order and whitespace are immaterial. Part identity, child order, fields, token bindings, operations, focus, roles, labels and extension data remain significant.
+On export, write current values from the rendered component model.
+Compare parsed JSON values across the round trip.
+Object order and whitespace are immaterial.
+Part identity, child order, fields, token bindings, operations, focus, roles, labels and extension data remain significant.
 
-The [Voyage row fixture](../../crates/armada-mac/design/fixtures/voyage-row/) changes the label, background token, action and action slot in HTML. The gpui proof draws the resulting row, checks its action, and passes its export back to the HTML adapter for comparison.
+The [Voyage row fixture](../../crates/armada-mac/design/fixtures/voyage-row/) changes the label, background token, action and action slot in HTML.
+The gpui proof draws the resulting row, checks its action, and passes its export back to the HTML adapter for comparison.

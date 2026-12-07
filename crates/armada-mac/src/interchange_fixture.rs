@@ -60,7 +60,7 @@ fn exchange() -> Command {
 fn voyage_row_interchange_round_trip(cx: &mut TestAppContext) {
     let input = exchange().output().unwrap();
     assert!(input.status.success(), "{}", String::from_utf8_lossy(&input.stderr));
-    let spec: Value = serde_json::from_slice(&input.stdout).unwrap();
+    let spec: Value = ipc::decode("Voyage row fixture", &input.stdout).unwrap();
     assert_eq!(spec["spec_version"], 1);
     assert_eq!(spec["parts"][ACTION]["keys"][0], "Enter");
     assert_eq!(
