@@ -139,6 +139,7 @@ If your change touches `crates/ipc`, the route table in
 | [A Job's missing tools](protocol/a-jobs-missing-tools.md) |
 | [A stranded slot's last holder, and whether Fleet told it](protocol/a-stranded-slots-last-holder-and-whether-fleet-told-it.md) |
 | [An agent lists Jobs in a line each](protocol/an-agent-lists-jobs-in-a-line-each.md) |
+| [An agent lists features in a line each](protocol/an-agent-lists-features-in-a-line-each.md) |
 | [What a Job is doing, from its tool calls](protocol/what-a-job-is-doing-from-its-tool-calls.md) |
 | [A Job's build record](protocol/a-jobs-build-record.md) |
 | [A Job's plan and its file touches](protocol/a-jobs-plan-and-its-file-touches.md) |

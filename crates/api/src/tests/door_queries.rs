@@ -15,11 +15,12 @@ use crate::tests::fake::FakeDaemon;
 use crate::tests::shapes::run_id;
 use crate::{router, Broadcaster, Served};
 
-/// Query fields a route reads that an agent is never offered: the scope the door stands in, the `list_sessions` view
-/// it forces, and a workflow copy's place, which its operation documents leave to Bridge.
+/// Query fields a route reads that an agent is never offered: the scope the door stands in, the `list_sessions` and
+/// `list_features` views it forces, and a workflow copy's place, which its operation documents leave to Bridge.
 const NOT_OFFERED: &[(&str, &str)] = &[
     ("*", "manifest_id"),
     ("list_sessions", "view"),
+    ("list_features", "view"),
     ("get_workflow", "of"),
     ("get_workflow", "project"),
     ("list_workflow_changes", "project"),

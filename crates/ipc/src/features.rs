@@ -174,6 +174,71 @@ pub struct FeatureLibrary {
     pub librarian: crate::LibrarianState,
 }
 
+/// Which answer `list_features` gives.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FeatureView {
+    /// **The default**: [`FeatureLibrary`], as Bridge reads it.
+    #[default]
+    Full,
+    /// [`FeatureCatalog`]. The agent's door asks for this one and no other.
+    Summary,
+}
+
+/// `list_features` as an agent reads it: each area and its features, a slug, a title and a line each. **None of what
+/// Bridge draws beside them**: whole, 95 features with their health, Jobs and librarian ran to 65,755 bytes, past the
+/// door's 64 KiB, and an agent was handed JSON cut mid-row (armada-7oxr).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeatureCatalog {
+    pub project: String,
+    pub areas: Vec<CatalogArea>,
+}
+
+/// An area and its features, in their order, as [`FeatureCatalog`] has them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CatalogArea {
+    pub slug: String,
+    pub title: String,
+    pub features: Vec<CatalogFeature>,
+}
+
+/// One feature, in a line.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CatalogFeature {
+    pub slug: String,
+    pub title: String,
+    pub summary: String,
+    pub state: FeatureState,
+    /// Its paths match no file at `HEAD` yet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub planned: bool,
+}
+
+impl FeatureCatalog {
+    pub fn of(library: &FeatureLibrary) -> Self {
+        let areas = library
+            .areas
+            .iter()
+            .map(|area| CatalogArea {
+                slug: area.slug.clone(),
+                title: area.title.clone(),
+                features: area
+                    .features
+                    .iter()
+                    .map(|feature| CatalogFeature {
+                        slug: feature.slug.clone(),
+                        title: feature.title.clone(),
+                        summary: feature.summary.clone(),
+                        state: feature.state,
+                        planned: feature.planned,
+                    })
+                    .collect(),
+            })
+            .collect();
+        Self { project: library.project.clone(), areas }
+    }
+}
+
 /// `get_features_by_meaning`: the slugs of a project's features that what was typed is about, the nearest first.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeaturesByMeaning {

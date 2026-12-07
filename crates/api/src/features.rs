@@ -32,11 +32,21 @@ pub(crate) struct OfFeaturePage {
     files: bool,
 }
 
-/// `?project=` on `list_features`.
+/// `?project=` on the routes that read a project and nothing else.
 #[derive(serde::Deserialize)]
 pub(crate) struct OfProject {
     #[serde(default)]
     project: Option<String>,
+}
+
+/// `?project=&view=` on `list_features`.
+#[derive(serde::Deserialize)]
+pub(crate) struct OfLibrary {
+    #[serde(default)]
+    project: Option<String>,
+    /// Absent is the whole library, which Bridge reads.
+    #[serde(default)]
+    view: ipc::FeatureView,
 }
 
 /// `?project=&ended=` on `list_sub_projects`.
@@ -82,9 +92,12 @@ pub(crate) struct Weeks {
     weeks: Option<u32>,
 }
 
-pub(crate) async fn list_features(State(served): State<Served>, Query(asked): Query<OfProject>) -> Response {
+pub(crate) async fn list_features(State(served): State<Served>, Query(asked): Query<OfLibrary>) -> Response {
     match served.features().list_features(crate::acting::asking(), asked.project).await {
-        Ok(library) => answer(StatusCode::OK, &library, served.run_id()),
+        Ok(library) => match asked.view {
+            ipc::FeatureView::Full => answer(StatusCode::OK, &library, served.run_id()),
+            ipc::FeatureView::Summary => answer(StatusCode::OK, &ipc::FeatureCatalog::of(&library), served.run_id()),
+        },
         Err(refusal) => refused(refusal),
     }
 }
