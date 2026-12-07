@@ -35,8 +35,8 @@ pub enum Undo {
     Filed { feature_id: String, feature_title: String, target: String, title: String },
     /// The ranking it made, by when.
     Ranked { at: Instant },
-    /// The pending features it drafted, by slug.
-    Drafted { slugs: Vec<String> },
+    /// The pending features it drafted, by slug, and the area it made where the project kept none.
+    Drafted { slugs: Vec<String>, area: Option<String> },
 }
 
 #[derive(Default)]

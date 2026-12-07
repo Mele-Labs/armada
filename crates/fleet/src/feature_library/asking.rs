@@ -121,16 +121,18 @@ impl Fleet {
                     })
                     .take(asking_reply::MOST_DRAFTED)
                     .collect();
-                let kept = if drafts.is_empty() {
-                    Some((Vec::new(), Vec::new()))
+                let (kept, made) = if drafts.is_empty() {
+                    (Some((Vec::new(), Vec::new())), None)
                 } else {
                     let mut store = self.store().lock().await;
-                    self.feature_library().pending_drafted(&mut store, &project, drafts, starting::FEATURES_AREA).map_err(|why| self.ledger_fault(why))?
+                    // Read under the same lock as the draft, which makes the area only where the project keeps none.
+                    let made = store.feature_areas(&project).map_err(|why| self.ledger_fault(why))?.is_empty().then(|| starting::FEATURES_AREA.0.to_string());
+                    (self.feature_library().pending_drafted(&mut store, &project, drafts, starting::FEATURES_AREA).map_err(|why| self.ledger_fault(why))?, made)
                 };
                 match kept {
                     None => ("Nothing was drafted. This project holds features of its own.".to_string(), None, None),
                     Some((drafted, _)) if drafted.is_empty() => ("Nothing was drafted. The librarian named no feature the library does not hold.".to_string(), None, None),
-                    Some((drafted, held)) => (said_or("The features were drafted as Pending."), Some(LibrarianAct::Drafted { drafted: drafted.clone(), held }), Some(Undo::Drafted { slugs: drafted })),
+                    Some((drafted, held)) => (said_or("The features were drafted as Pending."), Some(LibrarianAct::Drafted { drafted: drafted.clone(), held }), Some(Undo::Drafted { slugs: drafted, area: made })),
                 }
             }
         };
@@ -163,7 +165,7 @@ impl Fleet {
                 self.feature_library().asks().forget(&project, Some(at));
                 "The lists are back in feature order.".to_string()
             }
-            Undo::Drafted { slugs } => {
+            Undo::Drafted { slugs, area } => {
                 let mut store = self.store().lock().await;
                 // A draft he confirmed since is his, and stays.
                 for slug in slugs {
@@ -171,6 +173,10 @@ impl Fleet {
                     if pending {
                         store.retire_feature(&project, slug).map_err(|why| self.ledger_fault(why))?;
                     }
+                }
+                // The area the ask made goes with its drafts, unless a feature he confirmed since sits in it.
+                if let Some(area) = area {
+                    store.empty_feature_area_dropped(&project, area).map_err(|why| self.ledger_fault(why))?;
                 }
                 "The drafted features are taken back out.".to_string()
             }
