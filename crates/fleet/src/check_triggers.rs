@@ -267,7 +267,7 @@ impl Fleet {
 
     /// One Job's tools for a push that changed `changed`: each set `on` `push` that its narrowing admits, with
     /// the push's paths as the paths it reads.
-    async fn check_push_heard(self: &Arc<Self>, job: &str, manifest: &str, number: u64, changed: Option<&[String]>) {
+    pub(crate) async fn check_push_heard(self: &Arc<Self>, job: &str, manifest: &str, number: u64, changed: Option<&[String]>) {
         let (rule, workflow) = {
             let store = self.store().lock().await;
             let rule = self.review_rule_of(&store, job);
