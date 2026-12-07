@@ -83,7 +83,9 @@ read it. A view without labels fails three things at once.
 
 ## Screens
 
-The owner's screen rules apply unchanged: `docs/contracts/design-system.md`,
+**In `crates/armada-mac`, read `docs/contracts/design-system/maritime-command.md` first and the shared component spec second.** It replaced every earlier design ruling for the new app on 7 Dec 2026; the rules below bind Classic.
+
+In Classic, the owner's screen rules apply unchanged: `docs/contracts/design-system.md`,
 `armada-voice` for every string, no aggregate counts, a state is a registry
 glyph with a tooltip, controls repeated down a list sit in fixed columns, and a
 skeleton draws while a panel loads. **Nothing he would see lands before he has

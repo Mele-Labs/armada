@@ -85,6 +85,9 @@ not override, **spec** is a designed artifact, **reference** is lookup material.
   Static UI chrome, the tokens, and the Voice and Copy contract. The parent
   nothing else may contradict. One file per section, under
   [`contracts/design-system/`](contracts/design-system/).
+- [`contracts/design-system/maritime-command.md`](contracts/design-system/maritime-command.md)
+  — *contract.* The new app's look, from Stitch, chosen 7 Dec 2026. Replaces
+  every earlier design ruling for `crates/armada-mac` and the new Pocket design.
 - [`contracts/error-contract.md`](contracts/error-contract.md) — *contract.*
   What a failure carries, how it crosses the Rust and TypeScript halves, and
   what a person sees when one reaches them.

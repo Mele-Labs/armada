@@ -84,6 +84,12 @@ A test that checks an implementation detail fails when the code improves and pas
 The crate is a workspace of its own, so the root's `armada check test` does not reach it.
 Why nextest, and why a test that hangs is ended, are in [Rust practices](rust.md), *Build and test time, measured on v1*.
 
+## The look starts at Maritime Command
+
+**An agent drawing any part of the app reads [Maritime Command](../contracts/design-system/maritime-command.md) first, and the shared component spec second.**
+The owner chose it on 7 Dec 2026 and dropped every earlier design ruling for this app, so the older pages under `contracts/design-system/` bind Classic, not this crate.
+Until the Studio Job lands the component spec, the second stop is `crates/armada-mac/design/armada-ui-handoff.html`.
+
 ## Rust and the look
 
 **[Rust practices](rust.md) binds here as everywhere.**
