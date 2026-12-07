@@ -2812,7 +2812,7 @@ The IDs differ, so a Bridge and a Fleet either side of this change refuse one an
 
 Since 6 Dec 2026.
 `crates/ipc/src/event.rs`, `crates/api/src/stream.rs`, `crates/fleet/src/scoping.rs`.
-**One type and one refusal**: `EventReach` (`Machine`, `Manifest`, `Unsaid`), read by `Event::reach`, and 422 `fleet.unacceptable_proposal` for a door call that names no Manifest.
+**One type and one refusal**: `EventReach` (`Machine`, `Manifest`, `Session`, `Unsaid`), read by `Event::reach`, and 422 `fleet.unacceptable_proposal` for a door call that names no Manifest.
 The protocol ID moves with `crates/ipc/src`, and there is no number to take.
 
 A count scoped to one repository keeps the events about its Manifest and the machine's, and leaves out the rest.
@@ -2826,10 +2826,14 @@ A kind whose `manifest_id` is optional is left out where it is absent.
 | Its Manifest, inside the record | `review_run.changed` (`run`), `review_walk.changed` (`walk`), `timeline.appended` (`event`) |
 | The machine's, counted for every repository | `mods.changed`, `settings.changed`, `vitals.changed`, `plan_usage.changed`, `model_downshift.changed`, `kit.changed`, `home_layout.changed`, `agent_sign_in.changed`, `harness_setup.changed` |
 | Every repository's, whole | `repositories.changed`, `merge_lines.changed`, `merge_line_view.changed`, `write_clashes.changed`, `preview_offers.changed`, `build_notes.changed`, `calls.changed`, `autopilot.decisions_changed`, `projects.changed`, `queued.changed`, `bug_reports.changed`, `fleet_asks.changed` |
-| One Job's, named by `session_id` alone | `session.aside`, `session.story`, `session.row`, `session.subagent`, `session.removed`, `session.for_you`, `job_map.changed`, `graphs.changed`, `terminal.opened`, `terminal.exited`, `terminal.shown`, `browser.request`, `browser.ask_answered`, `watches.changed`, `job_lifecycles.changed`, `job_thread.tail`, `job_thread.changed`, `note.claimed` |
+| One Job's, named by `session_id` alone, counted for the Manifest its `session.changed` names | `session.aside`, `session.story`, `session.row`, `session.subagent`, `session.removed`, `session.for_you`, `job_map.changed`, `graphs.changed`, `terminal.opened`, `terminal.exited`, `terminal.shown`, `browser.request`, `browser.ask_answered`, `watches.changed`, `job_lifecycles.changed`, `job_thread.tail`, `job_thread.changed`, `note.claimed` |
 | A repository's, named by a path or a project | `manifest.reread` (`path`), `checkout_run.finished`, `review_lists.changed` (`project`), `librarian.step` (`project`) |
 
-The last three rows are left out of every scoped count. A count without `manifest_id`, which is Bridge's, counts every kind.
+The Broadcaster keeps each Job's Manifest from its last `session.changed`, and reads it when it counts, so a Job's events from before its first `session.changed` since Fleet started are counted once that arrives.
+A Job with no `session.changed` since Fleet started is counted for no repository.
+`armada-fm4j`.
+The "every repository's" and "named by a path or a project" rows are left out of every scoped count.
+A count without `manifest_id`, which is Bridge's, counts every kind.
 
 The door refuses a handshake or a call that names no Manifest, where it had answered inside the first repository served.
 The refusal says the door was called without `?manifest_id=`, names the Manifests served, and points a root with no `armada.yml` at `?without_manifest=true`.
