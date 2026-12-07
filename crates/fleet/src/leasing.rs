@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use adapter_traits::{
-    SlotChange, SlotHeld, SlotPool, SlotReading, SlotRefused,
+    SlotChange, SlotHeld, SlotPool, SlotReading, SlotRefused, SlotTrim,
 };
 use api::Refusal;
 use ipc::{ChangeSlotPool, ManifestId, SlotAct, SlotPoolChanged, WireError};
@@ -110,6 +110,12 @@ pub enum Reading {
 }
 
 impl Fleet {
+    /// The served repository's pool, its releases trimming slot builds as settings.json says now.
+    pub fn slot_pool(&self, served: &Served) -> SlotPool {
+        let trim = self.slot_trim();
+        pool_of(served).trimming(SlotTrim { older_than: trim.older_than, ceiling_bytes: trim.ceiling_bytes })
+    }
+
     /// Every served repository's pool, slot by slot: what Bridge's Cleanup
     /// draws, read the way `armada worktree --status` reads it.
     pub async fn pool_slots(&self, how: Reading) -> Vec<PoolSlot> {
@@ -124,7 +130,7 @@ impl Fleet {
         let mut slots = Vec::new();
         for served in self.repositories().hosted() {
             let manifest = served.manifest().id().as_str().to_string();
-            let pool = pool_of(&served);
+            let pool = self.slot_pool(&served);
             for mut reading in self.pool_read(pool.clone(), how).await {
                 let stranded = reading.work.take();
                 let session = match &reading.held {
@@ -254,7 +260,7 @@ impl Fleet {
         };
         let slot = self
             .vcs()
-            .change_slot_pool(&pool_of(&served), change)
+            .change_slot_pool(&self.slot_pool(&served), change)
             .map_err(|why| match why {
                 SlotRefused::NoSuchSlot(n) => {
                     Refusal::Unacceptable(raised(NO_SUCH_SLOT, format!("no slot-{n}")))

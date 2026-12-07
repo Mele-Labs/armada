@@ -11,7 +11,7 @@ use ipc::{ChangeSlotPool, ManifestId, SlotPoolChanged, SlotReleased, WireError};
 
 use crate::daemon::Fleet;
 use crate::leasing::{
-    pool_of, NO_SUCH_SLOT, SLOT_BUSY, SLOT_HOLDER_CHANGED, SLOT_HOLDER_UNNAMED, SLOT_NOT_PARKABLE,
+    NO_SUCH_SLOT, SLOT_BUSY, SLOT_HOLDER_CHANGED, SLOT_HOLDER_UNNAMED, SLOT_NOT_PARKABLE,
 };
 use crate::repositories::Served;
 
@@ -39,7 +39,7 @@ impl Fleet {
         };
         let parked = self
             .vcs()
-            .release_session_slot(&pool_of(served), slot, holder)
+            .release_session_slot(&self.slot_pool(served), slot, holder)
             .map_err(|why| self.slot_park_refusal(why))?;
         Ok(released_answer(served, slot, parked))
     }

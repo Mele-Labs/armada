@@ -16,7 +16,7 @@ use ipc::{ChangeSlotPool, ManifestId, SessionRow, SessionTurn, SlotAct, SlotPool
 use store::{Holder, KeptHosting};
 
 use crate::daemon::Fleet;
-use crate::leasing::{pool_of, SLOT_SESSION_WORKING, SLOT_UNCOMMITTED};
+use crate::leasing::{SLOT_SESSION_WORKING, SLOT_UNCOMMITTED};
 use crate::repositories::Served;
 use crate::saving::released_answer;
 
@@ -64,7 +64,7 @@ impl Fleet {
         refuse_uncommitted: bool,
     ) -> Result<SlotPoolChanged, Refusal> {
         let id = hosting.session_id.clone();
-        let pool = pool_of(served);
+        let pool = self.slot_pool(served);
         let standing = {
             let (vcs, pool, id) = (Arc::clone(self.vcs()), pool.clone(), id.clone());
             tokio::task::spawn_blocking(move || vcs.slot_standing(&pool, slot, &id))

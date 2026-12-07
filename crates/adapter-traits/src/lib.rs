@@ -147,7 +147,7 @@ pub use setup::{
 pub use slots::{
     BranchKept, CommitHome, RescueRefused, ReviewBay, SlotAfterMerge, SlotChange, SlotCommit,
     SlotHeld, SlotKept, SlotLeased, SlotParkRefused, SlotParked, SlotPool, SlotReading,
-    SlotRefused, SlotRescue, SlotRescued, SlotStanding, StrandedWork, WorkShown,
+    SlotRefused, SlotTrim, SlotRescue, SlotRescued, SlotStanding, StrandedWork, WorkShown,
 };
 pub use under_review::{
     FailureWeight, FromOutside, InlineContext, PullRequestDiff, Remark, ReviewVerdict, ReviewedBy,

@@ -228,7 +228,7 @@ impl Fleet {
         served: &Served,
         hosting: &KeptHosting,
     ) -> Vec<String> {
-        let pool = crate::leasing::pool_of(served);
+        let pool = self.slot_pool(served);
         let (vcs, session) = (Arc::clone(self.vcs()), id.to_string());
         let mut branches: Vec<String> = hosting.lease_branch.clone().into_iter().collect();
         branches.extend(self.pull_branches_of(id, &hosting.manifest_id).await);
@@ -264,7 +264,7 @@ impl Fleet {
         served: &Served,
         own: Option<u32>,
     ) -> Vec<(u32, SlotParkRefused)> {
-        let pool = crate::leasing::pool_of(served);
+        let pool = self.slot_pool(served);
         let root = served.root().to_string();
         let session = id.to_string();
         let slots = {
@@ -308,7 +308,7 @@ impl Fleet {
     /// close parks it, and its ledger rows given back once the pool lets go.
     /// Run where the pool is reconciled, so nothing needs a timer.
     pub async fn freed_from_ended_sessions(&self, served: &Served) {
-        let pool = crate::leasing::pool_of(served);
+        let pool = self.slot_pool(served);
         let vcs = Arc::clone(self.vcs());
         let held: Vec<(u32, String)> = {
             let pool = pool.clone();

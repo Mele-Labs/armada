@@ -364,7 +364,7 @@ impl Fleet {
         let millis = self.now().epoch_millis().unwrap_or_default();
         let holder = format!("test-map-{millis}");
         let spec = WorktreeSpec::for_job(served.root(), &holder).ok()?;
-        let pool = crate::leasing::pool_of(served);
+        let pool = self.slot_pool(served);
         let (vcs, taken_pool, taken_spec, taken_holder) =
             (Arc::clone(self.vcs()), pool.clone(), spec.clone(), holder.clone());
         let leased = tokio::task::spawn_blocking(move || vcs.lease_slot(&taken_pool, &taken_spec, &taken_holder))

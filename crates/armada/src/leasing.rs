@@ -23,9 +23,11 @@ const BASE_UNSTATED: &str = "main";
 /// The pool of the repository `within` belongs to, sized by its root Manifest:
 /// its `armada.yml` with Kit's copy laid over it, as `armada check` reads it. A
 /// repository with neither declares no pool. Its workspaces are not read, so
-/// one that will not load leaves leasing alone.
+/// one that will not load leaves leasing alone. A release trims the slot's build folders as
+/// settings.json says now.
 pub fn pool_of(within: &Path) -> Result<Pool, String> {
-    pool_over(within, crate::manifests::kit_copy)
+    let trim = fleet::sweeping::slot_trim_of(&crate::settings::now_or_shipped());
+    pool_over(within, crate::manifests::kit_copy).map(|pool| pool.trimming(trim))
 }
 
 /// [`pool_of`], with `copy` finding Kit's copy of the root's `armada.yml`, or none.

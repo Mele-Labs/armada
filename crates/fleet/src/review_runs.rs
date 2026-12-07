@@ -595,7 +595,7 @@ impl Fleet {
             self.check_sets_kept_for_hand_run(&run).await;
         }
         let plan = Plan {
-            pool: crate::leasing::pool_of(&served),
+            pool: self.slot_pool(&served),
             label,
             asking,
             shape,
@@ -678,7 +678,7 @@ impl Fleet {
                 continue;
             }
             if let (Some(slot), Some(holder)) = (row.slot, row.holder.clone()) {
-                let (pool, vcs) = (crate::leasing::pool_of(served), Arc::clone(self.vcs()));
+                let (pool, vcs) = (self.slot_pool(served), Arc::clone(self.vcs()));
                 let _ = tokio::task::spawn_blocking(move || vcs.release_review_bay(&pool, slot, &holder)).await;
             }
             run.state = ReviewRunState::Failed;
