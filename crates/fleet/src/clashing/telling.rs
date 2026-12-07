@@ -30,7 +30,13 @@ enum About {
     Main { base: String, landed: Option<String> },
 }
 
-/// A Session's message: the words are Fleet's, the reach is the other side's.
+/// Said after every clash: what git read, so a Job that checks its committed branch and finds it
+/// clean does not take the notice for a false one (armada-0nlu).
+const AS_THEY_STAND: &str = "Git read the worktrees as they stand, uncommitted changes included.";
+
+/// A Session's message: the words are Fleet's, the reach is the other side's. **A conflict, not
+/// "the same lines"**: `git merge-tree` also conflicts on adjacent lines, a delete against an edit
+/// and two adds of one path.
 fn session_says(about: &About, paths: &[String]) -> String {
     match about {
         About::Peer(Peer::Session { address, branch, .. }) => {
@@ -38,14 +44,14 @@ fn session_says(about: &About, paths: &[String]) -> String {
                 Some(branch) => format!("branch {branch} (Job {address})"),
                 None => format!("Job {address}"),
             };
-            format!("Git says your changes and {with} write the same lines of {}.", listed(paths))
+            format!("Git finds a conflict in {} between your changes and {with}. {AS_THEY_STAND}", listed(paths))
         }
         About::Main { base, landed } => {
             let landed = landed
                 .as_ref()
                 .map(|landed| format!(", landed in {landed}"))
                 .unwrap_or_default();
-            format!("Git says {base} and your changes write the same lines of {}{landed}.", listed(paths))
+            format!("Git finds a conflict in {} between your changes and {base}{landed}. {AS_THEY_STAND}", listed(paths))
         }
     }
 }
