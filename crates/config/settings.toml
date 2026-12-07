@@ -123,9 +123,11 @@ lifetime = "Live"
 merge_strategy = "n/a — single layer"
 peer_polarity = "n/a — single layer"
 owner = "Fleet"
-read_by = "fleet"
+read_by = "armada, fleet"
 notes = """
 **Enforced per Job, on its own volume.** `admit_next` and the Board's `waiting_on_resources` both fold `Fleet::room_for` (the bound and memory) with `Fleet::volume_is_short`, which reads free space under the Job's own repository root, where its worktree is cut. A short volume holds back only the Jobs on it (#987). `get_capacity` still reads the one volume Fleet watches (#1025).
+
+**A running Job's lease is held to it too.** `armada worktree lease` reads free space under the repository root and refuses a slot under the floor, naming both and what to give back, since a slot leased clones a warm build and builds in it. On 6 Dec 2026 one Job's leases took the disk to 120 MB with nothing refused (armada-vbrq).
 
 **Bytes, and not a share, which is why it is its own row.** The row above is a percentage and a percentage cannot carry this: a tenth of a 4 TB volume reserves 400 GB against a worktree that needs three, and a tenth of a 60 GB volume leaves less than one build. What a Job costs in disk is absolute — a cut worktree plus its build output — so it is held against a number of gigabytes.
 
