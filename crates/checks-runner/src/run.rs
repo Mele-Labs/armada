@@ -69,6 +69,10 @@ pub struct Output {
     pub truncated: bool,
 }
 
+/// What Fleet sets on each process it starts, so its sweep can find the ones a gone Fleet left.
+/// `fleet::orphans` reads it under this name.
+pub const FLEETS_MARK: &str = "ARMADA_SPAWNED_BY";
+
 /// One Check, run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Attempt {
@@ -241,6 +245,11 @@ pub async fn run_words<S: std::future::Future<Output = Stop>>(
     spawning
         .args(&args)
         .current_dir(worktree);
+    // The group leads itself and is this process's to end, so it must not carry the orphan sweep's
+    // mark it inherited: a Job's shell keeps the mark of whatever started its agent, and once that
+    // is gone Fleet's sweep ended every Check the shell ran within a minute (armada-v02c). Before
+    // the caller's own, so a watch Fleet runs keeps the mark it passes.
+    spawning.env_remove(FLEETS_MARK);
     // Before the caller's own, so a Job's environment can still say otherwise.
     if let Some(flags) = crate::offered() {
         spawning.env("MAKEFLAGS", flags);

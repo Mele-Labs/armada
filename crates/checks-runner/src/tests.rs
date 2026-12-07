@@ -610,3 +610,27 @@ async fn the_cpu_time_across_a_run_counts_what_its_child_spent() {
     let after = crate::run::children_cpu().expect("readable");
     assert!(after > before, "the child's time is counted once it is waited for: {before:?} then {after:?}");
 }
+
+/// A Check run from a Job's shell leads a group of its own and must not carry the mark that shell
+/// inherited: Fleet's orphan sweep ends a self-led group whose mark names a process that is gone.
+/// A mark the caller passes, as a watch Fleet runs does, is kept.
+#[tokio::test]
+async fn a_check_drops_the_orphan_mark_it_inherited_and_keeps_one_it_is_given() {
+    std::env::set_var(crate::FLEETS_MARK, "1:gone");
+    let inherited = attempt("/bin/sh -c 'echo x${ARMADA_SPAWNED_BY}x'", Duration::from_secs(60)).await;
+    let dir = scratch("marked");
+    std::fs::create_dir_all(&dir).expect("a directory to run in");
+    let given = crate::run::run_writing_with_env(
+        "/bin/sh -c 'echo x${ARMADA_SPAWNED_BY}x'",
+        &dir,
+        Duration::from_secs(60),
+        None,
+        &[(crate::FLEETS_MARK.to_string(), "2:fleet".to_string())],
+    )
+    .await;
+    let _ = std::fs::remove_dir_all(&dir);
+    std::env::remove_var(crate::FLEETS_MARK);
+
+    assert_eq!(inherited.output.stdout, "xx\n", "the Check's group carried the mark its shell inherited");
+    assert_eq!(given.output.stdout, "x2:fleetx\n");
+}
