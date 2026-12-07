@@ -8,6 +8,7 @@ publish = false
 workspace = true
 
 [dependencies]
+ipc = { path = "../../../ipc" }
 gpui = { package = "gpui-pre", version = "=0.3.11" }
 gpui-base = "=0.9.0"
 serde = { version = "1", features = ["derive"] }

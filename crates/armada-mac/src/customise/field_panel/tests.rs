@@ -55,7 +55,7 @@ fn fields_of(role: Role, name: &str, cx: &mut VisualTestContext) {
 }
 
 fn layout_in_force(dir: &std::path::Path) -> Value {
-    let file: Value = serde_json::from_str(&std::fs::read_to_string(dir.join(LAYOUTS_FILE)).expect("layout.json is written")).expect("it reads");
+    let file: Value = ipc::decode("layouts", &std::fs::read(dir.join(LAYOUTS_FILE)).expect("layout.json is written")).expect("it reads");
     file["layouts"].as_array().and_then(|all| all.iter().find(|one| one["name"] == file["current"]).cloned()).expect("the layout in force")
 }
 
@@ -94,7 +94,7 @@ fn fields_a_hand_patch_to_layout_json_is_taken_in_without_a_build(cx: &mut TestA
     customise.update(cx, |this, cx| this.set_field("ready.looks_good", "key", json!("s"), cx));
     cx.run_until_parked();
     let path = dir.join(LAYOUTS_FILE);
-    let mut file: Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("layout.json is written")).expect("it reads");
+    let mut file: Value = ipc::decode("layouts", &std::fs::read(&path).expect("layout.json is written")).expect("it reads");
     let current = file["current"].clone();
     for layout in file["layouts"].as_array_mut().expect("layouts") {
         if layout["name"] == current {

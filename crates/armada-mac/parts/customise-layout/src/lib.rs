@@ -50,7 +50,7 @@ pub struct Layouts {
 
 impl Layouts {
     pub fn shipped() -> Layouts {
-        serde_json::from_str(SHIPPED).expect("layout.json is the shape Layouts reads")
+        ipc::decode("shipped layouts", SHIPPED.as_bytes()).expect("layout.json is the shape Layouts reads")
     }
 
     pub fn current(&self) -> &Layout {
@@ -233,7 +233,7 @@ mod tests {
     fn a_layout_written_reads_back_the_same() {
         let layouts = Layouts::shipped();
         let text = serde_json::to_string_pretty(&layouts).expect("the layouts are written");
-        let read: Layouts = serde_json::from_str(&text).expect("the layouts read back");
+        let read: Layouts = ipc::decode("layouts", text.as_bytes()).expect("the layouts read back");
         assert_eq!(read, layouts);
     }
 
@@ -241,7 +241,7 @@ mod tests {
     fn a_hand_edit_that_breaks_the_tree_is_refused_with_its_line() {
         let broken = SHIPPED.replacen("180.0,\n          140.0", "180.0", 1);
         assert_ne!(broken, SHIPPED);
-        let why = serde_json::from_str::<Layouts>(&broken).expect_err("a split short of a size is refused").to_string();
+        let why = ipc::decode::<Layouts>("layouts", broken.as_bytes()).expect_err("a split short of a size is refused").to_string();
         assert!(why.contains("one size for each place") && why.contains("line"), "{why}");
     }
 

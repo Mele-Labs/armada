@@ -133,7 +133,7 @@ impl Store {
     pub fn parts(&self) -> Parts {
         Parts {
             layouts: read_file(&self.dir.join(LAYOUTS_FILE), |text| {
-                let layouts: Layouts = serde_json::from_str(text).map_err(|why| why.to_string())?;
+                let layouts: Layouts = ipc::decode("layouts", text.as_bytes()).map_err(|why| why.to_string())?;
                 if layouts.layouts.is_empty() {
                     return Err(format!("{LAYOUTS_FILE} holds no layout"));
                 }

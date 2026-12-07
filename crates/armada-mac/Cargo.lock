@@ -223,6 +223,7 @@ version = "0.0.0"
 dependencies = [
  "gpui-base",
  "gpui-pre",
+ "ipc",
  "serde",
  "serde_json",
 ]
