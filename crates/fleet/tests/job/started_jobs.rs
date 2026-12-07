@@ -1119,6 +1119,36 @@ async fn a_job_outside_the_tree_is_refused_start_stop_set_answer_and_approve() {
     assert!(rig.record(&second).await.answers.is_empty());
 }
 
+/// 6 Dec 2026 (armada-2xys): a started Job asked a question, which waits on the Job above it first, and ended its turn.
+/// Fleet read it as having asked nothing, owed it a word and marked it Stopped while its question waited.
+#[tokio::test]
+async fn a_job_whose_only_ask_waits_on_the_job_above_is_never_read_as_stopped() {
+    let rig = placing_rig();
+    let _parent = rig.an_agent().await;
+    let child = rig.started("Child").await;
+    let index = rig.begun(&child).await;
+    let which = WaitingInput { id: "which".into(), text: "Settle which?".into(), act: None, options: Vec::new(), approves: false, steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None };
+    rig.fleet.waiting_for(None, SetWaitingFor { session_id: Some(child.clone()), items: vec![which] }).await.expect("raised");
+    assert_eq!(rig.held_above(&child).await, ["which"], "the question waits on the Job above");
+    rig.stand_in.finishes(index, "Asked the Job above.");
+    eventually(|| async { rig.record(&child).await.hosted.expect("hosted").turn == SessionTurn::Idle }).await;
+    let long_ago = fleet::clock::rfc3339_utc(rig.fleet.now().epoch_millis().unwrap() - 120_000);
+    {
+        let mut store = rig.fleet.store().lock().await;
+        let mut row = store.session(child.as_str()).unwrap().expect("a row");
+        row.last_turn_at = Some(long_ago.clone());
+        store.keep_session(&row).unwrap();
+    }
+
+    let row = rig.record(&child).await;
+    assert!(row.stop_told_by.is_none(), "its question waits: no word is owed");
+    rig.fleet.hosts().stops_owed().noted(child.as_str(), Some((&long_ago, 0)));
+    rig.fleet.stops_told().await;
+    let nudged = rig.rows(&child).await.iter().filter(|row| matches!(row, SessionRow::Message { notice: Some(word), .. } if word == "stop_nudge")).count();
+    assert_eq!(nudged, 0, "never nudged");
+    assert!(rig.record(&child).await.stopped.is_none(), "never Stopped");
+}
+
 #[tokio::test]
 async fn what_a_job_below_asks_waits_on_the_job_above_and_never_reaches_his_needs_you_until_it_is_passed_up() {
     let (rig, _top, _children, grandchild, _great) = a_tree().await;

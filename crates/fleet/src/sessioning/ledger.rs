@@ -526,7 +526,12 @@ impl Fleet {
                 record.standing = Some(resting);
             }
         }
-        let between = live && at_rest(record.standing) && record.waiting_for.is_empty();
+        // An ask held for the Job above, or for the first mate, is an ask: it waits there before it reaches him (armada-2xys).
+        let between = live
+            && at_rest(record.standing)
+            && record.waiting_for.is_empty()
+            && record.with_parent.is_empty()
+            && record.with_first_mate.is_empty();
         let excused = !between
             // A project's first mate rests between events by design: its idle turn is its work, never a stop.
             || record.operator
