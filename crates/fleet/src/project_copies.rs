@@ -612,6 +612,10 @@ impl Fleet {
             match next.act {
                 Waiting::Project(act) => {
                     let merging = matches!(act, ProjectAct::Absorb { .. }).then(|| act.clone());
+                    let giving_into = match &act {
+                        ProjectAct::GiveUp { into, .. } => Some(into.clone()),
+                        _ => None,
+                    };
                     match self.send_project_act(&mac, &ProjectActFromMac { act, at: Some(next.at) }).await {
                         Ok(Sent::Answered(answer)) => {
                             last = Some(answer.projects);
@@ -619,6 +623,14 @@ impl Fleet {
                             if let Some(act) = merging {
                                 self.merge_finished(&mac, &act).await;
                             }
+                        }
+                        // A Mac woken before the copy of the kept project reached it gives nothing up yet, and this
+                        // Mac took its tasks at the press: the give-up waits for the copy, never dropped (armada-54kf).
+                        Ok(Sent::Refused(refusal))
+                            if refusal.error().code == crate::project_merging::KEPT_NOT_HELD
+                                && giving_into.as_deref().is_some_and(|into| self.project_shared(into)) =>
+                        {
+                            break;
                         }
                         Ok(Sent::Refused(refusal)) => {
                             let said = Envelope::new(self.now(), Level::Warn, Component::Fleet, self.run().clone(), "a queued edit was refused by the Mac that holds its project, and dropped")
