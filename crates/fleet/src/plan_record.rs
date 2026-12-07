@@ -432,7 +432,7 @@ fn claimed(tasks: &[String], items: &[String]) -> Vec<Option<usize>> {
 
 /// Whether `path` is one of `paths` or lies under it. A group that names none is scoped to the whole
 /// repository.
-fn under(paths: &[String], path: &str) -> bool {
+pub(crate) fn under(paths: &[String], path: &str) -> bool {
     paths.is_empty() || paths.iter().any(|one| path == one || path.strip_prefix(one.as_str()).is_some_and(|rest| rest.starts_with('/')))
 }
 

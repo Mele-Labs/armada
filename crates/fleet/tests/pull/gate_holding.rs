@@ -94,7 +94,7 @@ async fn red_checks_tell_the_agent_what_failed_and_what_was_red_on_main() {
     let id = with_gates(&rig, &[("Build it", PlanGate::ChecksGreen)]).await;
     let names = |of: &[&str]| of.iter().map(|name| name.to_string()).collect::<Vec<_>>();
     let ended = Ended::Failed { failed: names(&["tests::a", "tests::b", "tests::c"]), red_at_base: names(&["tests::a"]) };
-    rig.fleet.gate_checked(id.as_str(), SHA, ended).await;
+    rig.fleet.gate_checked(id.as_str(), SHA, &["crates/fleet/src/one.rs".to_string()], ended).await;
     eventually(|| async { told(&rig, "Checks failed at 1b500c4: tests::b, tests::c. Already red on main: tests::a.") == 1 }).await;
 }
 

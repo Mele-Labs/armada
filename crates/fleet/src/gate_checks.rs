@@ -233,16 +233,21 @@ fn open_group(store: &Store, id: &str) -> Option<String> {
     plan.groups.into_iter().find(|group| group.gate.as_deref() == Some(CHECKS_GREEN) && group.closed.is_none()).map(|group| group.id)
 }
 
-/// The first open `checks_green` group whose work has begun: an edit was seen under its paths, or a task of
-/// it is in progress or done. **A green run closes no group before that**, or one commit settles every gate
-/// of the plan at once (bug armada-4v5z).
-fn worked_group(store: &Store, id: &str) -> Option<String> {
+/// The first open `checks_green` group whose work has begun, an edit seen under its paths or a task of it in
+/// progress or done, and that the commit's `changed` paths reach. **A green run closes no group before that**,
+/// or one commit settles every gate of the plan at once (bug armada-4v5z), and no green commit closes a group
+/// it holds none of the work of, such as another Job's branch or a merge from main (bug armada-263j).
+fn worked_group(store: &Store, id: &str, changed: &[String]) -> Option<String> {
     let plan = store.session_plan(id).ok()??;
     let begun = |group: &store::KeptPlanGroup| {
         group.worked_at.is_some()
             || group.tasks.iter().any(|task| matches!(crate::plan_record::status(task), Some("in_progress" | "completed")))
     };
-    plan.groups.into_iter().find(|group| group.gate.as_deref() == Some(CHECKS_GREEN) && group.closed.is_none() && begun(group)).map(|group| group.id)
+    let holds = |group: &store::KeptPlanGroup| changed.iter().any(|path| crate::plan_record::under(&group.paths, path));
+    plan.groups
+        .into_iter()
+        .find(|group| group.gate.as_deref() == Some(CHECKS_GREEN) && group.closed.is_none() && begun(group) && holds(group))
+        .map(|group| group.id)
 }
 
 impl Fleet {
@@ -294,7 +299,7 @@ impl Fleet {
         };
         let _place = self.room_asking(Asking::GateChecked).place().await;
         if !check.covers(&changed) {
-            return self.gate_checked(&asked.job, &sha, Ended::NoTestTouched).await;
+            return self.gate_checked(&asked.job, &sha, &changed, Ended::NoTestTouched).await;
         }
         let root = PathBuf::from(served.root());
         let dir = served.manifest().dir().to_string();
@@ -311,7 +316,7 @@ impl Fleet {
             _ => Vec::new(),
         };
         let command = match checks_runner::touched_run_with(&manifest_dir, check.one_test(), check.narrow(), &changed, &from_map) {
-            TouchedRun::None => return self.gate_checked(&asked.job, &sha, Ended::NoTestTouched).await,
+            TouchedRun::None => return self.gate_checked(&asked.job, &sha, &changed, Ended::NoTestTouched).await,
             TouchedRun::NotApplicable => return said(format!("the {TEST_CHECK} Check cannot run a test by name")),
             TouchedRun::Tests { command, .. } => command,
         };
@@ -320,7 +325,7 @@ impl Fleet {
         }
         let attempt = self.gate_command_ran(check, &command, &manifest_dir).await;
         if attempt.exit == Exit::Code(0) {
-            return self.gate_checked(&asked.job, &sha, Ended::Passed).await;
+            return self.gate_checked(&asked.job, &sha, &changed, Ended::Passed).await;
         }
         let ended = match ended_of(&attempt) {
             Ended::Failed { failed, .. } => {
@@ -329,7 +334,7 @@ impl Fleet {
             }
             other => other,
         };
-        self.gate_checked(&asked.job, &sha, ended).await;
+        self.gate_checked(&asked.job, &sha, &changed, ended).await;
     }
 
     /// Which of `failed` fail at `base` too: the base's answers kept, and only the tests it has not been
@@ -386,9 +391,10 @@ impl Fleet {
         }
     }
 
-    /// A run at `sha` ended. Closes the first open `checks_green` gate where the verdict is green and
-    /// keeps the run as red where it is not. Nothing is kept for a Job whose gate has closed.
-    pub async fn gate_checked(self: &Arc<Self>, id: &str, sha: &str, ended: Ended) {
+    /// A run at `sha`, which changed `changed` since the base, ended. Closes the first open `checks_green`
+    /// gate of a group those paths reach where the verdict is green, and keeps the run as red where it is
+    /// not. Nothing is kept for a Job whose gate has closed.
+    pub async fn gate_checked(self: &Arc<Self>, id: &str, sha: &str, changed: &[String], ended: Ended) {
         let sha7 = short(sha);
         let now = self.timeline().now();
         let mut closed = None;
@@ -398,7 +404,7 @@ impl Fleet {
             if open_group(&store, id).is_none() {
                 return;
             }
-            let worked = worked_group(&store, id);
+            let worked = worked_group(&store, id, changed);
             match (verdict(&sha7, &ended), worked) {
                 // Green with no group worked closes nothing, and the run's state goes.
                 (Verdict::Green { .. }, None) => store.clear_session_gate_checks(id).is_ok(),
