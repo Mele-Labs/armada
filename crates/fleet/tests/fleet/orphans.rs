@@ -136,6 +136,8 @@ async fn a_drone_of_this_fleet_is_left_alone() {
 async fn a_process_nothing_marked_is_left_alone() {
     let child = tokio::process::Command::new(node())
         .args(["-e", HOLDS_FOR_A_MINUTE])
+        // A Fleet that runs this test marks it, so the child would inherit a mark it was never given.
+        .env_remove("ARMADA_SPAWNED_BY")
         .process_group(0)
         .stdout(std::process::Stdio::piped())
         .spawn()
