@@ -327,6 +327,36 @@ impl Store {
             .map_err(database("renaming a project"))
     }
 
+    /// The fields of project `id` edited here since `edited`, which a replayed edit leaves as they are. None for the person's own.
+    pub fn project_fields_newer(&self, id: &str, edited: Edited) -> Result<Vec<String>, WriteError> {
+        if edited.guarded() == 0 {
+            return Ok(Vec::new());
+        }
+        let doing = "reading when a project's fields were edited";
+        let mut statement =
+            self.conn.prepare("SELECT field FROM project_field_edits WHERE project_id = ?1 AND at > ?2").map_err(database(doing))?;
+        let fields = statement
+            .query_map(params![id, edited.at()], |row| row.get(0))
+            .and_then(|rows| rows.collect::<Result<Vec<String>, _>>())
+            .map_err(database(doing))?;
+        Ok(fields)
+    }
+
+    /// Stamp `fields` of project `id` edited `edited`. A stamp never goes back.
+    pub fn stamp_project_fields(&mut self, id: &str, fields: &[&str], edited: Edited) -> Result<(), WriteError> {
+        let doing = "stamping a project's edited fields";
+        for field in fields {
+            self.conn
+                .execute(
+                    "INSERT INTO project_field_edits (project_id, field, at) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (project_id, field) DO UPDATE SET at = MAX(at, excluded.at)",
+                    params![id, field, edited.at()],
+                )
+                .map_err(database(doing))?;
+        }
+        Ok(())
+    }
+
     /// Drop a project and its rows. Whether he had one by that id.
     pub fn delete_project(&mut self, id: &str) -> Result<bool, WriteError> {
         let doing = "deleting a project";
@@ -337,6 +367,7 @@ impl Store {
             Self::idea_records_dropped(&tx, &rows)?;
             tx.execute("DELETE FROM project_pages WHERE kind = 'note' AND project = ?1", params![id]).map_err(database(doing))?;
             tx.execute("DELETE FROM project_places WHERE project_id = ?1", params![id]).map_err(database(doing))?;
+            tx.execute("DELETE FROM project_field_edits WHERE project_id = ?1", params![id]).map_err(database(doing))?;
             tx.execute(
                 "DELETE FROM project_task_issues WHERE task_id IN (SELECT id FROM project_rows WHERE project_id = ?1)",
                 params![id],

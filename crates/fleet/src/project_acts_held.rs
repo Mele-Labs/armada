@@ -34,7 +34,7 @@ impl Fleet {
             ProjectAct::RemoveProjectRow { row } => Projects::remove_project_row(self, row).await,
             ProjectAct::Absorb { kept, gone, from_gone } => self.absorb_run(&kept, gone, &from_gone).await,
             ProjectAct::GiveUp { gone, into, absorbed } => self.give_up_run(&gone, &into, &absorbed, None).await,
-            ProjectAct::EditProject { project, edit } => Projects::edit_project(self, project, edit).await,
+            ProjectAct::EditProject { project, edit } => self.edit_project_edited(project, edit, edited).await,
             ProjectAct::DeleteProject { project } => Projects::delete_project(self, project).await,
             ProjectAct::SaveFirstMate { project, contract } => self.first_mate_saved_from_mac(project, *contract, sent.at).await,
             ProjectAct::MoveIdea { row, to } => self.idea_move_run(row, to, edited).await,

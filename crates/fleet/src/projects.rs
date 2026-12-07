@@ -28,6 +28,13 @@ use crate::project_ideas::by_person;
 use crate::run_memory::{cloud, place_of};
 use crate::tracking::{HELD_FOR, NO_SUCH_ISSUE};
 
+/// A project's fields as [`Store::stamp_project_fields`] names them.
+const NAME: &str = "name";
+const MEMBERS: &str = "members";
+const VALUES: &str = "values";
+const SHARED: &str = "shared";
+const PLACE: &str = "place";
+
 /// He has no project by that id. A 404.
 pub const NO_SUCH_PROJECT: &str = "fleet.no_such_project";
 /// There is no row by that id. A 404.
@@ -748,6 +755,78 @@ impl Fleet {
         self.project_stored(&grown).await?;
         Ok(true)
     }
+
+    /// `edit_project`, each field it changes stamped `when`. **A replayed edit leaves a field edited here since**, as a
+    /// task's fields are left (armada-1qmm): his rename here outlives an older one another Mac queued while this one slept.
+    pub async fn edit_project_edited(&self, project: String, mut edit: EditProject, when: Edited) -> Result<ipc::Projects, Refusal> {
+        if let Some(mac) = self.copy_of_project(Some(&project)).await? {
+            return self.act_on_copy(&mac, ProjectAct::EditProject { project, edit }).await;
+        }
+        {
+            let kept = self.store().lock().await.projects().map_err(|why| self.ledger_fault(why))?;
+            self.project_in(&kept, &project)?;
+        }
+        let newer = self.store().lock().await.project_fields_newer(&project, when).map_err(|why| self.ledger_fault(why))?;
+        let left = |field: &str| newer.iter().any(|one| one == field);
+        if left(NAME) {
+            edit.name = None;
+        }
+        if left(MEMBERS) {
+            edit.members = None;
+        }
+        if left(VALUES) {
+            edit.values = None;
+        }
+        if left(SHARED) {
+            edit.shared_with_macs = None;
+        }
+        if left(PLACE) {
+            edit.place = None;
+        }
+        let placed = edit.place.is_some();
+        let name = edit.name.as_deref().map(str::trim);
+        if name.is_some_and(str::is_empty) {
+            return Err(self.blank("a project needs a name"));
+        }
+        let held = self.project_read(&project)?;
+        let members = match &edit.members {
+            Some(members) => self.members_read(members)?,
+            None => held.members().to_vec(),
+        };
+        let edited = self.project_declared(&project, name.unwrap_or(held.name().as_str()), members)?;
+        let edited = edited
+            .with_values(match &edit.values {
+                Some(set) => self.values_read(set)?,
+                None => held.values().clone(),
+            })
+            .with_shared_with_macs(edit.shared_with_macs.unwrap_or(held.shared_with_macs()))
+            .with_store(held.store().cloned());
+        let chosen = match edit.place {
+            Some(place) => Some(self.project_place_chosen(&project, place.place, place.synced_folder, place.cloud).await?),
+            None => None,
+        };
+        let left = match &chosen {
+            Some(chosen) => self.project_relocated(&edited, chosen).await?,
+            None if edited != held => self.project_stored(&edited).await.map(|()| None)?,
+            None => None,
+        };
+        let changed: Vec<&str> = [
+            (NAME, edited.name() != held.name()),
+            (MEMBERS, edited.members() != held.members()),
+            (VALUES, edited.values() != held.values()),
+            (SHARED, edited.shared_with_macs() != held.shared_with_macs()),
+            (PLACE, placed),
+        ]
+        .into_iter()
+        .filter_map(|(field, changed)| changed.then_some(field))
+        .collect();
+        self.store().lock().await.stamp_project_fields(&project, &changed, when).map_err(|why| self.ledger_fault(why))?;
+        self.project_learned_standing(&project, edited.values()).await;
+        let named = edited.name().as_str().to_string();
+        let answered =
+            self.projects_written_reading(|store, _| store.rename_project(&project, &named).map(drop).map_err(|why| self.ledger_fault(why)), true).await?;
+        Ok(ipc::Projects { left_behind: left.into_iter().collect(), ..answered })
+    }
 }
 
 impl Projects for Fleet {
@@ -833,44 +912,7 @@ impl Projects for Fleet {
     }
 
     async fn edit_project(&self, project: String, edit: EditProject) -> Result<ipc::Projects, Refusal> {
-        if let Some(mac) = self.copy_of_project(Some(&project)).await? {
-            return self.act_on_copy(&mac, ProjectAct::EditProject { project, edit }).await;
-        }
-        {
-            let kept = self.store().lock().await.projects().map_err(|why| self.ledger_fault(why))?;
-            self.project_in(&kept, &project)?;
-        }
-        let name = edit.name.as_deref().map(str::trim);
-        if name.is_some_and(str::is_empty) {
-            return Err(self.blank("a project needs a name"));
-        }
-        let held = self.project_read(&project)?;
-        let members = match &edit.members {
-            Some(members) => self.members_read(members)?,
-            None => held.members().to_vec(),
-        };
-        let edited = self.project_declared(&project, name.unwrap_or(held.name().as_str()), members)?;
-        let edited = edited
-            .with_values(match &edit.values {
-                Some(set) => self.values_read(set)?,
-                None => held.values().clone(),
-            })
-            .with_shared_with_macs(edit.shared_with_macs.unwrap_or(held.shared_with_macs()))
-            .with_store(held.store().cloned());
-        let chosen = match edit.place {
-            Some(place) => Some(self.project_place_chosen(&project, place.place, place.synced_folder, place.cloud).await?),
-            None => None,
-        };
-        let left = match &chosen {
-            Some(chosen) => self.project_relocated(&edited, chosen).await?,
-            None if edited != held => self.project_stored(&edited).await.map(|()| None)?,
-            None => None,
-        };
-        self.project_learned_standing(&project, edited.values()).await;
-        let named = edited.name().as_str().to_string();
-        let answered =
-            self.projects_written_reading(|store, _| store.rename_project(&project, &named).map(drop).map_err(|why| self.ledger_fault(why)), true).await?;
-        Ok(ipc::Projects { left_behind: left.into_iter().collect(), ..answered })
+        self.edit_project_edited(project, edit, self.edited_now()).await
     }
 
     async fn get_values(&self, project: Option<String>, manifest_id: Option<ManifestId>) -> Result<ipc::ResolvedValues, Refusal> {

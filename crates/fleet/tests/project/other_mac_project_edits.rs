@@ -122,6 +122,28 @@ async fn the_mac_that_keeps_a_shared_project_runs_an_edit_and_a_delete_sent_from
 }
 
 #[tokio::test]
+async fn an_edit_queued_on_the_copy_leaves_each_field_edited_here_since_and_writes_the_rest() {
+    let rig = rig_placing(None);
+    let shop = project(&rig, "Shop").await;
+    shared(&rig, &shop, true).await;
+    let now = rig.fleet.now_ms();
+    assert!(now > 1, "the rig's clock is past the queued edit");
+    rig.fleet.edit_project(shop.clone(), EditProject { name: Some("Shop, kept".into()), ..EditProject::default() }).await.expect("renamed here");
+
+    // Made on the copy before the rename here, and heard only now: the name stays his later one, the values are new.
+    let queued = EditProject { name: Some("Shop floor".into()), values: Some(draft()), ..EditProject::default() };
+    rig.fleet.project_act_from_mac(ProjectActFromMac { act: ProjectAct::EditProject { project: shop.clone(), edit: queued.clone() }, at: Some(1) }).await.expect("made here");
+    let kept = listed(&rig).await.projects.into_iter().find(|one| one.id == shop).expect("kept");
+    assert_eq!((kept.name.as_str(), kept.values), ("Shop, kept", Some(draft())));
+
+    // One made after the rename here writes it.
+    let later = ProjectActFromMac { act: ProjectAct::EditProject { project: shop.clone(), edit: queued }, at: Some(now + 60_000) };
+    rig.fleet.project_act_from_mac(later).await.expect("made here");
+    let kept = listed(&rig).await.projects.into_iter().find(|one| one.id == shop).expect("kept");
+    assert_eq!(kept.name, "Shop floor");
+}
+
+#[tokio::test]
 async fn a_job_starts_in_a_copy_that_lists_its_repository_and_is_refused_by_one_that_does_not() {
     let rig = rig_placing(None);
     let member = ProjectMember { manifest_id: rig.manifest.clone(), folder: None };

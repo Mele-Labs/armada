@@ -164,6 +164,7 @@ A read of the copy, of its values, issues, claims or features, is answered on th
 
 > **Rule (13 Nov).** An edit made on a copy while the holding Mac is asleep shows on the copy at once and is sent when that Mac wakes, oldest first.
 > Where both Macs changed the same field of one task during the sleep (title, notes, state or place), the later edit wins on both, and he is never asked.
+> The project's own fields follow the same rule: its name, members, values and share switch, the values whole as one field (armada-1qmm).
 > Why: he chose that edits are never refused and he is never asked; a clash needs two edits to one field of one task within one sleep.
 
 ### Merging two projects of one name
