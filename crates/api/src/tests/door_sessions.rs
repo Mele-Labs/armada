@@ -256,3 +256,29 @@ async fn a_list_still_cut_says_how_to_ask_for_less() {
     assert!(said.contains("[cut at"), "{} bytes and not cut", said.len());
     assert!(said.contains("call this tool again with `q` or `state` set"), "{}", &said[said.len() - 400..]);
 }
+
+/// **A list still cut is read on through the same tool**, its parts joining into the whole, and
+/// no part sends the agent to a route it has no tool to reach (`armada-1527`).
+#[tokio::test]
+async fn a_list_still_cut_is_read_whole_in_parts_through_the_door() {
+    let (app, _) = a_fleet_of(700, 0, 1);
+    let (mut joined, mut from, mut total) = (String::new(), 0, 0);
+    loop {
+        let said = listed(&app, &format!(r#"{{"part_from":{from}}}"#)).await;
+        let (part, note) = said.rsplit_once("\n\n[").expect("every part says where it stands");
+        assert!(!note.contains("GET") && !note.contains("/sessions"), "the cut names a route: {note}");
+        joined.push_str(part);
+        let Some((_, rest)) = note.split_once("`part_from: ") else {
+            assert!(note.contains("the end of this answer"), "{note}");
+            break;
+        };
+        from = rest.split('`').next().expect("an offset").parse().expect("a number");
+        total = note.split(" of ").nth(1).and_then(|of| of.split(' ').next()).expect("a total").parse().expect("a number");
+    }
+    assert!(total > 2 * MOST_A_TOOL_MAY_ANSWER, "the list is {total} bytes, too short to need parts");
+    assert_eq!(joined.len(), total);
+    let _: serde::de::IgnoredAny = ipc::decode("the joined list", joined.as_bytes()).expect("the parts join into JSON");
+    for number in 0..700 {
+        assert!(joined.contains(&format!("\"session-{number}\"")), "session-{number} is missing");
+    }
+}

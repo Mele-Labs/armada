@@ -87,7 +87,7 @@ async fn a_checkout_level_with_origin_main_is_not_blocked() {
 async fn a_change_that_stashes_keeps_the_file_in_the_stash_and_fast_forwards_main() {
     let (_dir, _origin, checkout) = blocked_rig();
     let support = TempDir::new();
-    let asked = ChangeFleetBuild { build: BuildSource::Preview, adopt: false, clear: Some(ClearBlocked::Stash) };
+    let asked = ChangeFleetBuild { build: BuildSource::Preview, app: None, adopt: false, clear: Some(ClearBlocked::Stash) };
     Building::default().change(Some(&checkout), support.path(), &asked, &[], SystemTime::now()).await.expect("started");
     let stashed = git(&checkout, &["stash", "list"]);
     assert!(stashed.contains("armada: before updating main"), "{stashed}");
@@ -101,7 +101,7 @@ async fn a_change_that_stashes_keeps_the_file_in_the_stash_and_fast_forwards_mai
 async fn a_change_that_deletes_removes_the_file_and_fast_forwards_main() {
     let (_dir, _origin, checkout) = blocked_rig();
     let support = TempDir::new();
-    let asked = ChangeFleetBuild { build: BuildSource::Main, adopt: false, clear: Some(ClearBlocked::Delete) };
+    let asked = ChangeFleetBuild { build: BuildSource::Main, app: None, adopt: false, clear: Some(ClearBlocked::Delete) };
     Building::default().change(Some(&checkout), support.path(), &asked, &[], SystemTime::now()).await.expect("started");
     assert_eq!(git(&checkout, &["stash", "list"]), "");
     assert_eq!(git(&checkout, &["rev-parse", "main"]), git(&checkout, &["rev-parse", "origin/main"]));
@@ -115,7 +115,7 @@ async fn a_change_whose_pull_fails_starts_nothing() {
     let (dir, origin, checkout) = blocked_rig();
     fs::rename(&origin, dir.path().join("gone")).unwrap();
     let support = TempDir::new();
-    let asked = ChangeFleetBuild { build: BuildSource::Main, adopt: false, clear: Some(ClearBlocked::Delete) };
+    let asked = ChangeFleetBuild { build: BuildSource::Main, app: None, adopt: false, clear: Some(ClearBlocked::Delete) };
     let refused = Building::default().change(Some(&checkout), support.path(), &asked, &[], SystemTime::now()).await;
     assert!(matches!(&refused, Err(NotChanged::NotStarted(said)) if !said.is_empty()), "{refused:?}");
     assert!(!support.path().join("restart-build.status").exists());

@@ -117,7 +117,7 @@ async fn a_second_press_on_either_mac_is_refused_while_a_claim_stands_but_the_pr
     };
     let again = pair.pressed().await;
     busy(again.0, &again.1, "Studio, Refresh both again");
-    let preview = ipc::encode(&ipc::ChangeFleetBuild { build: BuildSource::Preview, adopt: false, clear: None }).expect("encodes");
+    let preview = ipc::encode(&ipc::ChangeFleetBuild { build: BuildSource::Preview, app: None, adopt: false, clear: None }).expect("encodes");
     let on_studio = post(&pair.studio, "/fleet/build/change", preview.clone()).await;
     busy(on_studio.0, &on_studio.1, "Studio, plain Refresh");
     let on_air = post(&pair.air, "/fleet/build/change", preview).await;

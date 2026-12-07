@@ -8,12 +8,12 @@
 use serde_json::{json, Value};
 
 use crate::door::{
-    answer, read, Answer, Answered, Asked, Shape, MOST_A_TOOL_MAY_ANSWER, REACHABLE,
+    answer, read, Answer, Answered, Asked, Parts, Shape, MOST_A_TOOL_MAY_ANSWER, REACHABLE,
 };
 
 /// The shapes a test drives: one read with a segment, one with a query, and
 /// one command.
-fn shapes() -> Vec<Shape> {
+pub(super) fn shapes() -> Vec<Shape> {
     vec![
         Shape {
             operation: "get_job",
@@ -42,7 +42,7 @@ fn shapes() -> Vec<Shape> {
     ]
 }
 
-fn call(name: &str, arguments: Value) -> Vec<u8> {
+pub(super) fn call(name: &str, arguments: Value) -> Vec<u8> {
     json!({
         "jsonrpc": "2.0",
         "id": 7,
@@ -222,10 +222,11 @@ fn the_handshake_names_the_manifest_every_answer_is_inside() {
     );
 }
 
-/// **The cap says it capped.** An answer that arrived short with nothing said
-/// is one an agent would read as the whole thing.
+/// **The cap says it capped, and the rest is the same tool again.** An agent
+/// with no tool that speaks HTTP was sent to a route, and read the rest out of
+/// its harness's cache with python3 (`armada-1527`).
 #[test]
-fn an_answer_over_the_cap_is_cut_and_names_the_route_that_serves_it_whole() {
+fn an_answer_over_the_cap_is_cut_and_names_the_next_part_and_no_route() {
     let written = answer(Answered::Served {
         id: id(),
         answer: Answer {
@@ -234,6 +235,7 @@ fn an_answer_over_the_cap_is_cut_and_names_the_route_that_serves_it_whole() {
             body: vec![b'x'; MOST_A_TOOL_MAY_ANSWER + 4_096],
             whole_at: "/jobs/12/diff".to_string(),
             narrowed_by: &[],
+            parts: Parts::Read { tool: "get_diff", from: 0 },
         },
     })
     .expect("an answer encodes");
@@ -241,8 +243,16 @@ fn an_answer_over_the_cap_is_cut_and_names_the_route_that_serves_it_whole() {
     let said = back["result"]["content"][0]["text"]
         .as_str()
         .expect("text content");
-    assert!(said.contains("cut at"), "{}", &said[said.len() - 200..]);
-    assert!(said.contains("/jobs/12/diff"));
+    let note = &said[MOST_A_TOOL_MAY_ANSWER..];
+    let total = MOST_A_TOOL_MAY_ANSWER + 4_096;
+    assert!(note.contains(&format!("cut at {MOST_A_TOOL_MAY_ANSWER} of {total} bytes")), "{note}");
+    assert!(
+        note.contains(&format!(
+            "call `get_diff` again with the same arguments and `part_from: {MOST_A_TOOL_MAY_ANSWER}`"
+        )),
+        "{note}"
+    );
+    assert!(!note.contains("GET") && !note.contains("/jobs/12/diff"), "the cut names a route: {note}");
     assert_eq!(back["result"]["isError"], json!(false));
 }
 
@@ -259,6 +269,7 @@ fn a_cut_answer_says_which_parameters_ask_for_less() {
                 body: vec![b'x'; MOST_A_TOOL_MAY_ANSWER + 1],
                 whole_at: "/sessions?state=live&view=summary".to_string(),
                 narrowed_by,
+                parts: Parts::Command,
             },
         })
         .expect("an answer encodes");
@@ -281,6 +292,7 @@ fn an_answer_under_the_cap_is_untouched() {
             body: br#"{"jobs":[]}"#.to_vec(),
             whole_at: "/jobs".to_string(),
             narrowed_by: &[],
+            parts: Parts::Command,
         },
     })
     .expect("an answer encodes");
@@ -303,6 +315,7 @@ fn a_refusal_from_the_surface_is_a_tool_error_and_keeps_its_words() {
             body: br#"{"code":"fleet.no_such_job"}"#.to_vec(),
             whole_at: "/jobs/99".to_string(),
             narrowed_by: &[],
+            parts: Parts::Command,
         },
     })
     .expect("an answer encodes");
@@ -326,6 +339,7 @@ fn a_frame_is_answered_as_an_image_and_a_large_one_as_its_route() {
             body: vec![0x89, 0x50, 0x4E],
             whole_at: "/jobs/12/frames/1/home.png".to_string(),
             narrowed_by: &[],
+            parts: Parts::Command,
         },
     })
     .expect("an image encodes");
@@ -342,6 +356,7 @@ fn a_frame_is_answered_as_an_image_and_a_large_one_as_its_route() {
             body: vec![0; MOST_A_TOOL_MAY_ANSWER + 1],
             whole_at: "/jobs/12/frames/1/home.png".to_string(),
             narrowed_by: &[],
+            parts: Parts::Command,
         },
     })
     .expect("a refusal encodes");
@@ -400,7 +415,7 @@ fn a_listed_tool_states_the_route_and_its_own_arguments() {
         .contains("NOT SERVED"));
 }
 
-fn id() -> crate::door::CallId {
+pub(super) fn id() -> crate::door::CallId {
     let Asked::Ping { id } = read(
         &json!({ "jsonrpc": "2.0", "id": 7, "method": "ping" })
             .to_string()

@@ -90,6 +90,10 @@ state=\$(launchctl print "\$service" 2>/dev/null | sed -n 's/^[[:space:]]*state 
 if [[ -n "\$state" && "\$state" != running ]]; then
   exec launchctl kickstart "\$service"
 fi
+directory=\$(launchctl print "\$service" 2>/dev/null | sed -n 's/^[[:space:]]*working directory = //p' | head -n 1)
+if [[ "\$directory" == "$support"/classic-preview/build.* && -d "\$directory/Armada.app" ]]; then
+  app="\$directory/Armada.app"
+fi
 exec open "\$app"
 OPEN
 chmod 755 "$staged/Contents/MacOS/armada-open"

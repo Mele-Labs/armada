@@ -12,10 +12,11 @@
 //! A hosted session's slot is the one released: a terminal session's turn is seen by its mod, which
 //! cannot say that it has read what Fleet held for it.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::SlotAfterMerge;
+use adapter_traits::{SlotAfterMerge, SlotHeld};
 use ipc::{ChangeSlotPool, ManifestId, SlotAct};
 
 use crate::daemon::Fleet;
@@ -38,6 +39,17 @@ fn free_to_reuse(slot: u32, branch: &str) -> String {
     format!(
         "slot-{slot}'s branch {branch} merged. Lease it for new work or give it back with \
          `armada worktree release`. Fleet gives it back when your turn ends with nothing new in it."
+    )
+}
+
+/// What the Job holding the most slots is told while the disk is short: those of its slots that are clean and pushed.
+fn give_back_for_disk(clean: &[u32]) -> String {
+    let named: Vec<String> = clean.iter().map(|slot| format!("slot-{slot}")).collect();
+    let are = if clean.len() == 1 { "is" } else { "are" };
+    format!(
+        "The disk is short, so no new Jobs start. You hold the most slots, and {} {are} clean and pushed. \
+         Give back each you are done with: `armada worktree release <its path>`.",
+        named.join(", ")
     )
 }
 
@@ -195,6 +207,35 @@ impl Fleet {
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// The disk under `served` went short: tell the hosted Job holding the most of its slots which of them are clean
+    /// and pushed, so it gives back the ones it is done with. **Nothing is given back here**: a pushed slot may still
+    /// be the Job's work in hand. Said to nobody where none of its slots is clean and pushed.
+    pub async fn slots_told_disk_short(self: &Arc<Self>, served: &Served) {
+        let (vcs, pool) = (Arc::clone(self.vcs()), pool_of(served));
+        let told = tokio::task::spawn_blocking(move || {
+            let mut held: BTreeMap<String, Vec<(u32, String)>> = BTreeMap::new();
+            for reading in vcs.slot_pool(&pool) {
+                if let SlotHeld::Hosted(holder) = reading.held {
+                    held.entry(holder).or_default().push((reading.slot, reading.branch.unwrap_or_default()));
+                }
+            }
+            // The fewest-numbered id of those holding as many, so the same Job is named each time.
+            let (session, slots) = held.into_iter().max_by(|a, b| a.1.len().cmp(&b.1.len()).then(b.0.cmp(&a.0)))?;
+            let clean: Vec<u32> = slots
+                .into_iter()
+                .filter(|(slot, branch)| vcs.slot_after_merge(&pool, *slot, branch) == SlotAfterMerge::Idle)
+                .map(|(slot, _)| slot)
+                .collect();
+            (!clean.is_empty()).then_some((session, clean))
+        })
+        .await
+        .ok()
+        .flatten();
+        if let Some((session, clean)) = told {
+            let _ = self.told_by_fleet(&session, &give_back_for_disk(&clean), ipc::Notice::SlotFree).await;
         }
     }
 

@@ -61,6 +61,12 @@ notify = "=8.2.2"
 # The channel that carries a file change from notify's thread to the window. gpui-component already links it.
 smol = "2"
 
+# Local HTTP calls for the Fleet agent setup API, using the same client stack as Classic.
+http-body-util = "0.1"
+hyper = { version = "1", default-features = false, features = ["client", "http1"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+tokio = { version = "1", default-features = false, features = ["net", "rt", "time"] }
+
 [build-dependencies]
 # The fonts in `packages/tokens/fonts` are WOFF2; gpui's text system takes TrueType, so the build unpacks them.
 wuff = { version = "0.2", default-features = false, features = ["brotli"] }

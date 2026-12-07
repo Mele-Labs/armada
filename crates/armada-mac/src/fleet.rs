@@ -5,6 +5,8 @@
 //! file, through `store`'s own reader and writer; Fleet takes a hand edit to the file as it takes one from Settings.
 //! There are no mods here: Fleet is what lists them and checks their sheets.
 
+pub mod agents;
+
 use std::path::{Path, PathBuf};
 
 use config::settings::{Key as _, THEME};

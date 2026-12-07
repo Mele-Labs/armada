@@ -3,7 +3,7 @@
 //! build of the picked branches. The words are worked out here from `ipc::PreviewOffers`; the section draws them.
 
 use gpui::{div, prelude::*, px, AnyElement, Context, Role, SharedString, Window};
-use ipc::{BuildSource, PreviewOffers, PreviewState, SnapshotState};
+use ipc::{BuildSource, PreviewApp, PreviewOffers, PreviewState, SnapshotState};
 
 use super::face::{stage_word, Build};
 use super::parts::{glyph, spinner, tip, Btn, Weight};
@@ -96,15 +96,54 @@ fn hue(state: Option<PreviewState>) -> Token {
 }
 
 impl TitleBar {
+    fn app_preview(&self, app: PreviewApp, offers: &PreviewOffers, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let (title, action) = match app {
+            PreviewApp::Classic => ("Armada Classic preview", "Refresh Armada Classic preview"),
+            PreviewApp::Fleet => ("Fleet preview", "Refresh Fleet preview"),
+            PreviewApp::Pocket => return None,
+        };
+        let branches = offers.app_branches.get(app.word())?;
+        let installed = offers.app_installed.get(app.word());
+        let ready = offers.offers.iter().any(|offer| {
+            branches.contains(&offer.branch) && offer.state == PreviewState::Ready
+                && !installed.is_some_and(|tips| tips.get(&offer.branch) == Some(&offer.tip))
+        });
+        let busy = offers.restarting;
+        let button = Btn::new(SharedString::from(format!("refresh-{}-preview", app.word())), "Refresh", Weight::Secondary)
+            .icon("rotate-cw").disabled(busy || !ready).draw(look, cx)
+            .on_click(cx.listener(move |this, _, window, cx| this.leave_with(Asked::RefreshApp(app), window, cx)));
+        let rows = offers.offers.iter().filter(|offer| branches.contains(&offer.branch)).enumerate()
+            .map(|(at, offer)| {
+                let held = installed.is_some_and(|tips| tips.get(&offer.branch) == Some(&offer.tip));
+                let ink = look.color(hue(Some(offer.state)));
+                row(look, app.word(), at, Row {
+                    mark: state_glyph(format!("{}-offer-mark-{at}", app.word()).into(), "git-branch", ink, offer.branch.clone().into()),
+                    name: offer.title.clone().into(),
+                    hover: Some(offer.branch.clone().into()),
+                    about: Some(offer.about.clone().into()),
+                    word: Some((status_word(offer.state, held, busy), ink)),
+                    end: None,
+                })
+            }).collect();
+        let band = band_card(look, app.word(), "git-branch", token::STATUS_COMPLETED_SUCCESS,
+            token::STATUS_COMPLETED_SUCCESS_BG, title, None,
+            Some(labelled(button, Role::Button, action).into_any_element()), rows);
+        Some(labelled(band, Role::Group, title).into_any_element())
+    }
+
     /// What waits to be added: the ready offers Refresh brings in, the offers still being checked or failed, the
     /// branches the preview left out, and the build of the picked branches. None where nothing waits.
     pub(super) fn waiting_section(&self, held: &Build, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let report = &held.report;
         let offers = self.face.offers.as_ref();
-        let shown = offers.and_then(lines);
+        let app_rows: Vec<_> = offers.into_iter().flat_map(|offers| {
+            [PreviewApp::Classic, PreviewApp::Fleet].into_iter()
+                .filter_map(|app| self.app_preview(app, offers, look, cx))
+        }).collect();
+        let shown = if app_rows.is_empty() { offers.and_then(lines) } else { None };
         let left_out: &[ipc::LeftOutBranch] = if report.on == BuildSource::Preview && !super::face::restarting(report) { &report.left_out } else { &[] };
         let snapshot = report.snapshot.as_ref();
-        if shown.is_none() && left_out.is_empty() && snapshot.is_none() {
+        if app_rows.is_empty() && shown.is_none() && left_out.is_empty() && snapshot.is_none() {
             return None;
         }
         let restarting = offers.is_some_and(|offers| offers.restarting);
@@ -139,7 +178,7 @@ impl TitleBar {
         let list = |name: &'static str, rows: Vec<AnyElement>| -> Option<AnyElement> {
             (!rows.is_empty()).then(|| labelled(div().id(name).flex().flex_col().children(rows), Role::List, name).into_any_element())
         };
-        let mut groups: Vec<AnyElement> = Vec::new();
+        let mut groups = app_rows;
         if let Some(shown) = shown.as_ref() {
             let ready = shown.named.len();
             groups.extend(list("Offered for the preview", shown.named.iter().enumerate().map(|(at, one)| offer_row(at, one)).collect()));

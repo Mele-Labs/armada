@@ -189,7 +189,7 @@ use crate::slot_asking::Asking;
 /// A lease on a thread, waiting; the test gives the slot back, or adds one, from here.
 fn a_lease_waiting(repo: &std::path::Path, asker: Option<Asking>) -> std::thread::JoinHandle<u8> {
     let repo = repo.to_path_buf();
-    std::thread::spawn(move || crate::leasing::lease_asking(&repo, "mine", false, move || asker))
+    std::thread::spawn(move || crate::leasing::lease_asking(&repo, "mine", false, &ROOMY, move || asker))
 }
 
 fn until(mut come_true: impl FnMut() -> bool) {
@@ -257,7 +257,53 @@ fn a_lease_that_finds_a_slot_does_not_ask() {
     let declared = std::fs::read_to_string(&manifest).unwrap();
     std::fs::write(&manifest, format!("{declared}setup:\n  worktrees: 1\n")).unwrap();
 
-    let found = crate::leasing::lease_asking(repo.path(), "mine", false, || panic!("nothing waited"));
+    let found = crate::leasing::lease_asking(repo.path(), "mine", false, &ROOMY, || panic!("nothing waited"));
+
+    assert_eq!(found, 0);
+}
+
+/// A disk with room to spare, so a lease test is about the pool.
+const ROOMY: crate::leasing::Disk<'static> = crate::leasing::Disk { floor: 0, free_at: &unread };
+
+fn unread(_: &std::path::Path) -> Option<u64> {
+    None
+}
+
+/// Under the hold floor a free slot is not leased, and nothing is held: on 6 Dec one Job's
+/// leases filled the disk to 120 MB past the floor, since only a new Job read it (armada-vbrq).
+#[test]
+fn a_lease_under_the_hold_floor_is_refused_and_holds_nothing() {
+    use super::clean::a_repository;
+    let repo = a_repository();
+    let manifest = repo.path().join("armada.yml");
+    let declared = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(&manifest, format!("{declared}setup:\n  worktrees: 1\n")).unwrap();
+    let gib = 1u64 << 30;
+    let short = crate::leasing::Disk { floor: 10 * gib, free_at: &|_: &std::path::Path| Some(gib / 8) };
+
+    let found = crate::leasing::lease_asking(repo.path(), "mine", false, &short, || panic!("nothing waited"));
+
+    assert_eq!(found, 1);
+    let pool = crate::leasing::pool_of(repo.path()).unwrap();
+    assert!(
+        pool.status().iter().all(|slot| !matches!(slot.state, SlotState::Held { .. })),
+        "no slot is held: {:?}",
+        pool.status()
+    );
+}
+
+/// At or over the floor, or with the floor off, a lease takes its slot as ever.
+#[test]
+fn a_lease_over_the_hold_floor_takes_its_slot() {
+    use super::clean::a_repository;
+    let repo = a_repository();
+    let manifest = repo.path().join("armada.yml");
+    let declared = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(&manifest, format!("{declared}setup:\n  worktrees: 1\n")).unwrap();
+    let gib = 1u64 << 30;
+    let roomy = crate::leasing::Disk { floor: 10 * gib, free_at: &|_: &std::path::Path| Some(10 * gib) };
+
+    let found = crate::leasing::lease_asking(repo.path(), "mine", false, &roomy, || panic!("nothing waited"));
 
     assert_eq!(found, 0);
 }

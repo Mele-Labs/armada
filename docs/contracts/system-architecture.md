@@ -429,7 +429,10 @@ operations were refused an agent because a whole patch, a test runner's
 output or an image pulled into a session stays in that session for the rest
 of it. That is true and the refusal cost more: an agent that cannot read a
 diff cannot check its own change. All six are open, and a tool answer over
-64 KiB is cut, says it was cut, and names the route that serves it whole. An
+64 KiB is cut and says it was cut. A read takes `part_from`, a byte offset
+the door strips before the route is asked, and its cut names the next one,
+so an agent reads the rest through the same tool and never through a shell
+line. A command has no next part, since calling it again acts again. An
 image has no window, so one over the cap is answered as its route rather
 than as fewer bytes.
 

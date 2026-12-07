@@ -17,6 +17,7 @@ static PREFS: OnceLock<Prefs> = OnceLock::new();
 #[derive(Clone, Debug, Deserialize)]
 pub struct Prefs {
     pub theme: ThemePrefs,
+    pub agents: AgentPrefs,
     pub keys: Keys,
     pub recovery: Recovery,
     pub history: History,
@@ -37,6 +38,13 @@ pub struct Prefs {
 #[derive(Clone, Debug, Deserialize)]
 pub struct ThemePrefs {
     pub rows_shown: f32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct AgentPrefs {
+    pub account_harness: String,
+    pub request_timeout_seconds: u64,
+    pub status_refresh_seconds: u64,
 }
 
 #[derive(Clone, Debug, Deserialize)]

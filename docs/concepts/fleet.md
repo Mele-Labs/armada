@@ -1030,6 +1030,7 @@ It leaves a profile alone where any binary cannot be read, where it has no binar
 At start and every minute after, Fleet reads free space under each served root, and under `limits.diskReclaimFloorGib` (100 GiB) it drops, until free space is twenty gibibytes over the floor: incremental caches of folders not built in the last hour, oldest first; whole folders of checkouts whose HEAD the base already has; whole folders of free slots; whole folders of held slots unbuilt for six hours.
 The main checkout's and the preview's folders lose only their incremental caches, since the running Fleet and Bridge come from them, and a folder a build holds the lock of is never touched.
 The hold floor, `limits.diskFloorGib`, is thirty gibibytes: measured on 13 Nov 2026, free space fell 50 GB an hour at the peak, and ten was ten minutes of runway.
+When free space falls under it, Fleet tells the Job holding the most slots which of them are clean and pushed, once a shortage, so it gives back the ones it is done with; nothing is given back for it (armada-mo5v).
 The owner's decision of 13 Nov 2026, `.armada/documents/disk-reclaim-policy.html`.
 
 > **Rule.** A slot whose holder is gone is taken back only when its tree is

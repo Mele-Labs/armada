@@ -616,6 +616,16 @@ pub fn apply(name: &str, cx: &mut App) -> Result<(), String> {
             face.offers = Some(crate::mock::preview_offers(false));
         },
         "preview-offers-skipped" => |face| face.offers = Some(crate::mock::preview_offers(true)),
+        "scoped-preview-offers" => |face| {
+            face.build = build_live("build-live-main");
+            let mut offers = crate::mock::preview_offers(false);
+            for (app, offer) in ["classic", "fleet", "pocket"].into_iter().zip(&mut offers.offers) {
+                offer.state = ipc::PreviewState::Ready;
+                offer.why = None;
+                offers.app_branches.insert(app.into(), vec![offer.branch.clone()]);
+            }
+            face.offers = Some(offers);
+        },
         // Ten ready offers: more than the panel has room for under the bar, so its lists scroll and its foot stays.
         "preview-offers-many" => |face| {
             face.build = build_live("build-live-main");

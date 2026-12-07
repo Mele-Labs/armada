@@ -402,17 +402,30 @@ async fn record_plan_answers_the_version_and_each_id_fleet_gave() {
     );
 }
 
+/// 6 Dec 2026: a started Job recorded a plan with no page shown, and was told the owner approves it once he has approved
+/// every page, naming none. The plan waited on the Job above (armada-iima).
 #[tokio::test]
-async fn record_plan_says_so_when_the_plan_is_not_put_to_the_owner_yet() {
+async fn record_plan_held_for_the_job_above_names_it_and_no_page() {
     let daemon = FakeDaemon::new(Broadcaster::new());
+    let called = waiting("plan:2", "Plan to approve", WaitingSource::Plan, None);
     *daemon.session_row.lock().expect("session row") =
-        Some(SessionRecord { plan: Some(pending_plan()), waiting_for: Vec::new(), ..long_lived() });
+        Some(SessionRecord { plan: Some(pending_plan()), waiting_for: Vec::new(), with_parent: vec![called], ..long_lived() });
     let app = router(Served::by(daemon, run_id(), Broadcaster::new()));
     let said = through_the_door(&app, "record_plan", PLAN).await;
-    assert!(
-        said.contains(r#""held":"The owner is not asked to approve this plan until he has approved every page you showed. A page you changed after showing it waits until you show it again with show_window.""#),
-        "{said}"
-    );
+    assert!(!said.contains(r#""held""#), "no page holds it: {said}");
+    assert!(said.contains(r#""waits_on":"This plan waits on the Job that started you: it approves it, or passes it up to the owner.""#), "{said}");
+}
+
+#[tokio::test]
+async fn record_plan_held_for_the_first_mate_names_it() {
+    let daemon = FakeDaemon::new(Broadcaster::new());
+    let called = waiting("plan:2", "Plan to approve", WaitingSource::Plan, None);
+    *daemon.session_row.lock().expect("session row") =
+        Some(SessionRecord { plan: Some(pending_plan()), waiting_for: Vec::new(), with_first_mate: vec![called], ..long_lived() });
+    let app = router(Served::by(daemon, run_id(), Broadcaster::new()));
+    let said = through_the_door(&app, "record_plan", PLAN).await;
+    assert!(!said.contains(r#""held""#), "no page holds it: {said}");
+    assert!(said.contains(r#""waits_on":"This plan waits on your project's first mate: it approves it, or passes it up to the owner.""#), "{said}");
 }
 
 /// A plan re-recorded after he approved a walk the step lists stands with no card, so the agent must

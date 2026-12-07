@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use adapter_traits::SlotAfterMerge;
 use api::Sessions;
 use fleet_support::session_host::{rig_fitted, rig_placing, Rig};
 use ipc::{AnswerFleetAsk, FleetAsk, FleetAskKind, NeedsYouAct};
@@ -174,4 +175,41 @@ async fn a_short_disk_is_a_row_of_to_review_whose_drop_them_drops_and_that_is_as
     rig.fleet.disk_looked(&looked(&rig, hold_gib(&rig) + 1, &[])).await;
     rig.fleet.disk_looked(&short).await;
     assert_eq!(asked(&rig).await.len(), 1, "a new shortage is");
+}
+
+/// What every turn of the rig's stand-in was sent that names the short disk.
+fn told_disk_short(rig: &Rig) -> Vec<String> {
+    (0..rig.stand_in.starts().len())
+        .flat_map(|at| rig.stand_in.process(at).sent.lock().unwrap().clone())
+        .filter(|line| line.contains("The disk is short"))
+        .collect()
+}
+
+/// 6 Dec 2026: one Job held 17 of 24 slots, about 440 GB, the disk went short, and nothing told it which it could give
+/// back (armada-mo5v).
+#[tokio::test]
+async fn a_short_disk_tells_the_job_holding_the_most_slots_which_are_clean_and_pushed_once_a_shortage() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    rig.send(&id, "do the thing").await;
+    rig.stand_in.init(0);
+    rig.stand_in.finishes(0, "done");
+    fleet_support::session_host::eventually(|| async { rig.turn(&id).await == ipc::SessionTurn::Idle }).await;
+    let vcs = rig.fleet.fake_vcs();
+    for slot in [2, 3, 4] {
+        vcs.hold_slot(&rig.root, slot, id.as_str());
+    }
+    vcs.hold_slot(&rig.root, 5, "another-job");
+    vcs.slot_holds_after_merge(3, SlotAfterMerge::Dirty(vec!["src/a.rs".into()]));
+    vcs.slot_holds_after_merge(4, SlotAfterMerge::Unpushed(2));
+    let short = looked(&rig, 1, &[]);
+
+    rig.fleet.disk_looked(&short).await;
+    rig.fleet.disk_looked(&short).await;
+
+    fleet_support::session_host::eventually(|| async { !told_disk_short(&rig).is_empty() }).await;
+    let told = told_disk_short(&rig);
+    let [line] = told.as_slice() else { panic!("told once while short: {told:?}") };
+    assert!(line.contains("You hold the most slots, and slot-2 is clean and pushed."), "{line}");
+    assert!(!line.contains("slot-3") && !line.contains("slot-4") && !line.contains("slot-5"), "{line}");
 }

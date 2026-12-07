@@ -966,6 +966,7 @@ export function ReadyToTryAll({
               mac={mac}
               several={several}
               restarting={restarting.includes(mac)}
+              scoped={offers[mac.machine.origin]?.app_branches?.pocket !== undefined}
             />
           ))}
       </header>
@@ -993,10 +994,12 @@ function RefreshAct({
   mac,
   several,
   restarting,
+  scoped,
 }: {
   mac: Mac;
   several: boolean;
   restarting: boolean;
+  scoped: boolean;
 }) {
   const going = useRefreshing(mac.machine.origin) || restarting;
   const [says, setSays] = useState("");
@@ -1004,7 +1007,13 @@ function RefreshAct({
   return (
     <span className="pk-rv-try__refresh">
       {says === "" ? null : <span className="pk-rv-try__says">{says}</span>}
-      <Tooltip label="Build the preview with every ready branch">
+      <Tooltip
+        label={
+          scoped
+            ? "Build Pocket with its ready preview branches"
+            : "Build the preview with every ready branch"
+        }
+      >
         <button
           type="button"
           className="pk-bc__act"
@@ -1012,7 +1021,10 @@ function RefreshAct({
           disabled={going}
           onClick={() => {
             setSays("");
-            void attempt(() => refreshPreview(mac.machine), mac.machine).then((refused) => {
+            void attempt(
+              () => refreshPreview(mac.machine, scoped ? "pocket" : undefined),
+              mac.machine,
+            ).then((refused) => {
               if (refused !== null) setSays(refused);
               void readOffers(mac.machine);
             });
