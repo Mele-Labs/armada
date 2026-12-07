@@ -294,7 +294,7 @@ pub fn banded(windows: Vec<ipc::PlanWindow>) -> Vec<ipc::PlanWindow> {
 }
 
 impl Hosts {
-    pub fn hosted_by(processes: Arc<dyn Processes>, quiet: Duration, hold: AskHold) -> Hosts {
+    pub fn hosted_by(processes: Arc<dyn Processes>, quiet: Duration, hold: AskHold, started: &core_model::Timestamp) -> Hosts {
         Hosts {
             processes,
             quiet,
@@ -305,7 +305,7 @@ impl Hosts {
             stops_owed: stopping::Owed::default(),
             stops_silent: stopping::Silent::default(),
             question_tries: Default::default(),
-            asks: Asks::holding_for(hold),
+            asks: Asks::holding_for(hold, started),
             runtime: Mutex::new(HashMap::new()),
             minted: AtomicU64::new(0),
             sweeping: AtomicBool::new(false),
