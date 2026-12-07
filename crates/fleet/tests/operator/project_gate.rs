@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use api::{Admitting, Caller, HostedSessions, Projects};
-use ipc::door::Call;
+use ipc::door::{Call, Parts};
 use ipc::{GateAnswer, ManifestId, NewProject, ProjectMember, SessionGate};
 
 use fleet_support::peer::Placing;
@@ -76,7 +76,8 @@ fn said(answer: &GateAnswer) -> String {
 }
 
 pub(crate) fn call(operation: &'static str, method: &'static str, path: String, body: Option<String>) -> Call {
-    Call { operation, method, path, body, manifest_id: None, drone_id: None }
+    let parts = if method == "GET" { Parts::Read { tool: operation, from: 0 } } else { Parts::Command };
+    Call { operation, method, path, body, manifest_id: None, drone_id: None, parts }
 }
 
 fn issues_of(manifest: &ManifestId) -> Call {
