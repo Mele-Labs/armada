@@ -112,8 +112,9 @@ pub fn router(gateway: Gateway) -> Router {
         .route("/api/mac/bug_reports", get(mac_routes::read))
         .route("/api/mac/preview_offers", get(mac_routes::read))
         .route("/api/mac/projects", get(mac_routes::read))
-        .route("/api/mac/project_act", post(mac_routes::project_act))
-        // Past axum's 2 MB default, as far as the signing reads: an act carries a message's pictures.
+        // Past axum's 2 MB default, as far as the signing reads: an act carries a message's pictures, and a
+        // project act a task's notes.
+        .route("/api/mac/project_act", post(mac_routes::project_act).layer(DefaultBodyLimit::max(signing::BODY_LIMIT)))
         .route("/api/mac/act", post(mac_routes::act).layer(DefaultBodyLimit::max(signing::BODY_LIMIT)))
         .route("/api/mac/update", post(mac_routes::update))
         .route("/api/mac/refresh_claim", post(mac_routes::refresh_claim))
