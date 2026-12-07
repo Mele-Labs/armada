@@ -58,7 +58,7 @@ fn waiting(id: &str, text: &str, source: WaitingSource, place: Option<WindowPlac
 }
 
 /// A Session with a long past: forty merged pull requests, each carrying the body the forge gave.
-fn long_lived() -> SessionRecord {
+pub(super) fn long_lived() -> SessionRecord {
     let attachments = (0..40)
         .map(|old| Attachment {
             kind: "pr".to_string(),

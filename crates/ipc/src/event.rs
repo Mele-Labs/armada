@@ -344,7 +344,13 @@ impl Event {
         if self.is_the_machines() {
             return EventReach::Machine;
         }
-        self.about().map_or(EventReach::Unsaid, EventReach::Manifest)
+        if let Some(manifest) = self.about() {
+            return EventReach::Manifest(manifest);
+        }
+        serde_json::to_value(self)
+            .ok()
+            .and_then(|value| value.get("session_id")?.as_str().map(str::to_string))
+            .map_or(EventReach::Unsaid, EventReach::Session)
     }
 
     /// The kinds about the machine and no repository's work. **Declared, never
@@ -372,6 +378,9 @@ pub enum EventReach {
     Machine,
     /// The work of the Manifest named, counted for that repository's caller alone.
     Manifest(String),
+    /// One Job's, named by its session id alone: counted for the Manifest that Job's
+    /// `session.changed` names. `armada-fm4j`.
+    Session(String),
     /// Some repository's work with nothing in its body to say whose. **Left
     /// out of every scoped count, and where a kind added later falls**, so a
     /// new kind cannot show one repository's activity to another.
