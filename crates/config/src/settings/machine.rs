@@ -10,6 +10,9 @@ pub const HARNESS_DRONE_PATH: List = List("harness.dronePath");
 /// Whether a hosted Job asks the CLI for its thinking summaries. Off, a print-mode CLI sends every
 /// thinking block empty and the thread shows only that the agent thought.
 pub const HARNESS_THINKING_SUMMARIES: Flag = Flag("harness.thinkingSummaries");
+/// The harnesses whose Jobs Fleet does not nudge, mark Stopped or repair when a turn ends with nothing
+/// running and nothing asked, by the name a person picks them by.
+pub const HARNESS_STOPS_NOT_WATCHED: List = List("harness.stopsNotWatched");
 
 pub const WORDS_CAN_ACT: Flag = Flag("features.onYourWordsCanAct");
 pub const DRAFT_PULL_REQUESTS: Flag = Flag("features.draftPullRequests");
@@ -144,6 +147,20 @@ pub(super) const HARNESS: &[Entry] = &[
         shipped: Shipped::Boolean(true),
         applies: Applies::Live,
         row: Some("harness-thinking-summaries"),
+        env: None,
+        tip: None,
+    },
+    // A Codex turn ends with nothing asked as its ordinary rhythm, so its Jobs drew a nudge and a repair
+    // for work that was going well (owner, 7 Dec 2026). The name is the one `adapters` picks it by.
+    Entry {
+        key: HARNESS_STOPS_NOT_WATCHED.0,
+        section: Section::Harness,
+        title: "Harnesses left to stop",
+        description: "Jobs on these harnesses are not nudged, marked Stopped or repaired when a turn ends with nothing running and nothing asked. One name a line.",
+        kind: Kind::TextList,
+        shipped: Shipped::TextList(&["Codex"]),
+        applies: Applies::Live,
+        row: Some("harness-stops-not-watched"),
         env: None,
         tip: None,
     },
