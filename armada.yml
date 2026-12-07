@@ -367,6 +367,17 @@ checks:
       - "scripts/test_format_catch_up.py"
       - "armada.yml"
 
+  mod_test:
+    # The mod's own `*.test.ts`, which only Claude Code's test kit runs. A
+    # failure means a hook of the mod no longer does what its test says, or a
+    # new Claude Code changed the kit under it (armada-4oah: five failed on
+    # `main` for days with no Check to say so). Needs no sign-in.
+    run: claude plugin test plugins/armada
+    when:
+      - ".github/**"
+      - "plugins/armada/**"
+      - "armada.yml"
+
 # Commands gate nothing — they are what a Drone is given to run.
 commands:
   # `setup.requires` names this; a Drone is never given it. `--frozen-lockfile`

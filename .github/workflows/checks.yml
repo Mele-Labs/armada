@@ -651,6 +651,24 @@ jobs:
           name: format_catch_up_test
           cmd: python3 scripts/test_format_catch_up.py
 
+  # The runner has no Claude Code, so the job installs the version the mod's
+  # tests are held to. Move the pin when a Job moves them to a newer kit
+  # (armada-e27f).
+  mod_test:
+    name: mod_test
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.checks), 'mod_test')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Claude Code 2.1.325
+        run: npm install --global @anthropic-ai/claude-code@2.1.325
+      - uses: ./.github/actions/run-check
+        with:
+          name: mod_test
+          cmd: claude plugin test plugins/armada
+
   # Not chosen by `armada covers`, for the reason `foundations` is not: a root
   # Check never sees the paths a workspace owns, and the formatter covers them
   # all. It reads the whole tree in about a second. docs/practices/ci.md,
@@ -941,6 +959,7 @@ jobs:
       - sync_mod_test
       - keep_build_test
       - format_catch_up_test
+      - mod_test
       - xtask_test
       - test_compile
       - native

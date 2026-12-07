@@ -21,7 +21,7 @@ import re
 import sys
 
 # Bare names with a static job in checks.yml.
-ROOT = {"build", "test", "acceptance", "typecheck", "xtask_test", "hooks_test", "preview_test", "sync_mod_test", "keep_build_test", "format_catch_up_test"}
+ROOT = {"build", "test", "acceptance", "typecheck", "xtask_test", "hooks_test", "preview_test", "sync_mod_test", "keep_build_test", "format_catch_up_test", "mod_test"}
 
 # Workspace Checks by name that the Linux matrix job runs.
 MATRIX = {"typecheck", "pocket_test", "store_test", "bundle_current", "test"}
