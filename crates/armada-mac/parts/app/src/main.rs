@@ -30,6 +30,6 @@ fn main() {
             }).collect();
         }
         let chat = cx.new(|cx| VoyagePage::new(fixture, page_style, cx));
-        cx.new(|cx| armada_mac_voyage::VoyagePane::mock(chat.into(), window, cx)).into()
+        cx.new(|cx| armada_mac_voyage::VoyagePane::mock(chat, window, cx)).into()
     });
 }

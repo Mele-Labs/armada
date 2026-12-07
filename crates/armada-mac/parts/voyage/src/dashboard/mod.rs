@@ -20,7 +20,7 @@ use crate::{glyph, sans, tip};
 use mock::{Author, Item, Node, Place};
 
 pub struct VoyagePane {
-    chat: gpui::AnyView,
+    chat: Entity<crate::VoyagePage>,
     doc: Entity<Document>,
     tab: &'static str,
     inspect: bool,
@@ -35,7 +35,7 @@ pub struct VoyagePane {
 }
 
 impl VoyagePane {
-    pub fn mock(chat: gpui::AnyView, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn mock(chat: Entity<crate::VoyagePage>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let add = cx.new(|cx| InputState::new(window, cx).placeholder("Add a note, Return to keep"));
         let talk = cx.new(|cx| InputState::new(window, cx).placeholder("Talk to the First mate\u{2026}"));
         let typed = cx.subscribe_in(&add, window, |this, state, event: &InputEvent, window, cx| {
@@ -94,7 +94,7 @@ fn mark(look: &Look) -> gpui::Div {
     div().flex_none().size(side).rounded(side / 2.).bg(look.color(token::ACCENT))
 }
 
-fn title_bar(look: &Look) -> AnyElement {
+fn title_bar(look: &Look, developer: AnyElement) -> AnyElement {
     let project = div()
         .flex()
         .items_center()
@@ -151,6 +151,7 @@ fn title_bar(look: &Look) -> AnyElement {
         .child(project)
         .child(crumb)
         .child(div().flex_1())
+        .child(developer)
         .child(pause)
         .into_any_element()
 }
@@ -380,12 +381,14 @@ impl VoyagePane {
         labelled(row, Role::ListItem, words.to_string()).into_any_element()
     }
 
-    fn side(&self, look: &Look, window: &Window, cx: &gpui::App) -> AnyElement {
+    fn side(&self, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
         let section = |id: &'static str, title: &str| div().part(id).flex_none().child(caps(look, title));
 
         let faces = mock::CREW_NOW.iter().fold(div().flex().gap(look.length(token::GAP_PANEL)), |faces, (who, up)| {
             let said = format!("{}, {}", who.name(), if *up { "at work" } else { "resting" });
-            faces.child(labelled(portrait(look, *who, look.length(token::H_CONTROL), *up, !*up).part(SharedString::from(format!("voyage-crew-{}", who.name()))).tooltip(tip(said.clone())), Role::Image, said))
+            let name = who.name();
+            let chat = self.chat.clone();
+            faces.child(labelled(portrait(look, *who, look.length(token::H_CONTROL), *up, !*up).part(SharedString::from(format!("voyage-crew-{}", who.name()))).cursor_pointer().on_click(move |_, window, cx| chat.update(cx, |view, cx| view.open_post(name, window, cx))).tooltip(tip(said.clone())), Role::Button, said))
         });
         let crew = section("voyage-crew", "Crew now").child(faces).child(
             div().mt(look.length(token::SPACE_1) + px(2.)).text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_MUTED)).child("Carpenter fixed armada-9na0 at 09:40 \u{b7} wakes 18:00"),
@@ -498,13 +501,22 @@ impl Render for VoyagePane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = cx.look().clone();
         crate::inspect::ENABLED.set(self.inspect || window.modifiers().alt);
-        let tabs=div().flex().gap(look.length(token::SPACE_3)).px(look.length(token::SPACE_4))
-            .children(["Overview","Conversation","Page","Activity"].map(|name| {
-                div().part(SharedString::from(format!("voyage.tab.{name}"))).py(look.length(token::SPACE_2)).cursor_pointer()
-                    .when(self.tab==name,|tab|tab.text_color(look.color(token::ACCENT)))
-                    .on_click(cx.listener(move |this,_,_,cx|{this.tab=name;crate::metrics::reset();crate::metrics::event(name);
-                        if name=="Activity" {this.memory=crate::metrics::memory();} cx.notify();})).child(name)
-            }));
+        use gpui_component::{button::Button, menu::{DropdownMenu, PopupMenuItem}};
+        let pane = cx.weak_entity();
+        let developer = Button::new("voyage-developer").label("Developer").dropdown_menu(move |mut menu, _, _| {
+            for (label, surface) in [("Voyage pane", "Overview"), ("Editable page", "Page"), ("Activity", "Activity")] {
+                let pane = pane.clone();
+                menu = menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                    let _ = pane.update(cx, |this, cx| {
+                        this.tab = surface;
+                        crate::metrics::reset();
+                        crate::metrics::event(surface);
+                        cx.notify();
+                    });
+                }));
+            }
+            menu
+        }).into_any_element();
         let columns = div()
             .part("voyage-pane-keys")
             .track_focus(&self.focus)
@@ -513,7 +525,10 @@ impl Render for VoyagePane {
             .flex()
             .child(tree(&look))
             .child(self.middle(&look, window, cx))
-            .child(self.side(&look, window, cx));
+            .child(self.side(&look, window, cx))
+            .child(div().w(relative(0.30)).min_w(px(200.)).h_full().overflow_hidden()
+                .border_l(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE))
+                .child(self.chat.clone()));
         div()
             .part("voyage-pane")
             .track_focus(&self.within)
@@ -525,9 +540,8 @@ impl Render for VoyagePane {
             .text_size(look.length(token::TEXT_XS))
             .line_height(look.length(token::LEADING_XS))
             .text_color(look.color(token::FG_DEFAULT))
-            .child(title_bar(&look))
+            .child(title_bar(&look, developer))
             .on_modifiers_changed(|_,window,_|window.refresh())
-            .child(tabs)
             .child(match self.tab {
                 "Conversation"=>self.chat.clone().into_any_element(),
                 "Page"=>self.doc.clone().into_any_element(),

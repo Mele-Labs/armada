@@ -40,7 +40,15 @@ fn portraits() -> Rc<[Arc<Image>]> {
     }).as_slice().into()
 }
 
+struct PostTalk {
+    input: gpui::Entity<gpui_component::input::InputState>,
+    messages: Vec<String>,
+    _submitted: gpui::Subscription,
+}
+
 pub struct VoyagePage {
+    selected: Option<&'static str>,
+    talks: std::collections::HashMap<&'static str, PostTalk>,
     voyage: Rc<Voyage>,
     portraits: Rc<[Arc<Image>]>,
     list: ListState,
@@ -60,15 +68,49 @@ impl VoyagePage {
                 images[i]=Arc::new(Image::from_bytes(ImageFormat::Jpeg,bytes.to_vec()));
             }
         }
-        Self { voyage: Rc::new(voyage), portraits: images.into(), list, style, count, animate }
+        Self { selected: None, talks: Default::default(), voyage: Rc::new(voyage), portraits: images.into(), list, style, count, animate }
     }
+    fn open_post(&mut self, name: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_component::input::{InputEvent, InputState};
+        self.selected = Some(name);
+        let talk = self.talks.entry(name).or_insert_with(|| {
+            let input = cx.new(|cx| InputState::new(window, cx).placeholder(format!("Message {name}")));
+            let submitted = cx.subscribe_in(&input, window, move |this, input, event, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    let text = input.read(cx).value().trim().to_owned();
+                    if !text.is_empty() {
+                        this.talks.get_mut(name).unwrap().messages.push(text);
+                        input.update(cx, |state, cx| state.set_value("", window, cx));
+                        cx.notify();
+                    }
+                }
+            });
+            PostTalk { input, messages: Vec::new(), _submitted: submitted }
+        });
+        talk.input.update(cx, |state, cx| state.focus(window, cx));
+        cx.notify();
+    }
+
 }
 
 impl Render for VoyagePage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let style = (self.style)(cx);
+        if let Some(name) = self.selected {
+            let talk = &self.talks[name];
+            return div().size_full().flex().flex_col().gap(style.space).p(style.space)
+                .child(div().id("back-to-thread").cursor_pointer().child("‹ Voyage thread")
+                    .on_click(cx.listener(|this, _, _, cx| { this.selected = None; cx.notify(); })))
+                .child(name)
+                .child(div().id("post-messages").flex_1().min_h_0().overflow_y_scroll()
+                    .children(talk.messages.iter().map(|text| div().flex().justify_end()
+                        .child(div().bg(style.panel).rounded(style.radius).p(style.space).child(text.clone())))))
+                .child(div().key_context(TEXT_BOX).child(gpui_component::input::Input::new(&talk.input)));
+        }
         let crew = self.voyage.crew.iter().zip(self.portraits.iter()).cycle().take(self.count).enumerate().map(|(index,(member, image))| {
-            div().part(gpui::SharedString::from(format!("voyage.avatar.{index}"))).flex().items_center().gap(style.space).p(style.space)
+            let name = member.name;
+            div().part(gpui::SharedString::from(format!("voyage.avatar.{index}"))).cursor_pointer()
+                .on_click(cx.listener(move |this, _, window, cx| this.open_post(name, window, cx))).flex().items_center().gap(style.space).p(style.space)
                 .child(img(image.clone()).size(style.portrait).when(!member.working || !self.animate, |img| img.opacity(0.55)))
                 .child(div().flex().flex_col().child(member.name)
                     .child(div().text_color(style.muted).child(member.status)))
