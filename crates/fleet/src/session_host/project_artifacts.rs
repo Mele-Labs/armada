@@ -148,7 +148,7 @@ fn patch(read: &mut ArtifactRead, block: ProjectArtifactBlock) -> bool {
                     *json = block.text;
                     true
                 }
-                ipc::ProjectArtifactData::File { .. } => false,
+                ipc::ProjectArtifactData::File { .. } | ipc::ProjectArtifactData::FileSet { .. } => false,
             };
         }
     }
@@ -178,6 +178,9 @@ pub(super) fn searchable_words(read: &ArtifactRead) -> String {
         Some(ipc::ProjectArtifactData::Plan { json } | ipc::ProjectArtifactData::Quiz { json } | ipc::ProjectArtifactData::GraphSnapshot { json } | ipc::ProjectArtifactData::Component { json }
             | ipc::ProjectArtifactData::Record { json, .. }) => words.push(json),
         _ => {}
+    }
+    if let Some(ipc::ProjectArtifactData::FileSet { members }) = &read.data {
+        words.extend(members.iter().map(|member| member.name.as_str()));
     }
     words.join(" ")
 }

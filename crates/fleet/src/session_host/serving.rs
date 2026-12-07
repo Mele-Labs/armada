@@ -571,6 +571,12 @@ impl HostedSessions for Fleet {
         self.search_artifacts_in_project(caller, query).await
     }
 
+    async fn share_project_file_set(
+        &self, caller: Option<api::Caller>, share: ipc::ShareProjectFileSet,
+    ) -> Result<ipc::ProjectArtifactLink, Refusal> {
+        self.share_artifact_files(caller, share).await
+    }
+
     async fn organise_project_artifact(
         &self, caller: Option<api::Caller>, command: ipc::OrganiseProjectArtifact,
     ) -> Result<ipc::ProjectArtifactTree, Refusal> {

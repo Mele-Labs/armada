@@ -16,6 +16,8 @@ pub struct GetArtifact {
     pub project: Option<String>,
     /// Its id: `sketch:<title>`, the page's path, or `draft:<title>`.
     pub artifact: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
     /// The Job asking. **Read only where the connection places no hosted session.**
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionId>,
@@ -160,6 +162,7 @@ pub enum ProjectArtifactData {
     Component { json: String },
     Record { form: String, json: String },
     File { media_type: String, base64: String },
+    FileSet { members: Vec<ProjectArtifactFile> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,4 +182,22 @@ pub struct RemoveProjectArtifactPlacement {
     pub artifact: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionId>,
+}
+
+/// Share existing files from a Job under one durable project link.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShareProjectFileSet {
+    pub project: String,
+    pub title: String,
+    pub files: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
+}
+
+/// A member retains its original bytes and can be addressed by name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectArtifactFile {
+    pub name: String,
+    pub media_type: String,
+    pub base64: String,
 }

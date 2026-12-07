@@ -15,6 +15,7 @@ pub(crate) struct WhichArtifact {
     job: Option<String>,
     project: Option<String>,
     artifact: String,
+    member: Option<String>,
     session_id: Option<String>,
 }
 
@@ -23,6 +24,7 @@ pub(crate) async fn get_artifact(State(served): State<Served>, Query(which): Que
         job: ipc::SessionId::carried(which.job.unwrap_or_default()),
         project: which.project,
         artifact: which.artifact,
+        member: which.member,
         session_id: which.session_id.map(ipc::SessionId::carried),
     };
     match served.hosted_sessions().get_artifact(crate::acting::asking(), asked).await {
@@ -123,6 +125,15 @@ pub(crate) async fn remove_project_artifact_placement(
 async fn organise(served: Served, command: ipc::OrganiseProjectArtifact) -> Response {
     match served.hosted_sessions().organise_project_artifact(crate::asking(), command).await {
         Ok(tree) => answer(StatusCode::OK, &tree, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn share_project_file_set(
+    State(served): State<Served>, axum::Json(share): axum::Json<ipc::ShareProjectFileSet>,
+) -> Response {
+    match served.hosted_sessions().share_project_file_set(crate::asking(), share).await {
+        Ok(link) => answer(StatusCode::OK, &link, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

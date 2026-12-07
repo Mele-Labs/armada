@@ -133,7 +133,7 @@ impl Fleet {
 
     /// The absolute, canonical path of a file Bridge's panel can read, or the refusal that says where
     /// the path resolved and what is allowed.
-    async fn file_resolved(&self, cwd: &str, given: &str) -> Result<String, Refusal> {
+    pub(super) async fn file_resolved(&self, cwd: &str, given: &str) -> Result<String, Refusal> {
         let allowed = format!(
             "Allowed: an existing file of at most {MOST_BYTES} bytes, or {MOST_VIDEO_BYTES} bytes for an mp4, \
              mov or webm video, as an absolute path or relative to this job's folder {cwd}"

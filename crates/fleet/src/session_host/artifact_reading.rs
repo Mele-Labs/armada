@@ -20,8 +20,20 @@ impl Fleet {
                 .ok_or_else(|| self.hosted_refusal("fleet.artifact_not_held", "This project has no artifact with that id."))?;
             let mut read: ArtifactRead = ipc::decode_body("project artifact", &kept.payload)
                 .map_err(|why| api::Refusal::Fault(ipc::WireError::raised("fleet.artifact_unreadable", why.to_string(), self.run_id())))?;
+            if let Some(name) = asked.member {
+                let Some(ipc::ProjectArtifactData::FileSet { members }) = &mut read.data else {
+                    return Err(self.hosted_refusal("fleet.artifact_member_unknown", "This artifact is not a file set."));
+                };
+                members.retain(|member| member.name == name);
+                if members.is_empty() {
+                    return Err(self.hosted_refusal("fleet.artifact_member_unknown", "This file set has no member with that name."));
+                }
+            }
             read.id = kept.entry.id;
             return Ok(read);
+        }
+        if asked.member.is_some() {
+            return Err(self.hosted_refusal("fleet.artifact_member_unknown", "Give the project and artifact id to read a file set member."));
         }
         let asking = self.artifact_job(caller, asked.session_id)?;
         let job = asked.job.as_str().trim().to_string();
@@ -95,6 +107,7 @@ impl Fleet {
             (Some(ipc::ProjectArtifactData::Record { form, .. }), _) => form.as_str(),
             (Some(ipc::ProjectArtifactData::File { media_type, .. }), _) if media_type.starts_with("image/") => "screenshot",
             (Some(ipc::ProjectArtifactData::File { .. }), _) => "file",
+            (Some(ipc::ProjectArtifactData::FileSet { .. }), _) => "file_set",
             (None, ipc::ArtifactForm::Sketch) => "sketch",
             (None, ipc::ArtifactForm::Draft) => "draft",
             (None, ipc::ArtifactForm::Page) => "page",

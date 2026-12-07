@@ -1,0 +1,10 @@
+[operations.share_project_file_set]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Share a set of files from your Job under one stable link. Give project, title and files. Read it with get_artifact."
+notes = """
+POST /projects/artifacts/share_file_set with ShareProjectFileSet. Paths are relative to the Job's folder or absolute. Each filename must be unique within the set.
+Fleet keeps the bytes together and returns a ProjectArtifactLink. Share the same title and contents again to get the same link.
+"""

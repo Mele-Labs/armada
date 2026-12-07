@@ -53,6 +53,7 @@ mod artifacts;
 mod archiving;
 mod artifact_reading;
 mod project_artifacts;
+mod project_file_sets;
 mod project_artifact_capture;
 mod answering_items;
 pub(crate) mod answers_kept;

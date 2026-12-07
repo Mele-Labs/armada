@@ -902,8 +902,8 @@ pub use artifact::{
 };
 pub use artifact_read::{
     ArtifactRead, GetArtifact, OrganiseProjectArtifact, PageText, PlaceProjectArtifact, ProjectArtifact, ProjectArtifactAction,
-    ProjectArtifactBlock, ProjectArtifactData, ProjectArtifactHit, ProjectArtifactLink, ProjectArtifactPlacement, ProjectArtifactTree,
-    RemoveProjectArtifactPlacement, SearchProjectArtifacts,
+    ProjectArtifactBlock, ProjectArtifactData, ProjectArtifactFile, ProjectArtifactHit, ProjectArtifactLink, ProjectArtifactPlacement, ProjectArtifactTree,
+    RemoveProjectArtifactPlacement, SearchProjectArtifacts, ShareProjectFileSet,
 };
 pub use ask_answers::{AnswerHow, AnsweredAsk};
 pub use artifact_parts::{

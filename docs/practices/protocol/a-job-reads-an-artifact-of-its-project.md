@@ -23,3 +23,10 @@ Classic and the Mac app can call the same Fleet search and tree queries.
 Project artifacts and their revisions live in Fleet's SQLite store.
 The archive age and nightly backup folder are machine settings.
 A backup contains the project artifact tables and their revisions, tags and tree placements.
+
+## File sets
+
+`share_project_file_set` copies existing files out of the Job's folder into a single project artifact, then returns its link.
+The same Job can retry with the same title and bytes to get the same link.
+`get_artifact` reads the entire set, or the single named file when the query includes `member`.
+Each member has its own media type and the original bytes encoded as base64.

@@ -755,6 +755,10 @@ fn surface(served: Served) -> Router {
             get(crate::artifact_reads::search_project_artifacts),
         )
         .route(
+            "/projects/artifacts/share_file_set",
+            post(crate::artifact_reads::share_project_file_set),
+        )
+        .route(
             "/projects/artifacts/organise",
             post(crate::artifact_reads::organise_project_artifact),
         )

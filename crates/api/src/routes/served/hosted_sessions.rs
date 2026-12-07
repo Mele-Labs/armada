@@ -191,6 +191,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/projects/artifacts/search",
     },
     Route {
+        operation: "share_project_file_set",
+        method: "POST",
+        path: "/projects/artifacts/share_file_set",
+    },
+    Route {
         operation: "organise_project_artifact",
         method: "POST",
         path: "/projects/artifacts/organise",

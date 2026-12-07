@@ -25,7 +25,7 @@ async fn in_project(rig: &Rig, id: &SessionId, project: Option<&str>) {
 }
 
 fn asked(by: &SessionId, job: &SessionId, artifact: &str) -> GetArtifact {
-    GetArtifact { job: job.clone(), project: None, artifact: artifact.to_string(), session_id: Some(by.clone()) }
+    GetArtifact { job: job.clone(), project: None, member: None, artifact: artifact.to_string(), session_id: Some(by.clone()) }
 }
 
 async fn title_of(rig: &Rig, id: &SessionId) -> String {
@@ -151,6 +151,7 @@ async fn stable_project_link_resolves_after_repeat_backfill_and_requires_members
     let artifact = first.into_iter().next().unwrap().link.artifact;
     let request = GetArtifact {
         job: SessionId::carried(""),
+        member: None,
         project: Some("p1".into()),
         artifact: artifact.clone(),
         session_id: Some(reader.clone()),
@@ -199,7 +200,7 @@ async fn separate_jobs_patch_project_document_blocks_in_commit_order() {
         }).await.unwrap();
     }
     let read = rig.fleet.get_artifact(None, GetArtifact {
-        job: SessionId::carried(""), project: Some(link.project.clone()),
+        job: SessionId::carried(""), project: Some(link.project.clone()), member: None,
         artifact: link.artifact.clone(), session_id: Some(reader),
     }).await.unwrap();
     assert_eq!(read.revision, 4);
@@ -225,4 +226,48 @@ async fn classic_reads_a_project_screenshot_after_its_original_file_is_gone() {
     let shown = rig.fleet.shown_file_read(writer.as_str(), path).await.unwrap();
     assert!(matches!(shown, api::ShownFile::Picture { media_type, bytes: kept }
         if media_type == "image/png" && kept == bytes));
+}
+
+#[tokio::test]
+async fn a_job_can_share_twenty_avatar_files_under_one_project_link() {
+    let rig = rig_placing(None);
+    let (writer, _) = a_job(&rig).await;
+    let (reader, _) = a_job(&rig).await;
+    in_project(&rig, &writer, Some("p1")).await;
+    in_project(&rig, &reader, Some("p1")).await;
+
+    let mut files = Vec::new();
+    for index in 0..20 {
+        let extension = if index < 7 { "png" } else { "webp" };
+        let name = format!("avatar-{index:02}.{extension}");
+        let path = std::path::Path::new(&rig.root).join(name);
+        std::fs::write(&path, [index]).unwrap();
+        files.push(path.to_str().unwrap().to_string());
+    }
+    let share = ipc::ShareProjectFileSet {
+        project: "p1".into(), title: "Crew avatars".into(), files: files.clone(), session_id: Some(writer),
+    };
+    let link = rig.fleet.share_project_file_set(None, share.clone()).await.unwrap();
+    let mut retry = share;
+    retry.files.reverse();
+    assert_eq!(rig.fleet.share_project_file_set(None, retry).await.unwrap(), link);
+    for path in files {
+        std::fs::remove_file(path).unwrap();
+    }
+    let mut request = GetArtifact {
+        job: SessionId::carried(""), project: Some(link.project),
+        artifact: link.artifact, session_id: Some(reader.clone()), member: None,
+    };
+    let whole = rig.fleet.get_artifact(None, request.clone()).await.unwrap();
+    let Some(ipc::ProjectArtifactData::FileSet { members }) = whole.data else { panic!("file set") };
+    assert_eq!(members.len(), 20);
+    assert_eq!((&members[0].name[..], &members[0].media_type[..]), ("avatar-00.png", "image/png"));
+
+    request.member = Some("avatar-07.webp".into());
+    let one = rig.fleet.get_artifact(None, request.clone()).await.unwrap();
+    assert_eq!(one.data, Some(ipc::ProjectArtifactData::FileSet {
+        members: vec![ipc::ProjectArtifactFile { name: "avatar-07.webp".into(), media_type: "image/webp".into(), base64: "Bw==".into() }],
+    }));
+    in_project(&rig, &reader, Some("p2")).await;
+    assert!(rig.fleet.get_artifact(None, request).await.is_err());
 }
