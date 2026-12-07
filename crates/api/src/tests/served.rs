@@ -65,7 +65,8 @@ async fn every_operation_the_table_names_is_routed() {
             .replace(":manifest_id", THE_MANIFEST)
             .replace(":studio_id", THE_STUDIO)
             .replace(":lesson_id", THE_LESSON)
-            .replace(":reference", "214");
+            .replace(":reference", "214")
+            .replace("*asset", "p1/0123456789abcdef0123456789abcdef/bosun.png");
         let (status, _) = call(&app, route.method, &uri, "").await;
         assert_ne!(
             status,

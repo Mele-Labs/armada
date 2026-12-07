@@ -446,6 +446,26 @@ pub trait HostedSessions: Send + Sync + 'static {
         project: String,
     ) -> impl Future<Output = Result<Vec<ipc::ProjectArtifact>, Refusal>> + Send;
 
+    fn search_project_artifacts(
+        &self, _caller: Option<crate::Caller>, _query: ipc::SearchProjectArtifacts,
+    ) -> impl Future<Output = Result<Vec<ipc::ProjectArtifactHit>, Refusal>> + Send {
+        async { Ok(Vec::new()) }
+    }
+
+    fn get_project_asset(
+        &self, caller: Option<crate::Caller>, asset: ipc::ProjectAssetPath,
+    ) -> impl Future<Output = Result<(String, Vec<u8>), Refusal>> + Send;
+
+    fn share_project_file_set(
+        &self, caller: Option<crate::Caller>, share: ipc::ShareProjectFileSet,
+    ) -> impl Future<Output = Result<ipc::ProjectArtifactLink, Refusal>> + Send;
+
+    fn organise_project_artifact(
+        &self, _caller: Option<crate::Caller>, _command: ipc::OrganiseProjectArtifact,
+    ) -> impl Future<Output = Result<ipc::ProjectArtifactTree, Refusal>> + Send {
+        async { Ok(ipc::ProjectArtifactTree { placements: Vec::new() }) }
+    }
+
     /// `archive_artifact`: the agent, or the person where `by` is `Owner`, folds away a stale artifact, taking
     /// one that waits on him off his list with no verdict. `caller` places a hosted session as `withdraw_sketch`'s
     /// does. Answers with the artifact. [`Refusal::Unacceptable`] for an id the Job does not hold, or one archived already.

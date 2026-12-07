@@ -120,3 +120,15 @@ async fn a_run_read_that_names_nothing_or_a_spelling_that_is_none_is_refused_bef
         assert!(String::from_utf8_lossy(&body).contains("api.request_run_refused"), "{uri}");
     }
 }
+
+#[tokio::test]
+async fn a_project_asset_link_serves_uncached_original_bytes() {
+    let url = "/projects/artifacts/content/p1/0123456789abcdef0123456789abcdef/bosun.png";
+    let request = Request::builder().uri(url).body(Body::empty()).unwrap();
+    let response = wired().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["content-type"], "image/png");
+    assert_eq!(response.headers()["cache-control"], "private, no-store");
+    assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    assert_eq!(response.into_body().collect().await.unwrap().to_bytes().as_ref(), b"picture");
+}

@@ -186,6 +186,46 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/project_artifacts",
     },
     Route {
+        operation: "get_project_asset",
+        method: "GET",
+        path: "/projects/artifacts/content/*asset",
+    },
+    Route {
+        operation: "search_project_artifacts",
+        method: "GET",
+        path: "/projects/artifacts/search",
+    },
+    Route {
+        operation: "share_project_file_set",
+        method: "POST",
+        path: "/projects/artifacts/share_file_set",
+    },
+    Route {
+        operation: "organise_project_artifact",
+        method: "POST",
+        path: "/projects/artifacts/organise",
+    },
+    Route {
+        operation: "get_project_artifact_tree",
+        method: "GET",
+        path: "/projects/artifacts/tree",
+    },
+    Route {
+        operation: "place_project_artifact",
+        method: "POST",
+        path: "/projects/artifacts/tree/place",
+    },
+    Route {
+        operation: "move_project_artifact",
+        method: "POST",
+        path: "/projects/artifacts/tree/move",
+    },
+    Route {
+        operation: "remove_project_artifact_placement",
+        method: "POST",
+        path: "/projects/artifacts/tree/remove",
+    },
+    Route {
         operation: "archive_artifact",
         method: "POST",
         path: "/sessions/artifacts/archive",

@@ -77,6 +77,8 @@ impl Fleet {
         if lifted.is_none() {
             return Err(self.hosted_refusal(ARTIFACT_NOT_ARCHIVED, &format!("`{}` is not archived", artifact.id)));
         }
+        self.store().lock().await.restore_project_artifact_by_origin(&id, &artifact.id, self.now().epoch_millis().unwrap_or(0))
+            .map_err(|why| self.ledger_fault(why))?;
         self.published_hosted(&id).await?;
         self.artifact_held(&id, &artifact.id).await
     }

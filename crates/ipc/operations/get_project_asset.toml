@@ -1,0 +1,8 @@
+[operations.get_project_asset]
+kind = "query"
+transport = "HTTP"
+agent_access = "No"
+description = "Serve the current original bytes of a file or file-set member at its project asset link."
+notes = """
+GET /projects/artifacts/content/<project>/<artifact>[/<member>]. Percent-encode each segment. The link is a capability on the local Fleet HTTP listener; sealed pages resolve links only within their project. Images are served with their raster MIME type; other files download. The response is not cached.
+"""

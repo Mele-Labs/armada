@@ -50,9 +50,13 @@ pub(super) async fn a_job(rig: &Rig) -> (SessionId, usize) {
 
 /// The Job writes a page for reading under its root, and Fleet keeps it.
 pub(super) async fn page_written(rig: &Rig, id: &SessionId, at: usize) -> String {
+    page_written_as(rig, id, at, "<html><head><title>Lease expiry</title></head><body><p>Findings.</p></body></html>").await
+}
+
+pub(super) async fn page_written_as(rig: &Rig, id: &SessionId, at: usize, html: &str) -> String {
     let file = std::path::Path::new(&rig.root).join(".armada/documents/lease.html");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(&file, "<html><head><title>Lease expiry</title></head><body><p>Findings.</p></body></html>").unwrap();
+    std::fs::write(&file, html).unwrap();
     let path = file.to_string_lossy().into_owned();
     rig.stand_in.says(
         at,

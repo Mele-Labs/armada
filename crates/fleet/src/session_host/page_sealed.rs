@@ -177,6 +177,59 @@ fn rewritten(html: &str, mut hashes: Option<&mut Vec<String>>, repo: Option<&Kep
     out
 }
 
+/// Resolve only image sources in real opening tags. The existing sealing pass
+/// still removes other browser fetches and applies its original policy.
+pub(super) fn replace_project_image_sources(html: &str, sources: &std::collections::BTreeMap<&str, String>) -> String {
+    if sources.is_empty() {
+        return html.to_string();
+    }
+    let lower = html.to_ascii_lowercase();
+    let mut output = String::with_capacity(html.len());
+    let mut at = 0;
+    let mut remaining = 32 * 1024 * 1024;
+    while let Some(found) = lower[at..].find('<') {
+        let start = at + found;
+        output.push_str(&html[at..start]);
+        if lower[start..].starts_with("<!--") {
+            let end = lower[start + 4..].find("-->").map_or(lower.len(), |close| start + 4 + close + 3);
+            output.push_str(&html[start..end]);
+            at = end;
+            continue;
+        }
+        let name_end = start + 1 + lower[start + 1..].bytes().take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'-').count();
+        if name_end == start + 1 {
+            output.push('<');
+            at = start + 1;
+            continue;
+        }
+        let name = &lower[start + 1..name_end];
+        let end = tag_end(&lower, name_end);
+        let tag = &html[start..end];
+        let resolved = (name == "img").then(|| attributes_of(tag, name_end - start)).and_then(|attributes| {
+            attributes.into_iter().find(|attr| attr.name == "src")
+                .and_then(|attr| sources.get(attr.value.trim()).map(|data| (attr, data)))
+        });
+        if let Some((attr, data)) = resolved.filter(|(_, data)| data.len() <= remaining) {
+            remaining -= data.len();
+            output.push_str(&tag[..attr.start]);
+            output.push_str(" src=\"");
+            output.push_str(data);
+            output.push('"');
+            output.push_str(&tag[attr.end..]);
+        } else {
+            output.push_str(tag);
+        }
+        at = end;
+        if matches!(name, "script" | "style" | "title" | "textarea") {
+            let close = lower[end..].find(&format!("</{name}")).map_or(lower.len(), |close| end + close);
+            output.push_str(&html[end..close]);
+            at = close;
+        }
+    }
+    output.push_str(&html[at..]);
+    output
+}
+
 /// Whether the opening `tag` links a repository stylesheet.
 fn repo_sheet(tag: &str, name_len: usize) -> bool {
     let attributes = attributes_of(tag, name_len);
@@ -367,6 +420,14 @@ impl Fleet {
         };
         // Strings, numbers and bools, which always encode.
         let record = ipc::encode(&record).unwrap_or_default();
+        let html = if html.contains(ipc::PROJECT_ASSET_PREFIX) {
+            match self.project_of_job(id).await {
+                Some(project) => self.project_images(&project, &html).await,
+                None => html,
+            }
+        } else {
+            html
+        };
         if host_kit {
             let (html, policy) = hosted(&html, &record, repo.as_ref());
             return Ok(SealedPage { revision: number, html, policy });

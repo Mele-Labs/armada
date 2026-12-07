@@ -112,6 +112,7 @@ mod word_asks;
 mod job_renames;
 /// A Job's artifacts archived as stale, kept apart from their attachments.
 mod artifact_archives;
+mod project_artifacts;
 /// The revisions of a Job's artifacts the person wrote, kept apart from their attachments.
 mod artifact_owner_revisions;
 /// The presses of the actions a Job's pages declare, kept apart from their attachments.
@@ -369,6 +370,7 @@ pub use notice_mutes::LiveMutes;
 pub use word_asks::KeptWordAsk;
 pub use job_renames::KeptRename;
 pub use artifact_archives::KeptArchive;
+pub use project_artifacts::{KeptProjectArtifact, ProjectArtifactEntry, ProjectArtifactSource};
 pub use artifact_owner_revisions::KeptOwnerRevision;
 pub use page_presses::KeptPress;
 pub use page_votes::KeptVote;

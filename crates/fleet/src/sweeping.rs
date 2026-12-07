@@ -178,7 +178,10 @@ fn keep_sweeping<F: Future<Output = ()> + Send>(
 impl Fleet {
     /// Sweep every served repository, as the module says. **The floor, the interval and the trim's age and ceiling
     /// are read live**, each look, from settings.json as Fleet holds it, so a save applies within a minute.
-    pub fn keep_sweeping(self: &Arc<Self>, said: impl Fn(&str) + Send + 'static) -> JoinHandle<()> {
+    pub fn keep_sweeping(self: &Arc<Self>, said: impl Fn(&str) + Send + Sync + 'static) -> JoinHandle<()> {
+        let said = Arc::new(said);
+        let maintenance = Arc::clone(&said);
+        self.keep_project_artifacts(move |line| maintenance(line));
         let fleet = Arc::clone(self);
         let tuning = Arc::clone(self);
         let machine = Arc::clone(self.machine());

@@ -141,6 +141,9 @@ impl Fleet {
 
     /// Tell Bridge `job`'s graphs moved, with the rows `added` to its feeds since the last event.
     async fn graphs_published(&self, job: &str, added: Vec<GraphFeed>) {
+        if let Err(why) = self.capture_project_graphs_for_job(job).await {
+            self.session_warned(job, "Fleet could not keep the project graph snapshot", format!("{why:?}"));
+        }
         if let Ok(list) = self.graph_list(job).await {
             self.publish(ipc::Event::GraphsChanged(GraphsChanged { session_id: list.session_id, graphs: list.graphs, feeds: added }));
         }
