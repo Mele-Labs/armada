@@ -248,6 +248,11 @@ pub fn rig_standing_in(
 }
 
 impl Rig {
+    /// The pid the host has recorded for `session`'s process. The stand-in holds a process a
+    /// moment before the host does, so a test that reads the host's record waits on this.
+    pub fn pid_of(&self, session: &str) -> Option<u32> {
+        self.fleet.hosts().of(session).state().process.as_ref().and_then(|process| process.pid())
+    }
     /// Kit's `agent_starts` from now on: `at_once` or `ask_me`.
     pub fn agents_start(&self, word: &str) {
         std::fs::create_dir_all(self._home.path().join("kit")).expect("Kit's folder");
