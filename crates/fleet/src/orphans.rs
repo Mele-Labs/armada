@@ -29,7 +29,7 @@ use crate::group::{ask_the_group_to_end, end_the_group};
 use crate::process::{holder_of, Holder};
 
 /// The variable [`crate::Detached::spawn`] sets on every process it starts.
-pub const MARK: &str = "ARMADA_SPAWNED_BY";
+pub const MARK: &str = checks_runner::FLEETS_MARK;
 
 /// How often the sweep runs after the one at start.
 pub const EVERY: Duration = Duration::from_secs(60);
