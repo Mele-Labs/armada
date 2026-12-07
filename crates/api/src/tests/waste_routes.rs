@@ -52,6 +52,6 @@ async fn a_job_may_ask_what_wasted_the_window_with_the_one_field_it_takes() {
     assert_eq!(status, StatusCode::OK);
     let acts = ipc::job_cli::acts(&bytes).expect("the list reads");
     let waste = acts.iter().find(|act| act.name == "get_usage_waste").expect("listed");
-    assert_eq!(waste.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["window"]);
+    assert_eq!(waste.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["part_from", "window"]);
     assert!(waste.description.starts_with("The token waste Fleet can name"), "{}", waste.description);
 }
