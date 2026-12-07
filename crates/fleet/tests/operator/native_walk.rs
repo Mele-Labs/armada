@@ -188,6 +188,10 @@ async fn a_job_that_holds_no_slot_has_nothing_to_build_and_is_told() {
     let mut hosting = rig.fleet.store().lock().await.hosting(id.as_str()).expect("read").expect("hosted");
     hosting.lease_slot = None;
     rig.fleet.store().lock().await.keep_hosting(&hosting).expect("kept");
+    // Nor does the pool lease it one, which the walk would build from in the ledger's place.
+    let mut lease = PathBuf::from(adapter_traits::slot_path(&rig.root, 1)).into_os_string();
+    lease.push(".lease");
+    std::fs::remove_file(&lease).expect("the pool's lease");
 
     rig.fleet.show_window(None, shown(&id, URL)).await.expect("shown");
     rig.fleet.walk_builds_driven().await;

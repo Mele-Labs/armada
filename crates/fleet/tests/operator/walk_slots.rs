@@ -70,6 +70,25 @@ async fn the_lease_slot_stays_where_its_commit_to_the_walk_is_the_newest() {
     assert_eq!(place.slot, first);
 }
 
+/// 7 Dec 2026: a Codex Job held slot-5 by its lease, the ledger named no slot, and its walk was refused as
+/// holding none (armada-nbki).
+#[tokio::test]
+async fn a_slot_the_pool_leases_the_job_is_its_own_though_the_ledger_names_none() {
+    let (rig, id) = walking_slot().await;
+    std::fs::remove_file(format!("{}.lease", adapter_traits::slot_path(&rig.root, 1))).expect("the rig's own lease");
+    let mut hosting = rig.fleet.store().lock().await.hosting(id.as_str()).expect("read").expect("hosted");
+    hosting.lease_slot = None;
+    rig.fleet.store().lock().await.keep_hosting(&hosting).expect("kept");
+    let second = second_slot(&rig, &id);
+    let names = vec!["native-blocks-document".to_string()];
+    committed_at(&second, 1_000_000_000, &[("walks.rs", REGISTERED)]);
+
+    let (place, commit) = rig.fleet.walk_place(id.as_str(), &names).await.expect("the leased slot");
+
+    assert_eq!(place.slot, second);
+    assert_eq!(commit, git(&second, &["rev-parse", "HEAD"]));
+}
+
 /// 5 Dec 2026: `native-job-doc` lived on armada/job-doc in slot-7 only, and slot-18's branch named it in a comment.
 /// When slot-18 moved, the walk was rebuilt from it, and the build said to add the walk to the app.
 #[tokio::test]

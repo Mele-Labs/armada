@@ -335,15 +335,17 @@ impl Fleet {
     /// from the one without it.
     pub async fn walk_place(&self, session: &str, names: &[String]) -> Result<(Place, String), String> {
         let (_, hosting) = self.session_and_hosting(session).await.map_err(|_| "Fleet hosts no such Job".to_string())?;
-        let Some(lease) = hosting.lease_slot else {
-            return Err("this Job holds no slot, so it has no commit of its own to build: write and commit its change in a slot first".to_string());
-        };
         let served = self
             .repositories()
             .serving(&hosting.manifest_id)
             .ok_or_else(|| "this Job's repository is not served, so there is nothing to build it from".to_string())?;
+        // The pool's lease is the Job's slot where the ledger has not caught up: a Codex Job between
+        // turns has no process for Fleet to adopt the slot through (armada-nbki, 7 Dec 2026).
+        let Some(lease) = hosting.lease_slot.or_else(|| crate::slot_holders::slots_of(&served, session).into_iter().next()) else {
+            return Err("this Job holds no slot, so it has no commit of its own to build: write and commit its change in a slot first".to_string());
+        };
         let walks = served.manifest().walks().cloned().ok_or_else(|| NO_WALKS.to_string())?;
-        let first = PathBuf::from(Self::directory_of(&served, &hosting));
+        let first = PathBuf::from(adapter_traits::slot_path(served.root(), lease));
         let others: Vec<PathBuf> = crate::slot_holders::slots_of(&served, session)
             .into_iter()
             .filter(|slot| *slot != lease)
