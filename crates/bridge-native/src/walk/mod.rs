@@ -453,7 +453,7 @@ pub static WALKS: &[Walk] = &[
         name: "voyage-row-parity",
         title: "Voyage row in HTML and gpui",
         screen: Screen::VoyageRowParity,
-        scenario: "",
+        scenario: "voyage-row-parity",
         steps: voyage_row_parity::STEPS,
     },
     Walk {
