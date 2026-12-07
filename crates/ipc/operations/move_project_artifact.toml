@@ -1,0 +1,7 @@
+[operations.move_project_artifact]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Move a project page and its children to a new position."
+notes = "POST /projects/artifacts/tree/move. Answers with ProjectArtifactTree."

@@ -565,6 +565,18 @@ impl HostedSessions for Fleet {
         self.project_artifacts(&project).await
     }
 
+    async fn search_project_artifacts(
+        &self, caller: Option<api::Caller>, query: ipc::SearchProjectArtifacts,
+    ) -> Result<Vec<ipc::ProjectArtifactHit>, Refusal> {
+        self.search_artifacts_in_project(caller, query).await
+    }
+
+    async fn organise_project_artifact(
+        &self, caller: Option<api::Caller>, command: ipc::OrganiseProjectArtifact,
+    ) -> Result<ipc::ProjectArtifactTree, Refusal> {
+        self.organise_artifact_in_project(caller, command).await
+    }
+
     async fn archive_artifact(
         self: Arc<Self>,
         caller: Option<api::Caller>,

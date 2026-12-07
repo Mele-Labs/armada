@@ -11,6 +11,9 @@ use crate::{ArtifactForm, ArtifactPart, Instant, SessionId};
 pub struct GetArtifact {
     /// The Job that holds it.
     pub job: SessionId,
+    /// A stable link supplies the project and leaves the origin Job empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     /// Its id: `sketch:<title>`, the page's path, or `draft:<title>`.
     pub artifact: String,
     /// The Job asking. **Read only where the connection places no hosted session.**
@@ -34,6 +37,10 @@ pub struct ArtifactRead {
     /// Each page it holds, with the text of its newest revision.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pages: Vec<PageText>,
+    /// Additional project forms use this payload. Classic’s three forms keep
+    /// their existing parts and pages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<ProjectArtifactData>,
 }
 
 /// A page's newest revision, read.
@@ -55,4 +62,121 @@ pub struct ProjectArtifact {
     pub title: String,
     /// When its newest revision was kept, which orders the list newest first.
     pub at: Instant,
+}
+
+/// The identity of an artifact, independent of its origin Job.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectArtifactLink {
+    pub project: String,
+    pub artifact: String,
+}
+
+/// Search criteria shared by both clients and the Job act. Tags are matched
+/// together and words are matched across the current title and contents.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SearchProjectArtifacts {
+    pub project: String,
+    #[serde(default)]
+    pub words: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub inbox: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectArtifactHit {
+    pub link: ProjectArtifactLink,
+    pub job: SessionId,
+    pub title: String,
+    pub kind: String,
+    pub updated_at: i64,
+    pub tags: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrganiseProjectArtifact {
+    pub project: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
+    #[serde(flatten)]
+    pub action: ProjectArtifactAction,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum ProjectArtifactAction {
+    Tree,
+    Place {
+        artifact: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent: Option<String>,
+        position: i64,
+    },
+    Move {
+        artifact: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent: Option<String>,
+        position: i64,
+    },
+    Remove { artifact: String },
+    Tag { artifact: String, tag: String },
+    Untag { artifact: String, tag: String },
+    Archive { artifact: String },
+    Restore { artifact: String },
+    Patch { artifact: String, blocks: Vec<ProjectArtifactBlock> },
+    PatchDocument { artifact: String, page: String, patch: Vec<serde_json::Value> },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectArtifactBlock {
+    pub id: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectArtifactPlacement {
+    pub artifact: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    pub position: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectArtifactTree {
+    pub placements: Vec<ProjectArtifactPlacement>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ProjectArtifactData {
+    Plan { json: String },
+    Quiz { json: String },
+    GraphSnapshot { json: String },
+    Component { json: String },
+    Record { form: String, json: String },
+    File { media_type: String, base64: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlaceProjectArtifact {
+    pub project: String,
+    pub artifact: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    pub position: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoveProjectArtifactPlacement {
+    pub project: String,
+    pub artifact: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
 }

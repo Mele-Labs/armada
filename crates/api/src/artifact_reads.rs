@@ -12,14 +12,16 @@ use crate::served::Served;
 /// `?job=`, `?artifact=` and `?session_id=` on `get_artifact`.
 #[derive(Deserialize)]
 pub(crate) struct WhichArtifact {
-    job: String,
+    job: Option<String>,
+    project: Option<String>,
     artifact: String,
     session_id: Option<String>,
 }
 
 pub(crate) async fn get_artifact(State(served): State<Served>, Query(which): Query<WhichArtifact>) -> Response {
     let asked = ipc::GetArtifact {
-        job: ipc::SessionId::carried(which.job),
+        job: ipc::SessionId::carried(which.job.unwrap_or_default()),
+        project: which.project,
         artifact: which.artifact,
         session_id: which.session_id.map(ipc::SessionId::carried),
     };
@@ -38,6 +40,89 @@ pub(crate) struct WhichProject {
 pub(crate) async fn get_project_artifacts(State(served): State<Served>, Query(which): Query<WhichProject>) -> Response {
     match served.hosted_sessions().get_project_artifacts(which.project).await {
         Ok(artifacts) => answer(StatusCode::OK, &artifacts, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ArtifactSearchQuery {
+    project: String,
+    words: Option<String>,
+    kind: Option<String>,
+    tags: Option<String>,
+    inbox: Option<bool>,
+    session_id: Option<String>,
+}
+
+pub(crate) async fn search_project_artifacts(
+    State(served): State<Served>, Query(which): Query<ArtifactSearchQuery>,
+) -> Response {
+    let query = ipc::SearchProjectArtifacts {
+        project: which.project,
+        words: which.words.unwrap_or_default(),
+        kind: which.kind,
+        tags: which.tags.as_deref().unwrap_or_default().split(',').map(str::trim)
+            .filter(|tag| !tag.is_empty()).map(str::to_string).collect(),
+        inbox: which.inbox.unwrap_or_default(),
+        session_id: which.session_id.map(ipc::SessionId::carried),
+    };
+    match served.hosted_sessions().search_project_artifacts(crate::asking(), query).await {
+        Ok(hits) => answer(StatusCode::OK, &hits, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn organise_project_artifact(
+    State(served): State<Served>, axum::Json(command): axum::Json<ipc::OrganiseProjectArtifact>,
+) -> Response {
+    organise(served, command).await
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ProjectTreeQuery {
+    project: String,
+    session_id: Option<String>,
+}
+
+pub(crate) async fn get_project_artifact_tree(
+    State(served): State<Served>, Query(which): Query<ProjectTreeQuery>,
+) -> Response {
+    organise(served, ipc::OrganiseProjectArtifact {
+        project: which.project, session_id: which.session_id.map(ipc::SessionId::carried),
+        action: ipc::ProjectArtifactAction::Tree,
+    }).await
+}
+
+pub(crate) async fn place_project_artifact(
+    State(served): State<Served>, axum::Json(request): axum::Json<ipc::PlaceProjectArtifact>,
+) -> Response {
+    let ipc::PlaceProjectArtifact { project, artifact, parent, position, session_id } = request;
+    organise(served, ipc::OrganiseProjectArtifact {
+        project, session_id, action: ipc::ProjectArtifactAction::Place { artifact, parent, position },
+    }).await
+}
+
+pub(crate) async fn move_project_artifact(
+    State(served): State<Served>, axum::Json(request): axum::Json<ipc::PlaceProjectArtifact>,
+) -> Response {
+    let ipc::PlaceProjectArtifact { project, artifact, parent, position, session_id } = request;
+    organise(served, ipc::OrganiseProjectArtifact {
+        project, session_id, action: ipc::ProjectArtifactAction::Move { artifact, parent, position },
+    }).await
+}
+
+pub(crate) async fn remove_project_artifact_placement(
+    State(served): State<Served>, axum::Json(request): axum::Json<ipc::RemoveProjectArtifactPlacement>,
+) -> Response {
+    let ipc::RemoveProjectArtifactPlacement { project, artifact, session_id } = request;
+    organise(served, ipc::OrganiseProjectArtifact {
+        project, session_id, action: ipc::ProjectArtifactAction::Remove { artifact },
+    }).await
+}
+
+async fn organise(served: Served, command: ipc::OrganiseProjectArtifact) -> Response {
+    match served.hosted_sessions().organise_project_artifact(crate::asking(), command).await {
+        Ok(tree) => answer(StatusCode::OK, &tree, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

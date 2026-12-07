@@ -24,6 +24,7 @@ pub mod markdown;
 /// A plugin's card, put in its place by what the plugin answered.
 mod plugin;
 
+pub use patch::patched;
 pub use plugin::{read_answer, PluginAsk, MOST_ANSWER_BLOCKS};
 pub use check::{id_shaped, read_document, DocumentProblems, MOST_CHANGES, MOST_CHANGE_CHARS, MOST_DEPTH, MOST_ROW_SPAN};
 

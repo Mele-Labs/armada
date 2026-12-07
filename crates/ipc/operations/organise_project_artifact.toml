@@ -1,0 +1,9 @@
+[operations.organise_project_artifact]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Read the project page tree or place, move, remove, tag, untag, archive, restore or patch an artifact by stable id."
+notes = """
+POST /projects/artifacts/organise with OrganiseProjectArtifact. The action is tree, place, move, remove, tag, untag, archive, restore or patch. Replies carry the current tree.
+"""

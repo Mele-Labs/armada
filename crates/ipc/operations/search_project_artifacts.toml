@@ -1,0 +1,9 @@
+[operations.search_project_artifacts]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Search a project’s artifacts by words, comma-separated tags and kind. Set inbox=true for artifacts outside the page tree."
+notes = """
+GET /projects/artifacts/search?project=&words=&kind=&tags=&inbox=&session_id=. Results are newest first and carry stable project links.
+"""

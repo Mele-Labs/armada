@@ -1,0 +1,7 @@
+[operations.place_project_artifact]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Place a project page at a sibling position in the tree."
+notes = "POST /projects/artifacts/tree/place. Answers with ProjectArtifactTree."

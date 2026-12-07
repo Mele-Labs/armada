@@ -52,6 +52,8 @@ pub(crate) mod prototype_pictures;
 mod artifacts;
 mod archiving;
 mod artifact_reading;
+mod project_artifacts;
+mod project_artifact_capture;
 mod answering_items;
 pub(crate) mod answers_kept;
 pub(crate) mod ask_cards;

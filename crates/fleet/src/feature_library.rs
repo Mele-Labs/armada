@@ -23,7 +23,7 @@ mod handoff;
 pub(crate) mod librarian;
 pub(crate) mod note_claims;
 pub(crate) mod meaning;
-mod pictures;
+pub(crate) mod pictures;
 mod picture_taking;
 mod test_cases;
 pub(crate) mod uat_asks;

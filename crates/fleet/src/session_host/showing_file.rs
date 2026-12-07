@@ -79,22 +79,26 @@ impl Fleet {
                     "a file needs a job to be shown for, and this call places none",
                 )
             })?;
-        let (harness, cwd) = {
+        let (harness, cwd, job_title) = {
             let store = self.store().lock().await;
             let session = store
                 .session(&id)
                 .map_err(|why| self.ledger_fault(why))?
                 .ok_or_else(|| self.hosted_refusal(FILE_UNNAMED, "a job Fleet knows"))?;
-            (session.harness, session.cwd)
+            (session.harness, session.cwd, session.title.unwrap_or_else(|| id.clone()))
         };
         let path = self.file_resolved(&cwd, show.path.trim()).await?;
         let title = path.rsplit('/').next().unwrap_or(&path).to_string();
         let written = self.file_written(&id, &path).await?;
+        let at = self.now().as_str().to_string();
+        if let Some(project) = self.project_of_job(&id).await {
+            self.capture_project_file(&project, &id, &job_title, &path, &at, false).await?;
+        }
         let mut detail: std::collections::BTreeMap<String, String> = [
             ("form".to_string(), "file".to_string()),
             ("by".to_string(), "agent".to_string()),
             ("title".to_string(), title),
-            ("shown".to_string(), self.now().as_str().to_string()),
+            ("shown".to_string(), at),
         ]
         .into();
         if written {
@@ -201,7 +205,15 @@ impl Fleet {
             return Err(not_found(SHOWN_NOT_SHOWN, format!("job {id} did not show {path}")));
         }
         let gone = |_| not_found(SHOWN_GONE, format!("{path} is no longer there"));
-        let size = tokio::fs::metadata(path).await.map_err(gone)?.len();
+        let size = match tokio::fs::metadata(path).await {
+            Ok(meta) => meta.len(),
+            Err(why) => {
+                if let Some(snapshot) = self.project_shown_file(id, path).await? {
+                    return Ok(snapshot);
+                }
+                return Err(gone(why));
+            }
+        };
         if let Some(media_type) = media_type_in(&VIDEOS, path) {
             // Never read, so no size is too large here: the Gateway streams it from the disk.
             return Ok(ShownFile::Video { media_type: media_type.to_string(), bytes: size });

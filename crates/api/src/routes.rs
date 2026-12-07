@@ -751,6 +751,30 @@ fn surface(served: Served) -> Router {
             get(crate::artifact_reads::get_project_artifacts),
         )
         .route(
+            "/projects/artifacts/search",
+            get(crate::artifact_reads::search_project_artifacts),
+        )
+        .route(
+            "/projects/artifacts/organise",
+            post(crate::artifact_reads::organise_project_artifact),
+        )
+        .route(
+            "/projects/artifacts/tree",
+            get(crate::artifact_reads::get_project_artifact_tree),
+        )
+        .route(
+            "/projects/artifacts/tree/place",
+            post(crate::artifact_reads::place_project_artifact),
+        )
+        .route(
+            "/projects/artifacts/tree/move",
+            post(crate::artifact_reads::move_project_artifact),
+        )
+        .route(
+            "/projects/artifacts/tree/remove",
+            post(crate::artifact_reads::remove_project_artifact_placement),
+        )
+        .route(
             "/sessions/artifacts/archive",
             post(crate::hosted_sessions::archive_artifact),
         )

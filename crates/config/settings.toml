@@ -1962,3 +1962,25 @@ Whether a repository's hosted Jobs start without the connectors on the person's 
 
 Bridge draws a repository with no entry from `connectors_off` on its `ManifestSummary`, so the switch shows what Fleet will do.
 """
+
+[settings.project-artifact-archive-age]
+name = "Project artifact archive age"
+scope = "Machine"
+default = "30 days"
+lifetime = "Live"
+merge_strategy = "n/a — single layer"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = "Fleet archives unreferenced project artifacts after this many days. Stable links still resolve."
+
+[settings.project-artifact-backup-folder]
+name = "Project artifact backup folder"
+scope = "Machine"
+default = "Unset"
+lifetime = "Live"
+merge_strategy = "n/a — single layer"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = "The absolute folder where Fleet writes a nightly SQLite backup of project artifacts. Blank disables backups."

@@ -2,6 +2,9 @@
 //! `get_artifact`, what it holds and its page's text with it, and one of another project's Job, or from a Job in
 //! none, is refused with a sentence naming both; a project's live artifacts across its Jobs read back newest first,
 //! an archived one left out; and a message tagging an artifact carries its Job's title to the line.**
+//! A project keeps the stable link, searchable title, contents and inferred
+//! Job reference after that Job ends. Repeating backfill keeps the same link,
+//! and a Job in another project cannot use it.
 //! `crates/ipc/operations/get_artifact.toml`, `get_project_artifacts.toml`.
 
 use std::sync::Arc;
@@ -22,7 +25,7 @@ async fn in_project(rig: &Rig, id: &SessionId, project: Option<&str>) {
 }
 
 fn asked(by: &SessionId, job: &SessionId, artifact: &str) -> GetArtifact {
-    GetArtifact { job: job.clone(), artifact: artifact.to_string(), session_id: Some(by.clone()) }
+    GetArtifact { job: job.clone(), project: None, artifact: artifact.to_string(), session_id: Some(by.clone()) }
 }
 
 async fn title_of(rig: &Rig, id: &SessionId) -> String {
@@ -120,4 +123,106 @@ async fn a_tagged_artifact_carries_its_jobs_title_to_the_line() {
     assert_eq!(addressed[0].1.as_deref(), Some(title.as_str()));
     let line = fleet::session_host::mention_line(&addressed).expect("a line");
     assert!(line.contains(&format!("of the Job \"{title}\"")), "{line}");
+}
+
+#[tokio::test]
+async fn stable_project_link_resolves_after_repeat_backfill_and_requires_membership() {
+    let rig = rig_placing(None);
+    let (writer, _) = a_job(&rig).await;
+    let (reader, _) = a_job(&rig).await;
+    in_project(&rig, &writer, Some("p1")).await;
+    in_project(&rig, &reader, Some("p1")).await;
+    rig.fleet.show_sketch(None, drawn(&writer, "Shared layout")).await.unwrap();
+
+    {
+        let mut store = rig.fleet.store().lock().await;
+        let mut ended = store.session(writer.as_str()).unwrap().unwrap();
+        ended.state = store::SessionState::Ended;
+        ended.ended_at = Some(ended.last_seen_at.clone());
+        store.keep_session(&ended).unwrap();
+    }
+    let search = ipc::SearchProjectArtifacts {
+        project: "p1".into(), words: "shared".into(), kind: Some("sketch".into()),
+        tags: vec![format!("job:{}", writer.as_str())], inbox: true, session_id: Some(reader.clone()),
+    };
+    let first = rig.fleet.search_project_artifacts(None, search.clone()).await.unwrap();
+    let again = rig.fleet.search_project_artifacts(None, search).await.unwrap();
+    assert_eq!(first, again);
+    let artifact = first.into_iter().next().unwrap().link.artifact;
+    let request = GetArtifact {
+        job: SessionId::carried(""),
+        project: Some("p1".into()),
+        artifact: artifact.clone(),
+        session_id: Some(reader.clone()),
+    };
+    let read = rig.fleet.get_artifact(None, request.clone()).await.unwrap();
+    assert_eq!(read.title, "Shared layout");
+    assert_eq!(read.id, artifact);
+    in_project(&rig, &reader, Some("p2")).await;
+    assert!(rig.fleet.get_artifact(None, request).await.is_err());
+}
+
+#[tokio::test]
+async fn separate_jobs_patch_project_document_blocks_in_commit_order() {
+    let rig = rig_placing(None);
+    let (writer, _) = a_job(&rig).await;
+    let (reader, _) = a_job(&rig).await;
+    in_project(&rig, &writer, Some("p1")).await;
+    in_project(&rig, &reader, Some("p1")).await;
+
+    let document = ipc::decode("block document", br#"{
+        "title":"Wetland notes","kind":"findings","blocks":[
+            {"id":"birds","type":"prose","text":"Two herons"},
+            {"id":"water","type":"prose","text":"Still water"}
+        ]
+    }"#).unwrap();
+    let page = rig.fleet.write_document(None, ipc::WriteDocument {
+        name: "wetland".into(), document: Some(document), patch: None,
+        changes: Vec::new(), review: false, session_id: Some(writer.clone()),
+    }).await.unwrap();
+    let found = rig.fleet.search_project_artifacts(None, ipc::SearchProjectArtifacts {
+        project: "p1".into(), words: "wetland".into(), kind: Some("page".into()),
+        tags: Vec::new(), inbox: true, session_id: Some(reader.clone()),
+    }).await.unwrap();
+    let link = &found[0].link;
+
+    for (session, patch) in [
+        (reader.clone(), br#"[{"op":"replace","path":"/birds/text","value":"Three herons"}]"#.as_slice()),
+        (writer, br#"[{"op":"replace","path":"/water/text","value":"Rising water"}]"#.as_slice()),
+        (reader.clone(), br#"[{"op":"replace","path":"/birds/text","value":"Four herons"}]"#.as_slice()),
+    ] {
+        rig.fleet.organise_project_artifact(None, ipc::OrganiseProjectArtifact {
+            project: link.project.clone(), session_id: Some(session),
+            action: ipc::ProjectArtifactAction::PatchDocument {
+                artifact: link.artifact.clone(), page: page.path.clone(), patch: ipc::decode("block patch", patch).unwrap(),
+            },
+        }).await.unwrap();
+    }
+    let read = rig.fleet.get_artifact(None, GetArtifact {
+        job: SessionId::carried(""), project: Some(link.project.clone()),
+        artifact: link.artifact.clone(), session_id: Some(reader),
+    }).await.unwrap();
+    assert_eq!(read.revision, 4);
+    assert!(read.pages[0].text.contains("Four herons"));
+    assert!(read.pages[0].text.contains("Rising water"));
+}
+
+#[tokio::test]
+async fn classic_reads_a_project_screenshot_after_its_original_file_is_gone() {
+    let rig = rig_placing(None);
+    let (writer, _) = a_job(&rig).await;
+    in_project(&rig, &writer, Some("p1")).await;
+    let path = std::path::Path::new(&rig.root).join("screenshot.png");
+    let bytes = b"\x89PNG\r\n\x1a\n";
+    std::fs::write(&path, bytes).unwrap();
+    let path = std::fs::canonicalize(path).unwrap();
+    let path = path.to_str().unwrap();
+    rig.fleet.show_file(None, ipc::ShowFile {
+        path: path.into(), session_id: Some(writer.clone()),
+    }).await.unwrap();
+    std::fs::remove_file(path).unwrap();
+
+    let shown = rig.fleet.shown_file_read(writer.as_str(), path).await.unwrap();
+    assert!(matches!(shown, api::ShownFile::Picture { media_type, bytes: kept }
+        if media_type == "image/png" && kept == bytes));
 }

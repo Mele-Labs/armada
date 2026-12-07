@@ -534,3 +534,7 @@ A recipe that cannot read is refused 422 `fleet.metric_unreadable` with the scru
 `try_metric` runs a recipe once and keeps nothing.
 These routes have no agent door: the librarian's Job reaches `save_metric`'s work through Fleet directly.
 The wire change moves the protocol ID with `crates/ipc/src`, the operation files, the route table and `classic-final:packages/protocol/src`.
+
+## Project artifacts
+
+Fleet holds [project artifacts](a-job-reads-an-artifact-of-its-project.md) by a stable ID within the project. Jobs use that link to work on an artifact after its originating Job ends.

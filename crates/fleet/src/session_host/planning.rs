@@ -316,7 +316,11 @@ impl Fleet {
             kept.approved_at = one.approved_at.clone();
             kept.asked_version = one.asked_version;
         }
+        if let Some(before) = before.as_ref() {
+            self.capture_project_plan_for_job(&id, before).await?;
+        }
         self.store().lock().await.keep_session_plan(&id, &kept).map_err(|why| self.ledger_fault(why))?;
+        self.capture_project_plan_for_job(&id, &kept).await?;
         self.plan_margins_found_again(&id, &kept).await;
         if before.is_none() {
             self.rules_plan_first_recorded(&id, &kept.groups).await;

@@ -3,7 +3,7 @@
 //! `crates/ipc/operations/get_artifact.toml`, `get_project_artifacts.toml`.
 
 use api::Refusal;
-use ipc::{ArtifactRead, GetArtifact, PageText, PartContent, ProjectArtifact, SessionId};
+use ipc::{ArtifactRead, GetArtifact, JobArtifact, PageText, PartContent, ProjectArtifact, SessionId};
 
 use crate::daemon::Fleet;
 
@@ -13,6 +13,16 @@ impl Fleet {
     /// One artifact of `asked.job`, read for the Job the connection places, else the one `session_id` names. **Only a
     /// Job of the asking Job's own project is read**; a Job in no project reads only its own.
     pub async fn artifact_read_across(&self, caller: Option<api::Caller>, asked: GetArtifact) -> Result<ArtifactRead, Refusal> {
+        if let Some(project) = asked.project {
+            self.project_artifact_access(caller, asked.session_id, &project).await?;
+            let kept = self.store().lock().await.project_artifact(&project, &asked.artifact)
+                .map_err(|why| self.ledger_fault(why))?
+                .ok_or_else(|| self.hosted_refusal("fleet.artifact_not_held", "This project has no artifact with that id."))?;
+            let mut read: ArtifactRead = ipc::decode_body("project artifact", &kept.payload)
+                .map_err(|why| api::Refusal::Fault(ipc::WireError::raised("fleet.artifact_unreadable", why.to_string(), self.run_id())))?;
+            read.id = kept.entry.id;
+            return Ok(read);
+        }
         let asking = self.artifact_job(caller, asked.session_id)?;
         let job = asked.job.as_str().trim().to_string();
         let (job_title, asking_title) = {
@@ -39,16 +49,29 @@ impl Fleet {
             }
         }
         let artifact = self.artifact_held(&job, &asked.artifact).await?;
+        let at = artifact.revisions.last().map(|revision| revision.at.clone());
+        let read = self.artifact_content(&job, job_title, artifact).await;
+        if let (Some(project), Some(at)) = (self.project_of_job(&job).await, at) {
+            let stable = self.import_project_view(&project, &read, &at).await?;
+            if let Some(kept) = self.store().lock().await.project_artifact(&project, &stable).map_err(|why| self.ledger_fault(why))? {
+                return ipc::decode_body("project artifact", &kept.payload)
+                    .map_err(|why| self.hosted_fault("fleet.artifact_unreadable", &why.to_string()));
+            }
+        }
+        Ok(read)
+    }
+
+    pub(super) async fn artifact_content(&self, job: &str, job_title: String, artifact: JobArtifact) -> ArtifactRead {
         let mut pages = Vec::new();
         for part in &artifact.parts {
             if let PartContent::Page { path } = &part.content {
-                if let Some(text) = self.page_newest_text(&job, path).await {
+                if let Some(text) = self.page_newest_text(job, path).await {
                     pages.push(PageText { path: path.clone(), text });
                 }
             }
         }
-        Ok(ArtifactRead {
-            job: SessionId::carried(&job),
+        ArtifactRead {
+            job: SessionId::carried(job),
             job_title,
             id: artifact.id,
             title: artifact.title,
@@ -56,7 +79,35 @@ impl Fleet {
             revision: artifact.revisions.len() as u32,
             parts: artifact.parts,
             pages,
-        })
+            data: None,
+        }
+    }
+
+    pub(super) async fn import_project_view(&self, project: &str, read: &ArtifactRead, at: &ipc::Instant) -> Result<String, Refusal> {
+        let payload = ipc::encode(read)
+            .map_err(|why| api::Refusal::Fault(ipc::WireError::raised("fleet.artifact_unreadable", why.to_string(), self.run_id())))?;
+        let words = super::project_artifacts::searchable_words(read);
+        let kind = match (&read.data, read.form) {
+            (Some(ipc::ProjectArtifactData::Quiz { .. }), _) => "quiz",
+            (Some(ipc::ProjectArtifactData::Plan { .. }), _) => "plan",
+            (Some(ipc::ProjectArtifactData::GraphSnapshot { .. }), _) => "graph_snapshot",
+            (Some(ipc::ProjectArtifactData::Component { .. }), _) => "component",
+            (Some(ipc::ProjectArtifactData::Record { form, .. }), _) => form.as_str(),
+            (Some(ipc::ProjectArtifactData::File { media_type, .. }), _) if media_type.starts_with("image/") => "screenshot",
+            (Some(ipc::ProjectArtifactData::File { .. }), _) => "file",
+            (None, ipc::ArtifactForm::Sketch) => "sketch",
+            (None, ipc::ArtifactForm::Draft) => "draft",
+            (None, ipc::ArtifactForm::Page) => "page",
+        };
+        use sha2::{Digest, Sha256};
+        let version = format!("{:x}", Sha256::digest(payload.as_bytes()));
+        let source = store::ProjectArtifactSource {
+            project, job: read.job.as_str(), key: &read.id, kind, title: &read.title,
+            revision: &version,
+            at: core_model::Timestamp::from_rfc3339(at.as_str()).epoch_millis().unwrap_or(0),
+            text: &words, payload: payload.as_bytes(),
+        };
+        self.store().lock().await.import_project_artifact(&source).map_err(|why| self.ledger_fault(why))
     }
 
     /// The text of the newest kept revision of Job `id`'s page at `path`, where its file reads.
@@ -67,8 +118,8 @@ impl Fleet {
     }
 
     /// Every live artifact of every Job started for `project`, newest first. A Job held from another Mac is left out.
-    pub async fn project_artifacts(&self, project: &str) -> Result<Vec<ProjectArtifact>, Refusal> {
-        let jobs: Vec<(String, String)> = {
+    pub(super) async fn project_artifact_jobs(&self, project: &str) -> Result<Vec<(String, String)>, Refusal> {
+        {
             let store = self.store().lock().await;
             let hostings = store.hostings().map_err(|why| self.ledger_fault(why))?;
             let mut jobs = Vec::new();
@@ -76,8 +127,11 @@ impl Fleet {
                 let title = store.session(&hosting.session_id).map_err(|why| self.ledger_fault(why))?.and_then(|kept| kept.title);
                 jobs.push((title.unwrap_or_else(|| hosting.session_id.clone()), hosting.session_id));
             }
-            jobs
-        };
+            Ok(jobs)
+        }
+    }
+    pub async fn project_artifacts(&self, project: &str) -> Result<Vec<ProjectArtifact>, Refusal> {
+        let jobs = self.project_artifact_jobs(project).await?;
         let mut listed = Vec::new();
         for (job_title, job) in jobs {
             if self.mac_holding(&job).await.is_some() {
