@@ -92,8 +92,8 @@ impl Fleet {
 
     /// What a session that ended leaves in Fleet's hands: the Check runs it
     /// still had out, and the walk it had open, and what it was doing, which
-    /// is dropped, the sign-in held for its window, the lifecycle instances it held, its live watches, its shell, its scratch folder
-    /// and the notes sent to it, done or let go. Its slot's processes and
+    /// is dropped, the sign-in held for its window, the lifecycle instances it held, its live watches, its shell, its scratch folder,
+    /// its own servers file and the notes sent to it, done or let go. Its slot's processes and
     /// servers are ended by the park (`Vcs::park_hosted_slot`), and a run's
     /// process is among them, since Fleet holds no pid for a run its CLI makes.
     pub async fn session_wound_up(&self, session: &str) {
@@ -108,6 +108,7 @@ impl Fleet {
         self.job_shell_wound_up(session);
         self.native_walks().stopped_for_job(session);
         self.scratch_removed(session);
+        self.hosts().processes().wound_up(session);
         self.watch_logs_removed(session);
         self.project_tasks_freed(session).await;
         self.claims_given_back(session).await;

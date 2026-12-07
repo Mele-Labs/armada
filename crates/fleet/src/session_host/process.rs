@@ -159,6 +159,9 @@ pub trait Processes: Send + Sync + 'static {
     fn codex_reading(&self, _session: &str) -> Option<adapters::CodexReading> {
         None
     }
+
+    /// `session` ended: what was written for its process alone goes.
+    fn wound_up(&self, _session: &str) {}
 }
 
 /// The agent CLI, as a live process under Fleet.
@@ -310,11 +313,16 @@ impl ProcessHost {
         if start.plugins.is_empty() {
             return Ok(self.door.clone());
         }
-        let own = self.door.with_file_name(JOB_SERVERS).join(format!("{}.json", start.session));
+        let own = job_servers_beside(&self.door, &start.session);
         adapters::publish_the_jobs_servers(&own, &self.exe.to_string_lossy(), DOOR_ARGS, &start.plugins)
             .map_err(|why| format!("the job's plugins could not be given to it: {why}"))?;
         Ok(own)
     }
+}
+
+/// `session`'s own servers file, in [`JOB_SERVERS`] beside the door's file `door`.
+fn job_servers_beside(door: &Path, session: &str) -> PathBuf {
+    door.with_file_name(JOB_SERVERS).join(format!("{session}.json"))
 }
 
 /// What Fleet sets in the Operator's process and no Job's. The mod reads it as `ARMADA_DRONE` is read.
@@ -515,6 +523,11 @@ impl Processes for ProcessHost {
         *self.codex_proxy.write().unwrap_or_else(std::sync::PoisonError::into_inner) = proxy;
     }
 
+    /// Its own servers file goes, written again at its next start. `armada-nt3i`.
+    fn wound_up(&self, session: &str) {
+        let _ = std::fs::remove_file(job_servers_beside(&self.door, session));
+    }
+
     fn codex_reading(&self, session: &str) -> Option<adapters::CodexReading> {
         let thread = std::fs::read_to_string(self.keepers.join(format!("{session}.codex-thread"))).ok();
         let mut reading = adapters::codex_reading(Path::new(&self.home), thread.as_deref())?;
@@ -677,6 +690,11 @@ mod tests {
         assert!(written.contains(r#""tickets""#) && written.contains("/opt/tickets-mcp") && written.contains("--stdio"), "{written}");
         let shared = std::fs::read_to_string(home.path().join(DOOR_FILE)).expect("the shared file");
         assert!(!shared.contains("tickets"), "another Job never sees this one's plugins: {shared}");
+
+        // `armada-nt3i`: the file goes when the Job ends, and the shared door's stays.
+        host.wound_up(&start.session);
+        assert!(!own.exists(), "{} outlived its Job", own.display());
+        assert!(home.path().join(DOOR_FILE).exists());
     }
 
     fn mode_of(path: &Path) -> u32 {
