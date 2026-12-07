@@ -110,12 +110,13 @@ pub(super) fn read(organization: &str, pipeline: &str, build: &str) -> Result<Re
 /// each failed one with the error lines and end of its log in `logs`, by job id.
 pub(crate) fn reading(build: Build, pipeline: &str, logs: &BTreeMap<String, String>) -> Reading {
     let finished = matches!(build.state.as_str(), "passed" | "failed" | "canceled" | "skipped" | "not_run");
+    let build_passed = build.state == "passed";
     let found: Vec<Found> = build
         .jobs
         .into_iter()
         .filter(|job| job.kind == "script" && !job.retried)
         .map(|job| {
-            let state = step_state(job.state.as_deref().unwrap_or(""), job.soft_failed, finished);
+            let state = step_state(job.state.as_deref().unwrap_or(""), job.soft_failed, finished, build_passed);
             let (error, tail) = match job.id.as_ref().and_then(|id| logs.get(id)) {
                 Some(log) if state == ReadingState::Failed => evidence::of_log(log),
                 _ => (None, None),
@@ -153,10 +154,12 @@ pub(crate) fn reading(build: Build, pipeline: &str, logs: &BTreeMap<String, Stri
 
 /// A step that has not passed once the build is finished is failed: one the build skipped leaves
 /// the old code running, so it is waiting until then, as `docs/concepts/watch.md` asks of every
-/// script.
-fn step_state(state: &str, soft_failed: bool, finished: bool) -> ReadingState {
+/// script. A step the pipeline never ran (`broken`, `skipped`, `not_run`) in a build Buildkite
+/// itself passed is no failure: the build's own state decides.
+fn step_state(state: &str, soft_failed: bool, finished: bool, build_passed: bool) -> ReadingState {
     match state {
         "passed" => ReadingState::Passed,
+        "broken" | "skipped" | "not_run" if build_passed => ReadingState::Passed,
         "failed" if soft_failed => ReadingState::Passed,
         "failed" | "timed_out" => ReadingState::Failed,
         _ if finished => ReadingState::Failed,
