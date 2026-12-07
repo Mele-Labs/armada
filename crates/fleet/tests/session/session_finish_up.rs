@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use api::{HostedSessions, Sessions};
-use ipc::{FinishUp, SessionId};
+use api::{HostedSessions, Sessions, Settings};
+use ipc::{FinishUp, SaveSettings, SessionId, SettingValue};
 use store::{AttachmentState, Holder, KeptAttachment};
 
 use fleet_support::session_host::rig_placing;
@@ -31,6 +31,29 @@ async fn every_slot_held_for_the_session_is_released_and_nobody_elses() {
     assert_eq!(held[1], None);
     assert_eq!(held[2].as_deref(), Some(OTHERS));
     assert_eq!(held[3], None);
+}
+
+/// A release trims the slot's build folders to the age and size settings.json holds now, not to
+/// what ships (armada-i5fa).
+#[tokio::test]
+async fn a_released_slot_is_trimmed_as_the_settings_say_now() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    rig.fleet.fake_vcs().hold_slot(&rig.root, 2, id.as_str());
+    let changes = std::collections::BTreeMap::from([
+        ("limits.slotBuildTrimAfterDays".to_string(), Some(SettingValue::Integer(3))),
+        ("limits.slotBuildCeilingGib".to_string(), Some(SettingValue::Integer(50))),
+    ]);
+    rig.fleet.save_settings(SaveSettings { changes }).await.expect("saved");
+
+    let done = rig.fleet.finish_up(None, finish(&id)).await.unwrap();
+
+    assert_eq!(done.released, vec![2]);
+    let trim = adapter_traits::SlotTrim {
+        older_than: std::time::Duration::from_secs(3 * 24 * 60 * 60),
+        ceiling_bytes: 50 * 1024 * 1024 * 1024,
+    };
+    assert_eq!(rig.fleet.fake_vcs().release_trims(), vec![Some(trim)]);
 }
 
 #[tokio::test]

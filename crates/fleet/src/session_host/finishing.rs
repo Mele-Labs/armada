@@ -11,7 +11,6 @@ use ipc::{FinishUp, FinishedUp, SessionRow};
 use store::Holder;
 
 use crate::daemon::Fleet;
-use crate::leasing::pool_of;
 
 impl Fleet {
     /// Release every slot the pool holds for the session, as `armada worktree release` does, and
@@ -31,7 +30,7 @@ impl Fleet {
         }
         self.lifecycles_hold(&mut *self.store().lock().await, &id, "finish_up")?;
         let served = self.served_named(Some(&ipc::ManifestId::carried(&hosting.manifest_id)))?;
-        let pool = pool_of(&served);
+        let pool = self.slot_pool(&served);
         let held: Vec<(u32, Option<String>)> = {
             let (vcs, pool, id) = (Arc::clone(self.vcs()), pool.clone(), id.clone());
             tokio::task::spawn_blocking(move || {

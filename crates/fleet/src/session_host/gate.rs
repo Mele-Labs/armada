@@ -475,7 +475,7 @@ impl Fleet {
         if hosting.paused_at.is_some() && !resuming {
             return Taken::Refused(String::from("the job is paused, and only the person resumes it"));
         }
-        let pool = crate::leasing::pool_of(served);
+        let pool = self.slot_pool(served);
         // **A paused session is seated on its own branch at the tip**, not on a fresh one.
         let parked_on = hosting.paused_at.is_some().then(|| hosting.lease_branch.clone()).flatten();
         let leased = match &parked_on {

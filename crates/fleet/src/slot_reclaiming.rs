@@ -20,7 +20,6 @@ use adapter_traits::{SlotAfterMerge, SlotHeld};
 use ipc::{ChangeSlotPool, ManifestId, SlotAct};
 
 use crate::daemon::Fleet;
-use crate::leasing::pool_of;
 use crate::repositories::Served;
 use crate::slot_holders::{session_in_slot, slots_of};
 
@@ -170,7 +169,7 @@ impl Fleet {
                 continue;
             }
             let held = {
-                let (vcs, pool, branch) = (Arc::clone(self.vcs()), pool_of(&served), branch.clone());
+                let (vcs, pool, branch) = (Arc::clone(self.vcs()), self.slot_pool(&served), branch.clone());
                 tokio::task::spawn_blocking(move || vcs.slot_after_merge(&pool, slot, &branch))
                     .await
                     .expect("git panicked reading a slot")
@@ -214,7 +213,7 @@ impl Fleet {
     /// and pushed, so it gives back the ones it is done with. **Nothing is given back here**: a pushed slot may still
     /// be the Job's work in hand. Said to nobody where none of its slots is clean and pushed.
     pub async fn slots_told_disk_short(self: &Arc<Self>, served: &Served) {
-        let (vcs, pool) = (Arc::clone(self.vcs()), pool_of(served));
+        let (vcs, pool) = (Arc::clone(self.vcs()), self.slot_pool(served));
         let told = tokio::task::spawn_blocking(move || {
             let mut held: BTreeMap<String, Vec<(u32, String)>> = BTreeMap::new();
             for reading in vcs.slot_pool(&pool) {
@@ -242,7 +241,7 @@ impl Fleet {
     /// Whether the base holds every commit on `branch`. **A merge is by name, and a name is
     /// reused**: a branch a pull request merged from may carry new commits for the next one.
     async fn base_holds(&self, served: &Served, branch: &str) -> bool {
-        let (vcs, pool, branch) = (Arc::clone(self.vcs()), pool_of(served), branch.to_string());
+        let (vcs, pool, branch) = (Arc::clone(self.vcs()), self.slot_pool(served), branch.to_string());
         tokio::task::spawn_blocking(move || vcs.branch_is_merged(&pool, &branch))
             .await
             .unwrap_or(false)

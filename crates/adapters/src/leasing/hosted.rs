@@ -13,12 +13,16 @@ use adapter_traits::{
 use super::{Holder, LeaseRefused, Leased, ParkRefused, Parked, Pool, SeedFn, SlotState, Unshaped};
 
 fn pool(slots: &SlotPool) -> Pool {
-    Pool::at(
+    let pool = Pool::at(
         Path::new(slots.repo_root()),
         slots.slots() as usize,
         slots.base(),
         slots.keep().to_vec(),
-    )
+    );
+    match slots.trim() {
+        Some(trim) => pool.trimming(super::Trim { older_than: trim.older_than, ceiling_bytes: trim.ceiling_bytes }),
+        None => pool,
+    }
 }
 
 /// A lease whose version control was built with no [`SeedFn`], or a review's, which builds nothing:

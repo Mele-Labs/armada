@@ -22,7 +22,7 @@ use store::{KeptRescue, RescueState, RescueVerdict};
 use tokio::sync::mpsc;
 
 use crate::daemon::Fleet;
-use crate::leasing::{pool_of, NO_SUCH_SLOT, SLOT_BUSY, SLOT_UNCHANGED};
+use crate::leasing::{NO_SUCH_SLOT, SLOT_BUSY, SLOT_UNCHANGED};
 
 /// A slot that is not stranded. A 409, as are the rest below.
 const NOT_STRANDED: &str = "fleet.slot_not_stranded";
@@ -60,7 +60,7 @@ impl Fleet {
     ) -> Result<ipc::SlotRescued, Refusal> {
         let served = self.served_named(manifest_id)?;
         let manifest = served.manifest().id().as_str().to_string();
-        let pool = pool_of(&served);
+        let pool = self.slot_pool(&served);
         let slot = asked.slot;
         let answered = |branch, branch_kept, committed| ipc::SlotRescued {
             manifest_id: ManifestId::from(served.manifest().id()),

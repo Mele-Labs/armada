@@ -16,7 +16,6 @@ use store::{AttachmentState, Holder, KeptAttachment, KeptSession, SessionState};
 
 use super::NO_SUCH_SESSION;
 use crate::daemon::Fleet;
-use crate::leasing::pool_of;
 
 /// The ledger kinds a release acts on. Artifacts and the links between Sessions stay.
 const HELD_KINDS: [&str; 3] = ["slot", "branch", "pr"];
@@ -242,7 +241,7 @@ impl Fleet {
         if slots.is_empty() {
             return Vec::new();
         }
-        let (vcs, pool) = (Arc::clone(self.vcs()), pool_of(served));
+        let (vcs, pool) = (Arc::clone(self.vcs()), self.slot_pool(served));
         let readings = tokio::task::spawn_blocking(move || vcs.slot_pool(&pool)).await.unwrap_or_default();
         readings
             .into_iter()
@@ -268,7 +267,7 @@ impl Fleet {
         let manifest = ManifestId::from(served.manifest().id());
         let holder = match &leased.holder {
             SlotHeld::Hosted(by) if by == id && !hosted => {
-                let (vcs, pool, slot, by) = (Arc::clone(self.vcs()), pool_of(served), leased.slot, by.clone());
+                let (vcs, pool, slot, by) = (Arc::clone(self.vcs()), self.slot_pool(served), leased.slot, by.clone());
                 let parked = tokio::task::spawn_blocking(move || vcs.park_hosted_slot(&pool, slot, &by))
                     .await
                     .map_err(|why| why.to_string())?
@@ -298,7 +297,7 @@ impl Fleet {
             SlotHeld::Session(said) => said.clone(),
             _ => return Err(String::from("No job holds it now.")),
         };
-        let (vcs, pool, slot, to) = (Arc::clone(self.vcs()), pool_of(served), leased.slot, to.to_string());
+        let (vcs, pool, slot, to) = (Arc::clone(self.vcs()), self.slot_pool(served), leased.slot, to.to_string());
         tokio::task::spawn_blocking(move || vcs.hand_session_slot(&pool, slot, &from, &to))
             .await
             .map_err(|why| why.to_string())?

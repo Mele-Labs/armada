@@ -387,7 +387,7 @@ impl Fleet {
         };
         self.worktrees_changed().await;
         let served = self.served_named(Some(&manifest)).map_err(|refusal| refusal.error().message.clone())?;
-        let (vcs, pool) = (Arc::clone(self.vcs()), crate::leasing::pool_of(&served));
+        let (vcs, pool) = (Arc::clone(self.vcs()), self.slot_pool(&served));
         let made = tokio::task::spawn_blocking(move || vcs.make_slot(&pool, added.slot))
             .await
             .expect("git panicked making a slot");

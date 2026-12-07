@@ -18,7 +18,7 @@ use ipc::{FreeSlot, Instant, ManifestId, SessionRecord, SessionTurn, SlotHolder,
 
 use super::queueing::{SlotQueue, SLOT_CHOICE_ITEM};
 use crate::daemon::Fleet;
-use crate::leasing::{pool_of, SLOT_HOLDER_CHANGED};
+use crate::leasing::SLOT_HOLDER_CHANGED;
 
 impl SlotQueue {
     /// The repositories where a session in a line has its call open.
@@ -86,7 +86,7 @@ impl Fleet {
         let Ok(served) = self.served_named(Some(&ManifestId::carried(manifest))) else {
             return Vec::new();
         };
-        let pool = pool_of(&served);
+        let pool = self.slot_pool(&served);
         let readings = {
             let (vcs, pool) = (Arc::clone(self.vcs()), pool.clone());
             tokio::task::spawn_blocking(move || vcs.slot_pool_kept(&pool, false)).await.unwrap_or_default()

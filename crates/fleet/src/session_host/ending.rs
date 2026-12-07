@@ -66,7 +66,7 @@ impl Fleet {
         let Ok(served) = self.served_named(Some(&ipc::ManifestId::carried(manifest))) else {
             return;
         };
-        let pool = crate::leasing::pool_of(&served);
+        let pool = self.slot_pool(&served);
         let vcs = Arc::clone(self.vcs());
         let queue = Arc::clone(self.hosts().slot_queue());
         let servers = self.servers().clone();

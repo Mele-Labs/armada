@@ -31,7 +31,7 @@ impl Fleet {
             let slot = Self::directory_of(&served, &hosting);
             let load = fleet.load_of(&processes, &slot);
             let (memory_of_bytes, disk_of_bytes) = Self::machine_of(&slot);
-            let pool = crate::leasing::pool_of(&served);
+            let pool = fleet.slot_pool(&served);
             let worktrees = fleet
                 .vcs()
                 .slot_pool(&pool)
