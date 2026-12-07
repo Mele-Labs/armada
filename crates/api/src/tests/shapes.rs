@@ -175,6 +175,7 @@ pub fn manifest_reading() -> ipc::ManifestReading {
         at: ipc::Instant::carried("2026-09-04T09:00:00.000Z"),
         moved: Vec::new(),
         at_restart: Vec::new(),
+        ignored: Vec::new(),
         refused: Some(ipc::ManifestRefused {
             summary: "armada.yml was refused; `drone.poke_limit` is not a number".to_string(),
             faults: vec![ipc::ManifestFault {

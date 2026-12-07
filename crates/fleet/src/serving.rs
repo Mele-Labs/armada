@@ -30,11 +30,9 @@ use crate::wire::{manifest_summary, workflow_summary};
 
 impl Queries for Fleet {
 
-    /// The Manifest a door session is answered inside: the one its relay
-    /// named, refused where Fleet does not serve it. Absent is the first.
+    /// The Manifest a door session is answered inside — `crate::scoping`.
     async fn scope(&self, named: Option<ManifestId>) -> Result<ManifestId, Refusal> {
-        let served = self.served_named(named.as_ref())?;
-        Ok(ManifestId::from(served.manifest().id()))
+        self.door_scope(named)
     }
 
     /// The probes Fleet can run on itself — `crate::probing`.

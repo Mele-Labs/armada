@@ -597,7 +597,7 @@ pub use detach::Detached;
 pub use drone::{environment, HostPaths};
 pub use headroom::{Bytes, Headroom, InUse, Machine, Polling, Reading, Short, Spare, TheMachine};
 pub use judging::{CallFailed, Explaining, JudgeBudget};
-pub use listener::claimed_listener_port;
+pub use listener::{bound_listener, claimed_listener_port};
 pub use mint::{Mint, UlidMint};
 pub use peer::PeerOf;
 pub use places::{Asking, ChecksAtOnce, Place, Places, Room, OVERTAKEN_AT_MOST};

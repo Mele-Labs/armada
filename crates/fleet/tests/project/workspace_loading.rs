@@ -141,6 +141,7 @@ async fn a_root_reread_reloads_the_workspaces_and_says_a_bad_one_once() {
         at: ipc::Instant::from(&fleet.now()),
         moved: Vec::new(),
         at_restart: Vec::new(),
+        ignored: Vec::new(),
         refused: None,
     };
     fleet.reread(&repository, quiet);

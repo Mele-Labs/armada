@@ -209,6 +209,31 @@ fn an_ended_terminal_sessions_slot_is_swept_once_its_process_is_gone_and_not_bef
 }
 
 #[test]
+fn a_slot_handed_to_a_terminal_session_is_parked_when_that_session_ends() {
+    let repo = a_repository();
+    let local = Pool::at(repo.root(), 1, "main", Vec::new());
+    let mut agent = idling_in(repo.root());
+    let holder = Holder::of(agent.id()).expect("the child is running");
+    let path = match local.try_lease("fleet/by-terminal", &holder, 0, &|_: &Path, _: &Path| {
+        Err(String::from("nothing to seed from"))
+    }) {
+        Ok(Leased::Took(lease)) => lease.path().to_path_buf(),
+        other => panic!("no slot: {other:?}"),
+    };
+    let wire = slots(&repo, 1);
+    GitVcs::new().hand_session_slot(&wire, 1, &holder.said(), "S2").expect("handed");
+    let _ = agent.kill();
+    let _ = agent.wait();
+    let mut mock = idling_in(&path);
+
+    GitVcs::new().park_ended_session_slot(&wire, 1, "S2").expect("parked though no process held it");
+    let ran = running(&mut mock);
+    let _ = mock.kill();
+    assert!(!ran, "what the session left running ends with the park");
+    assert!(matches!(local.state(1), SlotState::Free | SlotState::Abandoned { .. }), "given back");
+}
+
+#[test]
 fn lsof_output_is_read_as_a_directory_per_process_and_inside_means_by_components() {
     use crate::leasing::strays::{inside, working_directories};
 

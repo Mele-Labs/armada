@@ -493,6 +493,15 @@ pub trait Sessions: Send + Sync + 'static {
         withdraw: ipc::WithdrawDraft,
     ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
 
+    /// `withdraw_quiz` — a session takes back a round of a quiz it opened, so it waits on him no more. `caller` places a
+    /// hosted session as `show_window`'s does. Answers with the row. [`Refusal::Unacceptable`] for a round that is not
+    /// this session's or not open, or a call that places no session.
+    fn withdraw_quiz(
+        &self,
+        caller: Option<crate::Caller>,
+        withdraw: ipc::WithdrawQuiz,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+
     /// `window_closed` — the person closed a session's window, which ends its walk. Answers with
     /// the row. [`Refusal::Unacceptable`] for a session Fleet does not know.
     fn window_closed(
