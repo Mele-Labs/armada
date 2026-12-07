@@ -18,7 +18,7 @@ const WIDTH: f32 = 360.;
 
 pub(super) static STEPS: &[Step] = &[
     step("Compare the label, spacing, background and trailing action in both rows.", Verb::Look, "group", "HTML Voyage row"),
-    step("Tab to Review Voyage and compare the focus outline.", Verb::Key("tab"), "button", "Review Voyage"),
+    step("Tab to Review Voyage and compare the focus outline.", Verb::Key("tab"), "status", "Review Voyage focused"),
     step("Press Enter to invoke the edited fixture operation.", Verb::Key("enter"), "status", "voyage.review"),
 ];
 
@@ -72,10 +72,12 @@ impl Parity {
 impl Render for Parity {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let row = self.row.read(cx);
+        let action_focus = row.focus.clone();
+        let action_focused = action_focus.is_focused(window);
         let mut html_column = div().w(px(WIDTH)).child("HTML");
         match &self.html {
             Some(Ok((normal, focused))) => {
-                let reference = if row.focus.is_focused(window) { focused } else { normal };
+                let reference = if action_focused { focused } else { normal };
                 html_column = html_column.child(labelled(
                     div().id("voyage-row-html").child(img(reference.image.clone()).w(px(WIDTH)).h(px(reference.height))),
                     Role::Group,
@@ -86,6 +88,13 @@ impl Render for Parity {
             None => {}
         }
         let mut native_column = div().w(px(WIDTH)).child("gpui").child(self.row.clone());
+        if action_focused && row.invoked.is_none() {
+            native_column = native_column.child(labelled(
+                div().id("voyage-row-focus").child("Review Voyage focused"),
+                Role::Status,
+                "Review Voyage focused",
+            ));
+        }
         if let Some(operation) = &row.invoked {
             native_column = native_column.child(labelled(
                 div().id("voyage-row-operation").child(operation.clone()),
@@ -94,8 +103,14 @@ impl Render for Parity {
             ));
         }
         div().id("voyage-row-parity").track_focus(&self.keys)
-            .on_key_down(|event, window, cx| {
-                if crate::keymap::traverse(event, window, cx) {
+            .on_key_down(move |event, window, cx| {
+                if event.keystroke.key == "tab"
+                    && event.keystroke.modifiers == gpui::Modifiers::none()
+                    && !action_focus.is_focused(window)
+                {
+                    action_focus.focus(window, cx);
+                    cx.stop_propagation();
+                } else if crate::keymap::traverse(event, window, cx) {
                     cx.stop_propagation();
                 }
             })
