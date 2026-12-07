@@ -395,9 +395,40 @@ impl Sessions for FakeDaemon {
         Ok(ipc::StartedSessions { jobs: vec![self.started_child("01KID").await] })
     }
 
-    /// No Job below the one asked about.
+    /// Below "01PARENT": "01KID", the unshared Job, a grandchild and a plan group under that one, and waits between
+    /// them. Below the unshared Job, the grandchild. Below any other, nothing.
     async fn get_job_map(&self, session_id: ipc::SessionId) -> Result<ipc::JobMap, Refusal> {
-        Ok(ipc::JobMap { session_id, places: 2, nodes: Vec::new(), edges: Vec::new() })
+        use super::THE_UNSHARED_JOB;
+        let node = |id: &str, job: bool, parent: &ipc::SessionId| ipc::JobMapNode {
+            id: id.into(),
+            session_id: job.then(|| ipc::SessionId::carried(id)),
+            group: (!job).then(|| "g1".to_string()),
+            parent: parent.clone(),
+            title: format!("{id}'s title"),
+            band: ipc::JobMapBand::Now,
+            state: ipc::JobMapState::Working,
+            order: None,
+            track: None,
+            activity: None,
+            ask: None,
+            pull: None,
+        };
+        let edge = |from: &str, to: &str| ipc::JobMapEdge { from: ipc::SessionId::carried(from), to: to.into(), condition: ipc::StartCondition::Ends, part: None, met: false, held_on_you: false };
+        let unshared = ipc::SessionId::carried(THE_UNSHARED_JOB);
+        let (nodes, edges) = match session_id.as_str() {
+            "01PARENT" => (
+                vec![
+                    node("01KID", true, &session_id),
+                    node(THE_UNSHARED_JOB, true, &session_id),
+                    node("01GRANDKID", true, &unshared),
+                    node("plan:01UNSHARED:g1", false, &unshared),
+                ],
+                vec![edge("01PARENT", "01KID"), edge("01KID", THE_UNSHARED_JOB), edge(THE_UNSHARED_JOB, "01GRANDKID")],
+            ),
+            THE_UNSHARED_JOB => (vec![node("01GRANDKID", true, &unshared)], Vec::new()),
+            _ => (Vec::new(), Vec::new()),
+        };
+        Ok(ipc::JobMap { session_id, places: 2, nodes, edges })
     }
 
     /// Done for every Job but one named "01OTHERS", which the caller did not start.

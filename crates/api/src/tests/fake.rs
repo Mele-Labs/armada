@@ -43,7 +43,7 @@ mod graphs;
 pub use accounts::profile;
 pub use app_runs::THE_RUN;
 pub use lifecycles::{THE_KEPT_PIECE, THE_LIFECYCLE_JOB};
-pub use other_macs::THE_PRIVATE_STUDIO;
+pub use other_macs::{THE_PRIVATE_STUDIO, THE_UNSHARED_JOB};
 pub use studios::{the_studio, THE_FRAME, THE_STUDIO};
 pub use watches::THE_WATCH;
 
