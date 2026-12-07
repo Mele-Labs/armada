@@ -161,8 +161,10 @@ async fn air_is_told_the_commit_studio_just_pushed_and_not_the_build_studio_runs
         reference: Some(reference.clone()),
         ..UpdateMac::default()
     };
+    // Written before the post: rewriting it after would truncate the script Air may already be running.
+    let ran_at = wrapper_on(&pair.air);
     let (status, answered) = post(&pair.studio, "/macs/update", ipc::encode(&tell).expect("encodes")).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{answered}");
-    let started = ran(&wrapper_on(&pair.air)).await;
+    let started = ran(&ran_at).await;
     assert_eq!(started, format!("preview --adopt --at {pushed} --ref {reference}"), "Air builds the pushed commit, not Studio's running build {running}");
 }
