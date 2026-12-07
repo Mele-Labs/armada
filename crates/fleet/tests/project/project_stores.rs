@@ -350,6 +350,18 @@ async fn a_copy_keeps_the_login_its_holder_picked_and_reads_joined_from_this_mac
     assert!(state.joined_here && state.macs_unread.is_none(), "this Mac enrolled as it: {state:?}");
 }
 
+/// **Pairing his phone through his store reaches a copy's store too**: on a Mac whose repositories are only in a
+/// copy of another Mac's project, the Phone Gateway is offered the store the copy names, where this Mac joined it.
+#[tokio::test]
+async fn the_phone_gateway_is_offered_a_copys_store_this_mac_joined() {
+    let rig = rig().await;
+    rig.enrolled(OCTOCAT, ONE);
+    rig.copy("p-shared", "mac-home", &rig.first, Some((ONE, Some(OCTOCAT)))).await;
+
+    let joined: Vec<String> = rig.fleet.stores_joined_here().into_iter().map(|one| one.address).collect();
+    assert_eq!(joined, vec![ONE.to_string()], "the copy's store is not offered");
+}
+
 #[tokio::test]
 async fn a_repository_in_a_copy_claims_at_the_copys_store_as_the_login_it_carries() {
     let rig = rig().await;
