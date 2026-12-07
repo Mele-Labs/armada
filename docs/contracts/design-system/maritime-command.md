@@ -28,9 +28,12 @@ the default dark theme in the catalogue; the other themes stay.
 
 ## Overview
 
-Armada is a Mac and Pocket workspace for running software projects with an AI crew. The visual language balances **technical precision** with **tactile warmth and character**: deep maritime slate surfaces with visible stepped depth, strong geometric-grotesque typography, a single high-contrast amber beacon accent for primary actions, and generous breathing room for illustrated crew portraits, Voyage paintings, and working glyphs.
+Armada is a Mac and Pocket workspace for running software projects with an AI crew.
+The visual language balances **technical precision** with **tactile warmth and character**: deep maritime slate surfaces with visible stepped depth, strong geometric-grotesque typography, a single high-contrast amber beacon accent for primary actions, and generous breathing room for illustrated crew portraits, Voyage paintings, and working glyphs.
 
-The interface avoids heavy chrome and stacked borders. Hierarchy comes from tonal surface stepping, crisp 1px low-contrast hairlines (`outline-variant`), and unmistakable state pills. Artifacts inside threads sit borderless on the canvas, revealing their actions only on hover.
+The interface avoids heavy chrome and stacked borders.
+Hierarchy comes from tonal surface stepping, crisp 1px low-contrast hairlines (`outline-variant`), and unmistakable state pills.
+Artifacts inside threads sit borderless on the canvas, revealing their actions only on hover.
 
 ## Brand & Logo
 
@@ -42,7 +45,8 @@ The primary Armada mark is **Flagship Formation**: vessels sailing in formation 
 
 ## Colors
 
-The palette pairs cool, deep maritime slate neutrals with a single high-contrast **Beacon Amber** primary accent (`#E5A93C` / `#FFC665`) reserved for primary actions (`Open sitting`, `New Voyage`, `Review decision`). Semantic status colors (`Landed`, `Building`, `Needs decision`, `Ready`, `Failed`, `Held`) are distinct at a glance and paired with surface tints and icons/dots so color is never the sole signal.
+The palette pairs cool, deep maritime slate neutrals with a single high-contrast **Beacon Amber** primary accent (`#E5A93C` / `#FFC665`) reserved for primary actions (`Open sitting`, `New Voyage`, `Review decision`).
+Semantic status colors (`Landed`, `Building`, `Needs decision`, `Ready`, `Failed`, `Held`) are distinct at a glance and paired with surface tints and icons/dots so color is never the sole signal.
 
 ```yaml
 colors:
@@ -162,7 +166,8 @@ typography:
 
 ## Layout & Spacing
 
-The Mac desktop shell uses a **persistent 232px left navigation rail** (`surface-dim`) paired with a **fluid main content workspace** (`surface`) with consistent `32px` horizontal padding, `28px` vertical header rhythm, and a `max-w-7xl` content cap so wide monitors stay scannable. Every sibling page shares the same top header anatomy: optional eyebrow/breadcrumb above a strong `headline-lg` title, a single-line subtitle on the left, and a consistent right-aligned action/control slot.
+The Mac desktop shell uses a **persistent 232px left navigation rail** (`surface-dim`) paired with a **fluid main content workspace** (`surface`) with consistent `32px` horizontal padding, `28px` vertical header rhythm, and a `max-w-7xl` content cap so wide monitors stay scannable.
+Every sibling page shares the same top header anatomy: optional eyebrow/breadcrumb above a strong `headline-lg` title, a single-line subtitle on the left, and a consistent right-aligned action/control slot.
 
 ```yaml
 spacing:
@@ -177,7 +182,8 @@ spacing:
 
 ## Elevation & Depth
 
-Depth is achieved through **tonal surface stepping** (`surface-dim` sidebar -> `surface` main canvas -> `surface-container-low` recessed wells -> `surface-container` cards -> `surface-container-high` interactive hover/selected states) paired with subtle `1px` `outline-variant` hairlines and soft top inner highlights. No heavy drop shadows on cards; floating toasts and popovers use a crisp `1px` border and subtle ambient shadow.
+Depth is achieved through **tonal surface stepping** (`surface-dim` sidebar -> `surface` main canvas -> `surface-container-low` recessed wells -> `surface-container` cards -> `surface-container-high` interactive hover/selected states) paired with subtle `1px` `outline-variant` hairlines and soft top inner highlights.
+No heavy drop shadows on cards; floating toasts and popovers use a crisp `1px` border and subtle ambient shadow.
 
 ## Shapes
 
@@ -195,7 +201,8 @@ rounded:
 
 ## Motion & Micro-interaction
 
-Interactions feel crisp, mechanical, and responsive—like flipping a brass toggle or sliding a chart drawer. Hover states and thread artifact action reveals land in `120ms`, while tab switches and panel transitions settle in `200ms`.
+Interactions feel crisp, mechanical, and responsive—like flipping a brass toggle or sliding a chart drawer.
+Hover states and thread artifact action reveals land in `120ms`, while tab switches and panel transitions settle in `200ms`.
 
 ```yaml
 motion:
@@ -226,7 +233,8 @@ Armada speaks like a sharp, dependable first mate: concise, nautical without bei
 
 Armada graphs and system diagrams treat data and architecture like precision maritime instruments: quiet slate containers, `Fragment Mono` tabular readouts, and semantic color reserved strictly for meaning rather than decoration.
 
-- **Containers & Gridlines**: Host charts and diagrams inside `surface-container` (`1px` `outline-variant` border, `lg` radius) with inner plot wells in `surface-container-low`. Use `outline-variant` (`1px` solid or `4px 4px` dashed) for axes, tracks, and diagram connectors—never heavy drop shadows or bright white gridlines.
+- **Containers & Gridlines**: Host charts and diagrams inside `surface-container` (`1px` `outline-variant` border, `lg` radius) with inner plot wells in `surface-container-low`.
+  Use `outline-variant` (`1px` solid or `4px 4px` dashed) for axes, tracks, and diagram connectors—never heavy drop shadows or bright white gridlines.
 - **Semantic Color Coding**: Never use rainbow or arbitrary categorical palettes. Map strokes, bars, and node accents to semantic roles:
   - `success` (`#4ADE80`): recommended strategy, passing check, or healthy throughput.
   - `secondary` (`#79B8FE`): neutral telemetry, baseline traces, and in-flight data flow.
@@ -240,14 +248,16 @@ Armada graphs and system diagrams treat data and architecture like precision mar
 Notifications share a 1:1 visual grammar between floating top/bottom-right toasts and Inbox triage rows (`border-l-2` semantic accent, crew avatar or status icon, `title-sm`, and `mono-sm` timestamp).
 
 - **Alert (Decision / Info)**: Beacon Amber (`primary`) border/pill with direct **Open in Inbox** and **Snooze** actions. Auto-docks into Inbox after 6 seconds if dismissed.
-- **Error (Failed Check)**: `error` (`#FF7B72`) framing, inline `surface-container-low` debug trace well, one-click **Copy debug info**, and a **Fix with Carpenter** action. Stays pinned until fixed or explicitly cleared.
+- **Error (Failed Check)**: `error` (`#FF7B72`) framing, inline `surface-container-low` debug trace well, one-click **Copy debug info**, and a **Fix with Carpenter** action.
+  Stays pinned until fixed or explicitly cleared.
 - **Warning (Pacing / Threshold)**: `warning` (`#F59E0B`) framing with **Adjust pacing** and **Acknowledge** controls; auto-docks into Inbox on dismissal.
 
 ## In-Place Customization & Block Layout
 
 Home and Voyage detail pages are always live-editable in place without an Edit/Done mode toggle.
 
-- **Notion-style Block Gutters**: Hovering any block reveals a quiet left gutter (`+` inserter and `⋮⋮` drag handle) plus a subtle vertical column-resize hairline (`outline-variant` -> `primary` on hover) between split columns. Typing `/` on an empty line opens the inline block picker.
+- **Notion-style Block Gutters**: Hovering any block reveals a quiet left gutter (`+` inserter and `⋮⋮` drag handle) plus a subtle vertical column-resize hairline (`outline-variant` -> `primary` on hover) between split columns.
+  Typing `/` on an empty line opens the inline block picker.
 - **Right-Click Element Inspector**: Right-clicking any UI element highlights it with a `2px` `primary` bounding box and opens a compact floating quick-action bar (`Text`, `Tokens`, `Size`, `Place`, `Visible`, `Report`) with an attached popover for live edits to copy, Armada color/type tokens, sizing, placement, visibility, and issue reporting.
 
 ## Components
