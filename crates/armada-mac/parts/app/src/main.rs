@@ -26,7 +26,9 @@ fn main() {
         if let Some(n) = std::env::var("ARMADA_MAC_MESSAGES").ok().and_then(|n| n.parse::<usize>().ok()) {
             fixture.messages = (0..n).map(|i| armada_mac_model::Message {
                 sender: Some(i % fixture.crew.len()),
-                body: format!("Item {} · message {i}. The crew reviews the change and records the next step.", i % 4 + 1),
+                body: armada_mac_model::MessageBody::Text(format!(
+                    "Item {} · message {i}. The crew reviews the change and records the next step.", i % 4 + 1
+                )),
             }).collect();
         }
         let chat = cx.new(|cx| VoyagePage::new(fixture, page_style, cx));
