@@ -162,7 +162,7 @@ fn plugin_root(home: &Path, plugin: &str) -> Result<PathBuf, String> {
 /// `SKILL.md` says it, which is where a synced set lands.
 fn skill_in(under: &Under, name: &str) -> Option<String> {
     let direct = format!("{name}/{SKILL_FILE}");
-    if under.folder().join(&direct).is_file() {
+    if listed(&under.folder(), name) && under.folder().join(&direct).is_file() {
         return Some(direct);
     }
     skill_under(&under.folder(), "", name, SKILL_DEPTH)
@@ -194,7 +194,7 @@ fn skill_under(folder: &Path, at: &str, name: &str, depth: usize) -> Option<Stri
 /// Kit names one.
 fn markdown_in(under: &Under, name: &str, depth: usize) -> Option<String> {
     let direct = format!("{name}.md");
-    if under.folder().join(&direct).is_file() {
+    if listed(&under.folder(), &direct) && under.folder().join(&direct).is_file() {
         return Some(direct);
     }
     markdown_under(&under.folder(), "", name, depth)
@@ -219,6 +219,12 @@ fn markdown_under(folder: &Path, at: &str, name: &str, depth: usize) -> Option<S
         }
     }
     None
+}
+
+/// Whether the folder holds an entry spelled exactly so: on a disk that ignores case, a path built
+/// from the asked name opens a file spelled otherwise, which would be shown by the asked spelling.
+fn listed(folder: &Path, entry: &str) -> bool {
+    sorted(folder).iter().any(|name| name == entry)
 }
 
 fn sorted(folder: &Path) -> Vec<String> {
