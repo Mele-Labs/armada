@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use api::{Admitting as _, Caller, Projects as _, Sessions as _};
-use ipc::door::Call;
+use ipc::door::{Call, Parts};
 use ipc::{
     FirstMateContract, MacLink, SendSessionMessage, SendSessionMessageBody, SessionId, SetHold, SetWaitingFor, StartAnotherSession, UndoFirstMateAct,
     WaitingInput,
@@ -130,6 +130,7 @@ async fn the_home_macs_record_is_read_and_undone_on_the_other_mac_and_an_undo_wi
         body: Some(format!(r#"{{"rule":"{RULE}"}}"#)),
         manifest_id: None,
         drone_id: None,
+        parts: Parts::Command,
     };
     fleet.first_mate_acted(pair.caller, &set, None, Ok(format!(r#"{{"id":"{}"}}"#, hold.id).as_bytes())).await;
 
