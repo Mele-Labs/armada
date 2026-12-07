@@ -322,6 +322,7 @@ impl Fleet {
             )),
             fittings.session_quiet,
             fittings.ask_hold,
+            &fittings.clock.now(),
         );
         let scouts = crate::scout::Scouts::hosted_by(Arc::new(
             crate::scout::ScoutHost::on_this_machine(&fittings.host, width),
@@ -487,7 +488,7 @@ impl Fleet {
         processes: Arc<dyn crate::session_host::Processes>,
         quiet: std::time::Duration,
     ) -> Fleet {
-        self.sessions = crate::session_host::Hosts::hosted_by(processes, quiet, self.sessions.asks().held_for());
+        self.sessions = crate::session_host::Hosts::hosted_by(processes, quiet, self.sessions.asks().held_for(), &self.clock().now());
         self
     }
 
