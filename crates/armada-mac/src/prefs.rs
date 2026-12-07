@@ -22,6 +22,13 @@ pub struct Prefs {
     pub history: History,
     pub customise: CustomisePrefs,
     pub density: Density,
+    pub button_row: ButtonRowPrefs,
+    pub pick: PickPrefs,
+    pub colour: ColourPrefs,
+    pub ask: AskPrefs,
+    pub ready: ReadyPrefs,
+    pub feed: FeedPrefs,
+    pub fields: FieldPrefs,
     /// The type roles by name: `body`, `heading`, `code`, `label`.
     #[serde(rename = "type")]
     pub roles: BTreeMap<String, Role>,
@@ -40,6 +47,18 @@ pub struct Keys {
     pub export: String,
     pub quit: String,
     pub close: String,
+    pub more: String,
+    pub menu_up: String,
+    pub menu_down: String,
+    pub menu_pick: String,
+    pub pick: String,
+    pub rename: String,
+    pub colour: String,
+    pub hide: String,
+    pub fields: String,
+    pub ask: String,
+    pub done: String,
+    pub send: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -60,6 +79,81 @@ pub struct CustomisePrefs {
 #[derive(Clone, Debug, Deserialize)]
 pub struct Density {
     pub scales: Vec<String>,
+}
+
+/// How a button on a row with a More menu looks under the pointer and while carried.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ButtonRowPrefs {
+    pub hover_opacity: f32,
+    pub lifted_opacity: f32,
+    pub left_opacity: f32,
+}
+
+/// How a part is picked to change, and how the pick is drawn.
+#[derive(Clone, Debug, Deserialize)]
+pub struct PickPrefs {
+    pub hold_ms: u64,
+    pub still_px: f32,
+    pub ring_width: f32,
+    pub ring_offset: f32,
+    pub hold_ring: f32,
+    pub gap: f32,
+    pub hidden_opacity: f32,
+    pub ring_after_ms: u64,
+}
+
+/// The Colour popover's sizes and the theme colours it offers.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ColourPrefs {
+    pub swatch: f32,
+    pub sv_width: f32,
+    pub sv_height: f32,
+    pub hue_height: f32,
+    pub knob: f32,
+    pub roles: Vec<ColourRole>,
+}
+
+/// One row of the popover: a role's name, its word under `colour.role.<name>`, and its tokens by name.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ColourRole {
+    pub name: String,
+    pub tokens: Vec<String>,
+}
+
+/// How a note asking for a change is sent to Fleet.
+#[derive(Clone, Debug, Deserialize)]
+pub struct AskPrefs {
+    pub connect_ms: u64,
+    pub answer_ms: u64,
+    pub sent_ms: u64,
+    pub features: Vec<String>,
+}
+
+/// How strongly the Ready to try card's state colour tints its parts, as Classic draws them.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ReadyPrefs {
+    pub band_tint: f32,
+    pub band_edge: f32,
+    pub chip_tint: f32,
+    /// The card's corner, as a share of the large radius.
+    pub corner_scale: f32,
+}
+
+/// How fast the playground's fake live data is pushed.
+#[derive(Clone, Debug, Deserialize)]
+pub struct FeedPrefs {
+    pub every_ms: u64,
+    pub burst_after: u64,
+    pub burst: u32,
+    pub burst_ms: u64,
+    pub per_step: u64,
+}
+
+/// What a block's field panel offers.
+#[derive(Clone, Debug, Deserialize)]
+pub struct FieldPrefs {
+    /// The colours a colour field takes, by token name.
+    pub hues: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -124,5 +218,6 @@ mod tests {
         let laid: Prefs = toml::Value::Table(table).try_into().expect("still settings");
         assert_eq!(laid.history.keep, 10);
         assert_eq!(laid.keys.undo, prefs.keys.undo);
+        assert!(prefs.pick.hold_ms > 0);
     }
 }

@@ -2,16 +2,25 @@
 //! their words and sets the values they draw with. Each change is drawn at once, saved at once beside
 //! words.toml, kept as a version, and can be undone while Customise is on.
 //!
-//! The setup is three TOML files in the support folder: `layout.toml` (the named layouts, each a dock tree),
-//! `look.toml` (values over the theme) and `words.toml` (renamed words). They are watched, so a hand edit is
+//! The setup is three files in the support folder: `layout.json` (the named layouts, each a dock tree and its
+//! slots), `look.toml` (values over the theme) and `words.toml` (renamed words). They are watched, so a hand edit is
 //! drawn at once. The dock moves and resizes (`skin`); everything else here is Armada's own.
 
+pub mod blocks;
+pub mod colour;
 pub mod export;
+pub mod field_panel;
+pub mod fields;
 pub mod kit;
 pub mod layout;
+pub mod note;
 pub mod panel;
+pub mod pick;
+pub mod pickable;
+pub mod placed;
 pub mod skin;
 pub mod tokens;
+pub mod toolbar;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -28,7 +37,7 @@ use crate::{fleet, prefs, words};
 use layout::{Buttons, Layouts};
 use tokens::{Looks, Tokens};
 
-pub const LAYOUTS_FILE: &str = "layout.toml";
+pub const LAYOUTS_FILE: &str = "layout.json";
 pub const TOKENS_FILE: &str = "look.toml";
 /// One file per change, the newest last by name.
 const VERSIONS: &str = "versions";
@@ -60,8 +69,8 @@ pub enum Reach {
     Everywhere,
 }
 
-/// Each of the three files as it was found: not there, read, or why it does not read (TOML's own words, with
-/// the line and column).
+/// Each of the three files as it was found: not there, read, or why it does not read (the parser's own words,
+/// with the line and column).
 pub struct Parts {
     layouts: Result<Option<Layouts>, String>,
     tokens: Result<Option<Tokens>, String>,
@@ -124,7 +133,7 @@ impl Store {
     pub fn parts(&self) -> Parts {
         Parts {
             layouts: read_file(&self.dir.join(LAYOUTS_FILE), |text| {
-                let layouts: Layouts = toml::from_str(text).map_err(|why| why.to_string())?;
+                let layouts: Layouts = ipc::decode("layouts", text.as_bytes()).map_err(|why| why.to_string())?;
                 if layouts.layouts.is_empty() {
                     return Err(format!("{LAYOUTS_FILE} holds no layout"));
                 }
@@ -145,7 +154,7 @@ impl Store {
     pub fn write(&self, setup: &Setup, keep: usize, unread: &Unread) -> Result<(), String> {
         std::fs::create_dir_all(&self.dir).map_err(|why| why.to_string())?;
         let files = [
-            (LAYOUTS_FILE, toml::to_string(&setup.layouts).map_err(|why| why.to_string())?),
+            (LAYOUTS_FILE, serde_json::to_string_pretty(&setup.layouts).map_err(|why| why.to_string())?),
             (TOKENS_FILE, toml::to_string(&setup.tokens).map_err(|why| why.to_string())?),
             (words::OVERRIDES_FILE, words::overrides_text(&setup.words)?),
         ];
@@ -229,6 +238,10 @@ pub struct Customise {
     held: Option<Setup>,
     panel: Option<PanelFor>,
     renaming: Option<Renaming>,
+    /// A block whose fields are open, beside it.
+    editing: Option<fields::Editing>,
+    /// The part picked to change, and what stands over it.
+    pick: pick::Picking,
     said: Option<String>,
     /// The files with a line that does not read. They are not written over until he fixes them.
     unread: Unread,
@@ -264,6 +277,8 @@ impl Customise {
             held,
             panel: None,
             renaming: None,
+            editing: None,
+            pick: pick::Picking::new(cx),
             said: None,
             unread,
             saving: None,
@@ -315,17 +330,20 @@ impl Customise {
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
         self.on = !self.on;
         if !self.on {
+            self.shut_fields(cx);
             self.panel = None;
             self.renaming = None;
             self.said = None;
+            self.drop_pick(cx);
         }
         cx.emit(Change::Mode(self.on));
         cx.notify();
     }
 
-    /// Shut what stands over the window: the rename popover first, then the token panel.
+    /// Shut what stands over the window: a block's fields, the rename popover, or the picked part's menu, bar or
+    /// toolbar first, then the token panel.
     pub fn close(&mut self, cx: &mut Context<Self>) {
-        if self.renaming.take().is_none() {
+        if !self.shut_fields(cx) && self.renaming.take().is_none() && !self.shut_pick_layer(cx) {
             self.panel = None;
         }
         cx.notify();
@@ -419,6 +437,17 @@ impl Customise {
         self.change(|setup| setup.layouts.current_mut().buttons.entry(module.to_string()).or_default().reorder(drawn, moved, before), cx);
     }
 
+    /// The blocks each slot the layout in force names holds, by slot id.
+    pub fn slots(&self) -> &BTreeMap<String, Vec<String>> {
+        &self.setup.layouts.current().slots
+    }
+
+    /// Slots as he left them by a drag or a move: kept like any other change, with Customise on or off. Slots
+    /// `kept` does not name stay as they were.
+    pub fn place_slots(&mut self, kept: BTreeMap<String, Vec<String>>, cx: &mut Context<Self>) {
+        self.change(|setup| setup.layouts.current_mut().slots.extend(kept), cx);
+    }
+
     pub fn undo(&mut self, cx: &mut Context<Self>) {
         let Some(before) = self.undo.pop() else { return };
         let moved = before.layouts.current().dock != self.setup.layouts.current().dock;
@@ -428,6 +457,7 @@ impl Customise {
 
     /// Press `id`'s word to rename it, at `at`.
     pub fn open_rename(&mut self, id: &'static str, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.shut_fields(cx);
         let input = cx.new(|cx| InputState::new(window, cx).default_value(words::get(id)));
         let events = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, _, cx| {
             if let InputEvent::PressEnter { .. } = event {

@@ -10,6 +10,7 @@ use gpui::{
 use gpui_base::dock::{DockArea, DockEvent};
 use gpui_component::input::Input;
 
+use crate::cards::{self, CardSlot};
 use crate::customise::kit::{icon, tip};
 use crate::customise::panel::{unread_notices, TokenPanel};
 use crate::customise::skin::ModuleSkin;
@@ -89,6 +90,8 @@ pub struct Shell {
     customise: Entity<Customise>,
     dock: Entity<DockArea>,
     tokens: Entity<TokenPanel>,
+    /// The live cards along the top, where he moves one.
+    cards: Entity<CardSlot>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -125,9 +128,10 @@ impl Shell {
         });
         let redraw = cx.observe(&customise, |_, _, cx| cx.notify());
         let tokens = cx.new(|cx| TokenPanel::new(customise.clone(), window, cx));
+        let cards = cx.new(|cx| CardSlot::new(cards::TOP, customise.clone(), cx));
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        Shell { customise, dock, tokens, focus, _subscriptions: vec![moved, changed, redraw] }
+        Shell { customise, dock, tokens, cards, focus, _subscriptions: vec![moved, changed, redraw] }
     }
 
     /// One press in the Customise band: an icon and its word, with a sentence in its tooltip.
@@ -309,6 +313,12 @@ impl Render for Shell {
             .id("armada-shell")
             .key_context(CONTEXT)
             .track_focus(&self.focus)
+            .when(on || self.customise.read(cx).picked_part().is_some(), |root| root.on_key_down(|event, window, cx| {
+                if event.keystroke.key == "tab" {
+                    if event.keystroke.modifiers.shift { window.focus_prev(cx); } else { window.focus_next(cx); }
+                    cx.stop_propagation();
+                }
+            }))
             .size_full()
             .flex()
             .flex_col()
@@ -319,8 +329,11 @@ impl Render for Shell {
             .when(holding, |root| root.child(self.safe_band(&look)))
             .when(on, |root| root.child(self.band(&look, cx)))
             .children(unread)
+            .child(self.cards.clone())
             .child(modules)
-            .children(self.rename(&look, cx));
+            .children(self.rename(&look, cx))
+            .children(crate::customise::field_panel::draw(&self.customise, &look, cx))
+            .children(crate::customise::toolbar::draw(&self.customise, &look, cx));
         label_root(root)
     }
 }
@@ -341,7 +354,8 @@ mod tests {
     #[test]
     fn every_key_the_settings_name_parses() {
         let keys = &prefs::get().keys;
-        for key in [&keys.customise, &keys.next_layout, &keys.undo, &keys.export, &keys.quit, &keys.close] {
+        let pick = [&keys.pick, &keys.rename, &keys.colour, &keys.hide, &keys.fields, &keys.ask, &keys.done, &keys.send];
+        for key in [&keys.customise, &keys.next_layout, &keys.undo, &keys.export, &keys.quit, &keys.close].into_iter().chain(pick) {
             assert!(gpui::Keystroke::parse(key).is_ok(), "{key}");
         }
     }

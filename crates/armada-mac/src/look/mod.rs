@@ -9,6 +9,7 @@
 mod components;
 mod controller;
 mod css;
+mod picker;
 mod sheet;
 mod sources;
 mod value;
@@ -19,6 +20,7 @@ use std::time::Duration;
 use gpui::{App, BoxShadow, Global, Hsla, Pixels, Rgba, SharedString};
 
 pub use controller::LookController;
+pub use picker::{hex_colour, hue_pieces, square_washes, Hsv};
 pub use sheet::Unresolved;
 #[allow(unused_imports)]
 pub use sources::{catalogue, token, CatalogueEntry, Tone, FONTS};

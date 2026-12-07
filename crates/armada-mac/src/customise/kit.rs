@@ -16,3 +16,13 @@ pub fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> A
     let text = text.into();
     move |window, cx| Tooltip::new(text.clone()).build(window, cx)
 }
+
+/// Give an interactive surface a keyboard stop and visible focus and press feedback.
+pub fn interactive(face: gpui::Stateful<gpui::Div>, look: &Look) -> gpui::Stateful<gpui::Div> {
+    let ring = look.color(token::ACCENT);
+    let width = look.length(token::BORDER_WIDTH);
+    let pressed = look.color(token::ACCENT_MUTED);
+    face.focusable().tab_stop(true)
+        .focus_visible(move |style| style.border(width).border_color(ring))
+        .active(move |style| style.bg(pressed))
+}

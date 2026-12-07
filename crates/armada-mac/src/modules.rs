@@ -5,17 +5,21 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{div, prelude::*, AnyElement, AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, MouseButton, Role, SharedString, Subscription, Window};
+use gpui::{div, prelude::*, AnyElement, AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Role, SharedString, Subscription, Window};
 use gpui_base::dock::{register_panel, Panel, PanelEvent};
 use gpui_component::input::{Input, InputState};
 
+use crate::customise::fields::values;
 use crate::customise::kit::{icon, tip};
 use crate::customise::layout::arranged;
+use crate::customise::pick::{NameIn, Part};
+use crate::customise::pickable::pickable;
 use crate::customise::tokens::{look_for, TYPE_BODY_FONT, TYPE_BODY_SIZE, TYPE_LABEL_FONT, TYPE_LABEL_SIZE};
 use crate::customise::Customise;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
 use crate::words;
+use serde_json::Value;
 
 /// A button a module draws, by id. Its word has the same id.
 pub struct ButtonSpec {
@@ -41,7 +45,7 @@ pub struct ModuleSpec {
     pub buttons: &'static [ButtonSpec],
 }
 
-pub static MODULES: [ModuleSpec; 3] = [
+pub static MODULES: [ModuleSpec; 4] = [
     ModuleSpec {
         id: "rail",
         name: "module.rail",
@@ -78,6 +82,31 @@ pub static MODULES: [ModuleSpec; 3] = [
         weights: &[token::WEIGHT_MEDIUM],
         roles: &["body", "label"],
         buttons: &[ButtonSpec { id: "bar.attach", icon: "paperclip", primary: false }, ButtonSpec { id: "bar.post", icon: "send", primary: true }],
+    },
+    ModuleSpec {
+        id: "ready",
+        name: "module.ready",
+        ground: token::BG_BASE,
+        colours: &[
+            token::BG_BASE,
+            token::BG_RAISED,
+            token::BG_OVERLAY,
+            token::FG_DEFAULT,
+            token::FG_MUTED,
+            token::FG_INVERSE,
+            token::STATUS_COMPLETED_SUCCESS,
+            token::BORDER_DEFAULT,
+            token::BORDER_STRONG,
+            token::BORDER_SUBTLE,
+            token::BG_HOVER,
+            token::ACCENT,
+            token::ACCENT_FAINT,
+        ],
+        spacing: &[token::SPACE_1, token::SPACE_2, token::SPACE_3, token::SPACE_4],
+        edges: &[token::RADIUS_LG, token::RADIUS_MD, token::RADIUS_SM, token::BORDER_WIDTH],
+        weights: &[token::WEIGHT_HEADING, token::WEIGHT_MEDIUM],
+        roles: &["body", "label"],
+        buttons: &[],
     },
 ];
 
@@ -174,8 +203,8 @@ impl Render for ButtonDrag {
     }
 }
 
-/// `module`'s buttons as the layout in force arranges them. While Customise is on, the hidden ones are drawn
-/// faint with Show, each can be dragged before another, and pressing one renames it.
+/// `module`'s buttons as the layout in force arranges them. Each is pickable (`customise::pick`). While Customise is
+/// on, the hidden ones are drawn faint, and each, or the one picked, can be dragged before another.
 fn buttons(module: &'static ModuleSpec, customise: &Entity<Customise>, look: &Look, cx: &App) -> Vec<AnyElement> {
     let state = customise.read(cx);
     let on = state.on();
@@ -184,18 +213,23 @@ fn buttons(module: &'static ModuleSpec, customise: &Entity<Customise>, look: &Lo
     let drawn: Rc<Vec<&'static str>> = Rc::new(shown.iter().map(|(id, _)| *id).collect());
     shown
         .into_iter()
-        .filter_map(|(id, hidden)| module.buttons.iter().find(|button| button.id == id).map(|button| (button, hidden)))
-        .map(|(button, hidden)| draw_button(module, button, hidden, on, &drawn, customise, look))
+        .filter_map(|(id, _)| module.buttons.iter().find(|button| button.id == id))
+        .map(|button| draw_button(module, button, &drawn, customise, look, cx))
         .collect()
 }
 
-fn draw_button(module: &'static ModuleSpec, button: &'static ButtonSpec, hidden: bool, on: bool, drawn: &Rc<Vec<&'static str>>, customise: &Entity<Customise>, look: &Look) -> AnyElement {
+fn draw_button(module: &'static ModuleSpec, button: &'static ButtonSpec, drawn: &Rc<Vec<&'static str>>, customise: &Entity<Customise>, look: &Look, cx: &App) -> AnyElement {
     let id = button.id;
-    let colour = match (hidden, button.primary) {
-        (true, _) => look.color(token::FG_SUBTLE),
-        (false, true) => look.color(token::TEXT_ON_ACCENT),
-        (false, false) => look.color(token::FG_MUTED),
+    let on = customise.read(cx).on();
+    // The colour he set tints the glyph, or a primary button's ground. A hidden one is drawn as it is and made faint
+    // by `pickable`, as every hidden part is.
+    let own = look.colour_of(customise.read(cx).part_colour(id));
+    let colour = match (button.primary, own) {
+        (true, _) => look.color(token::TEXT_ON_ACCENT),
+        (false, Some(own)) => own,
+        (false, None) => look.color(token::FG_MUTED),
     };
+    let ground = own.filter(|_| button.primary).unwrap_or(look.color(token::ACCENT));
     let hover = look.color(token::BG_HOVER);
     let face = div()
         .id(id)
@@ -207,8 +241,8 @@ fn draw_button(module: &'static ModuleSpec, button: &'static ButtonSpec, hidden:
         .min_w(look.length(token::H_CONTROL))
         .rounded(look.length(token::RADIUS_MD))
         .when(button.primary, |face| face.px(look.length(token::SPACE_3)))
-        .when(button.primary && !hidden, |face| face.bg(look.color(token::ACCENT)))
-        .when(!button.primary, move |face| face.hover(move |style| style.bg(hover)))
+        .when(button.primary, |face| face.bg(ground))
+        .when(!button.primary && !on, move |face| face.hover(move |style| style.bg(hover)))
         .child(icon(look, button.icon, colour))
         .when(button.primary, |face| {
             face.child(
@@ -221,19 +255,16 @@ fn draw_button(module: &'static ModuleSpec, button: &'static ButtonSpec, hidden:
             )
         })
         .tooltip(tip(if on { words::get("customise.drag_button") } else { words::get(id) }));
-    if !on {
+    let part = Part::new(id, "button", module.id, NameIn::Word, true, true, values([("colour", Value::from(""))]));
+    let face = pickable(face, customise, part, None, look, cx);
+    if !on && customise.read(cx).picked_block() != Some(id) {
         return labelled(face, Role::Button, words::get(id)).into_any_element();
     }
     let tint = look.color(token::ACCENT_FAINT);
-    let renaming = customise.clone();
     let reordering = customise.clone();
     let drawn = drawn.clone();
     let face = face
         .cursor_grab()
-        .on_click(move |event, window, cx| {
-            cx.stop_propagation();
-            renaming.update(cx, |this, cx| this.open_rename(id, event.position(), window, cx));
-        })
         .on_drag(ButtonDrag { module: module.id, id }, |drag, _, _, cx| cx.new(|_| drag.clone()))
         .drag_over::<ButtonDrag>(move |style, _, _, _| style.bg(tint))
         .on_drop(move |drag: &ButtonDrag, _, cx| {
@@ -241,33 +272,7 @@ fn draw_button(module: &'static ModuleSpec, button: &'static ButtonSpec, hidden:
                 reordering.update(cx, |this, cx| this.reorder_button(module.id, &drawn, drag.id, id, cx));
             }
         });
-    let toggling = customise.clone();
-    let (eye, said) = if hidden { ("eye-off", "customise.show") } else { ("eye", "customise.hide") };
-    let chip = div()
-        .id(SharedString::from(format!("{id}-shown")))
-        .absolute()
-        .top_0()
-        .right_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .size(look.length(token::SPACE_4))
-        .rounded(look.length(token::RADIUS_SM))
-        .bg(look.color(token::BG_OVERLAY))
-        .border(look.length(token::BORDER_WIDTH))
-        .border_color(look.color(token::ACCENT))
-        .child(gpui::svg().path(crate::assets::icon_path(eye)).size(look.length(token::SPACE_3)).text_color(look.color(token::FG_DEFAULT)))
-        .tooltip(tip(if hidden { words::get("customise.hidden") } else { words::get(said) }))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(move |_, _, cx| {
-            cx.stop_propagation();
-            toggling.update(cx, |this, cx| this.toggle_button(module.id, id, cx));
-        });
-    div()
-        .relative()
-        .child(labelled(face, Role::Button, words::get(id)))
-        .child(labelled(chip, Role::Button, format!("{} {}", words::get(said), words::get(id))))
-        .into_any_element()
+    labelled(face, Role::Button, words::get(id)).into_any_element()
 }
 
 /// Stand-in for the app's rail: three buttons down the window's side.
@@ -365,7 +370,7 @@ mod tests {
                 assert!(gpui::AssetSource::load(&crate::assets::Assets, &path).ok().flatten().is_some(), "{}", button.icon);
             }
         }
-        for icon in ["eye", "eye-off", "grip-vertical", "palette", "rotate-ccw", "triangle-alert", "x", "undo-2", "download", "check", "life-buoy", "folder-open"] {
+        for icon in ["eye", "eye-off", "grip-vertical", "palette", "rotate-ccw", "triangle-alert", "x", "undo-2", "download", "check", "life-buoy", "folder-open", "ellipsis", "message-circle-question-mark", "messages-square", "play", "skip-forward", "clock", "circle-dot"] {
             assert!(gpui::AssetSource::load(&crate::assets::Assets, &crate::assets::icon_path(icon)).ok().flatten().is_some(), "{icon}");
         }
     }

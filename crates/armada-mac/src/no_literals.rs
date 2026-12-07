@@ -87,7 +87,8 @@ fn no_colour_or_size_is_written_outside_the_tokens() {
     let mut written = Vec::new();
     for path in files {
         let shown = path.strip_prefix(&root).unwrap_or(&path).display().to_string();
-        if shown.starts_with("look") || shown == "no_literals.rs" {
+        // A `tests.rs` is a test module of its own, compiled only for tests.
+        if shown.starts_with("look") || shown == "no_literals.rs" || path.file_name().is_some_and(|name| name == "tests.rs") {
             continue;
         }
         let text = std::fs::read_to_string(&path).expect("a source file reads");

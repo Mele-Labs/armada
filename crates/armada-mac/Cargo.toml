@@ -35,7 +35,8 @@ gpui-component = "=0.9.0"
 gpui-base = "=0.9.0"
 # The lucide SVGs the icon registry names. gpui-component already links this exact version.
 gpui-kit-assets = "=0.9.0"
-# The wire's shapes the theme part names: a mod's summary and the default theme word.
+# The wire's shapes the theme part names: a mod's summary and the default theme word. Also the note a picked part
+# sends to the Job on its feature (`send_notes_to_features`), and the repository list that names its manifest.
 ipc = { path = "../ipc" }
 # The log envelope's own type, so a line from here joins to a line from Fleet, as in Classic.
 core-model = { path = "../core-model" }
@@ -50,6 +51,9 @@ store = { path = "../store" }
 serde = { version = "1", features = ["derive"] }
 # `words.toml` and the person's own words file. Classic's lockfile already holds this version.
 toml = "0.8"
+# The layout file and the block schema are JSON, as block documents are, so an agent patches a block by its id.
+# gpui already links this version.
+serde_json = "1"
 # Customise watches its files, so a hand edit is drawn at once. gpui-component already links both, for its themes.
 notify = "=8.2.2"
 # The channel that carries a file change from notify's thread to the window. gpui-component already links it.
