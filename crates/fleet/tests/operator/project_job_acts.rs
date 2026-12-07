@@ -26,7 +26,7 @@ async fn alpha() -> (Rig, Arc<Placing>, String) {
 async fn a_job(rig: &Rig, peers: &Placing, project: &str, title: &str, port: u16) -> (String, Caller) {
     let id = job_in(rig, &rig.manifest.clone(), Some(project), title).await;
     rig.send(&SessionId::carried(id.clone()), "begin").await;
-    eventually(|| async { rig.stand_in.process_of(&id).is_some() }).await;
+    eventually(|| async { rig.pid_of(&id).is_some() }).await;
     let caller = caller_on(rig, peers, &id, port);
     (id, caller)
 }

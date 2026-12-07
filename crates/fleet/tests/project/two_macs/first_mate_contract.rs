@@ -29,7 +29,7 @@ fn named(project: &str, name: &str) -> FirstMateContract {
 
 /// A caller whose connection `session`'s process holds, as the door places one.
 fn caller_on(rig: &Rig, peers: &Placing, session: &str, from: u16) -> Caller {
-    let pid = rig.fleet.hosts().of(session).state().process.as_ref().and_then(|process| process.pid()).expect("a running process");
+    let pid = rig.pid_of(session).expect("a running process");
     let relay = 40_000 + u32::from(from);
     peers.holding(relay, from, rig.fleet.host().port);
     peers.started(pid, relay);
@@ -40,7 +40,7 @@ fn caller_on(rig: &Rig, peers: &Placing, session: &str, from: u16) -> Caller {
 async fn running(rig: &Rig, project: &str) -> SessionId {
     let job = job_in(rig, Some(project)).await;
     rig.send(&job, "go").await;
-    eventually(|| async { rig.stand_in.process_of(job.as_str()).is_some() }).await;
+    eventually(|| async { rig.pid_of(job.as_str()).is_some() }).await;
     job
 }
 
@@ -70,7 +70,7 @@ async fn pair() -> Pair {
     shared(&home.rig, &shipyard, true).await;
     home.rig.fleet.save_first_mate(shipyard.clone(), named(&shipyard, "Bosun")).await.expect("kept");
     let mate = home.rig.fleet.project_session_started(&shipyard).await.expect("started");
-    eventually(|| async { home.rig.stand_in.process_of(&mate).is_some() }).await;
+    eventually(|| async { home.rig.pid_of(&mate).is_some() }).await;
     let caller = caller_on(&home.rig, &peers, &mate, 52_700);
     paired(&home, &work).await;
     until("Work reads Home's first mate", || async {
