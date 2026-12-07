@@ -393,10 +393,17 @@ pub(super) fn changes_only_held(program: &str, arguments: &[&str], slot: Option<
 /// the disks. Every other verb of these programs is as destructive as the program is.
 pub(super) fn queries(program: &str, arguments: &[&str]) -> bool {
     let verbs: &[&str] = match program {
-        "launchctl" => &[
-            "print", "list", "blame", "print-cache", "print-disabled", "help", "version",
-            "managerpid", "manageruid", "managername", "error",
-        ],
+        "launchctl" => {
+            // `limit` prints launchd's limits, of one resource where it is named; values after it set them.
+            let mut words = arguments.iter().filter(|word| !word.starts_with('-'));
+            if words.next() == Some(&"limit") {
+                return words.count() <= 1;
+            }
+            &[
+                "print", "list", "blame", "print-cache", "print-disabled", "help", "version",
+                "managerpid", "manageruid", "managername", "error", "getenv",
+            ]
+        }
         "diskutil" => &["list", "info", "activity"],
         "systemctl" => &[
             "status", "show", "cat", "list-units", "list-unit-files", "is-active", "is-enabled",

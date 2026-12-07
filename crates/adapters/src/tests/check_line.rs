@@ -54,6 +54,10 @@ fn a_build_in_place_is_told_from_a_test_or_a_script() {
         "cargo --manifest-path crates/bridge-native/Cargo.toml build",
         "armada check build",
         "./target/debug/armada check build",
+        // 6 Dec 2026: a subshell's `)` stayed on the subcommand, read as `check)`, and the build ran (armada-ay1u).
+        "(cargo check)",
+        "(cd crates/fleet && cargo build)",
+        "{ cargo check; }",
     ] {
         assert!(builds_in_place(builds, SLOT), "{builds}");
     }

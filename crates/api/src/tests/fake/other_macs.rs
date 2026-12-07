@@ -24,7 +24,7 @@ impl OtherMacs for FakeDaemon {
     }
 
     async fn share_preview_offers(&self) -> Result<ipc::PreviewOffers, Refusal> {
-        Ok(ipc::PreviewOffers { offers: Vec::new(), refresh: None, left_out: Vec::new(), restarting: false })
+        Ok(ipc::PreviewOffers { offers: Vec::new(), app_branches: Default::default(), fleet_branches: Vec::new(), mac_view_only: Vec::new(), app_installed: Default::default(), refresh: None, left_out: Vec::new(), restarting: false })
     }
 
     async fn share_bug_reports(&self) -> Result<BugReports, Refusal> {

@@ -137,6 +137,27 @@ async fn a_slot_another_session_leased_takes_no_write_from_this_one() {
     }
 }
 
+/// A slot a Job this one started holds takes this one's writes, so a parent can commit the work of
+/// a child that stopped before it did (armada-dr8u).
+#[tokio::test]
+async fn a_slot_a_started_job_holds_takes_the_starters_writes() {
+    let peers = Placing::nothing();
+    let (rig, id) = in_its_slot(&peers).await;
+    let child = rig.start_titled(Some("The child")).await;
+    rig.fleet.started_linked(id.as_str(), child.as_str(), rig.manifest.as_str(), None, false).await.expect("linked");
+    let theirs = leased_by(&rig, 3, child.as_str());
+
+    for name in ["Edit", "Write"] {
+        assert!(!denied(&tool(&rig, &id, &rig.root, name, &format!("{theirs}/src/lib.rs")).await), "{name}");
+    }
+    for line in writing_into(&theirs) {
+        assert!(!denied(&run(&rig, &id, &rig.root, &line).await), "{line} should run");
+    }
+    // A Job it did not start is still held.
+    let other = leased_by(&rig, 4, OTHER);
+    assert!(denied(&tool(&rig, &id, &rig.root, "Edit", &format!("{other}/src/lib.rs")).await));
+}
+
 /// The working directory persists between a session's calls, so one `cd` into a slot that is not
 /// the session's leaves every later call standing in it with no path to read.
 #[tokio::test]

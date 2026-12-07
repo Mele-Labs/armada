@@ -654,7 +654,8 @@ pub fn builds_in_place(line: &str, cwd: &str) -> bool {
 }
 
 fn segment_builds(segment: &str, standing: &Standing) -> bool {
-    let segment = segment.trim().trim_start_matches(['(', '{', ' ']);
+    // A subshell's or a group's brackets are not words of the command they hold.
+    let segment = segment.trim().trim_start_matches(['(', '{', ' ']).trim_end_matches([')', '}', ' ']);
     let mut words = segment.split_whitespace().peekable();
     let launched = words.peek().is_some_and(|first| LAUNCHERS.contains(first));
     while let Some(&word) = words.peek() {

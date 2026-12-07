@@ -2884,6 +2884,18 @@ pub static WALKS: &[Walk] = &[
         steps: &title_bar::PREVIEW_OFFERS,
     },
     Walk {
+        name: "native-scoped-preview-offers",
+        title: "Armada Classic and Fleet have separate preview rows",
+        screen: Screen::Jobs,
+        scenario: "jobs-many",
+        steps: &[
+            scene("Fleet has offers for Classic, Fleet and Pocket", "scoped-preview-offers", "button", "Fleet — Running"),
+            press_on("Open Fleet to see the Classic preview", "button", "Fleet — Running", "group", "Armada Classic preview"),
+            step("Classic has its own Refresh", Verb::Look, "button", "Refresh Armada Classic preview"),
+            step("Fleet has its own Refresh", Verb::Look, "button", "Refresh Fleet preview"),
+        ],
+    },
+    Walk {
         name: "native-waits-and-fleet-scroll",
         title: "A waiting Job's row says what it waits on you for, and the Fleet panel scrolls its lists",
         screen: Screen::Jobs,

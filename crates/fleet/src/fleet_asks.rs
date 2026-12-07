@@ -106,17 +106,19 @@ impl Fleet {
     }
 
     /// Raise each of `asks` whose key does not stand, and say so once where any was.
-    async fn fleet_asks_raised(&self, asks: Vec<NewFleetAsk>) {
-        let mut raised = false;
+    async fn fleet_asks_raised(&self, asks: Vec<NewFleetAsk>) -> Vec<String> {
+        let mut raised = Vec::new();
         for ask in &asks {
             match self.store().lock().await.raise_fleet_ask(ask) {
-                Ok(new) => raised |= new,
+                Ok(true) => raised.push(ask.key.clone()),
+                Ok(false) => {}
                 Err(why) => self.warned("an ask of Fleet's was not kept", why),
             }
         }
-        if raised {
+        if !raised.is_empty() {
             self.publish(ipc::Event::FleetAsksChanged);
         }
+        raised
     }
 
     /// Each key of `keys` no longer stands, and say so once where any stood.
@@ -162,13 +164,15 @@ impl Fleet {
     }
 
     /// What a look at the disk found: a served root under the hold is asked, and one back over it closes its ask.
-    pub async fn disk_asks_kept(&self, looked: &Looked) {
+    pub async fn disk_asks_kept(self: &Arc<Self>, looked: &Looked) {
         let mut due = Vec::new();
         let mut over = Vec::new();
+        let mut short = Vec::new();
         for seen in &looked.seen {
             match self.disk_due(seen) {
                 Some(DiskDue { manifest, text, droppable }) => {
                     let options: &[&str] = if droppable { &[DROP_THEM, LEAVE_THEM] } else { &[LEAVE_THEM] };
+                    short.push((format!("{DISK}{manifest}"), seen.root.clone()));
                     due.push(self.fleet_ask_new(FleetAskKind::ShortDisk, format!("{DISK}{manifest}"), &manifest, "The disk is short".to_string(), text, options));
                 }
                 None if seen.free.is_some() => {
@@ -178,8 +182,14 @@ impl Fleet {
                 None => {}
             }
         }
-        self.fleet_asks_raised(due).await;
+        let raised = self.fleet_asks_raised(due).await;
         self.fleet_asks_closed(over).await;
+        // Once a shortage, as the ask is: its key is new only after free space was back over the hold.
+        for (_, root) in short.into_iter().filter(|(key, _)| raised.contains(key)) {
+            if let Some(served) = self.repositories().served().into_iter().find(|served| Path::new(served.root()) == root) {
+                self.slots_told_disk_short(&served).await;
+            }
+        }
     }
 
     /// What a look at `served`'s open pull requests found: each new one with review tools named is asked, and an ask of

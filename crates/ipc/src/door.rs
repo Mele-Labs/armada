@@ -15,6 +15,9 @@ use serde_json::{json, Map, Value};
 
 use crate::codec::{encode, Unencodable};
 
+mod parts;
+pub use parts::{Parts, PART_FROM};
+
 /// The JSON-RPC call id, carried back untouched.
 ///
 /// Opaque on purpose: the spec allows a string or a number and a server that
@@ -146,6 +149,8 @@ pub struct Call {
     /// The Drone the call's arguments named, which a scoped door checks the
     /// owner of.
     pub drone_id: Option<String>,
+    /// Whether a cut answer can be read on, and the byte the agent asked to start at.
+    pub parts: Parts,
 }
 
 /// One message read off the door.
@@ -190,13 +195,15 @@ pub struct Answer {
     /// block, and everything else as text.
     pub media_type: String,
     pub body: Vec<u8>,
-    /// The route that serves this whole, named in a capped answer so an agent
-    /// has somewhere to go for the rest.
+    /// The route that serves this whole, named where an image is too large to
+    /// carry. Text is read on in [`Parts`] instead.
     pub whole_at: String,
     /// The query parameters the tool takes, which an agent can set to be
     /// answered less. Named in a capped answer, because a route it is told to
     /// fetch whole is a route it would pull in whole.
     pub narrowed_by: &'static [&'static str],
+    /// The call's own [`Call::parts`]: which window of the text to send.
+    pub parts: Parts,
 }
 
 /// What the door sends back.
@@ -386,7 +393,22 @@ fn requested(shape: &Shape, arguments: &Map<String, Value>) -> Result<Call, Stri
         body,
         manifest_id: arguments.get("manifest_id").and_then(said),
         drone_id: arguments.get("drone_id").and_then(said),
+        parts: parts_asked(shape, arguments)?,
     })
+}
+
+/// The window a read asked for with [`PART_FROM`], from the start where it named none.
+fn parts_asked(shape: &Shape, arguments: &Map<String, Value>) -> Result<Parts, String> {
+    if shape.method != "GET" {
+        return Ok(Parts::Command);
+    }
+    let from = match arguments.get(PART_FROM) {
+        None | Some(Value::Null) => 0,
+        Some(given) => said(given).and_then(|from| from.parse().ok()).ok_or_else(|| {
+            format!("`{PART_FROM}` is a byte offset, a whole number such as a cut answer names")
+        })?,
+    };
+    Ok(Parts::Read { tool: tool_named(shape.operation), from })
 }
 
 /// A proposal's body with its owner set to `manifest_id`, or the sentence
@@ -507,7 +529,8 @@ fn instructions(scope: &str) -> String {
          server. There is no event stream here — call `get_events_since` with the `upto` cursor \
          from your last call at the start of each turn, and fetch detail through the other tools \
          only where it bears on what was asked. An answer larger than {MOST_A_TOOL_MAY_ANSWER} \
-         bytes is cut and says so, naming the route that serves it whole."
+         bytes is cut and says so; a read's cut names the `{PART_FROM}` to call the same tool \
+         with for the next part."
     )
 }
 
@@ -571,6 +594,17 @@ fn tool(shape: &Shape, always_loads: Option<&str>) -> Value {
         properties.insert(
             (*name).to_string(),
             json!({ "type": "string", "description": describe_in(shape.operation, name) }),
+        );
+    }
+    if shape.method == "GET" {
+        properties.insert(
+            PART_FROM.to_string(),
+            json!({
+                "type": "integer",
+                "minimum": 0,
+                "description": "Only for the rest of a cut answer: the byte its cut note names. \
+                     Absent is the start",
+            }),
         );
     }
     if shape.operation == ASKS_A_PERSON {
@@ -775,24 +809,13 @@ fn served(answer: &Answer) -> Value {
         };
     }
     let whole = String::from_utf8_lossy(&answer.body);
-    if whole.len() <= MOST_A_TOOL_MAY_ANSWER {
-        return said_as(&whole, failed);
-    }
-    let mut cut = MOST_A_TOOL_MAY_ANSWER;
-    while cut > 0 && !whole.is_char_boundary(cut) {
-        cut -= 1;
-    }
-    said_as(
-        &format!(
-            "{}\n\n[cut at {cut} of {} bytes. The whole answer is at `GET {}` on this Fleet's \
-             HTTP surface, on loopback. {} Everything you pull in stays in this job.]",
-            &whole[..cut],
-            whole.len(),
-            answer.whole_at,
-            asking_for_less(answer.narrowed_by),
-        ),
-        failed,
-    )
+    // A refusal shorter than the window asked for is read whole: it is not the answer the
+    // earlier parts came from, and "past its end" would hide why.
+    let window = match answer.parts {
+        Parts::Read { tool, from } if failed && from >= whole.len() => Parts::Read { tool, from: 0 },
+        asked => asked,
+    };
+    said_as(&parts::windowed(&whole, window, &asking_for_less(answer.narrowed_by)), failed)
 }
 
 /// How to be answered less: the parameters this tool takes, or the plain advice where it takes none.

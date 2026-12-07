@@ -57,7 +57,11 @@ fn the_list_is_the_door_s_with_the_permission_tool_left_out() {
         "the door lists a Job's name where it has one"
     );
     let sessions = act(&all, "list_jobs");
-    assert_eq!(sessions.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["q", "state"]);
+    // `part_from` is the door's own, on every read, so a cut answer is read on from Bash too.
+    assert_eq!(
+        sessions.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(),
+        ["part_from", "q", "state"]
+    );
     assert!(!sessions.takes_body);
     assert!(act(&all, "waiting_for").takes_body);
 }
