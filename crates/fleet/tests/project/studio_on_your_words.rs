@@ -33,6 +33,8 @@ type Hosted = Fleet;
 /// The pid the stand-in's session runs as, and the port its relay calls from.
 const SESSION: u32 = 4343;
 const RELAY: u16 = 52100;
+/// The Manifest the relay names, as `armada mcp` names the one it stands in.
+const STANDING_IN: &str = "01FIXTUREMANIFEST";
 
 /// `web` is what a person means by "the web app": it prints and exits, so its
 /// end is read back without a Stop.
@@ -204,7 +206,7 @@ async fn tool(door: &Router, name: &str, arguments: &str) -> String {
     let peer: SocketAddr = format!("127.0.0.1:{RELAY}").parse().expect("an address");
     let request = Request::builder()
         .method("POST")
-        .uri(api::DOOR_PATH)
+        .uri(api::door_within(STANDING_IN))
         .header("content-type", "application/json")
         .extension(axum::extract::ConnectInfo(peer))
         .body(Body::from(body))

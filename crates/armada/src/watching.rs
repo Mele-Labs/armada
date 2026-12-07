@@ -356,6 +356,7 @@ pub fn reading(read: &Result<Adopted, LoadError>, file: &Path, at: Timestamp) ->
                 .collect(),
             Err(_) => Vec::new(),
         },
+        ignored: read.as_ref().map(|adopted| adopted.ignored().to_vec()).unwrap_or_default(),
         refused: read.as_ref().err().map(refused),
     }
 }

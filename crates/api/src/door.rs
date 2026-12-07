@@ -166,8 +166,8 @@ pub fn door_within(manifest_id: &str) -> String {
 /// The door path a relay standing in no Manifest posts to: a hosted session's,
 /// in a root Setup has not written `armada.yml` in yet.
 ///
-/// **Said rather than left absent**, because an absent `?manifest_id=` is
-/// answered inside the first Manifest, which is another repository's.
+/// **Said rather than left absent**, because Fleet refuses an absent
+/// `?manifest_id=`.
 pub fn door_without_a_manifest() -> String {
     format!("{DOOR_PATH}?{WITHOUT_A_MANIFEST}=true")
 }
@@ -226,6 +226,7 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "ask_in_window",
     "propose_draft",
     "withdraw_draft",
+    "withdraw_quiz",
     "propose_component",
     "handoff_brief",
     "save_kit_manifest",

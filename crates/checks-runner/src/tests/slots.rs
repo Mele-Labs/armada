@@ -412,3 +412,50 @@ async fn a_reader_counts_the_slots_held_and_the_asks_waiting_without_taking_one(
     let _ = waiter.await;
     assert_eq!(slots.standing().expect("reads").waiting, 0, "an ask that stopped waiting is not counted");
 }
+
+/// **First come, first served** (armada-1701): a slot freed while a wide Check waits is left for it, not taken by a
+/// one-slot ask that began to wait after it, so a stream of small Checks never keeps a wide one waiting for good.
+#[tokio::test]
+async fn a_wide_check_waiting_is_served_before_narrow_asks_that_came_after_it() {
+    let dir = Dir::new("in-order");
+    let slots = CheckSlots::at(&dir.0, 3);
+    let mut held: Vec<_> = (0..3).map(|_| slots.try_take(1).expect("writable").expect("free")).collect();
+    let asking = slots.clone();
+    let wide = tokio::spawn(async move { asking.take(3, |_| {}).await });
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let narrow: Vec<_> = (0..3)
+        .map(|_| {
+            let asking = slots.clone();
+            tokio::spawn(async move { asking.take(1, |_| {}).await })
+        })
+        .collect();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let Err(later) = slots.try_take(1).expect("writable") else { panic!("every slot is held") };
+    assert_eq!(later.to_string(), "waiting for a Check slot: 3 of 3 in use");
+
+    held.pop();
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(slots.standing().expect("reads").in_use, 2, "the freed slot is left for the wide Check");
+    let Err(later) = slots.try_take(1).expect("writable") else { panic!("four asks wait before this one") };
+    assert_eq!(later.why, Waits::Queued { first: 4 });
+    assert_eq!(later.to_string(), "waiting for a Check slot: 2 of 3 in use, and 4 Checks asked first");
+
+    held.clear();
+    let _wide = tokio::time::timeout(Duration::from_secs(5), wide)
+        .await
+        .expect("the wide Check takes all three once they are free")
+        .expect("the task ran")
+        .expect("writable");
+    assert!(narrow.iter().all(|ask| !ask.is_finished()), "the later asks wait behind it");
+    narrow.iter().for_each(|ask| ask.abort());
+}
+
+/// An ask that died while it waited gives up its place: its file is left unlocked, and nobody waits behind it.
+#[test]
+fn a_waiting_ask_that_died_holds_nobody_back() {
+    let dir = Dir::new("dead-waiter");
+    std::fs::create_dir_all(&dir.0).expect("the directory is writable");
+    std::fs::write(dir.0.join("waiting-00000000000000000001-1-0"), "").expect("the directory is writable");
+    let slots = CheckSlots::at(&dir.0, 1);
+    assert!(slots.try_take(1).expect("writable").is_ok(), "an unlocked waiting file is nobody waiting");
+}

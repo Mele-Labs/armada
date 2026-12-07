@@ -90,7 +90,7 @@ impl Looking {
     }
 
     async fn pre_pr(&self) -> PrePrChecked {
-        let asked = CheckBeforePr { session_id: Some(self.id.clone()) };
+        let asked = CheckBeforePr { session_id: Some(self.id.clone()), ..CheckBeforePr::default() };
         self.driven(self.rig.fleet.pre_pr_checked(None, asked)).await.expect("answered")
     }
 

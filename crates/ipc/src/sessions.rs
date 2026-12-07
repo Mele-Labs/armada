@@ -741,6 +741,17 @@ pub struct WithdrawDraft {
     pub session_id: Option<SessionId>,
 }
 
+/// `withdraw_quiz`: a session takes back a round of a quiz it opened with `quiz`, so it leaves the person's Needs you
+/// list. `crates/ipc/operations/withdraw_quiz.toml`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WithdrawQuiz {
+    /// The round's id, as `quiz` answered it. The item's `quiz:<round>` reads the same.
+    pub round: String,
+    /// Which session withdraws it. **Read only where the connection places no hosted session**, as `ShowWindow`'s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
+}
+
 /// `handoff_brief`: a Job the Context rule told it is past its limit sends its brief, and Fleet raises
 /// the handoff card for the person. **Refused unless Fleet asked this Job for one.**
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

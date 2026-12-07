@@ -7,7 +7,11 @@
 //!
 //! **All or none.** A Check wanting three slots takes three or waits holding
 //! nothing, so two wide Checks never each hold half of what the other needs.
-//! The cost is order: nothing here queues.
+//!
+//! **First come, first served.** An ask waiting is served before every ask
+//! that began to wait after it, so a stream of one-slot Checks never keeps a
+//! wide one waiting for good (armada-1701). The merge line's ask goes ahead of
+//! the queue, for [`CheckSlots::ahead`]'s reason.
 //!
 //! **A machine short of memory runs one Check at a time, and Checks start one
 //! at a time** ([`CheckSlots::watching`]), so no Job's agent has to wait on
@@ -23,6 +27,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 mod standing;
 pub use standing::Standing;
+use standing::Waiting;
 
 /// Set on everything a slot-holding Check starts. A Check started inside one —
 /// a suite running `armada check` on a fixture — runs under its parent's slots,
@@ -245,6 +250,8 @@ pub enum Waits {
     Short { short: Short, while_short: usize },
     /// Another Check started within `spacing`, or is starting now.
     Spaced { spacing: Duration },
+    /// `first` asks began to wait before this one, and are served first.
+    Queued { first: usize },
 }
 
 impl fmt::Display for InUse {
@@ -267,6 +274,13 @@ impl fmt::Display for InUse {
             Waits::Short { short: Short::Load { load, limit, window }, while_short } => {
                 write!(out, ": the {window} load is {load}, at or over {limit}")?;
                 run(out, while_short)
+            }
+            Waits::Queued { first } => {
+                write!(out, ": {} of {} in use, and ", self.in_use, self.of)?;
+                match first {
+                    1 => out.write_str("1 Check asked first"),
+                    n => write!(out, "{n} Checks asked first"),
+                }
             }
             Waits::Spaced { spacing } => write!(
                 out,
@@ -331,6 +345,13 @@ impl CheckSlots {
     /// takes every one rather than waiting for room that never comes. The
     /// error is the filesystem refusing, never contention.
     pub fn try_take(&self, wants: usize) -> io::Result<Result<Held, InUse>> {
+        self.try_take_after(wants, None)
+    }
+
+    /// [`CheckSlots::try_take`] for an ask already waiting as `mine`: it waits
+    /// behind every ask that began to wait before it, and an ask not yet
+    /// waiting waits behind every one.
+    fn try_take_after(&self, wants: usize, mine: Option<&Waiting>) -> io::Result<Result<Held, InUse>> {
         let count = self.count();
         let wants = wants.clamp(1, count);
         std::fs::create_dir_all(&self.dir)?;
@@ -366,6 +387,12 @@ impl CheckSlots {
         if files.len() < wants {
             return waits(in_use, Waits::Full);
         }
+        if !self.ahead {
+            let first = self.asked_first(mine)?;
+            if first > 0 {
+                return waits(in_use, Waits::Queued { first });
+            }
+        }
         if in_use > 0 && !spacing.is_zero() && !spaced_since(&started, spacing)? {
             return waits(in_use, Waits::Spaced { spacing });
         }
@@ -388,7 +415,7 @@ impl CheckSlots {
         // Held while this waits, so a reader of [`CheckSlots::standing`] counts it.
         let mut marked = None;
         loop {
-            match self.try_take(wants)? {
+            match self.try_take_after(wants, marked.as_ref())? {
                 Ok(held) => return Ok(held),
                 Err(in_use) => {
                     if marked.is_none() {

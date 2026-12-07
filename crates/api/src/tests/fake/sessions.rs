@@ -761,6 +761,19 @@ impl Sessions for FakeDaemon {
         .await
     }
 
+    async fn withdraw_quiz(
+        &self,
+        _caller: Option<crate::Caller>,
+        withdraw: ipc::WithdrawQuiz,
+    ) -> Result<SessionRecord, Refusal> {
+        self.report_session(SessionReport {
+            harness: String::new(),
+            session_id: withdraw.session_id.unwrap_or_else(|| ipc::SessionId::carried("session")),
+            fact: ipc::SessionFact::TurnCompleted { said: None },
+        })
+        .await
+    }
+
     async fn window_closed(&self, closed: ipc::WindowClosed) -> Result<SessionRecord, Refusal> {
         self.report_session(SessionReport {
             harness: String::new(),

@@ -4,11 +4,11 @@ transport = "HTTP"
 agent_access = "No"
 description = "The mod's hook asks, before an agent's gh pr create runs, whether the Checks the repository keeps for that moment pass on the Job's changes"
 notes = """
-`POST /sessions/pre_pr`, body `CheckBeforePr`: an optional `session_id`. Answered with `PrePrChecked`: `passed`, `says` (each failing Check and the tail of its log, empty where all passed) and `checks` (each Check run: its key, whether it passed and its log tail) and `unrun` (what never ran because the answer's time ran out: a Check's key, or `looks`).
+`POST /sessions/pre_pr`, body `CheckBeforePr`: an optional `session_id`, and an optional `dir`, the folder `gh pr create` runs in. Answered with `PrePrChecked`: `passed`, `says` (each failing Check and the tail of its log, empty where all passed) and `checks` (each Check run: its key, whether it passed and its log tail) and `unrun` (what never ran because the answer's time ran out: a Check's key, or `looks`).
 
 **Answered within 270 s whatever the Checks take**, under the 300 s the hook waits, so the hook reads an answer rather than a silence. Each Check is given its budget or what is left, whichever is less; one the time cut short or never reached is in `unrun`, not failed, and `says` names it. Where nothing that ran failed, `passed` holds, and the hook tells the agent once and opens the pull request on its second try.
 
-**The Checks are those declared `runs_at: pre_pr`** in the manifests the Job's changes reach, found as `armada covers` finds them: the paths changed since the Job left its base, the manifests that gate them, and each Check whose `when` covers what its manifest owns. They run whole, in their manifest's directory in the Job's slot, one after another. A Job that changed nothing a pre-PR Check covers runs none and answers `passed`.
+**The Checks are those declared `runs_at: pre_pr`** in the manifests the Job's changes reach, found as `armada covers` finds them: the paths changed since the Job left its base, the manifests that gate them, and each Check whose `when` covers what its manifest owns. They run whole, in their manifest's directory in the Job's slot: the held slot holding `dir`, else the slot the Job's row names, one after another. A Job that changed nothing a pre-PR Check covers runs none and answers `passed`.
 
 **The Job is the one the connection places when Fleet hosts it**, else `session_id`. A call that places no Job, or a Job Fleet does not host, is refused with 422 and the hook lets the pull request open.
 

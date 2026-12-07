@@ -91,14 +91,14 @@ async fn two_repositories(home: &TempDir) -> Router {
 
 
 async fn standing_in(app: &Router, manifest_id: &str, body: &str) -> String {
-    through(app, manifest_id, body, None).await
+    through(app, &api::door_within(manifest_id), body, None).await
 }
 
 
-async fn through(app: &Router, manifest_id: &str, body: &str, port: Option<u16>) -> String {
+async fn through(app: &Router, door: &str, body: &str, port: Option<u16>) -> String {
     let mut request = Request::builder()
         .method("POST")
-        .uri(api::door_within(manifest_id))
+        .uri(door)
         .header("content-type", "application/json");
     if let Some(port) = port {
         let peer: SocketAddr = format!("127.0.0.1:{port}").parse().expect("an address");
@@ -141,6 +141,23 @@ async fn a_session_standing_in_the_second_repository_is_answered_about_the_secon
         !String::from_utf8_lossy(&unnamed).contains("second"),
         "the first's checkout"
     );
+}
+
+/// **Refused, never answered inside the first repository**, which is another
+/// repository's for a caller standing in the second. `armada-1026`.
+#[tokio::test]
+async fn a_door_call_naming_no_manifest_is_refused_and_told_how_to_name_one() {
+    let home = TempDir::new();
+    let app = two_repositories(&home).await;
+
+    let handshake = through(&app, api::DOOR_PATH, HANDSHAKE, None).await;
+    assert!(handshake.contains("\"isError\":true"), "{handshake}");
+    assert!(!handshake.contains("protocolVersion"), "not opened in the first: {handshake}");
+    assert!(handshake.contains("without `?manifest_id=`"), "{handshake}");
+
+    let drift = through(&app, api::DOOR_PATH, &calling("get_manifest_drift", "{}"), None).await;
+    assert!(drift.contains("\"isError\":true"), "{drift}");
+    assert!(drift.contains("?manifest_id=<id>"), "says how to name one: {drift}");
 }
 
 #[tokio::test]

@@ -14,8 +14,11 @@ use store::{PortClaim, PortClaimant, Store};
 use testkit::FakeWorkProduct;
 
 use fleet::daemon::Fleet;
-use fleet::listener::claimed_listener_port;
-use fleet::ports::{BindConnectProbe, PortRange};
+use std::cell::RefCell;
+use std::collections::HashSet;
+
+use fleet::listener::{bound_listener, claimed_listener_port};
+use fleet::ports::{BindConnectProbe, PortProbe, PortRange};
 use fleet::runtime::listener_address;
 use fleet_support::daemon::fittings;
 use fleet::test_support::tmp::TempDir;
@@ -89,6 +92,39 @@ fn a_second_fleet_beside_a_live_one_gets_a_port_of_its_own() {
         TcpListener::bind(listener_address(second)).is_ok(),
         "and the second Fleet's port is one it can really bind"
     );
+}
+
+/// A probe that finds each port free the first time it is asked, as the real
+/// one does in the moment before another process binds it.
+#[derive(Default)]
+struct FreeWhenFirstAsked(RefCell<HashSet<u16>>);
+
+impl PortProbe for FreeWhenFirstAsked {
+    fn free(&self, port: u16) -> bool {
+        self.0.borrow_mut().insert(port) || BindConnectProbe.free(port)
+    }
+}
+
+/// **A port taken between its probe and its bind is claimed again**, so a
+/// Fleet starting beside another process does not stop at `Address already in
+/// use` (armada-1065).
+#[test]
+fn a_port_taken_between_its_probe_and_its_bind_is_claimed_again() {
+    let dir = TempDir::new();
+    let mut store = a_store(&dir, "raced.db");
+    let range = a_range();
+    let _taken = TcpListener::bind(listener_address(range.base())).expect("the range's first port binds");
+
+    let listener = bound_listener(&mut store, range, &FreeWhenFirstAsked::default(), now())
+        .expect("the start claims another port rather than failing");
+
+    let port = listener.local_addr().expect("a bound listener has an address").port();
+    assert_ne!(port, range.base(), "not the port something else holds");
+    let claim = store
+        .port_span_for_fleet_listener()
+        .expect("the read succeeds")
+        .expect("the claim was written");
+    assert_eq!(claim.base, port, "the claim names the port that was bound");
 }
 
 /// **A Fleet that crashed does not stop the next one starting.** Its claim is
