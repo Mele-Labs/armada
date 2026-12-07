@@ -69,6 +69,8 @@
     }
   },
   "slots": {
+    "voyage.plan-slot": { "home": "voyage", "takes": ["panel"] },
+    "voyage.side-slot": { "home": "voyage", "takes": ["panel"] },
     "ready.answers": { "home": "ready", "takes": ["button"], "description": "The Ready to try card's answers." },
     "ready.more": { "home": "ready", "takes": ["button"], "description": "The Ready to try card's More menu." },
     "rail.buttons": { "home": "app", "takes": ["button"], "description": "The app's own buttons, down the rail." },

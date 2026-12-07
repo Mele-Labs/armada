@@ -7,7 +7,7 @@ pub struct CrewMember {
 
 pub struct Message {
     pub sender: Option<usize>,
-    pub body: &'static str,
+    pub body: String,
 }
 
 pub struct Voyage {
@@ -33,7 +33,7 @@ impl Voyage {
             (Some(1), "Fixed. Cap is four per post now."),
             (Some(2), "Passes. Carpenter, it’s yours."),
             (None, "Ship the cap first, the rest can wait."),
-        ].into_iter().map(|(sender, body)| Message { sender, body }).collect();
-        Self { title: "Pacing", crew, messages }
+        ].into_iter().map(|(sender, body)| Message { sender, body: body.to_owned() }).collect();
+        Self { title: "File viewer", crew, messages }
     }
 }

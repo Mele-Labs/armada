@@ -4,12 +4,56 @@ use gpui::{App, Entity, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, 
 
 use crate::customise::{Customise, pick::BarKind};
 
+pub fn voyage() -> bool {
+    std::env::var("ARMADA_MAC_CAPTURE").is_ok_and(|state| state.starts_with("voyage"))
+}
+
 pub fn requested() -> bool {
     std::env::var_os("ARMADA_MAC_CAPTURE").is_some()
 }
 
 pub fn save(window: &mut Window, cx: &mut App) {
     let Ok(state) = std::env::var("ARMADA_MAC_CAPTURE") else { return };
+    if voyage() {
+        window.draw(cx).clear(cx);
+        eprintln!("voyage_first_frame");
+        let handle = window.window_handle();
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
+            if std::env::var_os("ARMADA_MAC_SAMPLE_FRAMES").is_some() {
+                let mut times=Vec::new();
+                eprintln!("voyage_sample_start");
+                for _ in 0..120 {
+                    cx.background_executor().timer(std::time::Duration::from_millis(16)).await;
+                    let elapsed=handle.update(cx, |_, window,cx| {
+                        let start=std::time::Instant::now();
+                        if state=="voyage-typing" {
+                            window.dispatch_keystroke(gpui::Keystroke::parse("x").unwrap(),cx);
+                        }
+                        if state=="voyage-scroll" {
+                            let size=window.viewport_size();
+                            window.dispatch_event(PlatformInput::Scroll(gpui::ScrollEvent {
+                                position:gpui::point(size.width*0.5,size.height*0.75),
+                                delta:gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.),gpui::px(-60.))),
+                                ..Default::default()
+                            }),cx);
+                        }
+                        window.refresh();
+                        window.draw(cx).clear(cx);
+                        start.elapsed().as_secs_f64()*1000.
+                    }).expect("Voyage measurement window");
+                    times.push(elapsed);
+                }
+                times.sort_by(f64::total_cmp);
+                eprintln!("voyage_sample_end median_ms={:.3} p95_ms={:.3}",times[60],times[113]);
+                cx.background_executor().timer(std::time::Duration::from_millis(200)).await;
+                cx.update(|cx|cx.quit());
+            } else {
+                handle.update(cx, |_, window, cx| finish(window, cx)).expect("Voyage capture window");
+            }
+        }).detach();
+        return;
+    }
     let customise = crate::customise::handle(cx).unwrap_or_else(|| fail("fixture missing"));
     if matches!(state.as_str(), "hover" | "drag") {
         customise.update(cx, |this, cx| this.toggle(cx));
@@ -64,6 +108,10 @@ fn prepare(customise: Entity<Customise>, state: String, window: &mut Window, cx:
         }),
         _ => fail("unknown capture state"),
     }
+    finish(window, cx);
+}
+
+fn finish(window: &mut Window, cx: &mut App) {
     // Allow anchored overlays to settle after their first layout.
     window.refresh();
     window.draw(cx).clear(cx);

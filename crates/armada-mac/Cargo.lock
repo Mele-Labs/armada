@@ -291,6 +291,8 @@ version = "0.0.0"
 dependencies = [
  "armada-mac-kit",
  "armada-mac-model",
+ "armada-mac-shell",
+ "gpui-component",
  "gpui-pre",
 ]
 

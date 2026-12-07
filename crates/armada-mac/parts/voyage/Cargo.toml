@@ -11,3 +11,5 @@ workspace = true
 gpui = { package = "gpui-pre", version = "=0.3.11" }
 armada-mac-model = { path = "../model" }
 armada-mac-kit = { path = "../kit" }
+armada-mac-shell = { path = "../.." }
+gpui-component = "=0.9.0"
