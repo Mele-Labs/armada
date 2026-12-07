@@ -50,7 +50,7 @@ pub struct Layouts {
 
 impl Layouts {
     pub fn shipped() -> Layouts {
-        serde_json::from_str(SHIPPED).expect("layout.json is the shape Layouts reads")
+        ipc::decode("shipped layouts", SHIPPED.as_bytes()).expect("layout.json is the shape Layouts reads")
     }
 
     pub fn current(&self) -> &Layout {

@@ -76,6 +76,6 @@ fn prepare(customise: Entity<Customise>, state: String, window: &mut Window, cx:
 }
 
 fn fail(why: impl std::fmt::Display) -> ! {
-    eprintln!("Customise capture failed: {why}");
+    crate::log::warn("Customise capture failed", [("why", why.to_string().into())]);
     std::process::exit(1)
 }

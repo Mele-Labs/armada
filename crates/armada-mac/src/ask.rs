@@ -94,7 +94,7 @@ fn note(said: &str, about: &About) -> SessionNote {
 fn runtime() -> Result<Runtime, Why> {
     let path = fleet::support_dir().ok_or("ask.no_fleet")?.join(RUNTIME_FILE);
     let text = std::fs::read(&path).map_err(|_| "ask.no_fleet")?;
-    let runtime: Runtime = serde_json::from_slice(&text).map_err(|why| failed("Fleet's runtime file did not read", why.to_string()))?;
+    let runtime: Runtime = ipc::decode("Fleet runtime", &text).map_err(|why| failed("Fleet's runtime file did not read", why.to_string()))?;
     if runtime.protocol_id != ProtocolId::current() {
         return Err("ask.other_fleet");
     }

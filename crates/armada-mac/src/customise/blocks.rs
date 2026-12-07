@@ -108,7 +108,7 @@ impl KindSpec {
 
 impl Schema {
     fn read(text: &str) -> Result<Schema, String> {
-        let schema: Schema = serde_json::from_str(text).map_err(|why| why.to_string())?;
+        let schema: Schema = ipc::decode("block schema", text.as_bytes()).map_err(|why| why.to_string())?;
         for (id, slot) in &schema.slots {
             if let Some(kind) = slot.takes.iter().find(|kind| !schema.kinds.contains_key(*kind)) {
                 return Err(format!("slot {id} takes {kind}, which is no kind"));
