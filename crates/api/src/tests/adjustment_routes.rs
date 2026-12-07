@@ -53,6 +53,6 @@ async fn a_job_may_ask_what_would_cut_the_burn_with_the_one_field_it_takes() {
     assert_eq!(status, StatusCode::OK);
     let acts = ipc::job_cli::acts(&bytes).expect("the list reads");
     let read = acts.iter().find(|act| act.name == "get_usage_adjustments").expect("listed");
-    assert_eq!(read.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["window"]);
+    assert_eq!(read.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["part_from", "window"]);
     assert!(read.description.starts_with("The settings that change the token burn"), "{}", read.description);
 }

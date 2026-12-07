@@ -77,10 +77,10 @@ async fn armada_job_lists_both_acts_with_a_line_saying_what_each_answers() {
     let acts = ipc::job_cli::acts(&bytes).expect("the list reads");
 
     let job = acts.iter().find(|act| act.name == "get_job_time").expect("listed");
-    assert_eq!(job.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["session_id"]);
+    assert_eq!(job.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["part_from", "session_id"]);
     assert!(job.description.starts_with("Where this Job's time went"), "{}", job.description);
     let window = acts.iter().find(|act| act.name == "get_usage_time").expect("listed");
-    assert_eq!(window.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["since", "slowest", "until"], "the door lists a tool's fields in name order");
+    assert_eq!(window.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["part_from", "since", "slowest", "until"], "the door lists a tool's fields in name order");
     assert!(window.description.starts_with("Where the time of the Jobs that ended in a window went"), "{}", window.description);
     assert!(acts.iter().all(|act| act.name != "get_usage_hours"));
 }
