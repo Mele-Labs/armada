@@ -147,11 +147,15 @@ impl Fleet {
             if self.store().lock().await.build_notice_kept(&key, session).unwrap_or(true) {
                 continue;
             }
-            let others = named.iter().filter(|(other, _)| other != &session).map(|(other, theirs)| {
-                let branches: Vec<&str> = theirs.iter().map(|(branch, ..)| branch.as_str()).collect();
-                format!("{} ({})", address_of(other), branches.join(", "))
-            });
-            let text = said_broke(round, mine, &others.collect::<Vec<_>>());
+            // Only a Job it may message is named, so the notice never asks it to write to a paused or unreachable one.
+            let mut others = Vec::new();
+            for (other, theirs) in named.iter().filter(|(other, _)| other != &session) {
+                if self.messageable(session, other).await {
+                    let branches: Vec<&str> = theirs.iter().map(|(branch, ..)| branch.as_str()).collect();
+                    others.push(format!("{} ({})", address_of(other), branches.join(", ")));
+                }
+            }
+            let text = said_broke(round, mine, &others);
             if !matches!(self.told_news_by_fleet(session, &text, ipc::Notice::BuildMoved).await, Ok(true)) {
                 continue;
             }
