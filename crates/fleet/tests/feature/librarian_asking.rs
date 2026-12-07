@@ -272,6 +272,7 @@ async fn a_features_empty_ask_drafts_each_feature_the_docs_name_as_its_own_pendi
     let undone = rig.fleet.undo_librarian_ask(None, UndoLibrarianAsk { project: project.clone(), asked_at: answered.asked_at }).await.expect("undone");
     assert_eq!(undone.reply, "The drafted features are taken back out.");
     assert!(kept_features(&rig, &project).await.is_empty(), "both taken out");
+    assert!(rig.fleet.store().lock().await.feature_areas(&project).expect("read").is_empty(), "the area the ask made goes with them");
 }
 
 #[tokio::test]
@@ -287,6 +288,8 @@ async fn a_slug_the_library_holds_is_passed_over_and_undo_leaves_it() {
     rig.fleet.undo_librarian_ask(None, UndoLibrarianAsk { project: project.clone(), asked_at: answered.asked_at }).await.expect("undone");
     let slugs: Vec<String> = kept_features(&rig, &project).await.into_iter().map(|(slug, _, _)| slug).collect();
     assert_eq!(slugs, ["ledger-api"], "only what the ask drafted is taken out");
+    let areas: Vec<String> = rig.fleet.store().lock().await.feature_areas(&project).expect("read").into_iter().map(|one| one.slug).collect();
+    assert_eq!(areas, ["modules"], "an area the ask did not make stays");
 }
 
 #[tokio::test]
