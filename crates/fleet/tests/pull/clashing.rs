@@ -205,8 +205,10 @@ async fn a_file_is_named_to_both_sides_once_and_a_later_file_is_named_alone() {
     let told_a = rig.the_mod_asks("sess-a").await;
     let told_b = rig.the_mod_asks("sess-b").await;
     let [said] = told_a.as_slice() else { panic!("one message: {told_a:?}") };
-    assert!(said.starts_with("Fleet: Git says your changes and "), "{said}");
-    assert!(said.contains("Job s-sess-b") && said.contains("write the same lines of `f.txt`"), "{said}");
+    assert!(said.starts_with("Fleet: Git finds a conflict in `f.txt` between your changes and "), "{said}");
+    assert!(said.contains("Job s-sess-b"), "{said}");
+    // The writes are uncommitted, and the words say git read them (armada-0nlu).
+    assert!(said.ends_with("Git read the worktrees as they stand, uncommitted changes included."), "{said}");
     assert!(!said.contains("SendMessage"), "no instruction: {said}");
     let [said] = told_b.as_slice() else { panic!("one message: {told_b:?}") };
     assert!(said.contains("Job s-sess-a") && !said.contains("SendMessage"), "{said}");
