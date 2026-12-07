@@ -451,6 +451,34 @@ class Preview(unittest.TestCase):
         finally:
             del os.environ["ARMADA_PREVIEW_RESTART"]
 
+    def test_a_classic_refresh_brings_fleet_when_mains_wire_moved_past_the_running_one(self):
+        self.write("scripts/protocol-id", "#!/bin/sh\necho wire-new\n")
+        os.chmod(os.path.join(self.repo, "scripts", "protocol-id"), 0o755)
+        self.commit("main: the wire moves")
+        self.branch("feat/look", {"look.txt": "look\n"})
+        tip = self.git("rev-parse", "feat/look")
+        with open(os.path.join(self.support, "preview-offered-classic"), "w") as f:
+            f.write(f"feat/look\t{tip}\tsession-1\tA new look\tfalse\n")
+        with open(os.path.join(self.support, "restart-commit"), "w") as f:
+            f.write(self.git("rev-parse", "main") + "\n")
+        os.makedirs(os.path.join(self.support, "builds", "current"))
+        build = os.path.join(self.support, "builds", "current", "build.toml")
+        record = os.path.join(self.dir, "restart-args")
+        script = os.path.join(self.dir, "restart")
+        with open(script, "w") as f:
+            f.write(f'#!/bin/sh\necho "$@" > "{record}"\n')
+        os.chmod(script, 0o755)
+        os.environ["ARMADA_PREVIEW_RESTART"] = script
+        try:
+            for running, fleet_too in (("wire-new", False), ("wire-old", True)):
+                with open(build, "w") as f:
+                    f.write(f'protocol_id = "{running}"\n')
+                self.run_preview("--app", "classic", "--restart", "--dry-run", offered=True)
+                with open(record) as f:
+                    self.assertEqual("--with-fleet" in f.read().split(), fleet_too, running)
+        finally:
+            del os.environ["ARMADA_PREVIEW_RESTART"]
+
     def behind_an_origin(self):
         """`main` a commit behind an origin whose `scripts/preview` is the newer one: it prints a marker and its arguments."""
         self.write("scripts/preview", "print('old script')\n")
