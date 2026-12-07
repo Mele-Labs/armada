@@ -149,3 +149,44 @@ fn an_area_change_a_reject_and_a_catalog_rule_say_their_shape() {
     assert!(shape::of::<crate::ChangeFeature>().ends_with("area?: string, why?: string}"));
     assert_eq!(shape::of::<crate::FeatureChanged>(), "{feature: string, merged_into?: string, rule?: string}");
 }
+
+/// armada-7oxr: the library an agent was cut off reading, 95 features with their health and Jobs, is a fraction of the
+/// door's cap as a catalog, and keeps every slug, title and line.
+#[test]
+fn a_catalog_of_a_library_past_the_doors_cap_fits_well_under_it() {
+    use crate::door::MOST_A_TOOL_MAY_ANSWER;
+    use crate::{FeatureAreaRow, FeatureCatalog, FeatureHealth, FeatureJob, FeatureLibrary, FeatureRow, FeatureState, HealthMark, HealthReason, HealthReasonKind, SessionId};
+
+    let reason = |fact: &str| HealthReason { kind: HealthReasonKind::StaleSection, fact: fact.to_string(), target: Some(String::from("#3862")) };
+    let areas = (0..10)
+        .map(|area| FeatureAreaRow {
+            slug: format!("area-{area}"),
+            title: format!("Area {area}"),
+            features: (0..10)
+                .map(|number| FeatureRow {
+                    id: format!("f-{area}-{number}"),
+                    slug: format!("feature-{area}-{number}"),
+                    area: format!("area-{area}"),
+                    title: format!("Feature {area} {number}"),
+                    summary: String::from("What the feature does, in the one line its page opens with."),
+                    state: FeatureState::Confirmed,
+                    jobs_now: (0..4).map(|job| FeatureJob { session_id: SessionId::carried(format!("job-{job}")), title: format!("A Job working on it, number {job}") }).collect(),
+                    stale_since: Some(4_400),
+                    health: FeatureHealth { mark: HealthMark::Poor, reasons: vec![reason("test section stale since #3862"), reason("no test reaches its files")] },
+                    retire: None,
+                    planned: number == 9,
+                    cover: Some(String::from("picture-1")),
+                })
+                .collect(),
+        })
+        .collect();
+    let library = FeatureLibrary { project: String::from("p1"), areas, librarian: Default::default() };
+    let whole = crate::encode(&library).expect("the library encodes");
+    let catalog = crate::encode(&FeatureCatalog::of(&library)).expect("the catalog encodes");
+
+    assert!(whole.len() > MOST_A_TOOL_MAY_ANSWER, "the fixture is {} bytes, lighter than the real one", whole.len());
+    assert!(catalog.len() < MOST_A_TOOL_MAY_ANSWER / 3, "{} bytes", catalog.len());
+    assert!(catalog.contains(r#"{"slug":"feature-3-4","title":"Feature 3 4","summary":"What the feature does, in the one line its page opens with.","state":"confirmed"}"#), "{catalog}");
+    assert!(catalog.contains(r#""slug":"feature-3-9","title":"Feature 3 9","summary":"What the feature does, in the one line its page opens with.","state":"confirmed","planned":true"#));
+    assert!(!catalog.contains("health") && !catalog.contains("jobs_now") && !catalog.contains("librarian"), "{catalog}");
+}

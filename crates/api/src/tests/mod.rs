@@ -13,6 +13,7 @@
 /// is not one.
 mod callers;
 mod door;
+mod door_features;
 mod door_scope;
 mod door_sessions;
 mod door_without_manifest;

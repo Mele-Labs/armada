@@ -809,10 +809,12 @@ fn scoped_path(call: &door::Call, scope: &Scope) -> String {
 }
 
 /// `list_sessions` answers an agent a line a Session and only the live ones: whole, the ledger
-/// is 696 KB against this door's 64 KiB. The view is forced and is not among [`QUERIES`], so an
-/// agent cannot ask for the wide one; the state is a default it can set to `ended`.
+/// is 696 KB against this door's 64 KiB. `list_features` answers a line a feature: whole, with
+/// what Bridge draws beside each, 95 features were 65,755 bytes (armada-7oxr). The view is forced
+/// and is not among [`QUERIES`], so an agent cannot ask for the wide one; a Session's state is a
+/// default it can set to `ended`.
 fn as_an_agent_reads(call: &door::Call, path: String) -> String {
-    if call.operation != "list_sessions" {
+    if call.operation != "list_sessions" && call.operation != "list_features" {
         return path;
     }
     let (route, query) = path.split_once('?').unwrap_or((&path, ""));
@@ -820,7 +822,7 @@ fn as_an_agent_reads(call: &door::Call, path: String) -> String {
         .split('&')
         .filter(|pair| !pair.is_empty() && !pair.starts_with("view="))
         .collect();
-    if !pairs.iter().any(|pair| pair.starts_with("state=")) {
+    if call.operation == "list_sessions" && !pairs.iter().any(|pair| pair.starts_with("state=")) {
         pairs.push("state=live");
     }
     pairs.push("view=summary");
