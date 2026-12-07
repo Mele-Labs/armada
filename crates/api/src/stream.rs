@@ -62,6 +62,10 @@ pub const TALLY_EVERY: Duration = Duration::from_secs(60);
 /// unbounded copy of the stream behind the bounded one.
 struct Tallies {
     seen: VecDeque<(u64, String, EventReach)>,
+    /// Each Job's Manifest, from its last `session.changed`: whose an event naming only the Job is.
+    /// **Read when counted, not when noted**, so a Job's events before its first `session.changed`
+    /// since Fleet started are its Manifest's once that arrives. `armada-fm4j`.
+    whose: BTreeMap<String, String>,
 }
 
 /// Which events one repository's caller is counted: those about its Manifest,
@@ -72,17 +76,24 @@ pub struct Within<'a> {
 }
 
 impl Within<'_> {
-    fn keeps(&self, reach: &EventReach) -> bool {
+    fn keeps(&self, reach: &EventReach, whose: &BTreeMap<String, String>) -> bool {
         match reach {
             EventReach::Machine => true,
             EventReach::Manifest(manifest) => manifest == self.manifest_id,
+            EventReach::Session(session) => whose.get(session).is_some_and(|manifest| manifest == self.manifest_id),
             EventReach::Unsaid => false,
         }
     }
 }
 
 impl Tallies {
-    fn note(&mut self, at: u64, kind: String, reach: EventReach) {
+    fn note(&mut self, at: u64, event: &Event) {
+        if let Event::SessionChanged(record) = event {
+            if let Some(manifest) = &record.manifest_id {
+                self.whose.insert(record.id.as_str().to_string(), manifest.as_str().to_string());
+            }
+        }
+        let (kind, reach) = (event.kind(), event.reach());
         if self.seen.len() == TALLIED {
             self.seen.pop_front();
         }
@@ -94,7 +105,7 @@ impl Tallies {
     fn since(&self, from: u64, upto: u64, within: Option<&Within>) -> EventsSince {
         let oldest = self.seen.front().map(|(at, ..)| *at).unwrap_or(upto);
         let mut counts: BTreeMap<&str, u64> = BTreeMap::new();
-        let kept = |reach: &EventReach| within.is_none_or(|within| within.keeps(reach));
+        let kept = |reach: &EventReach| within.is_none_or(|within| within.keeps(reach, &self.whose));
         for (_, kind, _) in self
             .seen
             .iter()
@@ -246,6 +257,7 @@ impl Broadcaster {
             outbound,
             tallies: Arc::new(Mutex::new(Tallies {
                 seen: VecDeque::new(),
+                whose: BTreeMap::new(),
             })),
             taps: Arc::new(RwLock::new(Vec::new())),
         }
@@ -275,7 +287,7 @@ impl Broadcaster {
         // reads a window that is behind rather than one missing a row it was
         // told about.
         if let Ok(mut tallies) = self.tallies.lock() {
-            tallies.note(cursor.position(), event.kind(), event.reach());
+            tallies.note(cursor.position(), &event);
         }
         if let Ok(taps) = self.taps.read() {
             for tap in taps.iter() {
@@ -291,7 +303,7 @@ impl Broadcaster {
     pub fn relay(&self, event: Event) -> Cursor {
         let cursor = Cursor::at(self.next.fetch_add(1, Ordering::SeqCst));
         if let Ok(mut tallies) = self.tallies.lock() {
-            tallies.note(cursor.position(), event.kind(), event.reach());
+            tallies.note(cursor.position(), &event);
         }
         let _ = self.outbound.send(Delivered { cursor, event });
         cursor
