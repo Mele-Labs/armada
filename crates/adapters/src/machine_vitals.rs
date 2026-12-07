@@ -109,6 +109,18 @@ const COMPILERS: [&str; 4] = ["rustc", "rustdoc", "cargo", "clippy-driver"];
 /// The lines that hold an agent's process rather than Fleet's own work, so a compile under one is the agent's.
 const KEEPERS: [&str; 2] = ["armada session-keep", "armada terminal-keep"];
 
+/// The compiler cache's own name, for its server and for each client cargo runs as `rustc-wrapper`.
+const SCCACHE: &str = "sccache";
+
+/// The unit a compile line builds: its crate name and the metadata hash cargo gives each unit, `None` where either is
+/// missing, so two compiles of one crate are never taken for each other.
+fn unit_of(line: &str) -> Option<(&str, &str)> {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let crate_name = words.windows(2).find(|pair| pair[0] == "--crate-name").map(|pair| pair[1])?;
+    let metadata = words.iter().find_map(|word| word.trim_start_matches("-C").strip_prefix("metadata="))?;
+    Some((crate_name, metadata))
+}
+
 /// The deepest ancestry walked: a cycle or a table read mid-change never loops.
 const DEEPEST: usize = 32;
 
@@ -200,6 +212,24 @@ impl Processes {
             let (Ok(pid), Ok(parent), Some(cpu), Ok(percent), Ok(kib)) = (pid.parse(), parent.parse(), seconds(cpu), percent.parse(), resident.parse::<u64>()) else { continue };
             let process = Process { parent, cpu, percent, resident: kib * 1024, name: name.to_string(), compiler: COMPILERS.contains(&name), line: line.to_string() };
             rows.insert(pid, process);
+        }
+        // **A compile sccache's server runs is put under the client that asked for it**: the server is launchd's
+        // child, so its rustc reached no starter and counted as bare cargo (armada-p6uv). The client, cargo's child,
+        // carries the same unit on its line.
+        let clients: HashMap<(&str, &str), u32> = rows
+            .iter()
+            .filter(|(_, one)| one.name == SCCACHE)
+            .filter_map(|(pid, one)| Some((unit_of(&one.line)?, *pid)))
+            .collect();
+        let moved: Vec<(u32, u32)> = rows
+            .iter()
+            .filter(|(_, one)| one.compiler && rows.get(&one.parent).is_some_and(|parent| parent.name == SCCACHE))
+            .filter_map(|(pid, one)| Some((*pid, *clients.get(&unit_of(&one.line)?)?)))
+            .collect();
+        for (pid, client) in moved {
+            if let Some(one) = rows.get_mut(&pid) {
+                one.parent = client;
+            }
         }
         Processes { rows }
     }
