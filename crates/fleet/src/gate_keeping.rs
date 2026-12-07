@@ -250,6 +250,25 @@ pub fn facts_seen(
             }
         }
     }
+    // A sketch that holds takes is answered by his pick, and Approve never stands in for one (armada-vio3).
+    for one in held.iter().filter(|one| one.kind == "artifact" && one.detail.get("form").map(String::as_str) == Some("sketch")) {
+        for part in crate::session_host::artifact_parts::stored(&one.detail) {
+            let Some(answer) = part.answer.as_ref().filter(|_| part.state == ipc::PartState::Picked) else { continue };
+            let at = answer.at.as_ref().map_or_else(|| one.changed_at.clone(), |at| at.as_str().to_string());
+            if at >= since {
+                let title = one.detail.get("title").cloned().unwrap_or_else(|| one.target.clone());
+                seen.push(Seen {
+                    gate: PlanGate::SketchApproved,
+                    source: format!("sketch-pick:{}:{}@{}", one.target, part.id, part.revision),
+                    group: None,
+                    at,
+                    raised: None,
+                    fact: format!("You picked a take on the sketch {title}"),
+                    commit: None,
+                });
+            }
+        }
+    }
     for one in held {
         if one.kind == "artifact" && approved_on_newest(&one.detail) {
             let at = one.detail.get(DOCUMENT_SETTLED_AT).cloned().unwrap_or_else(|| one.changed_at.clone());

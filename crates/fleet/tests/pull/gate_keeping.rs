@@ -189,6 +189,55 @@ fn a_sketch_he_approved_before_there_was_a_plan_closes_nothing_and_one_after_doe
     assert_eq!(closing(&plan, &[], &facts).len(), 1);
 }
 
+/// A sketch held with one takes part in `state`, answered at `at`.
+fn sketch_with_takes(state: ipc::PartState, at: &str) -> store::KeptAttachment {
+    use ipc::{ArtifactPart, Instant, PartAnswer, PartContent, PartTake, VoteForm};
+    let take = |id: &str| PartTake { id: id.into(), title: format!("Take {id}"), scene: None };
+    let part = ArtifactPart {
+        id: "layout".into(),
+        content: PartContent::Takes { question: Some("Which layout reads better?".into()), form: VoteForm::Pick, takes: vec![take("a"), take("b")], parts: Vec::new() },
+        asks: true,
+        state,
+        revision: 1,
+        drawn: "d1".into(),
+        added: Instant::carried("2026-11-08T09:30:00.000Z"),
+        answer: (state == ipc::PartState::Picked).then(|| PartAnswer { take: Some("b".into()), at: Some(Instant::carried(at)), ..PartAnswer::default() }),
+        question: None,
+    };
+    let detail = [
+        ("form".to_string(), "sketch".to_string()),
+        ("title".to_string(), "The layout".to_string()),
+        (ipc::ARTIFACT_PARTS.to_string(), ipc::encode(&vec![part]).expect("encodes")),
+    ];
+    store::KeptAttachment {
+        holder: store::Holder::session("s1"),
+        kind: "artifact".to_string(),
+        manifest_id: String::new(),
+        target: "sketch:The layout".to_string(),
+        state: store::AttachmentState::Standing,
+        detail: detail.into_iter().collect(),
+        since: "2026-11-08T09:30:00.000Z".to_string(),
+        changed_at: at.to_string(),
+    }
+}
+
+/// A sketch that holds takes asks nothing of its drawing: his pick is its one answer, so the pick closes a
+/// `sketch_approved` gate, as an Approve does for a sketch with none (armada-vio3).
+#[test]
+fn a_pick_on_a_sketchs_takes_closes_its_sketch_approved_gate() {
+    use ipc::{Instant, PartState, SessionRow};
+    let plan = kept(&[gated(None, "Sketch it", PlanGate::SketchApproved)]);
+    let recorded = [SessionRow::Plan { id: "p1".into(), at: Instant::carried("2026-11-08T10:00:00.000Z"), version: 1 }];
+    let facts_of = |held: &[store::KeptAttachment]| fleet::gate_keeping::facts_seen(&plan, &recorded, held, &[], &[], &[], &[]);
+
+    assert!(facts_of(&[sketch_with_takes(PartState::Open, "2026-11-08T11:00:00.000Z")]).is_empty(), "an open pick closes nothing");
+    assert!(facts_of(&[sketch_with_takes(PartState::Picked, "2026-11-08T09:45:00.000Z")]).is_empty(), "nor one picked before the plan");
+
+    let facts = facts_of(&[sketch_with_takes(PartState::Picked, "2026-11-08T11:00:00.000Z")]);
+    assert_eq!(facts.iter().map(|one| one.fact.as_str()).collect::<Vec<_>>(), ["You picked a take on the sketch The layout"]);
+    assert_eq!(closing(&plan, &[], &facts).len(), 1);
+}
+
 const BROWSER: &str = "http://localhost:5391/?walk=browser-tab";
 const PROMPT: &str = "http://localhost:5391/?walk=permissions-prompt";
 
