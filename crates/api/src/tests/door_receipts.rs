@@ -123,7 +123,7 @@ pub(super) fn long_lived() -> SessionRecord {
             ),
             WaitingItem {
                 artifact: Some("draft:Pull request description for the label".into()),
-                ..waiting("draft:9", "Approve: Pull request description for the label?", WaitingSource::Draft, None)
+                ..waiting("draft:9", "Pull request description for the label", WaitingSource::Draft, None)
             },
         ],
         done_since: Some(at()),
