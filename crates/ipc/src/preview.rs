@@ -177,6 +177,9 @@ pub struct PreviewKept {
 pub struct PreviewOffers {
     /// Oldest offer first.
     pub offers: Vec<PreviewOfferRow>,
+    /// Branches routed to each preview, in offer order. Keys are classic, mac, pocket and fleet.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub app_branches: std::collections::BTreeMap<String, Vec<String>>,
     /// Absent when every ready offer is in the build, or the row was skipped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refresh: Option<PreviewRefresh>,
