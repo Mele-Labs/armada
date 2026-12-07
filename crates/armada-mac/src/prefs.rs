@@ -35,6 +35,7 @@ pub struct ThemePrefs {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct AgentPrefs {
+    pub account_harness: String,
     pub request_timeout_seconds: u64,
     pub status_refresh_seconds: u64,
 }

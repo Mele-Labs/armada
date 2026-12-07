@@ -17,13 +17,13 @@ use crate::{prefs, words};
 
 const SETUP: &str = "/harness/setup";
 const MODELS: &str = "/models";
-const CLAUDE_SIGN_IN: &str = "/agent/sign_in";
+const ACCOUNT_SIGN_IN: &str = "/agent/sign_in";
 
 #[derive(Clone, Copy)]
 pub enum Action {
     Install,
     SignIn,
-    SignInClaude,
+    SignInAccount,
 }
 
 impl Action {
@@ -31,8 +31,8 @@ impl Action {
         let (route, body) = match self {
             Self::Install => ("/harness/install", ipc::encode(&InstallHarness { harness })),
             Self::SignIn => ("/harness/sign_in", ipc::encode(&SignInHarness { harness, proxy: None })),
-            Self::SignInClaude => return local(|port| async move {
-                request::<AgentSignIn>(port, Method::POST, CLAUDE_SIGN_IN, String::new()).await.map(drop)
+            Self::SignInAccount => return local(|port| async move {
+                request::<AgentSignIn>(port, Method::POST, ACCOUNT_SIGN_IN, String::new()).await.map(drop)
             }),
         };
         let body = body.map_err(|why| why.to_string())?;
@@ -44,15 +44,15 @@ pub fn setups() -> Result<Vec<HarnessSetup>, String> {
     local(|port| async move {
         let mut setups = request::<HarnessSetups>(port, Method::GET, SETUP, String::new()).await?.harnesses;
         if let Ok(models) = request::<ModelChoices>(port, Method::GET, MODELS, String::new()).await {
-            if let Some(claude) = models.runs_on.into_iter().find(|agent| is_claude(&agent.name)) {
-                let sign_in = if claude.installed {
-                    request::<AgentSignIn>(port, Method::GET, CLAUDE_SIGN_IN, String::new()).await.ok()
+            if let Some(account_agent) = models.runs_on.into_iter().find(|agent| uses_account_sign_in(&agent.name)) {
+                let sign_in = if account_agent.installed {
+                    request::<AgentSignIn>(port, Method::GET, ACCOUNT_SIGN_IN, String::new()).await.ok()
                 } else {
                     None
                 };
                 setups.insert(0, HarnessSetup {
-                    harness: claude.name,
-                    installed: claude.installed,
+                    harness: account_agent.name,
+                    installed: account_agent.installed,
                     signing_in: sign_in.as_ref().is_some_and(|state| state.signing_in),
                     signed_in: sign_in.filter(|state| state.signed_out_since.is_none()).map(|_| HarnessSignedIn::Account),
                     ..HarnessSetup::default()
@@ -63,8 +63,8 @@ pub fn setups() -> Result<Vec<HarnessSetup>, String> {
     })
 }
 
-pub fn is_claude(name: &str) -> bool {
-    name.eq_ignore_ascii_case("Claude Code")
+pub fn uses_account_sign_in(name: &str) -> bool {
+    name.eq_ignore_ascii_case(&prefs::get().agents.account_harness)
 }
 
 #[derive(Deserialize)]

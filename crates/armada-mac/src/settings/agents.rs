@@ -90,11 +90,11 @@ impl SettingsOverlay {
     }
 
     fn agent_row(&self, row: &HarnessSetup, look: &Look, cx: &mut Context<Self>) -> AnyElement {
-        let claude = agents::is_claude(&row.harness);
+        let account_agent = agents::uses_account_sign_in(&row.harness);
         let installed = if row.installing { "agents.installing" } else if row.installed { "agents.installed" } else { "agents.not_installed" };
         let account = if row.signing_in { "agents.signing_in" } else if row.signed_in.is_some() { "agents.signed_in" } else { "agents.signed_out" };
         let (action, label, available) = if row.installed {
-            let act = if claude { Action::SignInClaude } else { Action::SignIn };
+            let act = if account_agent { Action::SignInAccount } else { Action::SignIn };
             (act, "agents.sign_in", !row.signing_in)
         } else {
             (Action::Install, "agents.install", row.installer.is_some() && !row.installing)
@@ -120,7 +120,7 @@ impl SettingsOverlay {
                 .child(status(look, "agent-install-state", installed, row.installed, row.installing))
                 .child(status(look, "agent-account-state", account, row.signed_in.is_some(), row.signing_in))
                 .child(labelled(face, Role::Button, words::get(label))))
-            .when(claude && !row.installed, |row| row.child(div().text_color(look.color(token::FG_MUTED)).child(words::get("agents.install_unavailable"))))
+            .when(account_agent && !row.installed, |row| row.child(div().text_color(look.color(token::FG_MUTED)).child(words::get("agents.install_unavailable"))))
             .when_some(failure, |row, why| row.child(view::refusal(look, why.clone())))
             .into_any_element()
     }
