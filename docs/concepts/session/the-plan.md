@@ -136,7 +136,8 @@ Since 27 Oct 2026, after a Job edited its design document six seconds after his 
 `record_plan` takes an optional `walk`, the url given to `show_window`; while a plan names one, the item waits for a message from him that approves that url, or a take of the window that showed it, at or after the newest window row showing it.
 A page never shown keeps it held.
 Recording again without `walk` clears it.
-The receipt says `held` when the recording is not put to him yet, so the agent does not tell him it waits on his approval, and names each window in `held_by` with what settles it.
+The receipt says `held` when a window or page in `held_by` holds the recording back, so the agent does not tell him it waits on his approval, and names each one with what settles it.
+A plan held for the Job that started this one, or for the first mate, is held by no page: the receipt says `waits_on`, naming which, and no `held` (armada-iima).
 `answer_waiting` refuses it: a plan is approved, or sent changes, from its own card. A plan is a kind [Autopilot](../autopilot.md) may approve.
 
 **"Not yet" puts the plan away.**
