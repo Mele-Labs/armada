@@ -407,9 +407,14 @@ impl Fleet {
             runtime.state().cut_off = cut;
         }
         if !hosting.ran {
-            let mut kept = hosting.clone();
-            kept.ran = true;
-            let _ = self.store().lock().await.keep_hosting(&kept);
+            // Read again: a lease taken before the start was kept on the row since `hosting` was read (armada-lvmn).
+            {
+                let mut store = self.store().lock().await;
+                if let Ok(Some(mut kept)) = store.hosting(id) {
+                    kept.ran = true;
+                    let _ = store.keep_hosting(&kept);
+                }
+            }
             self.started_kept(id, hosting).await;
         }
         tokio::spawn(Self::listening(

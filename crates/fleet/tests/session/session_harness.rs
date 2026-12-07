@@ -205,3 +205,21 @@ async fn a_codex_job_naming_no_model_is_not_kept_as_started_on_the_session_model
     assert_eq!(kept(&codex).await.expect("kept").model, None, "Codex ran on its own default");
     assert_eq!(kept(&agent).await.expect("kept").model, Some(rig.fleet.session_model()), "the agent CLI ran on the Session model");
 }
+
+/// 7 Dec 2026 (armada-lvmn): a Codex Job was leased slot-5 before its first start, and its ledger row named no slot
+/// after: the mark that it had run was written over the row read before the lease, so the lease was lost from it.
+#[tokio::test]
+async fn a_codex_job_leased_before_its_first_start_keeps_the_slot_on_its_row() {
+    let rig = rig();
+    rig.stand_in.every_harness.store(true, Ordering::SeqCst);
+    let start = StartSession { mode: Some(SessionMode::Auto), ..start_on(&rig, Some(HostedHarness::Codex.name())) };
+    let id = rig.fleet.start_session(start).await.expect("started").id;
+
+    rig.send(&id, "hello").await;
+    eventually(|| async { rig.stand_in.starts().len() == 1 }).await;
+    assert_eq!(rig.stand_in.starts()[0].directory, adapter_traits::slot_path(&rig.root, 1), "it starts in its slot");
+    eventually(|| async { rig.fleet.store().lock().await.hosting(id.as_str()).unwrap().expect("hosted").ran }).await;
+
+    let hosting = rig.fleet.store().lock().await.hosting(id.as_str()).unwrap().expect("hosted");
+    assert_eq!(hosting.lease_slot, Some(1), "the slot it was leased stays on its row once it has run");
+}
