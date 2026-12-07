@@ -253,7 +253,9 @@ const pickProject = async (value: string) => {
   const select = host.querySelector<HTMLSelectElement>(
     'select[aria-label="Which project the list shows"]',
   );
-  await vi.waitFor(() => expect(Array.from(select!.options).map((one) => one.value)).toContain(value));
+  await vi.waitFor(() =>
+    expect(Array.from(select!.options).map((one) => one.value)).toContain(value),
+  );
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, value);
     select!.dispatchEvent(
