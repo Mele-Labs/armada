@@ -255,6 +255,12 @@ impl HostedSessions for FakeDaemon {
     }
 
     /// Held nothing to read: Fleet's tests read what reading does.
+    async fn get_project_asset(
+        &self, _caller: Option<crate::Caller>, _asset: ipc::ProjectAssetPath,
+    ) -> Result<(String, Vec<u8>), Refusal> {
+        Ok(("image/png".to_string(), b"picture".to_vec()))
+    }
+
     async fn share_project_file_set(
         &self, _caller: Option<crate::Caller>, share: ipc::ShareProjectFileSet,
     ) -> Result<ipc::ProjectArtifactLink, Refusal> {

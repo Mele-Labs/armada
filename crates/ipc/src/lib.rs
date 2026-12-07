@@ -903,7 +903,7 @@ pub use artifact::{
 pub use artifact_read::{
     ArtifactRead, GetArtifact, OrganiseProjectArtifact, PageText, PlaceProjectArtifact, ProjectArtifact, ProjectArtifactAction,
     ProjectArtifactBlock, ProjectArtifactData, ProjectArtifactFile, ProjectArtifactHit, ProjectArtifactLink, ProjectArtifactPlacement, ProjectArtifactTree,
-    RemoveProjectArtifactPlacement, SearchProjectArtifacts, ShareProjectFileSet,
+    inline_project_image, ProjectAssetPath, RemoveProjectArtifactPlacement, SearchProjectArtifacts, ShareProjectFileSet, PROJECT_ASSET_PREFIX,
 };
 pub use ask_answers::{AnswerHow, AnsweredAsk};
 pub use artifact_parts::{
@@ -919,7 +919,7 @@ pub use sketch::{
     SKETCH_IN_PLAN, SKETCH_SETTLED, SKETCH_SETTLED_AT, SKETCH_WITHDRAWN, SKETCH_WORDS,
 };
 pub use sketch_scene::{Scene, SceneColor, SceneEdge, SceneHead, SceneKind, SceneLine, SceneNode, ScenePath, ScenePoint, SceneShape, SceneStroke, WirePart, SCENE_ICONS};
-pub use sketch_scene::SceneNodeState;
+pub use sketch_scene::{scene_with_html, SceneNodeState};
 pub use sketch::SCENE_STATES;
 pub use sketch_screen::{
     ScreenAct, ScreenAlign, ScreenChrome, ScreenElement, ScreenField, ScreenFrom, ScreenGap, ScreenLayout, ScreenMessage, ScreenPart, ScreenRow, ScreenSize, ScreenSizeWord, ScreenText, ScreenVariant,

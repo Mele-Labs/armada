@@ -751,6 +751,10 @@ fn surface(served: Served) -> Router {
             get(crate::artifact_reads::get_project_artifacts),
         )
         .route(
+            "/projects/artifacts/content/*asset",
+            get(crate::artifact_reads::get_project_asset),
+        )
+        .route(
             "/projects/artifacts/search",
             get(crate::artifact_reads::search_project_artifacts),
         )

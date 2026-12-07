@@ -186,6 +186,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/project_artifacts",
     },
     Route {
+        operation: "get_project_asset",
+        method: "GET",
+        path: "/projects/artifacts/content/*asset",
+    },
+    Route {
         operation: "search_project_artifacts",
         method: "GET",
         path: "/projects/artifacts/search",

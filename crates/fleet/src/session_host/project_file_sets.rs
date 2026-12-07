@@ -56,10 +56,29 @@ impl Fleet {
         let manifest = ipc::encode(&(title, &members))
             .map_err(|why| self.hosted_fault("fleet.artifact_unreadable", &why.to_string()))?;
         let key = format!("file_set:{:x}", Sha256::digest(manifest.as_bytes()));
+        let data = ProjectArtifactData::FileSet { members };
+        if let Some(artifact) = share.replace {
+            let mut store = self.store().lock().await;
+            let kept = store.project_artifact(&share.project, &artifact).map_err(|why| self.ledger_fault(why))?
+                .filter(|kept| kept.entry.kind == "file_set")
+                .ok_or_else(|| refused("Give an existing file-set id in this project to replace it."))?;
+            let mut read: ArtifactRead = ipc::decode_body("project file set", &kept.payload)
+                .map_err(|why| self.hosted_fault("fleet.artifact_unreadable", &why.to_string()))?;
+            if read.title != title || read.data.as_ref() != Some(&data) {
+                read.title = title.into();
+                read.data = Some(data);
+                read.revision = read.revision.saturating_add(1);
+                let payload = ipc::encode(&read).map_err(|why| self.hosted_fault("fleet.artifact_unreadable", &why.to_string()))?;
+                let words = super::project_artifacts::searchable_words(&read);
+                store.save_project_artifact_revision(&share.project, &artifact, title, &words, payload.as_bytes(), self.now().epoch_millis().unwrap_or(0))
+                    .map_err(|why| self.ledger_fault(why))?;
+            }
+            return Ok(ProjectArtifactLink { project: share.project, artifact });
+        }
         let read = ArtifactRead {
             job: SessionId::carried(&job), job_title: session.title.unwrap_or(job),
             id: key, title: title.into(), form: ArtifactForm::Draft, revision: 1,
-            parts: Vec::new(), pages: Vec::new(), data: Some(ProjectArtifactData::FileSet { members }),
+            parts: Vec::new(), pages: Vec::new(), data: Some(data),
         };
         let artifact = self.import_project_view(&share.project, &read, &self.instant()).await?;
         Ok(ProjectArtifactLink { project: share.project, artifact })

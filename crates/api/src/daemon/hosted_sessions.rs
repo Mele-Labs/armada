@@ -452,6 +452,10 @@ pub trait HostedSessions: Send + Sync + 'static {
         async { Ok(Vec::new()) }
     }
 
+    fn get_project_asset(
+        &self, caller: Option<crate::Caller>, asset: ipc::ProjectAssetPath,
+    ) -> impl Future<Output = Result<(String, Vec<u8>), Refusal>> + Send;
+
     fn share_project_file_set(
         &self, caller: Option<crate::Caller>, share: ipc::ShareProjectFileSet,
     ) -> impl Future<Output = Result<ipc::ProjectArtifactLink, Refusal>> + Send;

@@ -1,9 +1,9 @@
 //! `get_artifact`: an agent reads one artifact of a Job in its own project. `get_project_artifacts`: a project's
 //! live artifacts across its Jobs, for Bridge's `@` list.
 
-use axum::extract::{Query, State};
-use axum::response::Response;
-use axum::http::StatusCode;
+use axum::extract::{OriginalUri, Query, State};
+use axum::response::{IntoResponse, Response};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use serde::Deserialize;
 
 use crate::answers::{answer, refused};
@@ -134,6 +134,30 @@ pub(crate) async fn share_project_file_set(
 ) -> Response {
     match served.hosted_sessions().share_project_file_set(crate::asking(), share).await {
         Ok(link) => answer(StatusCode::OK, &link, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn get_project_asset(State(served): State<Served>, OriginalUri(uri): OriginalUri) -> Response {
+    let Some(asset) = ipc::ProjectAssetPath::parse(uri.path()) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match served.hosted_sessions().get_project_asset(crate::asking(), asset).await {
+        Ok((media_type, bytes)) => {
+            let mut headers = HeaderMap::new();
+            if ipc::inline_project_image(&media_type) {
+                if let Ok(kind) = HeaderValue::from_str(&media_type) {
+                    headers.insert(header::CONTENT_TYPE, kind);
+                }
+            } else {
+                headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+                headers.insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("attachment"));
+            }
+            headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+            headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+            headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox; default-src 'none'"));
+            (headers, bytes).into_response()
+        }
         Err(refusal) => refused(refusal),
     }
 }

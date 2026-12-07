@@ -30,3 +30,12 @@ A backup contains the project artifact tables and their revisions, tags and tree
 The same Job can retry with the same title and bytes to get the same link.
 `get_artifact` reads the entire set, or the single named file when the query includes `member`.
 Each member has its own media type and the original bytes encoded as base64.
+
+## File URLs in pages and takes
+
+Use `/projects/artifacts/content/<project>/<artifact>/<member>` to fetch the current bytes of a file-set member.
+Omit the last segment for a single-file artifact and percent-encode each segment.
+For example, a page on Fleet can write `<img src="/projects/artifacts/content/crew/0123456789abcdef0123456789abcdef/bosun.png">`.
+Sealed pages and takes resolve raster links within their own project at read time, so the original source can stay sealed.
+Share a replacement set with `replace` equal to its artifact ID to publish a new revision at the same URL.
+The raw URL uses the artifact ID as a capability on the local Fleet listener.

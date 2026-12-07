@@ -190,6 +190,9 @@ pub struct ShareProjectFileSet {
     pub project: String,
     pub title: String,
     pub files: Vec<String>,
+    /// Replace the bytes at this existing file-set link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replace: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionId>,
 }
@@ -200,4 +203,60 @@ pub struct ProjectArtifactFile {
     pub name: String,
     pub media_type: String,
     pub base64: String,
+}
+
+pub const PROJECT_ASSET_PREFIX: &str = "/projects/artifacts/content/";
+
+/// A project asset URL names a single file, or a member of a set, by stable ID.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectAssetPath {
+    pub link: ProjectArtifactLink,
+    pub member: Option<String>,
+}
+
+impl ProjectAssetPath {
+    pub fn parse(path: &str) -> Option<Self> {
+        let mut segments = path.strip_prefix(PROJECT_ASSET_PREFIX)?.split('/');
+        let project = asset_segment(segments.next()?)?;
+        let artifact = segments.next()?;
+        if artifact.len() != 32 || !artifact.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let member = match segments.next() {
+            Some(member) => Some(asset_segment(member)?),
+            None => None,
+        };
+        if segments.next().is_some() {
+            return None;
+        }
+        Some(Self { link: ProjectArtifactLink { project, artifact: artifact.to_string() }, member })
+    }
+}
+
+fn asset_segment(segment: &str) -> Option<String> {
+    if segment.contains(['?', '#']) {
+        return None;
+    }
+    let mut bytes = segment.bytes();
+    let mut decoded = Vec::with_capacity(segment.len());
+    while let Some(byte) = bytes.next() {
+        let byte = match byte {
+            b'%' => {
+                let high = char::from(bytes.next()?).to_digit(16)?;
+                let low = char::from(bytes.next()?).to_digit(16)?;
+                (high * 16 + low) as u8
+            }
+            other => other,
+        };
+        if byte.is_ascii_control() || matches!(byte, b'/' | b'\\') {
+            return None;
+        }
+        decoded.push(byte);
+    }
+    let decoded = String::from_utf8(decoded).ok()?;
+    (!matches!(decoded.as_str(), "" | "." | "..")).then_some(decoded)
+}
+
+pub fn inline_project_image(media_type: &str) -> bool {
+    matches!(media_type, "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "image/heic")
 }

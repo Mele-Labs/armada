@@ -14,7 +14,7 @@ use ipc::{ArtifactBy, ArtifactForm, ArtifactRef, GetArtifact, PartContent, Sessi
 
 use fleet_support::session_host::{rig_placing, Rig};
 
-use super::artifacts::{a_job, drawn, page_written};
+use super::artifacts::{a_job, drawn, page_written, page_written_as};
 
 /// Job `id` moved into `project`, or out of any.
 async fn in_project(rig: &Rig, id: &SessionId, project: Option<&str>) {
@@ -245,7 +245,7 @@ async fn a_job_can_share_twenty_avatar_files_under_one_project_link() {
         files.push(path.to_str().unwrap().to_string());
     }
     let share = ipc::ShareProjectFileSet {
-        project: "p1".into(), title: "Crew avatars".into(), files: files.clone(), session_id: Some(writer),
+        project: "p1".into(), title: "Crew avatars".into(), files: files.clone(), replace: None, session_id: Some(writer),
     };
     let link = rig.fleet.share_project_file_set(None, share.clone()).await.unwrap();
     let mut retry = share;
@@ -270,4 +270,61 @@ async fn a_job_can_share_twenty_avatar_files_under_one_project_link() {
     }));
     in_project(&rig, &reader, Some("p2")).await;
     assert!(rig.fleet.get_artifact(None, request).await.is_err());
+}
+
+#[tokio::test]
+async fn pages_and_takes_resolve_the_current_file_at_the_project_link() {
+    let rig = rig_placing(None);
+    let (publisher, _) = a_job(&rig).await;
+    let (reader, at) = a_job(&rig).await;
+    in_project(&rig, &publisher, Some("p1")).await;
+    in_project(&rig, &reader, Some("p1")).await;
+
+    let file = std::path::Path::new(&rig.root).join("chief officer.webp");
+    std::fs::write(&file, b"old").unwrap();
+    let mut share = ipc::ShareProjectFileSet {
+        project: "p1".into(), title: "Crew avatars".into(), files: vec![file.to_str().unwrap().into()],
+        replace: None, session_id: Some(publisher),
+    };
+    let link = rig.fleet.share_project_file_set(None, share.clone()).await.unwrap();
+    let src = format!("{}p1/{}/chief%20officer.webp", ipc::PROJECT_ASSET_PREFIX, link.artifact);
+    let address = ipc::ProjectAssetPath::parse(&src).unwrap();
+    let page = page_written_as(&rig, &reader, at, &format!(
+        r#"<html><head><title>Crew</title></head><body><img src="{src}"><script>const untouched="{src}";</script></body></html>"#
+    )).await;
+    let initial = rig.fleet.get_artifact_page(reader.clone(), page.clone(), None).await.unwrap();
+    assert!(initial.html.contains("src=\"data:image/webp;base64,b2xk\""));
+    assert!(initial.html.contains(&format!("const untouched=\"{src}\"")));
+
+    let mock = |id: &str| format!(
+        r#"{{"id":"{id}","title":"{id}","scene":{{"nodes":[{{"id":"m","kind":"mock","x":0,"y":0,"w":240,"html":"<img src={src}>","css":"img{{width:100px}}"}}],"edges":[]}}}}"#
+    );
+    let body = format!(
+        r#"{{"title":"Crew layouts","session_id":"{}","part":{{"id":"crew","kind":"takes","question":"Which layout?","takes":[{},{}]}}}}"#,
+        reader.as_str(), mock("left"), mock("right"),
+    );
+    let part = ipc::decode("crew takes", body.as_bytes()).unwrap();
+    rig.fleet.add_part(None, part).await.unwrap();
+
+    std::fs::write(&file, b"new").unwrap();
+    share.replace = Some(link.artifact.clone());
+    assert_eq!(rig.fleet.share_project_file_set(None, share).await.unwrap(), link);
+    std::fs::remove_file(file).unwrap();
+    let (kind, bytes) = rig.fleet.get_project_asset(None, address).await.unwrap();
+    assert_eq!(kind, "image/webp");
+    assert_eq!(bytes, b"new");
+
+    let updated = rig.fleet.get_artifact_page(reader.clone(), page.clone(), None).await.unwrap();
+    assert!(updated.html.contains("data:image/webp;base64,bmV3"));
+    assert!(updated.policy.contains("img-src data:"));
+    let artifacts = rig.fleet.get_job_artifacts(reader.clone()).await.unwrap();
+    let takes = artifacts.iter().flat_map(|artifact| &artifact.parts).find_map(|part| match &part.content {
+        PartContent::Takes { takes, .. } => Some(takes),
+        _ => None,
+    }).unwrap();
+    assert!(takes.iter().all(|take| take.scene.as_ref().unwrap().contains("data:image/webp;base64,bmV3")));
+
+    in_project(&rig, &reader, Some("p2")).await;
+    let outside = rig.fleet.get_artifact_page(reader, page, None).await.unwrap();
+    assert!(!outside.html.contains("data:image/webp;base64,bmV3"));
 }
