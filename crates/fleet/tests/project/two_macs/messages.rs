@@ -41,6 +41,14 @@ async fn from_jobs(mac: &OneMac, job: &SessionId) -> Vec<(String, Option<String>
         .collect()
 }
 
+/// Whom the message call on `job`'s thread on `mac` was to, once its row is written.
+async fn message_to(mac: &OneMac, job: &SessionId) -> Option<ipc::MessagePeer> {
+    mac.rig.rows(job).await.into_iter().find_map(|row| match row {
+        SessionRow::Tool { message: Some(message), .. } => Some(message.to),
+        _ => None,
+    })
+}
+
 async fn job_messages_run(mac: &OneMac) -> usize {
     let ran = mac.rig.fleet.store().lock().await.acts_run().expect("reads");
     ran.iter().filter(|one| one.what == "job_message").count()
@@ -69,13 +77,11 @@ async fn a_job_messages_a_job_on_the_other_mac_and_both_threads_name_that_mac() 
     until("Work's thread holds the message", || async { !from_jobs(work_ref, &to).await.is_empty() }).await;
     assert_eq!(from_jobs(&work, &receiver).await, [(sender.as_str().to_string(), Some(home.id.clone()), "Please review the auth change".to_string())]);
 
-    // Home's thread names Work's Job on the row of the call, which Bridge reads the Mac of off Work's row.
-    let rows = home.rig.rows(&sender).await;
-    let to = rows.iter().find_map(|row| match row {
-        SessionRow::Tool { message: Some(message), .. } => Some(message.to.clone()),
-        _ => None,
-    });
-    let to = to.expect("the call's row");
+    // Home's thread names Work's Job on the row of the call, which Bridge reads the Mac of off Work's row. Work
+    // holding the message does not mean Home has written that row yet.
+    let (home_ref, from) = (&home, sender.clone());
+    until("Home's thread holds the call's row", || async { message_to(home_ref, &from).await.is_some() }).await;
+    let to = message_to(&home, &sender).await.expect("the call's row");
     assert_eq!(to.session_id.as_ref(), Some(&receiver), "{to:?}");
     let listed = Arc::clone(&home.rig.fleet).list_sessions(None, None, None).await.expect("listed").sessions;
     assert_eq!(listed.iter().find(|one| one.id == receiver).and_then(|one| one.mac.clone()), Some(work.id.clone()));
