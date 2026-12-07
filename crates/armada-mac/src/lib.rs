@@ -17,6 +17,8 @@ mod cards;
 mod customise;
 mod feed;
 mod fleet;
+#[cfg(test)]
+mod interchange_fixture;
 mod keymap;
 #[allow(dead_code)]
 mod labels;

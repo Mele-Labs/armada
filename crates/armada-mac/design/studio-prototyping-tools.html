@@ -33,6 +33,9 @@
 <li data-part="Studio pick and history"><strong>Keep picks and branches traceable.</strong> Pick a take or branch from one explicitly. Show kept parts of other takes and retain the sent markings. Keep each take’s History and compare any two revisions. Build this carries the picked revision and notes into a new Voyage.</li>
 <li data-part="Shared component handoff"><strong>Carry the shared parts into production.</strong> Give each part one spec for tokens, named parts, operations, typed slots, motion, and accessibility across HTML, Pocket, and gpui. Keep whole row hover, readable labels, predictable returns, and reduced motion in that contract.</li>
 </ol>
+<h2>Component interchange</h2>
+<p>Build Studio's import, validation, preview, and export machinery against the <a href="../../../docs/contracts/component-interchange.md">versioned interchange contract</a>. The Prototype work owns the look.</p>
+<p>Use the <a href="fixtures/voyage-row/before.html">starting Voyage row</a> and <a href="fixtures/voyage-row/edited.html">edited Voyage row</a> as the first conformance pair. The fixture changes the label, background token, operation, and action slot. From the repository root, <code>armada check crates/armada-mac:test voyage_row_interchange_round_trip</code> checks the HTML export, gpui rendering and activation, and the return to HTML.</p>
 <p>The HTML demo stores takes locally for each project. Project artifact links that replay the revision, flags, and knobs are Studio requirements.</p>
 <p>Project setup review lives on the new project’s Home. Later drift findings still appear as individual items in the Sitting queue.</p>
 <p><a href="armada-ui-decisions.html">Armada UI decisions and review ledger</a></p>
