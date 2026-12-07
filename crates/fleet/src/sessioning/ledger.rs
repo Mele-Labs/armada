@@ -387,6 +387,11 @@ impl Fleet {
         record.mod_of_bay = reads.hosting.as_ref().is_some_and(|hosting| hosting.mod_of_bay);
         record.side_job = reads.hosting.as_ref().is_some_and(|hosting| hosting.side_job);
         record.operator = reads.hosting.as_ref().is_some_and(|hosting| hosting.operator);
+        // A harness he left out of the stop watch: its turns ending on nothing are how it works.
+        let stops_unwatched = reads.hosting.as_ref().is_some_and(|hosting| {
+            let harness = self.harness_of(hosting);
+            self.machine_settings().now().get(config::settings::HARNESS_STOPS_NOT_WATCHED).iter().any(|name| adapters::HostedHarness::named(name) == Some(harness))
+        });
         if reads.hosting.is_some() && session.state == store::SessionState::Live {
             record.activity = self.activity_of(&session.id);
             record.tools_missing = self.hosts().of(&session.id).state().tools_missing.clone();
@@ -535,6 +540,7 @@ impl Fleet {
         let excused = !between
             // A project's first mate rests between events by design: its idle turn is its work, never a stop.
             || record.operator
+            || stops_unwatched
             || parked
             // A question that lapsed waits on him though no item lists it: that is not silence.
             || lapsed

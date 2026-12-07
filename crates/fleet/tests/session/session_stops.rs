@@ -229,6 +229,25 @@ async fn a_project_first_mate_at_rest_is_never_nudged() {
     assert!(record(&rig, &id).await.stopped.is_none(), "never Stopped");
 }
 
+/// A harness he left out of the stop watch ends its turns on nothing as its ordinary rhythm: no word, no Stopped.
+#[tokio::test]
+async fn a_job_on_a_harness_left_to_stop_is_never_nudged() {
+    let named = adapters::HostedHarness::AgentCli.name();
+    let (rig, _home) = fleet_support::subagent_cache_ttl::rig_with(&format!(r#"{{"harness.stopsNotWatched": ["{named}"]}}"#));
+    let id = stopped_a_while_ago(&rig).await;
+    assert!(record(&rig, &id).await.stop_told_by.is_none(), "no word owed");
+    tell_ripe(&rig, &id).await;
+    assert_eq!(nudges(&rig.rows(&id).await), 0, "never nudged");
+    assert!(record(&rig, &id).await.stopped.is_none(), "never Stopped");
+}
+
+#[test]
+fn codex_ships_left_to_stop() {
+    let shipped = config::settings::Resolved::default().get(config::settings::HARNESS_STOPS_NOT_WATCHED);
+    let named: Vec<_> = shipped.iter().map(|name| adapters::HostedHarness::named(name)).collect();
+    assert_eq!(named, [Some(adapters::HostedHarness::Codex)]);
+}
+
 #[tokio::test]
 async fn a_job_that_has_not_ended_a_turn_has_no_stop() {
     let rig = rig_placing(None);

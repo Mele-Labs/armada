@@ -1618,6 +1618,23 @@ Whether a hosted Job's CLI is started with `--thinking-display summarized`. A pr
 **The value lives in settings.json under `harness.thinkingSummaries`** (live), read at each Job start, so a change reaches the Jobs started after it.
 """
 
+[settings.harness-stops-not-watched]
+name = "Harnesses left to stop"
+scope = "Machine"
+default = "Codex"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+The harnesses whose Jobs Fleet leaves alone when a turn ends with nothing running and nothing asked: no nudge, no Stopped mark and no hidden repair (`fleet::sessioning::ledger`, where every other excuse for a stop is read). A name is the one a person picks the harness by, or its ledger name; one that names no harness is ignored.
+
+**Codex ships in it.** A Codex turn ends with nothing asked as its ordinary rhythm, so its Jobs drew a nudge and then a repair while their work went well. The owner asked for the watch to be off for it on 7 Dec 2026. Taking it out of the list turns the watch back on for Codex Jobs.
+
+**The value lives in settings.json under `harness.stopsNotWatched`** (live), read each time a Job's row is read, so a change reaches every Job at its next read.
+"""
+
 [settings.secrets-provider-selection]
 name = "Secrets provider selection"
 scope = "Machine"
