@@ -45,6 +45,30 @@ fn a_compile_is_put_to_whoever_started_it_nearest_first_up_its_ancestry() {
 }
 
 #[test]
+fn a_compile_sccaches_server_runs_is_put_to_whoever_started_the_client_that_asked() {
+    let listing = format!(
+        "{LISTING}\
+  300     1   9:00.00   2.0  10240 sccache          /opt/homebrew/bin/sccache
+  610   604   0:00.01   0.0  10240 sccache          /opt/homebrew/bin/sccache /Users/user/.rustup/toolchains/stable/bin/rustc --crate-name api --edition=2021 -C metadata=aa11
+  611   300   0:12.00 400.0  10240 rustc            /Users/user/.rustup/toolchains/stable/bin/rustc --crate-name api --edition=2021 -C metadata=aa11
+  710   700   0:00.01   0.0  10240 sccache          /opt/homebrew/bin/sccache rustc --crate-name api -C metadata=bb22
+  711   300   0:03.00 100.0  10240 rustc            rustc --crate-name api -C metadata=bb22
+  712   300   0:01.00  50.0  10240 rustc            rustc --crate-name store -C metadata=cc33
+"
+    );
+    let table = Processes::read(&listing);
+    let compiles = table.compiles(FLEET);
+    let starter = |pid: u32| compiles.get(&pid).map(|(starter, _)| *starter);
+    assert_eq!(starter(611), Some(Starter::ArmadaCheck), "the client is under an agent's armada check");
+    assert_eq!(starter(711), Some(Starter::FleetBuild), "one crate, another unit: the client under Fleet's own cargo test");
+    assert_eq!(starter(712), Some(Starter::BareCargo), "no client asked for this unit");
+    let uses = table.uses(FLEET, &HashMap::new());
+    // 604, 605 and 701 as before, and now 611 under nextest and 711 under cargo test: the server's are no longer Other's.
+    let tests = uses[&Owner::Fleet].work.get(&Work::Tests).copied().unwrap_or_default();
+    assert!((tests - 10.001).abs() < 1e-9, "{tests}");
+}
+
+#[test]
 fn cores_by_who_started_it_are_cpu_spent_between_two_readings_over_the_time_between() {
     let before = Processes::read(LISTING).compiles(FLEET);
     let later = LISTING.replace("   1:30.00 300.0  10240 rustc ", "   1:40.00 300.0  10240 rustc ").replace("   0:40.00 200.0  10240 rustc ", "   0:45.00 200.0  10240 rustc ");

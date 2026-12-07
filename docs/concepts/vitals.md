@@ -40,7 +40,8 @@ It is taken off the async workers, and each figure the machine would not give is
 
 **Compile CPU is put to the nearest starter up a compile's ancestry**: an `armada check`, Fleet itself, rust-analyzer, or anything else.
 A compile under an agent's keeper stops at the keeper, so an agent's own `cargo` is counted as bare cargo and not as Fleet's, though Fleet started the agent.
-A compile that started and ended between two readings is not seen, and one that `sccache`'s server runs is counted as bare cargo.
+A compile `sccache`'s server runs is walked up from the client that asked for it, the `sccache` process with the same crate name and `-C metadata` on its line, so it is put to that client's starter, Job and work; one no client asks for is bare cargo.
+A compile that started and ended between two readings is not seen: under `sccache` its time goes to the server when it ends, which no starter owns.
 The By Job tile is where that compile is put to its Job.
 
 ## By Job
