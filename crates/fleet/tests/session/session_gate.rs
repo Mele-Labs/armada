@@ -263,7 +263,7 @@ fn a_keeper_is_found_by_the_socket_it_serves() {
 #[test]
 fn a_keeper_is_found_by_a_socket_whose_path_has_a_space() {
     use fleet::session_host::following::keeper_in;
-    let at = "/Users/me/Library/Application Support/Armada/sessions";
+    let at = "/Users/user/Library/Application Support/Armada/sessions";
     let listing = format!(
         "  41 /bin/zsh -l\n 977 armada session-keep {at}/a.sock {at}/a.spool 600 -- claude\n 978 armada session-keep {at}/b.sock {at}/b.spool 600 -- claude\n"
     );
