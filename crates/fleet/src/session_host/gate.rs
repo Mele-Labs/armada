@@ -162,11 +162,6 @@ impl Fleet {
             self.line_left(&id).await;
         }
         let directory = Self::directory_of(&served, &hosting);
-        let held = |slot: u32| {
-            own == Some(slot)
-                || self.held_by_the_tree(&id, &adapter_traits::slot_path(&root, slot))
-                    == Standing::Ours
-        };
         // Where the call lands, against the main checkout and the pool. A relative path lands
         // where the call stands: in a slot if it stands in one, and otherwise the session's own
         // directory, which is a slot or the checkout.
@@ -185,6 +180,19 @@ impl Fleet {
         if matches!(touching, Touch::Nothing) {
             return GateAnswer::pass();
         }
+        // A Job it started holds its slot under its own id. The starter may write there, so it can
+        // keep the work of a child that stopped before committing (armada-dr8u).
+        let started: Vec<String> =
+            self.started_tree(&id).await.map(|tree| tree.into_iter().map(|(child, _)| child).collect()).unwrap_or_default();
+        let held = |slot: u32| {
+            let at = adapter_traits::slot_path(&root, slot);
+            own == Some(slot)
+                || self.held_by_the_tree(&id, &at) == Standing::Ours
+                || matches!(
+                    adapters::leasing::holder_of(std::path::Path::new(&at)),
+                    Some(adapters::leasing::Holder::Hosted(child)) if started.contains(&child)
+                )
+        };
         // Setup's window stays open once its Manifest is served: an app's armada.yml written a
         // turn later belongs in the checkout, where a slot branch would never bring it.
         if let (true, Touch::File(path)) = (hosting.setup, &touching) {
