@@ -97,6 +97,15 @@ fn a_step_skipped_waits_until_the_build_ends_and_fails_then() {
 }
 
 #[test]
+fn steps_the_pipeline_never_ran_do_not_fail_a_build_buildkite_passed() {
+    let read = buildkite::reading(build("passed", vec![step("tests", "passed"), step("lint", "broken"), step("deploy", "skipped")]), "web", &BTreeMap::new());
+    assert_eq!((read.state, read.finished), (ReadingState::Passed, true));
+    assert!(read.parts.iter().all(|part| part.state == ReadingState::Passed));
+    let failed = buildkite::reading(build("failed", vec![step("tests", "passed"), step("lint", "broken")]), "web", &BTreeMap::new());
+    assert_eq!(failed.state, ReadingState::Failed);
+}
+
+#[test]
 fn a_build_that_ended_with_no_step_still_finishes() {
     let read = buildkite::reading(build("canceled", Vec::new()), "web", &BTreeMap::new());
     assert_eq!((read.state, read.finished), (ReadingState::Failed, true));
