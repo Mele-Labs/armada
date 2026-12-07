@@ -26,6 +26,12 @@ Any other fact closes the first open gate of its kind in plan order, and no othe
 His Keep on the build he is trying does the same for each Job whose branch it kept (`keep_fleet_build_now`, 23 Nov 2026): Keep alone left finished Jobs asking him to approve what he had kept.
 A Job that offered its preview raised no item of its own, because the card already asked him, and its gate stayed open after he said it looked good.
 A preview names no plan group, so the answer is never tied to one; Needs rework and Remind me close nothing, and a Looks good given before the plan was recorded is no gate's.
+**A fact closes a gate only when it is newer than the gate** (armada-u25a).
+A group's `added_at` is when its gate opened: a gate put on or changed on a group an older version held opens when that version is recorded, and one a later version leaves be keeps its time.
+A `you_approved` or `walk_approved` gate also needs the work to be newer: an Approve of an item, a Looks good on a Ready to try card, a Keep or a Ship it counts only when the thing he approved was raised after the gate opened (the approval keeps `raised_at`, the time of the item, the card or the walk), and the Approve of a walk shown with no group counts only when that walk was shown after it.
+His Keep of an unrelated build, or a Looks good on an earlier card, closes nothing of a new group.
+**A `jobs_ended` gate reads the Jobs started for its own group** (armada-u25a).
+For a group handed to a Job of its own they are the Jobs whose `started_to` row names that group, and for any other group the Jobs started with none; each must have started after the gate opened, and at least one must have, so a gate with no Job started for it stays open.
 **A merge closes only the `merged` gate of the group Fleet ties it to** (`crates/fleet/src/gate_merges.rs`, armada-ffus).
 A group handed to a Job of its own is tied to that Job's pull requests, by the `group` on its `started_to` row, followed through a handoff.
 The Job's own pull requests are tied to its one `merged` group that is not handed on.
@@ -37,6 +43,7 @@ A merge from before the group was recorded closes nothing of it; Fleet knows tha
 `show_window` takes an optional `group`, a plan group's id, and the `window` row keeps it.
 A group gated on `walk_approved` closes when every walk shown for it since the plan was first recorded stands approved, so a feature Job has one stop for each part he would see.
 A replaced or taken-back walk waits on nothing, as it does for the walks of no group.
+At least one walk must stand approved: a group whose every walk was taken back unapproved stays open until a new walk for it is approved (armada-8t04).
 `group` is refused with the ids the plan has when the current plan has no such group, or says the Job has no plan.
 **A new walk for a group opens its gate again** (owner, 8 Nov 2026).
 The close row is not edited or deleted: the gate reads its newest close against when a walk was last shown for the group (`session_gate_walks`), and a walk shown after the close opens it.

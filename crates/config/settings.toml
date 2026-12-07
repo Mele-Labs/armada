@@ -486,7 +486,7 @@ peer_polarity = "n/a — single layer"
 owner = "Fleet"
 read_by = "fleet"
 notes = """
-Whether each commit a Job pushes is checked once in the Check bay, a worktree Fleet holds for the repository with its build output kept warm, and whether a Job is refused builds in its own slot. It ships off, and it applies only to a repository whose root `armada.yml` names a `check_bay:`.
+Whether each commit a Job pushes is checked once in the Check bay, a worktree Fleet holds for the repository with its build output kept warm, and whether a Job is refused builds in its own slot, other than builds of `crates/armada-mac`. It ships off, and it applies only to a repository whose root `armada.yml` names a `check_bay:`.
 
 Live: read when a push is seen and when a Job asks for a build.
 

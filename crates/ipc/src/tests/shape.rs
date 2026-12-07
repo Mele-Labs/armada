@@ -84,6 +84,7 @@ fn every_agent_body_reads_as_an_object_of_named_fields() {
         ("weigh_watch", shape::of::<crate::WeighWatch>()),
         ("withdraw_document", shape::of::<crate::WithdrawDocument>()),
         ("withdraw_draft", shape::of::<crate::WithdrawDraft>()),
+        ("withdraw_quiz", shape::of::<crate::WithdrawQuiz>()),
         ("withdraw_graph", shape::of::<crate::WithdrawGraph>()),
         ("withdraw_for_you", shape::of::<crate::WithdrawForYou>()),
         ("withdraw_held", shape::of::<crate::WithdrawHeld>()),

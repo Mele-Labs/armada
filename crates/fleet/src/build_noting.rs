@@ -447,7 +447,7 @@ impl Fleet {
                 // His looks-good is his Approve, as an item the Job raised asking for it is: it closes the Job's first
                 // open `you_approved` gate. A preview names no plan group, so no group is picked for it. His Skip is the same.
                 let how = if skipped { "Ready to try, skipped" } else { "Ready to try" };
-                let approval = KeptApproval { item_id: card_id(&asked.branch, &asked.tip), text: format!("{how}: {}", note.about), at: at.clone() };
+                let approval = KeptApproval { item_id: card_id(&asked.branch, &asked.tip), text: format!("{how}: {}", note.about), at: at.clone(), raised_at: Some(note.offered_at.clone()) };
                 self.store().lock().await.keep_approval(session, &approval).map_err(|why| self.ledger_fault(why))?;
                 // Nothing on the Job's row moved for the keeper to hear, as an item going from its list does, so it is swept now.
                 self.gates_kept(session).await;

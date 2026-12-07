@@ -467,8 +467,12 @@ async fn the_app_goes_when_the_job_ends_and_fleet_stops() {
 
 #[tokio::test]
 async fn ship_it_ends_the_walk_closes_the_first_you_approved_gate_and_tells_the_job_to_land_without_a_preview() {
-    let (rig, id) = walking().await;
+    let (rig, id) = walking_slot().await;
+    leased(&rig, &id).await;
+    builds_with(&rig, script(&["sidebar", "footer"]));
+    // The walk is shown once the plan is recorded: one shown before its gate opened closes none of it (armada-u25a).
     planned_on_his_approve(&rig, &id).await;
+    shown_ready(&rig, &id, URL).await;
     opened(&rig, &id, URL, 1).await;
 
     rig.send(&id, &format!("Shipped: {URL}")).await;

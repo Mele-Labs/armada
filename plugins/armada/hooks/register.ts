@@ -28,6 +28,7 @@ import {
   usedFact,
   customTitleIn,
   ghAct,
+  prOpenedIn,
   ghIssueCreate,
   issuesIn,
   mayMoveBranch,
@@ -447,8 +448,11 @@ function refusalSaid(text: string): string {
  * sentence for Checks its time ran out on, or what went wrong in asking it. A pull request opened without
  * its pre-flight is never mistaken for one that passed, and the second attempt opens it.
  */
-async function prePrRefusal($: Dollar): Promise<string | undefined> {
+async function prePrRefusal($: Dollar, command: string): Promise<string | undefined> {
   const id = await $.session.id().catch(() => '')
+  // Where the pull request is opened from: a Job holding two slots is checked in that one, not its first.
+  const cwd = await Promise.resolve($.session.cwd()).catch(() => '')
+  const dir = cwd ? prOpenedIn(command, cwd) : undefined
   // Told already: the second attempt opens the pull request without waiting on Fleet again.
   if (prePrUnrunTold.has(id)) return undefined
   const told = (says: string): string => {
@@ -469,7 +473,7 @@ async function prePrRefusal($: Dollar): Promise<string | undefined> {
           $.http.fetch(`http://127.0.0.1:${port}/sessions/pre_pr`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ session_id: id }),
+            body: JSON.stringify({ session_id: id, dir }),
           }),
           $.clock.sleep(PRE_PR_WAIT_MS).then(() => 'slow' as const),
         ])
@@ -1503,7 +1507,7 @@ export const register: Register = on => {
       return { deny: SHOWN_INSTEAD }
     }
     if (ghAct(e.command)?.act === 'create' && !(await $.env.get('ARMADA_DRONE'))) {
-      const refused = await prePrRefusal($)
+      const refused = await prePrRefusal($, e.command)
       if (refused !== undefined) return { deny: refused }
     }
     if (commitStaging(e.command) !== undefined && !(await $.env.get('ARMADA_DRONE'))) {

@@ -362,6 +362,24 @@ fn an_expired_sign_in_on_the_stream_reads_as_signed_out() {
     assert_eq!(read(line).last(), Some(&DroneEvent::SignedOut));
 }
 
+/// **A 403 is no lost login**: Cloudflare's challenge page and a model the account may not use both
+/// come as `authentication_failed`, and read as a sign-out they signed the whole Fleet out for a
+/// sign-in that changed nothing. Only a 401, or a line with no status, is one.
+#[test]
+fn an_authentication_failed_403_is_not_a_sign_out() {
+    let stream = r#"{"type":"assistant","message":{"id":"49fe","model":"<synthetic>","role":"assistant","stop_reason":"stop_sequence","type":"message","content":[{"type":"text","text":"Failed to authenticate. API Error: 403 Attention Required! | Cloudflare"}]},"parent_tool_use_id":null,"session_id":"70be","uuid":"efae","error":"authentication_failed","is_api_error_message":true,"api_error_status":403}"#;
+    assert!(!read(stream).contains(&DroneEvent::SignedOut));
+    let kept = SIGNED_OUT_LINE
+        .replace(
+            "Failed to authenticate: OAuth session expired and could not be refreshed",
+            "Failed to authenticate. API Error: 403 Access to this model requires a different plan",
+        )
+        .replace(r#""isApiErrorMessage":true"#, r#""apiErrorStatus":403,"isApiErrorMessage":true"#);
+    assert!(!read(&kept).contains(&DroneEvent::SignedOut));
+    let revoked = SIGNED_OUT_LINE.replace(r#""isApiErrorMessage":true"#, r#""apiErrorStatus":401,"isApiErrorMessage":true"#);
+    assert_eq!(read(&revoked).last(), Some(&DroneEvent::SignedOut));
+}
+
 /// What Claude Code 2.1.325 wrote in place of every turn of a Job whose sign-in ran out, from a
 /// reported Job's transcript with its working directory and branch left out. **Its `error` no longer
 /// says so**: only the harness's own sentence does.

@@ -63,7 +63,9 @@ const EMPTY_TURN: &str = "a turn with nothing in it Armada names";
 const NO_MODEL: &str = "<synthetic>";
 
 /// The top-level `error` of an assistant line the harness wrote because its sign-in ran out and
-/// would not renew: [`DroneEvent::SignedOut`].
+/// would not renew: [`DroneEvent::SignedOut`]. The harness gives the same `error` to a 403, such as
+/// a Cloudflare page or a model the account may not use, so a line whose status is not 401 is no
+/// sign-out: see [`MessageLine::api_error_status`].
 const SIGNED_OUT: &str = "authentication_failed";
 
 /// The `error` Claude Code 2.1.325 gives the same line, which names many refusals besides, so it is a
@@ -105,9 +107,10 @@ pub fn read(line: &str) -> Vec<DroneEvent> {
                 _ => Speaker::Drone,
             };
             let error = message.error.take();
+            let status = message.api_error_status.take();
             let mut events = blocks(message, by);
             let signed_out = match error.as_deref() {
-                Some(SIGNED_OUT) => true,
+                Some(SIGNED_OUT) => status.is_none_or(|status| status.is(401)),
                 Some(REFUSED) => events.iter().any(|event| {
                     matches!(event, DroneEvent::Said { text, by: Speaker::Harness } if text.starts_with(LOGIN_EXPIRED))
                 }),
@@ -624,6 +627,24 @@ struct MessageLine {
     /// [`SIGNED_OUT`] and [`REFUSED`].
     #[serde(default)]
     error: Option<String>,
+    /// The HTTP status behind [`Self::error`], which the stream and the transcript spell apart.
+    #[serde(default, alias = "apiErrorStatus")]
+    api_error_status: Option<Status>,
+}
+
+/// An HTTP status as a line gives it. Anything but a number is kept as unknown, so an odd value
+/// never makes the whole line unreadable.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Status {
+    Code(u16),
+    Other(serde::de::IgnoredAny),
+}
+
+impl Status {
+    fn is(&self, code: u16) -> bool {
+        matches!(self, Status::Code(own) if *own == code)
+    }
 }
 
 #[derive(Deserialize)]

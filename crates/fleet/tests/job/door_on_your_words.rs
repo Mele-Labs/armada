@@ -29,6 +29,8 @@ const SESSION: u32 = 4242;
 const RELAY: u16 = 52000;
 /// A port a person's own agent session calls from.
 const SOMEONE: u16 = 52001;
+/// The fixture's Manifest, named on the door as `armada mcp` names the one it stands in.
+const STANDING_IN: &str = "01FIXTUREMANIFEST";
 
 /// A Fleet hosting one Job on your words whose relay holds [`RELAY`], behind the router.
 async fn served(home: &TempDir) -> Router {
@@ -47,7 +49,7 @@ async fn from(app: &Router, port: u16, body: &str) -> String {
     let peer: SocketAddr = format!("127.0.0.1:{port}").parse().expect("an address");
     let request = Request::builder()
         .method("POST")
-        .uri(api::DOOR_PATH)
+        .uri(api::door_within(STANDING_IN))
         .header("content-type", "application/json")
         .extension(axum::extract::ConnectInfo(peer))
         .body(Body::from(body.to_string()))

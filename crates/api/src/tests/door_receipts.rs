@@ -247,6 +247,7 @@ const DRAFT: &str = r#"{"title":" Pull request description for the label ","text
 const WITHDRAW_SKETCH: &str = r#"{"title":" Request flow "}"#;
 const WITHDRAW_DOCUMENT: &str = r#"{"path":" .armada/documents/lease.html "}"#;
 const WITHDRAW_DRAFT: &str = r#"{"draft":" draft:9 "}"#;
+const WITHDRAW_QUIZ: &str = r#"{"round":" 01abc "}"#;
 const BRIEF: &str = r#"{"brief":"The fix is on branch fix/reader."}"#;
 const WAIT: &str = r#"{"items":[{"id":"merge","text":"Approve the pull request"}]}"#;
 
@@ -523,6 +524,14 @@ async fn withdraw_draft_answers_the_draft_it_took_back() {
 }
 
 #[tokio::test]
+async fn withdraw_quiz_answers_the_round_it_took_back() {
+    let (app, _) = a_fleet();
+    let said = through_the_door(&app, "withdraw_quiz", WITHDRAW_QUIZ).await;
+    assert!(said.len() < MOST_A_RECEIPT_MAY_WEIGH, "{} bytes: {said}", said.len());
+    assert_eq!(said, r#"{"session_id":"session-1","withdrawn":"01abc"}"#);
+}
+
+#[tokio::test]
 async fn all_done_answers_that_it_is_done() {
     let (app, _) = a_fleet();
     let said = through_the_door(&app, "all_done", "{}").await;
@@ -562,6 +571,7 @@ async fn off_the_door_each_act_answers_the_whole_row_as_it_did() {
         ("/sessions/window/ask", ASK),
         ("/sessions/draft", DRAFT),
         ("/sessions/withdraw_draft", WITHDRAW_DRAFT),
+        ("/sessions/withdraw_quiz", WITHDRAW_QUIZ),
         ("/sessions/handoff_brief", BRIEF),
         ("/sessions/waiting", WAIT),
         ("/sessions/done", "{}"),

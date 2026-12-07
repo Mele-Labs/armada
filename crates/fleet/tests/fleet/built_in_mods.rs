@@ -128,3 +128,22 @@ async fn a_built_in_mod_is_validated_switched_and_chosen_by_its_own_id_and_is_ne
     assert_eq!(refused(refusal.clone()), (409, "fleet.mod_not_promotable".to_string()));
     assert!(refusal.error().message.contains("built in"), "{}", refusal.error().message);
 }
+
+/// build.rs compiles in only the files it lists, and drops the rest of a built-in mod's folder
+/// without a word: every file a mod may hold, by `fleet::mods`' own names, is in that list.
+#[test]
+fn every_file_a_mod_may_hold_is_compiled_into_a_built_in_mod() {
+    let build = include_str!("../../build.rs");
+    let from = build.find("const MOD_FILES").expect("build.rs lists MOD_FILES");
+    let listed = &build[from..from + build[from..].find("];").expect("MOD_FILES ends")];
+    let names: Vec<&str> = include_str!("../../src/mods.rs")
+        .lines()
+        .filter(|line| line.trim_start().starts_with("const ") || line.starts_with("pub const "))
+        .filter(|line| line.contains(": &str = \""))
+        .filter_map(|line| line.split('"').nth(1))
+        .filter(|name| name.contains('.'))
+        .collect();
+    assert!(names.contains(&"tab.js"), "the file names are read off src/mods.rs: {names:?}");
+    let missing: Vec<&&str> = names.iter().filter(|name| !listed.contains(&format!("\"{name}\""))).collect();
+    assert!(missing.is_empty(), "build.rs's MOD_FILES leaves out {missing:?}");
+}
