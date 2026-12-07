@@ -16,13 +16,13 @@ pub fn save(window: &mut Window, cx: &mut App) {
     let Ok(state) = std::env::var("ARMADA_MAC_CAPTURE") else { return };
     if voyage() {
         window.draw(cx).clear(cx);
-        eprintln!("voyage_first_frame");
+        crate::log::Note::info("voyage_first_frame").emit();
         let handle = window.window_handle();
         cx.spawn(async move |cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
             if std::env::var_os("ARMADA_MAC_SAMPLE_FRAMES").is_some() {
                 let mut times=Vec::new();
-                eprintln!("voyage_sample_start");
+                crate::log::Note::info("voyage_sample_start").emit();
                 for _ in 0..120 {
                     cx.background_executor().timer(std::time::Duration::from_millis(16)).await;
                     let elapsed=handle.update(cx, |_, window,cx| {
@@ -45,7 +45,10 @@ pub fn save(window: &mut Window, cx: &mut App) {
                     times.push(elapsed);
                 }
                 times.sort_by(f64::total_cmp);
-                eprintln!("voyage_sample_end median_ms={:.3} p95_ms={:.3}",times[60],times[113]);
+                crate::log::Note::info("voyage_sample_end")
+                    .field("median_us", (times[60] * 1000.).round() as u64)
+                    .field("p95_us", (times[113] * 1000.).round() as u64)
+                    .emit();
                 cx.background_executor().timer(std::time::Duration::from_millis(200)).await;
                 cx.update(|cx|cx.quit());
             } else {

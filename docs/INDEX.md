@@ -375,6 +375,7 @@ approximations.
   for the Electron Bridge's main window; no thread to open yet, and vsync, present and the OS input path
   not reachable without a window on screen.
 - [Mac Voyage measurements](../crates/armada-mac/docs/measured.md) cover workspace build costs and page workloads at Classic’s size.
+- [Mac Voyage spike](spikes/mac-voyage/measured.md) links to the measurement report.
 
 - [`spikes/scene-draw-time.md`](spikes/scene-draw-time.md)
   — how long a saved prototype scene takes to draw natively: a median of 17 ms from markup to a drawn frame
