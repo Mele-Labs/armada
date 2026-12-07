@@ -48,6 +48,7 @@ pub mod table_cells;
 pub mod terminal;
 pub mod title_bar;
 pub mod toasts;
+mod voyage_row_parity;
 pub mod window;
 
 /// What a step does when it is reached, before its target is ringed.
@@ -253,6 +254,7 @@ const CARD: &str = "Checks left: PR #212 \u{b7} Add invoice export";
 /// The screens a walk can play on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
+    VoyageRowParity,
     Jobs,
     Dispatch,
     /// The Jobs screen with the Job head's stand-in drawn over it, for the walk of the strip and marks.
@@ -447,6 +449,13 @@ static EDGE: [Step; total(EDGE_PARTS)] = joined(EDGE_PARTS);
 
 /// Every walk this build can play, by name.
 pub static WALKS: &[Walk] = &[
+    Walk {
+        name: "voyage-row-parity",
+        title: "Voyage row in HTML and gpui",
+        screen: Screen::VoyageRowParity,
+        scenario: "",
+        steps: voyage_row_parity::STEPS,
+    },
     Walk {
         name: harness_picker::NAME,
         title: "The agent a Job runs on: the composer's menu, installing and signing in Codex, a review run's agent, Settings, and the title bar's usage rings by agent",

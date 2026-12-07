@@ -34,6 +34,8 @@ mod ready;
 mod settings;
 mod shell;
 mod thread;
+#[cfg(any(debug_assertions, test))]
+mod voyage_row_fixture;
 mod web;
 pub mod words;
 
@@ -58,6 +60,11 @@ pub fn run() {
         button_row::bind(cx);
         customise::toolbar::bind(cx);
         let options = WindowOptions { titlebar: Some(TitlebarOptions { title: Some(words::get("window.title").into()), ..Default::default() }), ..Default::default() };
+        #[cfg(debug_assertions)]
+        if std::env::var_os("ARMADA_MAC_VOYAGE_ROW").is_some() {
+            open_voyage_row(options, cx);
+            return;
+        }
         let opened = cx.open_window(options, |window, cx| {
             // Held at launch, the recovery key opens on the defaults and keeps his own setup aside.
             let safe = shell::launch_key_held(&window.modifiers(), &prefs::get().recovery.launch_key);
@@ -104,4 +111,29 @@ pub fn run() {
         }
         cx.activate(true);
     });
+}
+
+/// Open the same fixture renderer in the Mac app during development.
+#[cfg(debug_assertions)]
+fn open_voyage_row(options: gpui::WindowOptions, cx: &mut gpui::App) {
+    use gpui::AppContext as _;
+
+    let opened = (|| -> Result<(), String> {
+        voyage_row_fixture::load_fonts(cx)?;
+        let spec = ipc::decode("edited Voyage row", voyage_row_fixture::EDITED.as_bytes()).map_err(|why| why.to_string())?;
+        cx.open_window(options, |_, cx| cx.new(|cx| voyage_row_fixture::VoyageRow::new(spec, cx)))
+            .map_err(|why| why.to_string())?;
+        Ok(())
+    })();
+    if let Err(why) = opened {
+        crate::log::warn("the Voyage row fixture did not open", [("why", why.into())]);
+        cx.quit();
+        return;
+    }
+    cx.on_window_closed(|cx, _| {
+        if cx.windows().is_empty() {
+            cx.quit();
+        }
+    }).detach();
+    cx.activate(true);
 }

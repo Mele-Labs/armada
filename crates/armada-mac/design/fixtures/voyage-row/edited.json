@@ -1,0 +1,45 @@
+{
+    "parts": {
+        "voyage-row.label": {
+            "text": "Harbor survey",
+            "role": "text"
+        },
+        "voyage-row.action": {
+            "text": "Review Voyage",
+            "role": "button",
+            "kind": "action",
+            "instance_id": "voyage.fixture.action",
+            "operation": "voyage.review",
+            "keys": [
+                "Enter"
+            ],
+            "label": "Review Voyage"
+        }
+    },
+    "slots": {
+        "primary": {
+            "accepts": [
+                "action"
+            ],
+            "children": []
+        },
+        "trailing": {
+            "accepts": [
+                "action"
+            ],
+            "children": [
+                "voyage.fixture.action"
+            ]
+        }
+    },
+    "focus": [
+        "voyage-row.action"
+    ],
+    "spec_version": 1,
+    "kind": "voyage-row",
+    "instance_id": "voyage.fixture",
+    "tokens": {
+        "background": "bg-hover"
+    },
+    "label": "Harbor survey"
+}

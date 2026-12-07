@@ -1,49 +1,21 @@
-//! End-to-end proof for the spec-backed Voyage row. Its action records a fixture operation.
+//! End-to-end proof for the spec-backed Voyage row.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use gpui::{div, prelude::*, Context, FocusHandle, Role, SharedString, TestAppContext, Window};
+use gpui::{prelude::*, Context, Entity, Role, TestAppContext, Window};
 use serde_json::Value;
 
-use crate::labels::{label_root, labelled, LabelBook};
-use crate::look::ActiveLook;
+use crate::labels::{label_root, LabelBook};
+use crate::voyage_row_fixture::{load_fonts, VoyageRow, EDITED};
 
 const ACTION: &str = "voyage-row.action";
-const LABEL: &str = "voyage-row.label";
 
-struct VoyageRow {
-    spec: Value,
-    focus: FocusHandle,
-    invoked: Option<String>,
-}
+struct Root(Entity<VoyageRow>);
 
-impl Render for VoyageRow {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let action = &self.spec["parts"][ACTION];
-        let operation = action["operation"].as_str().unwrap().to_owned();
-        let key = action["keys"][0].as_str().unwrap().to_ascii_lowercase();
-        let mut button = div().id(ACTION).on_key_down(cx.listener(
-            move |row, event: &gpui::KeyDownEvent, _, _| {
-                if event.keystroke.key == key {
-                    row.invoked = Some(operation.clone());
-                }
-            },
-        ));
-        if self.spec["focus"][0] == ACTION {
-            button = button.track_focus(&self.focus);
-        }
-        let button = labelled(button, Role::Button, action["label"].as_str().unwrap().to_owned())
-            .into_any_element();
-        let text = SharedString::from(self.spec["parts"][LABEL]["text"].as_str().unwrap().to_owned());
-        let background = self.spec["tokens"]["background"].as_str().unwrap();
-        let mut row = div().flex().bg(cx.look().color_named(background).unwrap());
-        if self.spec["slots"]["primary"]["children"][0] == action["instance_id"] {
-            row = row.child(button).child(div().id(LABEL).child(text));
-        } else {
-            row = row.child(div().id(LABEL).child(text)).child(button);
-        }
-        label_root(row)
+impl Render for Root {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        label_root(self.0.clone())
     }
 }
 
@@ -61,6 +33,7 @@ fn voyage_row_interchange_round_trip(cx: &mut TestAppContext) {
     let input = exchange().output().unwrap();
     assert!(input.status.success(), "{}", String::from_utf8_lossy(&input.stderr));
     let spec: Value = ipc::decode("Voyage row fixture", &input.stdout).unwrap();
+    assert_eq!(spec, ipc::decode::<Value>("embedded Voyage row fixture", EDITED.as_bytes()).unwrap());
     assert_eq!(spec["spec_version"], 1);
     assert_eq!(spec["parts"][ACTION]["keys"][0], "Enter");
     assert_eq!(
@@ -70,13 +43,11 @@ fn voyage_row_interchange_round_trip(cx: &mut TestAppContext) {
 
     cx.update(|cx| {
         gpui_component::init(cx);
-        crate::look::init(cx);
+        load_fonts(cx).unwrap();
     });
-    let (row, cx) = cx.add_window_view(move |_, cx| VoyageRow {
-        spec,
-        focus: cx.focus_handle(),
-        invoked: None,
-    });
+    let row = cx.new(|cx| VoyageRow::new(spec, cx));
+    let native = row.clone();
+    let (_, cx) = cx.add_window_view(move |_, _| Root(native));
     cx.run_until_parked();
     cx.update(|window, cx| {
         cx.global::<LabelBook>()
