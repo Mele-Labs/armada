@@ -188,9 +188,11 @@ async fn a_checks_own_environment_still_wins_over_the_pool() {
 fn a_build_with_no_pool_gets_a_width_and_one_with_a_pool_gets_nothing() {
     let width = crate::CheckWidth::of(3);
     assert_eq!(
-        crate::build_cap(width),
+        crate::build_slots::cap(width, false),
         Some(("CARGO_BUILD_JOBS".to_string(), "3".to_string()))
     );
+    assert_eq!(crate::build_slots::cap(width, true), None);
+    // Offered by this process: nothing, whatever `MAKEFLAGS` the test inherited.
     crate::offer("-j --jobserver-auth=fifo:/nowhere".to_string());
     assert_eq!(crate::build_cap(width), None);
 }

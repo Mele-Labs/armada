@@ -56,7 +56,13 @@ pub fn offered() -> Option<&'static str> {
 /// (`-j` with a warning), so this is the fallback and never a ceiling.
 pub fn build_cap(width: crate::CheckWidth) -> Option<(String, String)> {
     let inherited = std::env::var("MAKEFLAGS").is_ok_and(|flags| flags.contains("--jobserver-auth"));
-    if offered().is_some() || inherited {
+    cap(width, offered().is_some() || inherited)
+}
+
+/// [`build_cap`] with whether a pool is offered or inherited said, so a test run inside a Check, which inherits the
+/// Check's pool through `MAKEFLAGS`, can still read the no-pool answer (armada-glwt).
+pub(crate) fn cap(width: crate::CheckWidth, pooled: bool) -> Option<(String, String)> {
+    if pooled {
         return None;
     }
     Some((
