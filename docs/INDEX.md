@@ -374,6 +374,8 @@ approximations.
   and under 5 ms in debug on the CPU side, 39 MB headless and 73 MB as a real window, against about 1.0 GB
   for the Electron Bridge's main window; no thread to open yet, and vsync, present and the OS input path
   not reachable without a window on screen.
+- [Mac Voyage measurements](spikes/mac-voyage/measured.md) cover workspace build costs and page workloads at Classic’s size.
+
 - [`spikes/scene-draw-time.md`](spikes/scene-draw-time.md)
   — how long a saved prototype scene takes to draw natively: a median of 17 ms from markup to a drawn frame
   in a debug build on a busy machine, 3 ms of it reading the markup and fixtures; release and the display's

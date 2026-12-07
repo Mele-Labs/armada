@@ -9,14 +9,15 @@ id: armada-mac
 
 checks:
   test:
-    # Its own manifest and lockfile, hence `--locked`. `--lib`: `src/main.rs` only starts the app.
-    run: cargo nextest run --locked --manifest-path Cargo.toml --lib --test-threads ${width}
+    # The shell, shared parts and page crates each own their library tests.
+    run: cargo nextest run --locked --manifest-path Cargo.toml --workspace --lib --test-threads ${width}
     one_test:
-      run: cargo nextest run --locked --manifest-path Cargo.toml --lib --test-threads ${width} -E test(/(^|::){}(::|$)/)
+      run: cargo nextest run --locked --manifest-path Cargo.toml --workspace --lib --test-threads ${width} -E test(/(^|::){}(::|$)/)
     # **`pre_pr`, never a gate**: gpui builds on no Linux runner, and no CI job runs this crate yet.
     runs_at: pre_pr
     when:
       - "src/**"
+      - "parts/**"
       - "words.toml"
       - "settings.toml"
       - "layout.json"

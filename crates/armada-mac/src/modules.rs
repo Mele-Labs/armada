@@ -45,7 +45,7 @@ pub struct ModuleSpec {
     pub buttons: &'static [ButtonSpec],
 }
 
-pub static MODULES: [ModuleSpec; 4] = [
+pub static MODULES: [ModuleSpec; 5] = [
     ModuleSpec {
         id: "rail",
         name: "module.rail",
@@ -106,6 +106,17 @@ pub static MODULES: [ModuleSpec; 4] = [
         edges: &[token::RADIUS_LG, token::RADIUS_MD, token::RADIUS_SM, token::BORDER_WIDTH],
         weights: &[token::WEIGHT_HEADING, token::WEIGHT_MEDIUM],
         roles: &["body", "label"],
+        buttons: &[],
+    },
+    ModuleSpec {
+        id: "voyage",
+        name: "module.voyage",
+        ground: token::BG_BASE,
+        colours: &[token::BG_BASE, token::FG_DEFAULT],
+        spacing: &[],
+        edges: &[],
+        weights: &[],
+        roles: &["body"],
         buttons: &[],
     },
 ];

@@ -20,7 +20,7 @@ mod fleet;
 mod keymap;
 #[allow(dead_code)]
 mod labels;
-mod log;
+use armada_mac_observability as log;
 #[allow(dead_code)]
 mod look;
 mod modules;
@@ -46,17 +46,17 @@ use settings::overlay::SettingsOverlay;
 use shell::Shell;
 
 /// Open the window and run until it closes.
-pub fn run() {
+pub fn run(make_voyage: fn(&mut gpui::App) -> gpui::AnyView) {
     prefs::load(fleet::support_dir().map(|dir| dir.join(prefs::OVERRIDES_FILE)).as_deref());
     words::load(fleet::support_dir().map(|dir| dir.join(words::OVERRIDES_FILE)).as_deref());
-    gpui_platform::application().with_assets(assets::Assets).run(|cx| {
+    gpui_platform::application().with_assets(assets::Assets).run(move |cx| {
         gpui_component::init(cx);
         look::init(cx);
         shell::bind(cx);
         button_row::bind(cx);
         customise::toolbar::bind(cx);
         let options = WindowOptions { titlebar: Some(TitlebarOptions { title: Some(words::get("window.title").into()), ..Default::default() }), ..Default::default() };
-        let opened = cx.open_window(options, |window, cx| {
+        let opened = cx.open_window(options, move |window, cx| {
             // Held at launch, the recovery key opens on the defaults and keeps his own setup aside.
             let safe = shell::launch_key_held(&window.modifiers(), &prefs::get().recovery.launch_key);
             let store = if capture::requested() { None } else { Store::at(Reach::Everywhere) };
@@ -75,7 +75,9 @@ pub fn run() {
             let rail = cx.new(|cx| Rail::new(customise.clone(), cx));
             let bar = cx.new(|cx| Bar::new(customise.clone(), window, cx));
             let ready = cx.new(|cx| ReadyCard::new(customise.clone(), cx));
+            let voyage = make_voyage(cx);
             let modules = [
+                cx.new(|cx| Module::new("voyage", voyage, cx)),
                 cx.new(|cx| Module::new("rail", rail.into(), cx)),
                 cx.new(|cx| Module::new("themes", themes.into(), cx)),
                 cx.new(|cx| Module::new("bar", bar.into(), cx)),

@@ -25,6 +25,7 @@
               },
               {
                 "tabs": [
+                  "voyage",
                   "themes"
                 ]
               }
@@ -60,6 +61,7 @@
           },
           {
             "tabs": [
+              "voyage",
               "themes"
             ]
           },

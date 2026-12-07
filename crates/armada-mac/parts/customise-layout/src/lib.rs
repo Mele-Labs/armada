@@ -13,7 +13,7 @@ use gpui_base::dock::{DockAreaState, PanelInfo, PanelState};
 use serde::{Deserialize, Serialize};
 
 /// The layouts Armada ships, `Default` and `Wide`.
-const SHIPPED: &str = include_str!("../../layout.json");
+const SHIPPED: &str = include_str!("../../../layout.json");
 
 /// A module's buttons as the person arranged them: their order, and which are hidden. A button the lists do not
 /// name keeps its own place after the ones they do.
@@ -225,7 +225,7 @@ mod tests {
         for layout in &layouts.layouts {
             let mut found = modules(&layout.dock);
             found.sort();
-            assert_eq!(found, ["bar", "rail", "ready", "themes"], "{}", layout.name);
+            assert_eq!(found, ["bar", "rail", "ready", "themes", "voyage"], "{}", layout.name);
         }
     }
 

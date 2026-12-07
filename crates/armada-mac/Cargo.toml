@@ -1,5 +1,6 @@
 [package]
-name = "armada-mac"
+name = "armada-mac-shell"
+autobins = false
 version = "0.0.0"
 edition = "2021"
 rust-version = "1.90"
@@ -9,19 +10,29 @@ publish = false
 # Embeds the token, theme and font files from `packages/tokens` when it builds.
 build = "build.rs"
 
-# The app is the library and `src/main.rs` only starts it, as in Classic, so its tests link one build.
+# The shell registers the page factories supplied by the binary.
 [lib]
 doctest = false
 
 # Outside the root workspace on purpose (the root `exclude`), for bridge-native's reason: gpui pulls hundreds
 # of crates and Linux system libraries that no Linux CI job should build. Its own lockfile sits beside this file.
 [workspace]
+members = ["parts/*"]
+default-members = ["parts/app"]
+resolver = "2"
 
 # The root's `forbid`: this crate calls no `unsafe` API.
-[lints.rust]
+[workspace.lints.rust]
 unsafe_code = "forbid"
 
+[lints]
+workspace = true
+
 [dependencies]
+armada-mac-customise-layout = { path = "parts/customise-layout" }
+armada-mac-observability = { path = "parts/observability" }
+armada-mac-theme-values = { path = "parts/theme-values" }
+
 gpui = { package = "gpui-pre", version = "=0.3.11", features = ["test-support"] }
 # The macOS platform for `application()`, with Classic's features: shaders compiled at start (no `metal` compiler
 # with only the Command Line Tools), and `font-kit`, without which gpui draws no text.

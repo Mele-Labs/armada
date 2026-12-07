@@ -12,7 +12,7 @@ mod css;
 mod picker;
 mod sheet;
 mod sources;
-mod value;
+use armada_mac_theme_values as value;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
