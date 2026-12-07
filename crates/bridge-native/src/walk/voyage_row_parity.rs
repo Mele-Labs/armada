@@ -17,9 +17,9 @@ const COMMISSIONER: &[u8] = include_bytes!("../../../armada-mac/design/fixtures/
 const WIDTH: f32 = 360.;
 
 pub(super) static STEPS: &[Step] = &[
-    step("Compare the label, spacing, background and trailing action in both rows.", Verb::Look, "group", "HTML Voyage row"),
-    step("Tab to Review Voyage and compare the focus outline.", Verb::Key("tab"), "status", "Review Voyage focused"),
-    step("Press Enter to invoke the edited fixture operation.", Verb::Key("enter"), "status", "voyage.review"),
+    step("Compare the label, spacing, background and trailing action in WebKit HTML and the Mac app.", Verb::Look, "heading", "WebKit HTML"),
+    step("Tab to Review Voyage and compare the dark outline on both amber buttons.", Verb::Key("tab"), "status", "Review Voyage focused"),
+    step("Press Enter to activate Review Voyage.", Verb::Key("enter"), "status", "Review Voyage activated"),
 ];
 
 fn html(focused: bool) -> String {
@@ -74,32 +74,33 @@ impl Render for Parity {
         let row = self.row.read(cx);
         let action_focus = row.focus.clone();
         let action_focused = action_focus.is_focused(window);
-        let mut html_column = div().w(px(WIDTH)).child("HTML");
+        let mut html_column = div().w(px(WIDTH));
         match &self.html {
             Some(Ok((normal, focused))) => {
                 let reference = if action_focused { focused } else { normal };
-                html_column = html_column.child(labelled(
-                    div().id("voyage-row-html").child(img(reference.image.clone()).w(px(WIDTH)).h(px(reference.height))),
-                    Role::Group,
-                    "HTML Voyage row",
-                ));
+                html_column = html_column
+                    .child(labelled(
+                        div().id("voyage-row-html-heading").child("WebKit HTML"),
+                        Role::Heading,
+                        "WebKit HTML",
+                    ))
+                    .child(img(reference.image.clone()).w(px(WIDTH)).h(px(reference.height)));
             }
             Some(Err(error)) => html_column = html_column.child(error.clone()),
             None => {}
         }
-        let mut native_column = div().w(px(WIDTH)).child("gpui").child(self.row.clone());
-        if action_focused && row.invoked.is_none() {
+        let native_heading = div().id("voyage-row-native-heading").child("Mac app (gpui)");
+        let native_heading = if action_focused && row.invoked.is_none() {
+            labelled(native_heading, Role::Status, "Review Voyage focused")
+        } else {
+            labelled(native_heading, Role::Heading, "Mac app (gpui)")
+        };
+        let mut native_column = div().w(px(WIDTH)).child(native_heading).child(self.row.clone());
+        if row.invoked.as_deref() == Some("voyage.review") {
             native_column = native_column.child(labelled(
-                div().id("voyage-row-focus").child("Review Voyage focused"),
+                div().id("voyage-row-operation").child("Review Voyage activated"),
                 Role::Status,
-                "Review Voyage focused",
-            ));
-        }
-        if let Some(operation) = &row.invoked {
-            native_column = native_column.child(labelled(
-                div().id("voyage-row-operation").child(operation.clone()),
-                Role::Status,
-                operation.clone(),
+                "Review Voyage activated",
             ));
         }
         div().id("voyage-row-parity").track_focus(&self.keys)

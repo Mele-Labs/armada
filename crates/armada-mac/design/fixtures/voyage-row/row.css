@@ -1,12 +1,12 @@
 @font-face {
-  font-family: "Mona Sans";
+  font-family: "Voyage Label";
   src: url("mona-sans.woff2") format("woff2");
-  font-weight: 200 900;
+  font-weight: 600;
 }
 @font-face {
-  font-family: Commissioner;
+  font-family: "Voyage Action";
   src: url("commissioner.woff2") format("woff2");
-  font-weight: 100 900;
+  font-weight: 600;
 }
 :root {
   --bg-base: #11161d;
@@ -38,7 +38,7 @@ article {
   border: var(--row-hairline) solid var(--outline-variant);
   border-radius: var(--row-radius);
   color: var(--fg);
-  font: 600 var(--label-size)/var(--label-line) "Mona Sans", sans-serif;
+  font: 600 var(--label-size)/var(--label-line) "Voyage Label", sans-serif;
 }
 article[data-background="bg-base"] { background: var(--bg-base); }
 article[data-background="bg-hover"] { background: var(--bg-hover); }
@@ -54,7 +54,7 @@ button {
   border-radius: var(--action-radius);
   background: var(--primary);
   color: var(--on-primary);
-  font: 600 var(--action-size)/var(--action-line) Commissioner, sans-serif;
+  font: 600 var(--action-size)/var(--action-line) "Voyage Action", sans-serif;
 }
 button:focus-visible, [data-review-focus] button {
   border-color: var(--on-primary);
