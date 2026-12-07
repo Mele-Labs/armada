@@ -35,10 +35,50 @@ const GOES_ON: [&str; 2] = ["clear", "resume"];
 /// signalled (`other`), or a logout. A crash reports no end at all, so its slot
 /// stays held for a resume. The park still waits for the process to be gone.
 pub fn parks_on_end(reason: &str) -> bool {
-    !GOES_ON.contains(&reason)
+    !GOES_ON.contains(&reason) && reason != UNHEARD
 }
 
+/// How long a terminal session's mod may go without reporting or asking before Fleet ends its row.
+/// A live mod asks for held messages every few seconds, so a day of neither is an agent gone
+/// without a `session.end`: killed, or its Mac restarted under it (armada-2ftn).
+pub const UNHEARD_FOR: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// How often Fleet looks for such rows. The first look is this long after Fleet starts, so every
+/// live mod has asked again by then.
+pub const UNHEARD_EVERY: Duration = Duration::from_secs(10 * 60);
+
+/// The end reason of a row Fleet ended for going unheard. Its slot is left held, as a crash's is,
+/// and a resume's `Started` makes the row live again.
+pub const UNHEARD: &str = "unheard";
+
 impl Fleet {
+    /// End each live terminal row whose mod has neither reported for [`UNHEARD_FOR`] nor is asking
+    /// now, as its own `ended` report would, so it stops reading as live (armada-2ftn).
+    pub async fn terminals_unheard_ended(&self) {
+        let now = self.now().epoch_millis().unwrap_or(0);
+        let search = store::SessionSearch { manifest_id: None, state: Some(SessionState::Live), text: None };
+        let Ok(live) = self.store().lock().await.find_sessions(&search) else {
+            return;
+        };
+        let unheard = i64::try_from(UNHEARD_FOR.as_millis()).unwrap_or(i64::MAX);
+        for one in live {
+            if one.origin != "terminal" || self.hosts().terminals().listening(&one.id) {
+                continue;
+            }
+            let seen = core_model::Timestamp::from_rfc3339(one.last_seen_at.as_str()).epoch_millis();
+            if !seen.is_some_and(|seen| now.saturating_sub(seen) >= unheard) {
+                continue;
+            }
+            let ended = ipc::SessionReport {
+                harness: one.harness.clone(),
+                session_id: ipc::SessionId::carried(&one.id),
+                fact: ipc::SessionFact::Ended { reason: UNHEARD.to_string() },
+            };
+            // One that will not end now is looked at again on the next round.
+            let _ = api::Sessions::report_session(self, ended).await;
+        }
+    }
+
     /// End session on a terminal session: the end is held for its mod, which
     /// runs `/exit` after any message held ahead of it. **Nothing ends here**:
     /// the row ends when the terminal reports it ended, and the slot is parked

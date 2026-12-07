@@ -65,6 +65,7 @@ pub fn keep_noticing(
         let mut reminders_read: Option<tokio::time::Instant> = None;
         let mut alive = tokio::time::Instant::now();
         let mut turns_looked = tokio::time::Instant::now();
+        let mut unheard_looked = tokio::time::Instant::now();
         loop {
             ticker.tick().await;
             if alive.elapsed() >= crate::session_host::stopping::BEAT {
@@ -101,6 +102,11 @@ pub fn keep_noticing(
             if turns_looked.elapsed() >= crate::build_turns::EVERY {
                 turns_looked = tokio::time::Instant::now();
                 fleet.builds_taken_in_turns().await;
+            }
+            // A terminal Job whose agent went without saying so: its row ends rather than reading live for ever.
+            if unheard_looked.elapsed() >= crate::session_host::ending::UNHEARD_EVERY {
+                unheard_looked = tokio::time::Instant::now();
+                fleet.terminals_unheard_ended().await;
             }
             // A native walk's build from its Job's commit: the next one started, a failure told.
             Box::pin(fleet.walk_builds_driven()).await;
