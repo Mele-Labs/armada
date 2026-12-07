@@ -1289,7 +1289,7 @@ impl Fleet {
             }
             // A new claim asks for its retro, written once its turn ends (`crate::done_claims`).
             if claimed {
-                store.keep_done_retro(&id, &now, ipc::ClaimRetro::Pending.word()).map_err(|why| self.ledger_fault(why))?;
+                store.keep_done_retro(&id, &now, ipc::ClaimRetro::Pending.word(), None).map_err(|why| self.ledger_fault(why))?;
             }
             // `finish_up`'s refusal above was no refusal of the claim: telling the agent when nothing is in flight
             // would start a turn and take the claim back.
@@ -1602,7 +1602,7 @@ impl Fleet {
                 }
                 // Delivered, so the item goes now: a failed send above leaves it standing.
                 if item.approves && by != Answerer::InHisPlace && picked.as_deref() == Some(APPROVE) {
-                    let approval = KeptApproval { item_id: item.id.clone(), text: item.text.clone(), at: self.clock().now().as_str().to_string() };
+                    let approval = KeptApproval { item_id: item.id.clone(), text: item.text.clone(), at: self.clock().now().as_str().to_string(), raised_at: Some(item.since.as_str().to_string()) };
                     let dropped = self.drop_approved(&id, &approval).await;
                     // His own Approve is kept as it was. A Job's is kept as an answer too, with its mark.
                     if dropped.is_ok() && by_job.is_some() {

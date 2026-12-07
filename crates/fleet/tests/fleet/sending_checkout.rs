@@ -105,3 +105,60 @@ async fn nothing_to_send_is_refused_in_the_reply() {
     assert_eq!(refused.error().code, "fleet.checkout_not_held");
     assert!(fleet.fake_vcs().checkouts_sent().is_empty());
 }
+
+fn open_from(branch: &str, number: u64, mine: bool) -> fleet::main_hub::OpenPulled {
+    let pull = adapter_traits::OpenPull {
+        number,
+        title: adapter_traits::FromOutside::verbatim("src/log.rs"),
+        branch: adapter_traits::FromOutside::verbatim(branch),
+        url: adapter_traits::FromOutside::verbatim("https://forge.invalid/pull/1"),
+        author: None,
+        ci: None,
+        head: None,
+        failing: Vec::new(),
+        auto_merge: true,
+        facts: Default::default(),
+    };
+    fleet::main_hub::OpenPulled { pull, owner: None, mine }
+}
+
+#[tokio::test]
+async fn after_a_restart_the_hold_finds_its_pull_request_on_the_forge_and_is_not_sent_again() {
+    let home = TempDir::new();
+    let (fleet, id, root) = holding_a_checkout(&home).await;
+    // Someone else's send, and one of his own: a Fleet that started again keeps no number.
+    fleet.sweeping().lock().await.pulls.insert(
+        root.clone(),
+        vec![open_from("armada/checkout-0badf00d", 4100, false), open_from("armada/checkout-1a2b3c4d", 4101, true)],
+    );
+
+    assert_eq!(
+        pull_request_on_the_hub(&fleet, &root).await,
+        Some(CheckoutPullRequest { number: 4101, auto_merge: true }),
+    );
+    let refused = Arc::clone(&fleet)
+        .checkout_to_pull_request(CheckoutToPullRequest { manifest_id: id })
+        .await
+        .unwrap_err();
+    assert_eq!(refused.error().code, "fleet.checkout_already_sent");
+    assert!(fleet.fake_vcs().checkouts_sent().is_empty());
+}
+
+#[tokio::test]
+async fn a_pull_request_closed_without_merging_leaves_the_hold_and_the_press_is_offered_again() {
+    let home = TempDir::new();
+    let (fleet, id, root) = holding_a_checkout(&home).await;
+    let sent = CheckoutPullRequest { number: 4101, auto_merge: true };
+    fleet.sweeping().lock().await.checkout_sent.insert(root.clone(), sent);
+    let served = fleet.repositories().serving(id.as_str()).expect("served");
+    let forge = &fleet.fake_vcs().main_ci;
+
+    forge.pulls_are(Some(vec![open_from("armada/checkout-1a2b3c4d", 4101, true).pull]));
+    assert!(fleet.notice_pulls(&served).await, "the listing answered");
+    assert_eq!(pull_request_on_the_hub(&fleet, &root).await, Some(sent), "open, it stays");
+
+    forge.pulls_are(Some(Vec::new()));
+    assert!(fleet.notice_pulls(&served).await, "the listing answered");
+    assert_eq!(pull_request_on_the_hub(&fleet, &root).await, None, "closed, it is gone");
+    Arc::clone(&fleet).checkout_to_pull_request(CheckoutToPullRequest { manifest_id: id }).await.expect("offered again");
+}

@@ -94,6 +94,41 @@ fn what_a_worktree_changed_is_its_commits_and_its_uncommitted_files_and_none_of_
     assert_eq!(changed_here(&one, &base), Ok(vec!["f.txt".into(), "new.txt".into()]));
 }
 
+/// `one` on `f.txt` of its own, then `main` moves on in `g.txt` and a new `m.txt`.
+fn one_wrote_f_and_main_moved_on() -> (TempRepo, PathBuf, String) {
+    let (repo, one, _two) = two_worktrees();
+    edit(&one, "f.txt", 5, "one");
+    repo.git(&["-C", &one.to_string_lossy(), "commit", "-qam", "one's f"]);
+    repo.commit_one("g.txt", "g, changed on the base\n", "change g");
+    repo.commit_one("m.txt", "m\n", "add m");
+    let base = repo.head_str();
+    (repo, one, base)
+}
+
+#[test]
+fn a_merge_of_the_base_staged_and_not_committed_leaves_the_bases_files_out_of_what_the_worktree_wrote() {
+    let (repo, one, base) = one_wrote_f_and_main_moved_on();
+    repo.git(&["-C", &one.to_string_lossy(), "merge", "-q", "--no-commit", "--no-ff", &base]);
+    assert_eq!(repo.git(&["-C", &one.to_string_lossy(), "rev-parse", "--verify", "MERGE_HEAD"]), base, "the merge is under way");
+    assert_eq!(changed_here(&one, &base), Ok(vec!["f.txt".into()]));
+}
+
+#[test]
+fn a_merge_of_the_base_committed_leaves_the_bases_files_out_of_what_the_worktree_wrote() {
+    let (repo, one, base) = one_wrote_f_and_main_moved_on();
+    repo.git(&["-C", &one.to_string_lossy(), "merge", "-q", "--no-ff", "-m", "merge main", &base]);
+    assert_eq!(changed_here(&one, &base), Ok(vec!["f.txt".into()]));
+}
+
+#[test]
+fn a_file_changed_on_top_of_a_staged_merge_of_the_base_is_still_the_worktrees_write() {
+    let (repo, one, base) = one_wrote_f_and_main_moved_on();
+    repo.git(&["-C", &one.to_string_lossy(), "merge", "-q", "--no-commit", "--no-ff", &base]);
+    std::fs::write(one.join("g.txt"), "g, then the worktree's own\n").expect("written");
+    std::fs::write(one.join("new.txt"), "new\n").expect("written");
+    assert_eq!(changed_here(&one, &base), Ok(vec!["f.txt".into(), "g.txt".into(), "new.txt".into()]));
+}
+
 #[test]
 fn a_base_that_changed_another_file_is_clean() {
     let (repo, one, _two) = two_worktrees();
@@ -215,4 +250,29 @@ fn a_commit_the_repository_does_not_hold_is_not_checked() {
     let missing = "0123456789abcdef0123456789abcdef01234567";
     assert!(between_commits(repo.root(), &one, missing).is_err());
     assert!(between_commits(repo.root(), &one, "--help").is_err());
+}
+
+/// What `panes.rs` looks like to the wire reader: an import list from the wire that lacks the name, a
+/// type of the bridge's own with that name, and a test module that globs the parent.
+const OWN_FILE_READ: &str = "use ipc::{CheckOutput, SessionRow};\n\
+\n\
+enum Of {\n    File { read: Option<FileRead> },\n}\n\
+\n\
+pub enum FileRead {\n    Text(String),\n    Refused(u8),\n}\n\
+\n\
+fn shown(read: Option<&FileRead>) -> bool {\n    matches!(read, Some(FileRead::Text(_)))\n}\n\
+\n\
+#[cfg(test)]\nmod tests {\n    use super::*;\n\n    fn a() -> FileRead { FileRead::Refused(1) }\n}\n";
+
+#[test]
+fn a_type_the_file_defines_is_no_read_of_the_wire_type_of_that_name_however_it_imports_the_rest() {
+    use crate::clash::named_in;
+    let repo = TempRepo::with_a_commit();
+    repo.commit_one("crates/bridge-native/src/panes.rs", OWN_FILE_READ, "its own FileRead");
+    let found = named_in(repo.root(), "FileRead", "ipc", &["crates/bridge-native"], 10).unwrap();
+    assert!(found.is_empty(), "the bridge's own FileRead is no read of ipc::FileRead: {found:?}");
+
+    repo.commit_one("crates/bridge-native/src/other.rs", "fn a(read: ipc::FileRead) {}\n", "a real read");
+    let found = named_in(repo.root(), "FileRead", "ipc", &["crates/bridge-native"], 10).unwrap();
+    assert_eq!(found, ["crates/bridge-native/src/other.rs:1"]);
 }

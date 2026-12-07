@@ -267,6 +267,56 @@ async fn a_branch_that_moved_after_it_was_offered_is_dropped_and_its_job_is_told
     assert_eq!(thread.iter().filter(|said| said.contains("moved to")).count(), 1);
 }
 
+/// Main moves on by one file, and the branch takes it in with a clean merge: the tip after the merge.
+fn main_moved_and_taken_in(rig: &Rig, branch: &str) -> String {
+    let moved = branch_with(rig, "armada/main-moves", &base(rig), "crates/x/main.rs", "m");
+    git(&root(rig), &["update-ref", "refs/remotes/origin/main", &moved]);
+    git(&root(rig), &["checkout", "-q", branch]);
+    git(&root(rig), &["merge", "-q", "--no-ff", "-m", "Merge origin/main", "origin/main"]);
+    git(&root(rig), &["rev-parse", "HEAD"])
+}
+
+#[tokio::test]
+async fn a_branch_that_only_took_main_in_since_it_was_offered_stays_offered_and_its_job_is_told_nothing() {
+    let rig = a_rig();
+    a_previewable_repository(&rig);
+    let (session, tip) = a_job_offering(&rig, "armada/one", "crates/x/one.rs", "1").await;
+    offer(&rig, &session, None, Some("Keeps one thing")).await.expect("offered");
+    checked(&rig).await;
+    let told = rig.thread_of(&session).await;
+    let merged = main_moved_and_taken_in(&rig, "armada/one");
+    assert_ne!(merged, tip);
+
+    rig.fleet.previews_watched().await;
+    checked(&rig).await;
+
+    let read = offers(&rig).await;
+    assert_eq!(states(&read), [("armada/one".to_string(), PreviewState::Ready)]);
+    assert_eq!(read.offers[0].tip, tip, "the offer is the commit he looked at");
+    assert_eq!(rig.thread_of(&session).await, told, "no ask to offer it again");
+}
+
+#[tokio::test]
+async fn a_branch_with_a_new_commit_after_it_took_main_in_is_still_dropped_and_told() {
+    let rig = a_rig();
+    a_previewable_repository(&rig);
+    let (session, _) = a_job_offering(&rig, "armada/one", "crates/x/one.rs", "1").await;
+    offer(&rig, &session, None, Some("Keeps one thing")).await.expect("offered");
+    checked(&rig).await;
+    main_moved_and_taken_in(&rig, "armada/one");
+    let moved = branch_with(&rig, "armada/one", "armada/one", "crates/x/more.rs", "2");
+
+    rig.fleet.previews_watched().await;
+    checked(&rig).await;
+
+    assert!(offers(&rig).await.offers.is_empty());
+    let thread = rig.thread_of(&session).await;
+    assert_eq!(
+        thread.last().map(String::as_str),
+        Some(format!("armada/one moved to {} since you offered it, so it is off the preview list. Offer it again with offer_preview.", &moved[..7]).as_str())
+    );
+}
+
 #[tokio::test]
 async fn an_offer_whose_tip_is_on_main_is_dropped_without_a_word() {
     let rig = a_rig();

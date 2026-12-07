@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapters::preview_check::{Broke, Compile, Compiler};
-use api::{HostedSessions, Refusal, Sessions};
+use api::{HostedSessions, Next, Refusal, Sessions};
 use ipc::{
     AnswerReadyToTry, AnswerSketch, ArtifactForm, Instant, JobThreadRead, ListTerminals, NoteVerdict, OfferApproved, OfferPreview, PreviewOffered, PreviewState, PreviewStep,
     ReadyAnswer, ReadyState, SessionId, ShowSketch, SketchHow, StopSessionRun, ThreadItem, ThreadReadyToTry, TryReadyToTry, TryStep, TryStepState,
@@ -65,6 +65,16 @@ async fn an_offered_job(rig: &Rig) -> (String, String) {
     (session, tip)
 }
 
+/// A Job holding the branch, with the plan of `planned_on_his_approve` recorded before its offer: a card raised
+/// before a gate opened closes none of it (armada-u25a).
+async fn a_planned_offered_job(rig: &Rig) -> (String, String) {
+    a_previewable_repository(rig);
+    let (session, tip) = a_job_offering(rig, BRANCH, "crates/x/one.rs", "1").await;
+    planned_on_his_approve(rig, &session).await;
+    offer(rig, offered(&session)).await.expect("offered");
+    (session, tip)
+}
+
 /// An instant `seconds` from Fleet's now.
 fn from_now(rig: &Rig, seconds: i64) -> Instant {
     let now = rig.fleet.now().epoch_millis().expect("a clock");
@@ -97,9 +107,8 @@ async fn an_offer_is_an_open_card_in_its_jobs_thread_at_the_offer() {
 #[tokio::test]
 async fn keep_on_the_build_closes_the_first_open_you_approved_gate_as_looks_good_does() {
     let rig = a_rig();
-    let (session, tip) = an_offered_job(&rig).await;
+    let (session, tip) = a_planned_offered_job(&rig).await;
     holding(&rig, &[(BRANCH, &tip)]);
-    planned_on_his_approve(&rig, &session).await;
     crate::building::kept_in(&rig.support(), &fleet::kept_builds::fleet_label(), &[BRANCH], &[]);
 
     rig.fleet.keep_fleet_build_now().await.expect("kept");
@@ -238,9 +247,8 @@ async fn looks_good_keeps_the_verdict_tells_the_job_to_land_and_answers_the_card
 #[tokio::test]
 async fn skip_answers_the_card_closes_the_first_you_approved_gate_and_tells_the_job_he_skipped_the_preview() {
     let rig = a_rig();
-    let (session, tip) = an_offered_job(&rig).await;
+    let (session, tip) = a_planned_offered_job(&rig).await;
     holding(&rig, &[(BRANCH, &tip)]);
-    planned_on_his_approve(&rig, &session).await;
 
     let answered = answer(&rig, &session, &tip, ReadyAnswer::Skip).await.expect("answered");
 
@@ -277,9 +285,8 @@ pub(super) async fn closed_gates(rig: &Rig, session: &str) -> Vec<Option<String>
 #[tokio::test]
 async fn looks_good_on_a_card_closes_the_first_open_you_approved_gate_once_and_the_next_card_the_next() {
     let rig = a_rig();
-    let (session, tip) = an_offered_job(&rig).await;
+    let (session, tip) = a_planned_offered_job(&rig).await;
     holding(&rig, &[(BRANCH, &tip)]);
-    planned_on_his_approve(&rig, &session).await;
     assert!(rig.fleet.gates_kept(&session).await.is_empty(), "nothing is approved yet");
 
     answer(&rig, &session, &tip, ReadyAnswer::LooksGood).await.expect("answered");
@@ -354,9 +361,8 @@ async fn an_offer_made_while_the_first_open_gate_is_not_a_preview_counts_for_no_
 #[tokio::test]
 async fn needs_rework_and_a_reminder_on_a_card_close_no_you_approved_gate() {
     let rig = a_rig();
-    let (session, tip) = an_offered_job(&rig).await;
+    let (session, tip) = a_planned_offered_job(&rig).await;
     holding(&rig, &[(BRANCH, &tip)]);
-    planned_on_his_approve(&rig, &session).await;
 
     answer(&rig, &session, &tip, ReadyAnswer::Remind { until: from_now(&rig, 3600) }).await.expect("later");
     answer(&rig, &session, &tip, ReadyAnswer::NeedsRework { words: "Move the card".into() }).await.expect("rework");
@@ -613,6 +619,39 @@ async fn a_card_whose_offer_left_the_list_is_withdrawn_by_fleet() {
 
     assert!(tries(&rig, &session).await.is_empty(), "the Job's row goes with the offer");
     assert_eq!(card(&rig, &session, &tip).await.state, ReadyState::Withdrawn);
+}
+
+/// armada-ck4v: a card the sweep withdraws, of a branch the preview build does not hold (its offer went when it
+/// merged), is told to the thread a client holds and leaves the record's Needs you. Read fresh it always was;
+/// pushed it was not, so Bridge kept the card open and its row's × did nothing.
+#[tokio::test]
+async fn a_card_the_sweep_withdraws_outside_the_build_is_told_to_its_thread_and_leaves_needs_you() {
+    let rig = a_rig();
+    let (session, tip) = an_offered_job(&rig).await;
+    let id = SessionId::carried(session.as_str());
+    Arc::clone(&rig.fleet).job_thread_served(JobThreadRead { session_id: id.clone(), before: None, limit: None, upto: None }).await.expect("the thread, held");
+    let mut watching = rig.fleet.events().subscribe();
+
+    // The offer leaves the list as a merge takes it: no news to the Job, and the build never held the branch.
+    rig.fleet.store().lock().await.remove_preview_offered(&session, BRANCH).unwrap();
+    rig.fleet.previews_watched().await;
+
+    let (mut told, mut published) = (None, None);
+    while let Ok(Some(Next::Send(delivered))) = tokio::time::timeout(Duration::from_secs(1), watching.next()).await {
+        match delivered.event {
+            ipc::Event::JobThreadTail(tail) if tail.session_id == id => {
+                told = tail.items.into_iter().find_map(|item| match item {
+                    ThreadItem::ReadyToTry(card) if card.tip == tip => Some(card.state),
+                    _ => None,
+                });
+            }
+            ipc::Event::SessionChanged(record) if record.id == id => published = Some(record.waiting_for),
+            _ => {}
+        }
+    }
+    assert_eq!(told, Some(ReadyState::Withdrawn), "the held thread is told the card is withdrawn");
+    let waiting = published.expect("the Job's record is published");
+    assert!(!waiting.iter().any(|one| one.source == ipc::WaitingSource::ReadyToTry), "no Ready to try row: {waiting:?}");
 }
 
 #[tokio::test]

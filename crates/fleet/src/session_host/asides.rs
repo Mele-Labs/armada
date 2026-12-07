@@ -27,6 +27,8 @@ const NO_SUCH_ASIDE: &str = "fleet.no_such_aside";
 const ASIDE_NOT_ANSWERED: &str = "fleet.aside_not_answered";
 /// An aside told twice. A 409.
 const ASIDE_TOLD: &str = "fleet.aside_told";
+/// A Job on a harness whose conversation Fleet cannot copy. A 422.
+const ASIDE_CANNOT_FORK: &str = "fleet.aside_cannot_fork";
 
 /// Turns the copy may take, its reads and its answer together.
 const TURNS: NonZeroU8 = NonZeroU8::new(8).expect("eight is not zero");
@@ -162,6 +164,12 @@ impl Fleet {
         }
         let quote = ask.quote.map(|text| text.trim().to_string()).filter(|text| !text.is_empty());
         let (session, hosting) = self.asided_job(&id).await?;
+        // A side question runs on a copy of the conversation, and only the agent CLI's can be copied (armada-tnxp).
+        let harness = self.harness_of(&hosting);
+        if harness != adapters::HostedHarness::AgentCli {
+            let why = format!("a side question runs on a copy of the Job's conversation, and Fleet cannot copy a {} Job's", harness.name());
+            return Err(self.hosted_refusal(ASIDE_CANNOT_FORK, &why));
+        }
         let at = self.latest_fork_point(&id).await?;
         let cut = self.fork_cut(&id, &at).await?;
         let directory = match self.unset_up_directory(&id, &hosting).await {

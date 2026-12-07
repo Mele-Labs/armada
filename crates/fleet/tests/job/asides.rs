@@ -8,11 +8,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapters::HeadlessAgent;
-use api::{Asides, Next, Refusal};
+use api::{Asides, HostedSessions, Next, Refusal};
 use ipc::{AskAside, Aside, AsideState, Event, SessionId, SessionRow, SessionVoice, TellAside};
 use store::{aside_state, KeptAside};
 
-use fleet_support::agent_starts::{rigged_fitted, Rig};
+use fleet_support::agent_starts::{line, rigged_fitted, Rig};
 use fleet_support::session_host::eventually;
 use fleet::test_support::tmp::TempDir;
 
@@ -289,6 +289,59 @@ async fn a_blank_question_an_unknown_job_and_a_job_with_no_finished_turn_are_ref
     assert_eq!(code(asked.ask(&quiet, QUESTION).await.expect_err("nothing to copy")), "fleet.fork_point_unwritten");
     assert!(asked.asides(&id).await.is_empty() && asked.asides(&quiet).await.is_empty());
     assert!(asked.logged("args").is_empty(), "no call was made");
+}
+
+/// A Job on Codex naming no model, with two turns of its own said and written, as `an_agent_that_has_spoken` has.
+async fn a_codex_job_that_has_spoken(rig: &Rig, model: Option<&str>) -> SessionId {
+    rig.stand_in.every_harness.store(true, std::sync::atomic::Ordering::SeqCst);
+    let start = ipc::StartSession {
+        harness: Some(adapters::HostedHarness::Codex.name().to_string()),
+        project: None,
+        manifest_id: rig.manifest.clone(),
+        title: Some("The agent".into()),
+        model: model.map(str::to_string),
+        effort: None,
+        // A Job in Plan mode writes nothing, so a harness leased before its start needs no free slot.
+        mode: Some(ipc::SessionMode::Plan),
+        root: None,
+        fork: None,
+        request: None,
+        after: None,
+        held: false,
+        project_rows: Vec::new(),
+        on_your_words: None,
+        workflow: None,
+    };
+    let id = rig.fleet.start_session(start).await.expect("started").id;
+    rig.send(&id, "go on").await;
+    rig.stand_in.init(0);
+    rig.stand_in.finishes(0, "Looking now.");
+    rig.send(&id, "and then").await;
+    rig.stand_in.finishes(0, "Fixed.");
+    rig.agent_rows(&id, 2).await;
+    rig.transcript(
+        &id,
+        &[line("user", "u0", "go on"), line("assistant", "a1", "Looking now."), line("user", "u1", "and then"), line("assistant", "a2", "Fixed.")],
+    );
+    id
+}
+
+#[tokio::test]
+async fn a_side_question_on_a_codex_job_is_refused_and_says_why() {
+    // The owner's ruling (armada-tnxp): a side question copies the Job's conversation, which only the agent CLI can.
+    for model in [None, Some("its-own-model")] {
+        let asked = rig();
+        let id = a_codex_job_that_has_spoken(&asked.rig, model).await;
+        let refused = asked.ask(&id, QUESTION).await.expect_err("a Codex Job's conversation cannot be copied");
+        let error = match refused {
+            Refusal::Unacceptable(error) => error,
+            other => panic!("refused as {other:?}"),
+        };
+        assert_eq!(error.code, "fleet.aside_cannot_fork", "for model {model:?}");
+        assert!(error.message.contains(adapters::HostedHarness::Codex.name()), "it says why, naming the harness: {}", error.message);
+        assert!(asked.asides(&id).await.is_empty(), "nothing was kept");
+        assert!(asked.logged("args").is_empty(), "no agent was asked");
+    }
 }
 
 /// An answered aside, as the store keeps it, for a side chat the test starts partway through.

@@ -70,8 +70,14 @@ pub(super) enum Standing {
 }
 
 impl Standing {
-    /// What the card is as Fleet sent it, or as he just answered it before Fleet's row says so.
+    /// What the card is as Fleet sent it, or as he just answered it before Fleet's row says so. A card Fleet
+    /// withdrew or replaced stays so whatever he pressed before: no press of his makes either, so it is newer.
     pub(super) fn of(card: &ThreadReadyToTry, pressed: Option<&Answer>) -> Self {
+        match card.state {
+            ReadyState::Withdrawn => return Standing::Withdrawn,
+            ReadyState::Replaced => return Standing::Replaced,
+            _ => {}
+        }
         match pressed {
             Some(Answer::Approved) => return Standing::Good,
             Some(Answer::Skipped) => return Standing::Skipped,
@@ -1681,7 +1687,7 @@ impl JobView {
 
     /// Try it and the steps under it: the one press that runs every step in order, then a row for each step with the kind it is,
     /// the exact line, and where it stands.
-    fn try_steps(&self, card: &ThreadReadyToTry, parts: &Parts, look: &Look, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn try_steps(&self, card: &ThreadReadyToTry, parts: &Parts, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = card.id.as_str();
         let away = self.try_elsewhere(cx);
         let again = failed_step(card).is_some();
@@ -1872,6 +1878,25 @@ impl JobView {
         Ok(())
     }
 
+    /// The Job takes its offer back, as Fleet does once the branch has merged and left the preview list: the build's card turns
+    /// Withdrawn whatever he pressed on it before, and its row leaves Needs you.
+    pub(super) fn mock_withdrawn(&mut self, cx: &mut Context<Self>) -> Result<(), String> {
+        let job = self.shown.clone().ok_or("no Job is shown")?;
+        let rows: Vec<String> = self.needs_of(&job, cx).into_iter().flat_map(|view| view.sections.iter().flat_map(|section| &section.rows)).filter(|row| row.source == ipc::WaitingSource::ReadyToTry).map(|row| row.id.clone()).collect();
+        let held = self.mock.get_mut(job.as_str()).ok_or("the shown Job holds no mock thread")?;
+        let at = held
+            .items
+            .iter()
+            .position(|item| matches!(item, ThreadItem::ReadyToTry(card) if matches!(card.state, ReadyState::Open | ReadyState::Later)))
+            .ok_or("the shown Job holds no build to withdraw")?;
+        let ThreadItem::ReadyToTry(card) = &mut held.items[at] else { return Ok(()) };
+        (card.state, card.later_until) = (ReadyState::Withdrawn, None);
+        self.put_away(&job, rows);
+        self.want_needs(&job, cx);
+        self.mock_try_moved(&job, at, cx);
+        Ok(())
+    }
+
     /// The card changed in the mock thread: it is drawn again, at the height its steps now make.
     fn mock_try_moved(&mut self, job: &SharedString, at: usize, cx: &mut Context<Self>) {
         if let Some(held) = self.mock.get_mut(job.as_str()) {
@@ -1888,6 +1913,7 @@ pub fn try_scene(name: &str, cx: &mut gpui::App) -> Result<(), String> {
     let view = JobView::live(cx).ok_or_else(|| "no Job view is drawn yet".to_string())?;
     match name {
         "try-fails" => view.update(cx, |view, cx| view.mock_try_fails("pnpm seed:declined exited 1: no database at localhost:5432", cx)),
+        "try-withdrawn" => view.update(cx, |view, cx| view.mock_withdrawn(cx)),
         other => Err(format!("no Ready to try scene named {other}")),
     }
 }
@@ -1986,6 +2012,15 @@ pub(super) mod tests {
         assert_eq!(Standing::of(&open, Some(&Answer::SentBack("More".into()))), Standing::Rework);
         assert_eq!(Standing::of(&open, Some(&Answer::Later("2026-11-16T09:00:00Z".into()))), Standing::Later);
         assert_eq!(Standing::of(&open, Some(&Answer::Skipped)), Standing::Skipped);
+    }
+
+    /// armada-ck4v: he put a build off, then Fleet withdrew it when its offer left the list. The press stayed in the
+    /// page, so the card kept asking and every act on it was refused as withdrawn.
+    #[test]
+    fn a_card_fleet_withdrew_or_replaced_stands_so_over_what_he_pressed_before() {
+        let later = Answer::Later("2026-12-06T07:01:29Z".into());
+        assert_eq!(Standing::of(&card(r#","state":"withdrawn""#), Some(&later)), Standing::Withdrawn);
+        assert_eq!(Standing::of(&card(r#","state":"replaced""#), Some(&later)), Standing::Replaced);
     }
 
     /// A build he skipped is one line like one he approved, and says Skipped where that says Looks good.

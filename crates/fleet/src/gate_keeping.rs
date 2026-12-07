@@ -41,6 +41,10 @@ pub struct Seen {
     /// and no other.
     pub group: Option<String>,
     pub at: String,
+    /// When what the fact is about was raised, where Fleet can tell: the card or item he approved, or the
+    /// newest walk of those he approved. **A fact about work raised before a group opened closes none of
+    /// its gate**, whenever he gave it (armada-u25a). Absent where the fact is about no such thing.
+    pub raised: Option<String>,
     /// One line, as a person reads it.
     pub fact: String,
     pub commit: Option<String>,
@@ -53,6 +57,8 @@ pub struct Started {
     pub name: String,
     /// When it started, as the parent's `started_to` row has it.
     pub since: String,
+    /// The plan group it was handed, by the `group` its `started_to` row carries.
+    pub group: Option<String>,
     /// When it merged or ended, whichever was first. Absent while it is live and unmerged.
     pub done_at: Option<String>,
 }
@@ -95,7 +101,7 @@ pub fn started_of(store: &Store, held: &[KeptAttachment]) -> Vec<Started> {
             }
         }
         if !started.iter().any(|one| one.name == name && one.since == link.since) {
-            started.push(Started { name, since: link.since.clone(), done_at });
+            started.push(Started { name, since: link.since.clone(), group: link.detail.get(crate::session_host::linking::GROUP).cloned(), done_at });
         }
     }
     started
@@ -103,40 +109,58 @@ pub fn started_of(store: &Store, held: &[KeptAttachment]) -> Vec<Started> {
 
 /// The fact that his Approve stands on every one of `shown`, the walks of one group or of no group: a
 /// window a newer one of its page replaced or one taken back waits on nothing, and his last Approve is it.
+/// With none approved there is no fact: a walk taken back was never looked at, so the gate waits for a new
+/// one, or for a plan recorded without it (armada-8t04).
 fn walk_fact(rows: &[SessionRow], dismissed: &[String], shown: &[&str], group: Option<&str>) -> Option<Seen> {
+    // A walk of no group is whichever plan group opens its gate next, so it counts for a group only when one
+    // of the walks was shown after the group opened. A walk shown for a group is tied to it already.
+    let raised = match group {
+        Some(_) => None,
+        None => rows
+            .iter()
+            .filter_map(|row| match row {
+                SessionRow::Window { url, at, .. } if shown.contains(&url.as_str()) => Some(at.as_str().to_string()),
+                _ => None,
+            })
+            .max(),
+    };
     let waiting = shown
         .iter()
         .any(|url| !replaced(rows, url) && !dismissed.contains(&format!("walk:{url}")) && walk_approval(rows, url).is_none());
     if waiting {
         return None;
     }
-    let Some((url, at)) = shown.iter().filter_map(|url| walk_approval(rows, url).map(|at| (*url, at))).max_by_key(|(_, at)| *at) else {
-        // Every walk shown was taken back or replaced and none approved: nothing is left to approve, so the
-        // gate closes at the newest of them rather than holding `all_done` for an Approve no one can give.
-        let (url, at) = shown
-            .iter()
-            .filter_map(|url| match rows.iter().rev().find(|row| matches!(row, SessionRow::Window { url: one, .. } if one == url)) {
-                Some(SessionRow::Window { at, .. }) => Some((*url, at)),
-                _ => None,
-            })
-            .max_by_key(|(_, at)| *at)?;
-        return Some(Seen {
-            gate: PlanGate::WalkApproved,
-            source: format!("walk:{}", at.as_str()),
-            group: group.map(str::to_string),
-            at: at.as_str().to_string(),
-            fact: format!("The walk of {url} was taken back, so nothing is left to approve"),
-            commit: None,
-        });
-    };
+    let (url, at) = shown.iter().filter_map(|url| walk_approval(rows, url).map(|at| (*url, at))).max_by_key(|(_, at)| *at)?;
     Some(Seen {
         gate: PlanGate::WalkApproved,
         source: format!("walk:{}", at.as_str()),
         group: group.map(str::to_string),
         at: at.as_str().to_string(),
+        raised,
         fact: format!("You approved the walk of {url}"),
         commit: None,
     })
+}
+
+/// When the group's gate opened, which it keeps through every later version that leaves the gate be. One kept
+/// before that time was written falls back on the version that added it; one older still reads none.
+pub fn group_opened<'a>(plan: &'a KeptPlan, group: &'a store::KeptPlanGroup) -> Option<&'a str> {
+    group.added_at.as_deref().or_else(|| {
+        plan.changes.as_ref().is_some_and(|changes| changes.iter().any(|one| one.kind == "added" && one.id == group.id)).then_some(plan.recorded_at.as_str())
+    })
+}
+
+/// When the walk at `url` was first shown to the Job's window, as a gate reads when what he approved was raised.
+pub fn walk_shown_at(store: &Store, id: &str, url: &str) -> Option<String> {
+    store
+        .session_rows(id)
+        .ok()?
+        .iter()
+        .filter_map(|body| ipc::decode::<SessionRow>("a job row", body.as_bytes()).ok())
+        .find_map(|row| match row {
+            SessionRow::Window { url: shown, at, .. } if shown == url => Some(at.as_str().to_string()),
+            _ => None,
+        })
 }
 
 /// When the plan was first recorded: what a gate's fact must come after to count.
@@ -182,6 +206,7 @@ pub fn facts_seen(
             source: format!("plan:v{}", plan.asked_version),
             group: None,
             at: at.clone(),
+            raised: None,
             fact: format!("You approved plan v{}", plan.asked_version),
             commit: None,
         });
@@ -218,6 +243,7 @@ pub fn facts_seen(
                     source: format!("sketch:{id}"),
                     group: None,
                     at: at.as_str().to_string(),
+                    raised: None,
                     fact: format!("You approved the sketch {title}"),
                     commit: None,
                 });
@@ -235,6 +261,7 @@ pub fn facts_seen(
                     source: format!("document:{}@{revision}", one.target),
                     group: None,
                     at,
+                    raised: None,
                     fact: format!("You approved {title}, revision {revision}"),
                     commit: None,
                 });
@@ -249,20 +276,30 @@ pub fn facts_seen(
             source: format!("approval:{}@{}", one.item_id, one.at),
             group: None,
             at: one.at.clone(),
+            raised: one.raised_at.clone(),
             fact: format!("You approved \"{}\"", one.text),
             commit: None,
         });
     }
-    // The Jobs started once the plan was recorded: when every one is done, the last to finish is the fact.
-    let started: Vec<&Started> = started.iter().filter(|one| one.since.as_str() >= since.as_str()).collect();
-    if let Some(at) = last_done(&started) {
-        let mut names: Vec<&str> = started.iter().map(|one| one.name.as_str()).collect();
-        names.sort_unstable();
-        let fact = match names.join(", ") {
-            named if named.len() <= 80 => format!("Every Job it started has ended: {named}"),
-            _ => "Every Job it started has ended".to_string(),
-        };
-        seen.push(Seen { gate: PlanGate::JobsEnded, source: format!("jobs:{}@{at}", started.len()), group: None, at: at.to_string(), fact, commit: None });
+    // The Jobs a group's `jobs_ended` gate reads: those started after the group opened, for it or, where the
+    // group is not handed to a Job of its own, for none. **One handed to another group is that group's**, and a
+    // group with no Job started has nothing that ended: the last of its Jobs to finish is the fact.
+    for group in plan.groups.iter().filter(|group| group.gate.as_deref() == Some(PlanGate::JobsEnded.word())) {
+        let opened = group_opened(plan, group).unwrap_or(&since).max(since.as_str());
+        let mine: Vec<&Started> = started
+            .iter()
+            .filter(|one| one.since.as_str() >= opened && one.group.as_deref().map_or(!group.own_job, |handed| handed == group.id))
+            .collect();
+        if let Some(at) = last_done(&mine) {
+            let mut names: Vec<&str> = mine.iter().map(|one| one.name.as_str()).collect();
+            names.sort_unstable();
+            let fact = match names.join(", ") {
+                named if named.len() <= 80 => format!("Every Job it started has ended: {named}"),
+                _ => "Every Job it started has ended".to_string(),
+            };
+            let source = format!("jobs:{}:{}@{at}", group.id, mine.len());
+            seen.push(Seen { gate: PlanGate::JobsEnded, source, group: Some(group.id.clone()), at: at.to_string(), raised: None, fact, commit: None });
+        }
     }
     seen
 }
@@ -314,6 +351,14 @@ pub fn closing(plan: &KeptPlan, kept: &[KeptGate], seen: &[Seen]) -> Vec<KeptGat
             }
             continue;
         }
+        // The Jobs of one group ended: that group's gate, and no other.
+        if let (PlanGate::JobsEnded, Some(group)) = (fact.gate, &fact.group) {
+            let named = plan.groups.iter().any(|one| one.id == *group && one.gate.as_deref() == Some(word));
+            if named && !is_closed(&closed, group, word) {
+                closed.push(row(&closed, group));
+            }
+            continue;
+        }
         // A merge tied to a group closes that group's gate; one tied to none closes nothing. One pull
         // request may land several groups, so a merge is kept once per group, not once per source.
         if fact.gate == PlanGate::Merged {
@@ -327,13 +372,14 @@ pub fn closing(plan: &KeptPlan, kept: &[KeptGate], seen: &[Seen]) -> Vec<KeptGat
         if kept.iter().chain(&closed).any(|one| one.gate == word && one.source == fact.source) {
             continue;
         }
-        // **A fact from before this version closes no group the version added**: that gate was not open when
-        // it was given, so an old Keep never closes a new preview group (bug armada-4oty).
-        let added_since = |group: &str| {
-            fact.at.as_str() < plan.recorded_at.as_str()
-                && plan.changes.as_ref().is_some_and(|changes| changes.iter().any(|one| one.kind == "added" && one.id == group))
+        // **A fact from before a group's gate opened closes none of it**: that gate was not open when the fact
+        // was given, so an old Keep never closes a new preview group (armada-4oty), nor an old walk of no group a
+        // walk group (armada-apxf). **Nor does one about work raised before it opened** (armada-u25a): his Looks
+        // good on a card the Job raised earlier is about that card, however late he gave it.
+        let added_since = |group: &store::KeptPlanGroup| {
+            group_opened(plan, group).is_some_and(|opened| fact.at.as_str() < opened || fact.raised.as_deref().is_some_and(|raised| raised < opened))
         };
-        if let Some(group) = gated.into_iter().find(|group| !is_closed(&closed, &group.id, word) && !added_since(&group.id)) {
+        if let Some(group) = gated.into_iter().find(|group| !is_closed(&closed, &group.id, word) && !added_since(group)) {
             closed.push(row(&closed, &group.id));
         }
     }

@@ -1186,6 +1186,18 @@ Bridge's half is `"withdrawn"` in `DraftHow` in `classic-final:packages/protocol
 **Skew.** As above.
 **The event stream.** No new event: either way of withdrawing publishes `session.changed`, as an answer does. The open risk below is neither better nor worse.
 
+## A quiz round withdrawn: `withdraw_quiz`
+
+`docs/concepts/quiz.md`.
+**One operation**: a new route and its body; no event kind, no enum value and no field on an existing type. The protocol ID moves with `crates/ipc/src`, the operation file and the route table.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `withdraw_quiz` (`POST /sessions/withdraw_quiz`, `agent_access = "Yes"`) | An agent writes | `WithdrawQuiz` `{ round, session_id? }`, `round` the id `quiz` answered with or the item's `quiz:<round>`; answers the `SessionRecord`, or through the door a receipt `{ session_id, withdrawn }`. 422 `fleet.quiz_withdraw_not_open` for another job's round, one answered, dismissed or withdrawn, or an unknown id, with nothing written |
+
+**Skew.** As above.
+**The event stream.** No new event: it publishes `session.changed`, as an answer does.
+
 ## A Job an agent started waits in its parent's Needs you: `held_child`, `queued` and `started`
 
 Since 28 Oct 2026. `docs/concepts/session.md`, *A Job an agent started*.
@@ -2684,7 +2696,7 @@ The protocol ID moves with `crates/ipc/src`, and there is no number to take.
 
 | Where | Side | Carries |
 | --- | --- | --- |
-| Notice `check_bay` (thread rows, `set_notice_mute`) | Fleet writes, Bridge and Pocket read | `Check bay passed at <sha>, <time> after the push.`, or `Check bay failed at <sha>, <time> after the push:` with one line `- <path>:<line>: <message>` for each error, ten at most and the rest counted, or the last lines of a command that named no error with a file and line |
+| Notice `check_bay` (thread rows, `set_notice_mute`) | Fleet writes, Bridge and Pocket read | `Check bay passed at <sha> on <branch>, <time> after the push.`, or `Check bay failed at <sha> on <branch>, <time> after the push:` with one line `- <path>:<line>: <message>` for each error, ten at most and the rest counted, or the last lines of a command that named no error with a file and line; ` on <branch>` is left out where the push named no branch |
 
 **Why.**
 While `features.checkBay` is on, a Job builds nothing in its own slot, so the bay's verdict is how it learns whether its commit compiles.
@@ -2795,3 +2807,56 @@ The owner had no way to make a message sent mid-turn land at once, as Esc then t
 
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+
+## Whose an event is, for a scoped count: `get_events_since?manifest_id=`, and the door naming no Manifest
+
+Since 6 Dec 2026.
+`crates/ipc/src/event.rs`, `crates/api/src/stream.rs`, `crates/fleet/src/scoping.rs`.
+**One type and one refusal**: `EventReach` (`Machine`, `Manifest`, `Unsaid`), read by `Event::reach`, and 422 `fleet.unacceptable_proposal` for a door call that names no Manifest.
+The protocol ID moves with `crates/ipc/src`, and there is no number to take.
+
+A count scoped to one repository keeps the events about its Manifest and the machine's, and leaves out the rest.
+**A kind is the machine's only where `Event::reach` declares it**, so a kind added later is left out of a scoped count until its body names a Manifest or it is declared.
+A body names its Manifest at its top level as `manifest_id`, or inside the one record it carries whole.
+A kind whose `manifest_id` is optional is left out where it is absent.
+
+| Reach | Kinds |
+| --- | --- |
+| Its Manifest, at the top level | `server.starting`, `server.serving`, `server.exited`, `app_run.changed`, `studio.changed`, `studio.deleted`, `studio.job_acted`, `operator.words_sent`, `session.changed`, `autopilot.changed`, `keep_drafts.changed`, `act.failed` |
+| Its Manifest, inside the record | `review_run.changed` (`run`), `review_walk.changed` (`walk`), `timeline.appended` (`event`) |
+| The machine's, counted for every repository | `mods.changed`, `settings.changed`, `vitals.changed`, `plan_usage.changed`, `model_downshift.changed`, `kit.changed`, `home_layout.changed`, `agent_sign_in.changed`, `harness_setup.changed` |
+| Every repository's, whole | `repositories.changed`, `merge_lines.changed`, `merge_line_view.changed`, `write_clashes.changed`, `preview_offers.changed`, `build_notes.changed`, `calls.changed`, `autopilot.decisions_changed`, `projects.changed`, `queued.changed`, `bug_reports.changed`, `fleet_asks.changed` |
+| One Job's, named by `session_id` alone | `session.aside`, `session.story`, `session.row`, `session.subagent`, `session.removed`, `session.for_you`, `job_map.changed`, `graphs.changed`, `terminal.opened`, `terminal.exited`, `terminal.shown`, `browser.request`, `browser.ask_answered`, `watches.changed`, `job_lifecycles.changed`, `job_thread.tail`, `job_thread.changed`, `note.claimed` |
+| A repository's, named by a path or a project | `manifest.reread` (`path`), `checkout_run.finished`, `review_lists.changed` (`project`), `librarian.step` (`project`) |
+
+The last three rows are left out of every scoped count. A count without `manifest_id`, which is Bridge's, counts every kind.
+
+The door refuses a handshake or a call that names no Manifest, where it had answered inside the first repository served.
+The refusal says the door was called without `?manifest_id=`, names the Manifests served, and points a root with no `armada.yml` at `?without_manifest=true`.
+`ping` and `tools/list` are answered as before.
+
+**Why.**
+A session counted another repository's activity in its own window, and a client that named no Manifest was quietly given the first repository's answers.
+`armada-1026`.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+`armada mcp` names its Manifest on every call, so no shipped client is refused.
+
+## Keys a Manifest holds that Fleet does not read: `ManifestReading.ignored`
+
+Since 6 Dec 2026.
+`crates/ipc/src/reading.rs`, `crates/ipc/operations/get_manifest_reading.toml`, `crates/config/src/live.rs`, `crates/armada/src/watching.rs`.
+**One optional field on an existing type**: `ManifestReading.ignored`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `ManifestReading.ignored` (`get_manifest_reading`, `manifest.reread`) | Fleet writes, Bridge and Jobs read | The top-level keys of `armada.yml` this build does not read, as the file spells them. The rest of the file is adopted. Absent where there are none, and on a refused read |
+
+**Why.**
+An unknown key was said only on the daemon's console, which nobody reading the Manifest's state through Fleet sees (armada-ei7y).
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+An older reader ignores `ignored`.

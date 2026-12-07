@@ -141,4 +141,30 @@ impl Fleet {
             tokio::task::spawn_blocking(move || adapters::leasing::end_pids(&pids, GRACE));
         }
     }
+
+    /// End the servers the session started in the slots it gave back: a process of its own that
+    /// listens on a port and works inside one of `slots`. **A server run from a plain shell line has
+    /// no `start_server` record**, so it kept its port and its file watcher in the slot the next
+    /// holder took (armada-2340). A process with no port, such as the shell running the call that
+    /// gave the slot back, is left. Blocking: it runs `ps` and `lsof`.
+    pub fn servers_ended_in(&self, id: &str, slots: &[String]) {
+        if slots.is_empty() {
+            return;
+        }
+        let under: Vec<std::path::PathBuf> =
+            slots.iter().map(|slot| std::fs::canonicalize(slot).unwrap_or_else(|_| slot.into())).collect();
+        let pids: Vec<u32> = self
+            .processes_of(id, slots)
+            .into_iter()
+            .filter(|one| one.port.is_some())
+            .filter(|one| {
+                adapters::leasing::working_directory(one.pid)
+                    .is_some_and(|cwd| under.iter().any(|slot| cwd.starts_with(slot)))
+            })
+            .map(|one| one.pid)
+            .collect();
+        if !pids.is_empty() {
+            adapters::leasing::end_pids(&pids, GRACE);
+        }
+    }
 }

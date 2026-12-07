@@ -5,13 +5,15 @@
 //! level with its words. The words are edited where they are drawn, with no field and no Edit: a press puts the caret at a
 //! character, typing goes in there, ⌘B makes words bold, ↩ splits a paragraph, adds a list item or, on an empty one,
 //! splits the list round a new paragraph, Tab goes to the next cell and ⌘Z takes an edit back. Ask for changes sends each edit as a Change to note on the words it replaces. The release note,
-//! written as blocks, waits in the thread, where its card opens the text it replaces. The mock is
+//! written as blocks, waits in the thread, where its card opens the text it replaces. A comment sent back with no words has no
+//! quote bar. The mock is
 //! `blocks-draft-threads.json`.
 use super::{press_on, step, Step, Verb};
 
 const JOB: &str = "Describe the block drafts change";
 const CARD: &str = "Draft: Pull request description";
 const NOTE: &str = "Draft: Release note for 0.43";
+const NO_WORDS: &str = "Draft: Comment on #4343";
 const READER: &str = "Reader: Pull request description";
 const WORDS: &str = "Draft words: Pull request description";
 const PROSE: &str = "Drafts made with propose_draft are block documents. Bridge d\u{2026}";
@@ -23,6 +25,7 @@ const BETWEEN: &str = "Between the two lists";
 
 pub static STEPS: &[Step] = &[
     press_on("A Job that put a pull request description to him: it stands on the Needs you card", "row", JOB, "article", CARD),
+    step("A draft he sent back with Ask for changes and no words of his own stands Sent back, with no quote bar beside it", Verb::Absent("group", "Your words"), "article", NO_WORDS),
     step("The ask names the pull request it describes, its number in the open hue", Verb::Look, "heading", "Approve this description for #4343"),
     step("Under it the pull request's row, as the right panel draws it: its Checks passed and its branch", Verb::Look, "button", "Pull request #4343 Draw drafts as markdown blocks"),
     step("The proposed description, with an amber chip: it replaces the description the pull request has now", Verb::Look, "status", "Replaces the current description"),

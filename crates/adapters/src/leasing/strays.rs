@@ -122,6 +122,11 @@ pub fn served_from(port: u16) -> Option<PathBuf> {
         .output()
         .ok()?;
     let pid = String::from_utf8_lossy(&said.stdout).lines().find_map(|line| line.strip_prefix('p')?.parse::<u32>().ok())?;
+    working_directory(pid)
+}
+
+/// The working directory of `pid`. `None` where it is gone or `lsof` will not say.
+pub fn working_directory(pid: u32) -> Option<PathBuf> {
     let said = Command::new("lsof")
         .args(["-b", "-w", "-a", "-p", &pid.to_string(), "-d", "cwd", "-Fpcn"])
         .output()

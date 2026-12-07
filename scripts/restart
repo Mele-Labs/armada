@@ -621,10 +621,18 @@ mac_dir="$src/crates/armada-mac"
 mac_binary="$mac_dir/target/release/armada-mac"
 mac_stamp="$mac_dir/target/release/.armada-restart-stamp"
 mac_pending="$mac_stamp.pending"
-# Where it runs from: a copy, so the next build in the preview never writes over the running binary.
-mac_running="$support/armada-mac/armada-mac"
+# Where it runs from: `Armada.app`, made from the build by `scripts/mac-app`, so the next build in the preview
+# never writes over the running binary and the Dock shows a name and an icon. It is named Armada like the native
+# Bridge, so it is found by its bundle id, never by its process name. `mac_bare` is the copy of the binary an
+# earlier restart ran, which has no bundle.
+mac_app="$support/armada-mac/Armada.app"
+mac_id="dev.armada.mac"
+mac_bare="$support/armada-mac/armada-mac"
 mac_log="$home/Library/Logs/Armada/armada-mac.log"
 mac_present() { [[ -f "$mac_dir/Cargo.toml" ]]; }
+# Whether Launch Services has it running. Asked of `lsappinfo`, which answers nothing for an id it does not know,
+# where `osascript` would put a "Where is dev.armada.mac?" dialog on his screen.
+mac_is_running() { [[ -n "$(lsappinfo find "bundleid=$mac_id" 2>/dev/null)" ]]; }
 mac_stale() {
   if [[ ! -f "$mac_binary" || ! -f "$mac_stamp" ]]; then
     mac_why="no build stamp there"
@@ -697,7 +705,7 @@ if $dry_run; then
     else
       echo "would not build Armada, the new Mac app — unchanged since its last build in $src"
     fi
-    echo "would quit a running armada-mac, copy $mac_binary to $mac_running and open it beside the native Bridge, its output to $mac_log"
+    echo "would quit Armada, the new Mac app, if $mac_id is running, make $mac_app from $mac_binary (scripts/mac-app — its binary named Armada, an Info.plist naming it Armada under $mac_id, the brand icon, signed by scripts/signing-identity) and open it beside the native Bridge, its output to $mac_log"
   fi
   if [[ "$(ipc_built_protocol)" != "" && "$(ipc_built_protocol)" != "$(tree_protocol)" ]]; then
     echo "would touch $src/crates/ipc/build.rs — ipc was last built at protocol $(ipc_built_protocol) and the wire files hash to $(tree_protocol)"
@@ -979,6 +987,10 @@ plistlib.dump(
         # from Bridge waits behind agents' builds. Agents and their Checks clamp
         # themselves: docs/concepts/manifest.md, At what priority a Check runs.
         "ProcessType": "Interactive",
+        # launchd's own soft limit is 256 open files, and every Check, build and
+        # sccache server Fleet starts inherits it: a cold build ran out
+        # (armada-mwkl). 10240 is macOS's OPEN_MAX, which every Mac accepts.
+        "SoftResourceLimits": {"NumberOfFiles": 10240},
         "StandardOutPath": f"{home}/Library/Logs/Armada/{label}.log",
         "StandardErrorPath": f"{home}/Library/Logs/Armada/{label}.log",
         "EnvironmentVariables": {"HOME": home, "PATH": path_env},
@@ -1129,26 +1141,35 @@ PY
 fi
 
 # **Armada, the new Mac app, opens beside the native Bridge on every restart**, after a running one
-# is quit, so he tries the build just made. It runs from a copy and is this script's child no
-# longer once the script ends (it already runs detached). Nothing here stops the restart.
+# is quit by its bundle id, so he tries the build just made. It runs from its own `Armada.app`, which
+# Launch Services starts, so it is no child of this script. Nothing here stops the restart.
 mac_opened=false
 if $mac_built; then
-  if pgrep -x armada-mac >/dev/null 2>&1; then
+  if mac_is_running; then
     say "Quitting the running Armada, the new Mac app"
-    pkill -x armada-mac || true
+    osascript -e "tell application id \"$mac_id\" to quit" >/dev/null 2>&1 || true
     for _ in $(seq 20); do
-      pgrep -x armada-mac >/dev/null 2>&1 || break
+      mac_is_running || break
       sleep 0.25
     done
   fi
-  mkdir -p "$(dirname "$mac_running")" "$(dirname "$mac_log")"
-  if cp -f "$mac_binary" "$mac_running.copying" && mv -f "$mac_running.copying" "$mac_running"; then
-    say "Opening Armada, the new Mac app, from $mac_running"
-    nohup "$mac_running" >>"$mac_log" 2>&1 </dev/null &
-    disown
-    mac_opened=true
+  # A bare binary from before it was a bundle: one more quit by its name, which no bundle shares, and its copy goes.
+  if [[ -f "$mac_bare" ]]; then
+    pkill -x armada-mac || true
+    rm -f "$mac_bare"
+  fi
+  mkdir -p "$(dirname "$mac_app")" "$(dirname "$mac_log")"
+  if mac_is_running; then
+    echo "restart: warning: Armada, the new Mac app, did not quit, so $mac_app was not replaced or opened" >&2
+  elif "$root/scripts/mac-app" "$mac_binary" "$(dirname "$mac_app")" >/dev/null; then
+    say "Opening Armada, the new Mac app, from $mac_app"
+    if open --stdout "$mac_log" --stderr "$mac_log" "$mac_app"; then
+      mac_opened=true
+    else
+      echo "restart: warning: Armada, the new Mac app, could not be opened from $mac_app" >&2
+    fi
   else
-    echo "restart: warning: Armada, the new Mac app, could not be copied to $mac_running, so it was not opened" >&2
+    echo "restart: warning: Armada, the new Mac app, could not be made into $mac_app, so it was not opened" >&2
   fi
 fi
 

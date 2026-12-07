@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
-use ipc::{Cursor, Delivered, Event, EventTally, EventsSince};
+use ipc::{Cursor, Delivered, Event, EventReach, EventTally, EventsSince};
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 
@@ -61,30 +61,32 @@ pub const TALLY_EVERY: Duration = Duration::from_secs(60);
 /// **Names and positions, never events.** Holding the events would be a second
 /// unbounded copy of the stream behind the bounded one.
 struct Tallies {
-    seen: VecDeque<(u64, String, About)>,
+    seen: VecDeque<(u64, String, EventReach)>,
 }
 
-/// The Manifest an event names, where it names one.
-type About = Option<String>;
-
 /// Which events one repository's caller is counted: those about its Manifest,
-/// and those naming none, which are the machine's.
+/// and the machine's. **Another repository's, and one whose body cannot say
+/// whose, are left out.** `docs/practices/protocol.md`, *Whose an event is*.
 pub struct Within<'a> {
     pub manifest_id: &'a str,
 }
 
 impl Within<'_> {
-    fn keeps(&self, manifest: &About) -> bool {
-        manifest.as_deref().is_none_or(|manifest| manifest == self.manifest_id)
+    fn keeps(&self, reach: &EventReach) -> bool {
+        match reach {
+            EventReach::Machine => true,
+            EventReach::Manifest(manifest) => manifest == self.manifest_id,
+            EventReach::Unsaid => false,
+        }
     }
 }
 
 impl Tallies {
-    fn note(&mut self, at: u64, kind: String, about: About) {
+    fn note(&mut self, at: u64, kind: String, reach: EventReach) {
         if self.seen.len() == TALLIED {
             self.seen.pop_front();
         }
-        self.seen.push_back((at, kind, about));
+        self.seen.push_back((at, kind, reach));
     }
 
     /// Counts by kind since `from`, and how many were dropped before they
@@ -92,11 +94,11 @@ impl Tallies {
     fn since(&self, from: u64, upto: u64, within: Option<&Within>) -> EventsSince {
         let oldest = self.seen.front().map(|(at, ..)| *at).unwrap_or(upto);
         let mut counts: BTreeMap<&str, u64> = BTreeMap::new();
-        let kept = |about: &About| within.is_none_or(|within| within.keeps(about));
+        let kept = |reach: &EventReach| within.is_none_or(|within| within.keeps(reach));
         for (_, kind, _) in self
             .seen
             .iter()
-            .filter(|(at, _, about)| *at >= from && kept(about))
+            .filter(|(at, _, reach)| *at >= from && kept(reach))
         {
             *counts.entry(kind.as_str()).or_default() += 1;
         }
@@ -273,7 +275,7 @@ impl Broadcaster {
         // reads a window that is behind rather than one missing a row it was
         // told about.
         if let Ok(mut tallies) = self.tallies.lock() {
-            tallies.note(cursor.position(), event.kind(), event.about());
+            tallies.note(cursor.position(), event.kind(), event.reach());
         }
         if let Ok(taps) = self.taps.read() {
             for tap in taps.iter() {
@@ -289,7 +291,7 @@ impl Broadcaster {
     pub fn relay(&self, event: Event) -> Cursor {
         let cursor = Cursor::at(self.next.fetch_add(1, Ordering::SeqCst));
         if let Ok(mut tallies) = self.tallies.lock() {
-            tallies.note(cursor.position(), event.kind(), event.about());
+            tallies.note(cursor.position(), event.kind(), event.reach());
         }
         let _ = self.outbound.send(Delivered { cursor, event });
         cursor

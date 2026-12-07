@@ -13,7 +13,8 @@ pub trait Asides: Send + Sync + 'static {
     /// `ask_aside` — one read-only turn on a thrown-away copy of the Job's conversation. **Answers at once**, with
     /// the aside `asking`; the turn runs in a task and its answer arrives on `session.aside`.
     /// [`Refusal::NotFound`] (`fleet.no_such_session`) for no Job Fleet hosts, [`Refusal::Unacceptable`]
-    /// (`fleet.aside_blank`) for a blank question, (`fleet.fork_point_unwritten`) for a Job with no finished turn.
+    /// (`fleet.aside_blank`) for a blank question, (`fleet.fork_point_unwritten`) for a Job with no finished turn,
+    /// (`fleet.aside_cannot_fork`) for a Job on a harness whose conversation cannot be copied.
     fn ask_aside(self: std::sync::Arc<Self>, ask: AskAside) -> impl Future<Output = Result<Aside, Refusal>> + Send;
 
     /// `list_asides` — the Job's asides, oldest first. [`Refusal::NotFound`] (`fleet.no_such_session`).

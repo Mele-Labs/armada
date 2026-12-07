@@ -93,6 +93,7 @@ pub use codex_ask::CodexAsk;
 mod codex_turns;
 pub use codex_turns::{render_codex, render_codex_through, run_turns, CODEX_HARNESS, CODEX_HARNESS_NAME, CODEX_ON_PATH, CODEX_TURNS};
 /// Codex installed and signed in, to its account or through a proxy.
+mod codex_model_list;
 mod codex_setup;
 pub use codex_setup::{
     ask_proxy_models, codex_on, codex_sign_in_args, codex_signed_in_args, no_codex_installer, proxy_key_into, CodexInstaller,
@@ -123,6 +124,7 @@ mod landing;
 pub mod language_model;
 /// The pool of warm worktrees a repository leases out, shared by agents.
 pub mod leasing;
+mod mac_build;
 pub mod machine_vitals;
 mod main_ci;
 mod manifest_edit;

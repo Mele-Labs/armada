@@ -8,7 +8,7 @@ use api::{HostedSessions, Sessions};
 use ipc::{AllDone, AnswerWaiting, AttachmentReport, ClaimRetro, OpenFactKind, SessionFact, SessionId, SessionRecord, SessionReport, WaitingSource};
 
 use fleet::done_claims::{NO, YES};
-use fleet_support::session_host::{eventually, rig_placing, Rig};
+use fleet_support::session_host::{eventually, rig_fitted, rig_placing, Rig};
 
 /// The start of what the agent is asked before its retro is written.
 const RETRO_ASKED: &str = "What got in your way since";
@@ -95,6 +95,29 @@ async fn a_done_claim_asks_for_a_retro_and_the_agent_asked_for_it_leaves_the_cla
     let settled = retro(&rig, &id).await;
     assert!(matches!(settled, Some(ClaimRetro::Written | ClaimRetro::Failed)), "{settled:?}");
     assert!(read(&rig, &id).await.done_since.is_some(), "asking the agent took nothing back");
+}
+
+/// A retro that is not kept says why on the claim, so his card can: here an answer cut off before its object closes.
+/// A second object after the first no longer fails one, since its first is read (armada-n4vn).
+#[tokio::test]
+async fn a_claims_retro_that_fails_keeps_fleets_words_for_why() {
+    let judge = Arc::new(testkit::FakeJudge::saying("{\"items\":[{\"title\":\"A stale"));
+    let rig = rig_fitted(move |fittings| fittings.judge = judge);
+    let id = rig.start().await;
+    worked(&rig, &id).await;
+    claimed(&rig, &id).await;
+    let writing = {
+        let (fleet, id) = (Arc::clone(&rig.fleet), id.as_str().to_string());
+        tokio::spawn(async move { fleet.claim_retro_written(&id).await })
+    };
+    eventually(|| async { sent(&rig, &id, RETRO_ASKED) }).await;
+    rig.stand_in.finishes(0, "nothing");
+    writing.await.expect("settled");
+
+    let claim = fleet_support::done_claims::claim(&rig.fleet, &id).await.expect("the claim stands");
+    assert_eq!(claim.retro, Some(ClaimRetro::Failed));
+    let why = claim.retro_why.expect("Fleet's words for why");
+    assert!(why.starts_with("the answer would not read: "), "{why}");
 }
 
 /// The retro starts with the claim and nobody's press, and a claim made again after his words asks again.

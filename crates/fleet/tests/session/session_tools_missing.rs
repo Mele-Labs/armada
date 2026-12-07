@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::{DroneEvent, HarnessReading};
+use adapters::HostedHarness;
 use api::HostedSessions;
 use ipc::{CloseSession, SessionId, ToolMissing, ToolsMissing};
 
@@ -29,7 +30,7 @@ async fn missing(rig: &Rig, id: &SessionId) -> Option<ToolsMissing> {
 }
 
 fn marked(pieces: &[ToolMissing]) -> Option<ToolsMissing> {
-    Some(ToolsMissing { harness: HARNESS.into(), update: UPDATE.into(), harness_version: VERSION.into(), missing: pieces.to_vec() })
+    Some(ToolsMissing { harness: HostedHarness::AgentCli.name().into(), update: HostedHarness::AgentCli.update_command(), harness_version: VERSION.into(), missing: pieces.to_vec() })
 }
 
 /// Fleet's copy of the mod on disk, so a launch passes `--plugin-dir` and a mod that did not load is

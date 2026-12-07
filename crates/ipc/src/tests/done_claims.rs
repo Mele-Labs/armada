@@ -7,7 +7,7 @@ fn a_done_claim_says_its_shape() {
     let kinds = "later|pull_request|watch|job|ticket|deploy|other|gate|feature_sections|picture";
     assert_eq!(
         shape::of::<DoneClaim>(),
-        format!("{{goal: string, open?: [{{kind: {kinds}, text: string, state?: string}}], retro?: pending|written|failed}}")
+        format!("{{goal: string, open?: [{{kind: {kinds}, text: string, state?: string}}], retro?: pending|written|failed, retro_why?: string}}")
     );
 }
 
@@ -17,6 +17,7 @@ fn an_item_carries_the_claim_and_one_without_it_reads() {
         goal: "Ask him whether the goal was met".into(),
         open: vec![OpenFact { kind: OpenFactKind::PullRequest, text: "PR #812".into(), state: Some("Ready".into()) }],
         retro: Some(ClaimRetro::Pending),
+        retro_why: None,
     };
     let written = encode(&claim).unwrap();
     assert_eq!(

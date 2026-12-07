@@ -814,6 +814,53 @@ async fn a_model_change_tells_the_turn_that_starts_on_it_and_enters_its_event() 
 }
 
 #[tokio::test]
+async fn a_codex_jobs_model_is_the_one_codex_runs_and_never_the_session_model_the_agent_cli_runs() {
+    let rig = proposing(FakeJudge::that_fails("not asked"));
+    fleet::timeline::keep_timeline(Arc::clone(&rig.fleet));
+    rig.stand_in.every_harness.store(true, std::sync::atomic::Ordering::SeqCst);
+    let id = Arc::clone(&rig.fleet)
+        .start_session(ipc::StartSession {
+            harness: Some(adapters::HostedHarness::Codex.name().to_string()),
+            project: None,
+            manifest_id: rig.manifest.clone(),
+            title: None,
+            model: None,
+            effort: None,
+            // A Job in Plan mode writes nothing, so a harness leased before its start needs no free slot.
+            mode: Some(SessionMode::Plan),
+            root: None,
+            fork: None,
+            request: None,
+            after: None,
+            held: false,
+            project_rows: Vec::new(),
+            on_your_words: None,
+            workflow: None,
+        })
+        .await
+        .expect("started")
+        .id;
+    rig.send(&id, "one").await;
+    rig.stand_in.finishes(0, "done");
+    idle(&rig, &id).await;
+
+    // It is given a model of Codex's.
+    {
+        let mut store = rig.fleet.store().lock().await;
+        let mut hosting = store.hosting(id.as_str()).unwrap().expect("hosted");
+        hosting.model = Some("gpt-5-codex".to_string());
+        store.keep_hosting(&hosting).unwrap();
+    }
+    rig.send(&id, "two").await;
+
+    eventually(|| async { sent(&rig, 0).len() == 2 }).await;
+    let turn = sent(&rig, 0).remove(1);
+    assert!(turn.contains("your model is gpt-5-codex") && turn.contains("two"), "{turn}");
+    assert!(!turn.contains("a-model"), "the Session model is the agent CLI's, not what Codex ran on before: {turn}");
+    assert_eq!(says_of(&entered(&rig).await, "session.model"), ["model: the default → gpt-5-codex"]);
+}
+
+#[tokio::test]
 async fn an_effort_change_is_told_and_entered_the_same_way() {
     let rig = proposing(FakeJudge::that_fails("not asked"));
     fleet::timeline::keep_timeline(Arc::clone(&rig.fleet));

@@ -90,7 +90,7 @@ impl Looking {
     }
 
     async fn pre_pr(&self) -> PrePrChecked {
-        let asked = CheckBeforePr { session_id: Some(self.id.clone()) };
+        let asked = CheckBeforePr { session_id: Some(self.id.clone()), ..CheckBeforePr::default() };
         self.driven(self.rig.fleet.pre_pr_checked(None, asked)).await.expect("answered")
     }
 
@@ -168,6 +168,30 @@ async fn pictures_that_could_not_be_taken_keep_nothing_and_the_job_is_told() {
     let sent = || it.rig.stand_in.process(1).sent.lock().unwrap().clone();
     until(|| async { sent().iter().any(|line| line.contains("could not be kept")) }).await;
     assert!(it.kept().await.is_empty(), "nothing is kept");
+}
+
+#[tokio::test]
+async fn two_presses_at_once_take_the_pictures_one_after_the_other_and_both_keep_them() {
+    let it = looking_at_a_walk().await;
+    let commit = it.built_at(URL).await;
+    let binary = kept_at(&it.rig, &commit);
+    let plays = it.log.with_file_name("plays.log");
+    let slow = format!(
+        "#!/bin/sh\nshots=\nwhile [ $# -gt 0 ]; do case \"$1\" in --shots) shots=$2;; esac; shift; done\n\
+         mkdir -p \"$shots\"; sleep 0.3; printf 'PNG' > \"$shots/step-01.png\"; echo played >> {}\n",
+        plays.display()
+    );
+    std::fs::write(&binary, slow).expect("a binary that takes its time");
+
+    it.rig.fleet.look_kept(it.id.as_str(), &format!("Approved: {URL}")).await;
+    it.rig.fleet.look_kept(it.id.as_str(), &format!("Shipped: {URL}")).await;
+
+    let played = || std::fs::read_to_string(&plays).map(|text| text.lines().count()).unwrap_or(0);
+    let staging = Path::new(&it.kept_at("sidebar", &commit).await.folder).with_file_name("sidebar.taking");
+    until(|| async { played() == 2 && !staging.exists() }).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!it.told().iter().any(|line| line.contains("could not be kept")), "{:?}", it.told());
+    assert_eq!(picture(&it.kept_at("sidebar", &commit).await), "PNG");
 }
 
 #[tokio::test]

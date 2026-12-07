@@ -847,7 +847,7 @@ impl JobView {
         use super::ready_card::{Parts, RefreshKeys};
         let card = self.build_card(item, cx)?;
         let preview = self.preview_of(&card, cx);
-        let tried = card.in_build;
+        let tried = super::ready_card::live(&card);
         let about = div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(card.about.clone()));
         let state = preview.word().map(|word| {
             labelled(
@@ -1332,13 +1332,24 @@ impl JobView {
 /// The thread's width under which a build's answers, led by the Refresh keys, keep only the glyphs of Ask for changes and More.
 const ROW_ROOM: f32 = 640.;
 
-/// Why Show me how cannot run on a build to try: the preview does not hold it yet, or no step of it has an act.
+/// Why Show me how cannot run on a build to try: the preview does not hold it yet and the Job's slot does not run it, or no step of it has an act.
 fn build_how_off(card: &ipc::ThreadReadyToTry) -> Option<&'static str> {
-    if !card.in_build {
+    if !super::ready_card::live(card) {
         Some("Waits until your preview holds this build")
     } else if super::ready_card::Parts::of(card).first_go().is_none() {
         Some(super::ready_card::NO_STEPS)
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn show_me_how_on_a_build_in_the_jobs_slot_never_waits_on_his_preview() {
+        let mut card = super::super::ready_card::tests::card(r#","state":"open""#);
+        card.in_build = false;
+        card.in_slot = true;
+        assert_ne!(super::build_how_off(&card), Some("Waits until your preview holds this build"), "a build in the Job's own slot is never in his preview");
     }
 }

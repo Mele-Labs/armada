@@ -1186,6 +1186,11 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_retro_failed_why_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "retro-failed-why");
+    }
+
+    #[gpui::test]
     fn the_harness_picker_walk_plays_to_its_end(cx: &mut TestAppContext) {
         plays(cx, "harness-picker");
     }
@@ -1206,13 +1211,38 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_block_draft_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-blocks-draft");
+    }
+
+    #[gpui::test]
     fn the_block_review_walk_plays_to_its_end(cx: &mut TestAppContext) {
         plays(cx, "native-blocks-review");
     }
 
     #[gpui::test]
+    fn the_side_job_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-side-job");
+    }
+
+    #[gpui::test]
+    fn the_ready_to_try_work_repo_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-ready-to-try-work-repo");
+    }
+
+    #[gpui::test]
     fn the_ways_look_walk_opens_its_job_with_a_question_asked_in_pictures(cx: &mut TestAppContext) {
         // Look and choose is drawn in the waiting amber; a second hover on it panicked as the Job opened.
-        plays_through(cx, "native-ways-look", 1);
+        plays(cx, "native-ways-look");
+    }
+
+    #[gpui::test]
+    fn the_withdrawn_build_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "ready-to-try-withdrawn");
+    }
+
+    #[gpui::test]
+    fn the_cockpit_home_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "cockpit-home");
     }
 }

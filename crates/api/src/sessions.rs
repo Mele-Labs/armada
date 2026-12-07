@@ -515,6 +515,26 @@ pub(crate) async fn withdraw_draft(
     }
 }
 
+/// A session takes back a round of a quiz it opened. 200 with the row, or a [`Receipt`] through the door; 422 for a round
+/// that is not this session's or not open, or a call that places no session. **The session is placed by the connection**.
+pub(crate) async fn withdraw_quiz(
+    State(served): State<Served>,
+    door: Option<Extension<DoorCalled>>,
+    body: Bytes,
+) -> Response {
+    let withdraw: ipc::WithdrawQuiz = match ipc::decode_body("a quiz round to withdraw", &body) {
+        Ok(withdraw) => withdraw,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.sessions().withdraw_quiz(crate::acting::asking(), withdraw.clone()).await {
+        Ok(record) if door.is_some() => {
+            answer(StatusCode::OK, &Receipt::quiz_withdrawn(&record, &withdraw), served.run_id())
+        }
+        Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// The person closed a session's window. 200 with the row; 422 for a session Fleet does not know.
 pub(crate) async fn window_closed(
     State(served): State<Served>,
@@ -1349,9 +1369,9 @@ pub(crate) async fn start_another_session(
         };
         undecodable(&why.to_string(), served.run_id())
     };
-    let ipc::StartAnotherSessions { manifest_id, title, message, group, after, also_after, kind, workflow, plan, yields, apart, jobs } = starts;
+    let ipc::StartAnotherSessions { manifest_id, title, message, group, after, also_after, kind, workflow, plan, yields, apart, harness, model, effort, jobs } = starts;
     if !jobs.is_empty() {
-        if manifest_id.is_some() || title.is_some() || message.is_some() || group.is_some() || after.is_some() || !also_after.is_empty() || kind.is_some() || workflow.is_some() || plan.is_some() || yields || apart {
+        if manifest_id.is_some() || title.is_some() || message.is_some() || group.is_some() || after.is_some() || !also_after.is_empty() || kind.is_some() || workflow.is_some() || plan.is_some() || yields || apart || harness.is_some() || model.is_some() || effort.is_some() {
             return unreadable("one Job's fields and `jobs` together; give one Job at the top or every Job in `jobs`");
         }
         // Placement is the caller's, not a Job's: a first Job refused unplaced means none would start,
@@ -1375,7 +1395,7 @@ pub(crate) async fn start_another_session(
         return answer(StatusCode::OK, &ipc::SessionsHeld { jobs }, served.run_id());
     }
     let start = match (title, message) {
-        (Some(title), Some(message)) => ipc::StartAnotherSession { manifest_id, title, message, group, after, also_after, kind, workflow, plan, yields, apart },
+        (Some(title), Some(message)) => ipc::StartAnotherSession { manifest_id, title, message, group, after, also_after, kind, workflow, plan, yields, apart, harness, model, effort },
         (None, _) => return unreadable("missing field `title`"),
         (_, None) => return unreadable("missing field `message`"),
     };

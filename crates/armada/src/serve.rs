@@ -246,17 +246,18 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     // ephemeral floor, so nothing here hands out a port the kernel will also
     // assign. See `fleet::ports`.
     let port_range = port_range_of(&at_start);
-    let claimed = fleet::claimed_listener_port(
+    // Bound at the port just claimed, and claimed again where something took
+    // it first. The port written into the file is still read back from the
+    // listener rather than taken from the claim, so it is a port something is
+    // listening on by construction.
+    let listener = fleet::bound_listener(
         &mut store,
         port_range,
         &BindConnectProbe,
         SystemClock::new().now(),
     )?;
-
-    // Bound at the port just claimed. The port written into the file is still
-    // read back from the listener rather than taken from the claim, so it is a
-    // port something is listening on by construction.
-    let listener = tokio::net::TcpListener::bind(runtime::listener_address(claimed)).await?;
+    listener.set_nonblocking(true)?;
+    let listener = tokio::net::TcpListener::from_std(listener)?;
     let bound = listener.local_addr()?;
 
     let published = RuntimeFile::publish(vacancy, bound.port(), ProtocolId::current())?;

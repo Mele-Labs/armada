@@ -1017,6 +1017,10 @@ impl Sessions for Fleet {
         self.handoff_brief_sent(caller, brief).await
     }
 
+    async fn withdraw_quiz(&self, caller: Option<api::Caller>, withdraw: ipc::WithdrawQuiz) -> Result<SessionRecord, Refusal> {
+        self.quiz_round_withdrawn(caller, withdraw).await
+    }
+
     async fn withdraw_draft(
         &self,
         caller: Option<api::Caller>,

@@ -11,6 +11,11 @@ export type DoneClaim = {
   open?: OpenFact[];
   /** Where the retro the claim started stands. Absent on a claim made before a claim wrote one. */
   retro?: ClaimRetro;
+  /**
+   * Fleet's words for why the retro was not kept, on a `failed` retro alone: `the call failed: …`. Absent on
+   * one that failed before Fleet kept them.
+   */
+  retro_why?: string;
 };
 
 /** One thing still open as the Job claims done. */

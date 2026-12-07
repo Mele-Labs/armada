@@ -2330,7 +2330,19 @@ test('gh pr create is refused with the failing Check\'s log tail, and not run', 
 
   expect(ran()).toBe(0)
   expect(JSON.stringify(out)).toContain('src/a.ts needs formatting')
-  expect(prePrAsks.map(one => one.body)).toEqual([{ session_id: 'S1' }])
+  expect(prePrAsks.map(one => one.body)).toEqual([{ session_id: 'S1', dir: '/repos/armada' }])
+})
+
+test('the pre-PR ask names the folder gh pr create runs in, after a cd to another slot', async ($, on) => {
+  const seen = world(on, { prePr: 'passed' })
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: '', stderr: '', interrupted: false }, text: '' }))
+  await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
+  const call = $.tool.call({ tool: 'Bash', command: 'cd ../slot-2 && gh pr create --base main --title t --body b' })
+  await seen.clock.advance(60_000)
+  await call
+  await seen.clock.settle()
+
+  expect(seen.prePrAsks.map(one => one.body)).toEqual([{ session_id: 'S1', dir: '/repos/slot-2' }])
 })
 
 test('gh pr create runs once the pre-PR Checks have passed', async ($, on) => {

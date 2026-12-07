@@ -453,11 +453,7 @@ impl Processes for ProcessHost {
             return super::kept::attached(stream, self.agent.clone(), sink, &socket, &spool);
         }
         let log = spool.with_extension("log");
-        // Emptied, then held for append: the keeper's own error and the
-        // agent's, which it writes later, land in one file.
-        let logged = std::fs::write(&log, "")
-            .and_then(|()| std::fs::OpenOptions::new().append(true).open(&log))
-            .map_err(|why| format!("the agent's log could not be made: {why}"))?;
+        let logged = fresh_log(&log).map_err(|why| format!("the agent's log could not be made: {why}"))?;
         let alone = super::keeper::ALONE_FOR.as_secs().to_string();
         let mut keeper = Detached::program(&self.exe)
             .arg("session-keep")
@@ -531,6 +527,20 @@ impl Processes for ProcessHost {
 }
 
 /// Why a Job given `harness` was not started, as the person reads it.
+/// A start's log, empty and held for append: the keeper's own error and the agent's, which it writes
+/// later, land in one file. **The last start's log is kept as `<id>.previous.log`**, since a start
+/// that follows a death would otherwise wipe the line that says why the agent died.
+fn fresh_log(log: &Path) -> std::io::Result<std::fs::File> {
+    if std::fs::metadata(log).is_ok_and(|kept| kept.len() > 0) {
+        std::fs::rename(log, log.with_extension(PREVIOUS_LOG))?;
+    }
+    std::fs::write(log, "")?;
+    std::fs::OpenOptions::new().append(true).open(log)
+}
+
+/// The extension of the log a start before the last one left.
+pub const PREVIOUS_LOG: &str = "previous.log";
+
 pub fn not_installed(harness: HostedHarness) -> String {
     format!("{} is not installed on this Mac, so this Job cannot run on it. Install it, or pick another.", harness.name())
 }
@@ -543,6 +553,21 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static NEXT: AtomicU64 = AtomicU64::new(0);
+
+    #[test]
+    fn a_start_keeps_the_last_starts_log_beside_its_own() {
+        let dir = Short::new();
+        let log = dir.0.join("job.log");
+        std::fs::write(&log, "permission-prompt-tool not found\n").expect("the first start's log");
+        let mut fresh = fresh_log(&log).expect("the second start's log");
+        std::io::Write::write_all(&mut fresh, b"second\n").expect("written");
+        assert_eq!(std::fs::read_to_string(&log).expect("read"), "second\n");
+        let kept = dir.0.join("job.previous.log");
+        assert_eq!(std::fs::read_to_string(&kept).expect("kept"), "permission-prompt-tool not found\n");
+        std::fs::write(&log, "").expect("an empty start");
+        fresh_log(&log).expect("a third start");
+        assert_eq!(std::fs::read_to_string(&kept).expect("kept"), "permission-prompt-tool not found\n", "an empty log does not replace the kept one");
+    }
 
     /// A short folder straight under /tmp, since a machine folder only fits a socket where its path is
     /// short, and the system temporary folder is not on macOS.

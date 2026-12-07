@@ -196,6 +196,52 @@ pub fn head_of(slot: &Path) -> Result<String, String> {
     git(slot, &["rev-parse", "HEAD"])
 }
 
+/// Whether `slot`'s HEAD names every one of `names`, as a quoted string where `quoted`, else as a word.
+fn holds_all(slot: &Path, names: &[String], quoted: bool) -> bool {
+    names.iter().all(|name| {
+        let (mode, pattern) = if quoted { ("-F", format!("\"{name}\"")) } else { ("-w", name.clone()) };
+        git(slot, &["grep", "-q", mode, "-F", "-e", &pattern, "HEAD"]).is_ok()
+    })
+}
+
+/// When the files that name `names` in `slot`'s HEAD were last committed to, in seconds.
+fn last_touched(slot: &Path, names: &[String]) -> u64 {
+    let mut files: Vec<String> = Vec::new();
+    for name in names {
+        let found = git(slot, &["grep", "-l", "-w", "-F", "-e", name, "HEAD"]).unwrap_or_default();
+        files.extend(found.lines().filter_map(|line| line.strip_prefix("HEAD:")).map(str::to_string));
+    }
+    if files.is_empty() {
+        return 0;
+    }
+    files.sort();
+    files.dedup();
+    let mut args = vec!["log", "-1", "--format=%ct", "HEAD", "--"];
+    args.extend(files.iter().map(String::as_str));
+    git(slot, &args).ok().and_then(|said| said.trim().parse().ok()).unwrap_or(0)
+}
+
+/// Of the Job's `slots`, lease slot first, the one that holds the walk: **those naming every walk as a
+/// quoted string, which is how a walk is registered**, else those naming it at all, as a comment or a
+/// document does. Of those, the one whose files naming the walk were committed to last, the earlier slot
+/// where they tie. A comment naming `native-job-doc` made the slot of another branch hold it on 5 Dec 2026,
+/// and the walk was built from that branch; a walk in every slot was built from the Job's first slot after
+/// a new step was committed in another.
+fn newest_holder(slots: Vec<PathBuf>, names: &[String]) -> Option<PathBuf> {
+    let mut holding: Vec<PathBuf> = slots.iter().filter(|slot| holds_all(slot, names, true)).cloned().collect();
+    if holding.is_empty() {
+        holding = slots.into_iter().filter(|slot| holds_all(slot, names, false)).collect();
+    }
+    let mut newest: Option<(u64, PathBuf)> = None;
+    for slot in holding {
+        let at = last_touched(&slot, names);
+        if newest.as_ref().is_none_or(|(was, _)| at > *was) {
+            newest = Some((at, slot));
+        }
+    }
+    newest.map(|(_, slot)| slot)
+}
+
 /// The Job's own tree at `commit`, made as a worktree the first time. **One tree per Job**, the
 /// `kept` used last: one tree shared by every Job compiled the whole difference between two Jobs'
 /// branches, 25 minutes of CPU on 28 Nov 2026, where a Job's next commit in its own tree took 17
@@ -283,9 +329,10 @@ fn takes_of(takes: &[ipc::WindowTake]) -> Vec<(String, String)> {
 impl Fleet {
     /// Where the Job's commit is and where its repository's builds are kept, or why it has none:
     /// **committed work only**, so a Job that holds no slot has no commit of its own. **The commit is
-    /// of the slot that holds the walk**: of the Job's slots, its first and then the rest, the first
-    /// whose HEAD names every one of `names`, else its first, whose build then says the walk is missing.
-    /// A Job held two slots on 4 Dec 2026 and its walk was built twice from the one without it.
+    /// of the slot that holds the walk**: of the Job's slots, the one whose HEAD registers every one of
+    /// `names` and was last committed to where it does (`newest_holder`), else its first, whose build
+    /// then says the walk is missing. A Job held two slots on 4 Dec 2026 and its walk was built twice
+    /// from the one without it.
     pub async fn walk_place(&self, session: &str, names: &[String]) -> Result<(Place, String), String> {
         let (_, hosting) = self.session_and_hosting(session).await.map_err(|_| "Fleet hosts no such Job".to_string())?;
         let Some(lease) = hosting.lease_slot else {
@@ -304,11 +351,7 @@ impl Fleet {
             .collect();
         let names = names.to_vec();
         let (slot, commit) = tokio::task::spawn_blocking(move || {
-            let holds = |slot: &PathBuf| names.iter().all(|name| git(slot, &["grep", "-q", "-w", "-F", "-e", name, "HEAD"]).is_ok());
-            let slot = match others.is_empty() {
-                true => first,
-                false => std::iter::once(first.clone()).chain(others).find(holds).unwrap_or(first),
-            };
+            let slot = if others.is_empty() { first } else { newest_holder(std::iter::once(first.clone()).chain(others).collect(), &names).unwrap_or(first) };
             head_of(&slot).map(|commit| (slot, commit))
         })
         .await
