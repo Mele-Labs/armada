@@ -16,7 +16,10 @@ export type ClashStanding =
  * `settle_clash`, and carried on `SessionRecord::clashes`.
  */
 export type JobClash = {
-  /** `clash:<a>:<b>`, the two addresses sorted. */
+  /**
+   * `clash:<a>:<b>`, the two addresses sorted, while it waits on him; settled, then `:` and the address of the Job
+   * that lands first, or `both`. A pair keeps one for each order.
+   */
   id: string;
   /** The Job that settled it or raised it, then the other. */
   jobs: OperatorAskJob[];

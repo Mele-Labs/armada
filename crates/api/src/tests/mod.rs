@@ -44,6 +44,7 @@ mod building;
 mod preview_offers;
 mod flight_controls;
 mod sharing;
+mod phone_job_map;
 mod requests;
 mod importing;
 mod limits;

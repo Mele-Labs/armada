@@ -142,7 +142,7 @@ changed paths ──> armada covers ──> plan.py ──> checks (JSON array o
                                                                           ci  (needs plan + every Check job + the grouped jobs)
 ```
 
-**A Check is a key.** A root Check is its bare name (`build`, `test`, `acceptance`, `typecheck`, `hooks_test`, `preview_test`, `sync_mod_test`, `keep_build_test`, `format_catch_up_test`).
+**A Check is a key.** A root Check is its bare name (`build`, `test`, `acceptance`, `typecheck`, `hooks_test`, `preview_test`, `sync_mod_test`, `keep_build_test`, `format_catch_up_test`, `mod_test`).
 A workspace Check is `<dir>:<name>` (`pocket_test` of `apps/pocket`), as `armada covers` prints it and `armada check <key>` takes it.
 
 **The plan job pipes the changed paths into `armada covers`**, with `main`'s last built `armada` or one it builds (*Only `plan` builds `armada`*).
@@ -208,6 +208,7 @@ requires for the Checks below.
 | `sync_mod_test` | `ubuntu-latest` | `python3 scripts/test_sync_mod.py` | none |
 | `keep_build_test` | `ubuntu-latest` | `python3 scripts/test_keep_build.py` | none |
 | `format_catch_up_test` | `ubuntu-latest` | `python3 scripts/test_format_catch_up.py` | none |
+| `mod_test` | `ubuntu-latest` | `claude plugin test plugins/armada`, after installing Claude Code at the version the mod's tests are held to | none |
 | `xtask_test` | `ubuntu-latest`, job `xtask_test` | `cargo nextest run -p xtask --test-threads $WIDTH`, direct, since the plan's `armada` is not built there | rust-cache, cargo-nextest |
 | `format` | `ubuntu-latest` | `pnpm format:check`, on every change | node_modules |
 | `foundations` | `ubuntu-latest` | `cargo xtask verify-foundations`, on the candidate and on `main`'s tip, read as a delta | rust-cache, `main`'s reading per commit |

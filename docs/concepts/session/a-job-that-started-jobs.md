@@ -129,6 +129,7 @@ The case was the night of 30 Nov: two children stopped at their plan step waitin
 While the parent is live and not paused, a held item is in `with_parent` on the child's record and in `list_started_sessions`, never in `waiting_for`.
 So no Needs you row, Dock count or sound reaches the person, and the child's row does not read as waiting on him.
 The parent's agent is told of each once, and settles it with `answer` or `approve`, or hands it to him with `pass_up`.
+A plan held for the parent comes whole in that Job's `plan` in `list_started_sessions`, so it is read before it is approved.
 **Passed up, it is the same item on the child's own row**, and it joins the starter's queue as below. His answer goes straight to the child, so there is one channel per ask.
 The pass is kept, so the item stays his whoever writes to the child next.
 Where the project's first mate runs, an item the parent passed up goes to the first mate next, and then to him.

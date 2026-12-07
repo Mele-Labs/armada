@@ -83,6 +83,32 @@ async fn the_round_ends_on_the_last_mark_after_a_push_and_reruns_only_the_tool_w
     assert_eq!(told_of(&rig, &job).await.len(), 1, "the re-run is told to nobody");
 }
 
+/// `alpha` run when the pull request opens, and `beta` on a push.
+const BETA_ON_PUSH: &str = "version: 1\nrule_id: checks\nname: Run the review tools\nwhen: { job: pull_request_opened }\ndo:\n  - run_review_tools:\n      tools:\n        - { id: alpha }\n        - { id: beta, on: [push] }\n";
+
+#[tokio::test]
+async fn a_push_the_round_took_in_runs_the_tools_set_on_push_when_the_round_ends_with_no_fix() {
+    let (rig, job) = told_round(FakeJudge::answering(&[("alpha problems", FINDINGS), ("beta problems", NONE)]), BETA_ON_PUSH).await;
+    rig.fleet.check_head_seen(rig.manifest.as_str(), 12, HEAD).await;
+
+    // A push while alpha's finding is unmarked is the round's, and starts nothing of its own.
+    pushed(&rig, HEAD, PUSHED, &["a.rs"]);
+    rig.fleet.check_head_seen(rig.manifest.as_str(), 12, PUSHED).await;
+    assert_eq!(runs_named(&rig).await, [("alpha".to_string(), HEAD.to_string())]);
+    // The round ends with nothing fixed, so nothing found re-runs, and the push still has its own tools.
+    Arc::clone(&rig.fleet).mark_check_finding(None, mark(&job, "alpha-1", None, true, Some("A call for the owner."))).await.expect("marked");
+    until_card(&rig, &job).await;
+
+    let run = |tool: &str, head: &str| (tool.to_string(), head.to_string());
+    for _ in 0..500 {
+        if runs_named(&rig).await.len() > 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(runs_named(&rig).await, [run("alpha", HEAD), run("beta", PUSHED)], "beta is set on push; alpha found something and nothing was fixed");
+}
+
 #[tokio::test]
 async fn a_round_that_leaves_nothing_raises_no_card_and_a_tool_that_failed_to_run_raises_one() {
     let (clean, job) = told_round(FakeJudge::saying(NONE), ALPHA).await;

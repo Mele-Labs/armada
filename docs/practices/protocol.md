@@ -2864,3 +2864,21 @@ An unknown key was said only on the daemon's console, which nobody reading the M
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 An older reader ignores `ignored`.
+
+## The plan a started Job asks its starter to approve: `StartedJob.plan`
+
+Since 7 Dec 2026.
+`crates/ipc/src/started_jobs.rs`.
+**Additive only**: a field on an existing type; no operation, route, event kind or error code.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `StartedJob.plan` (`list_started_sessions`, `command_started_sessions`) | Fleet writes, a Job reads | The `SessionPlan` the Job asks the Job above it, or its first mate, to approve, while `with_parent` or `with_first_mate` holds that `plan:<version>` ask. Absent otherwise |
+
+**Why.**
+A parent asked to approve a child's plan had nothing to read it from: `get_artifact` holds no plan, and it messaged the child to paste it, a round trip per approval (armada-0weu).
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+An older reader ignores `plan`.

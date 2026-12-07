@@ -1221,6 +1221,21 @@ async fn a_job_approves_the_plan_of_a_job_below_it_and_the_plan_gate_closes_mark
 }
 
 #[tokio::test]
+async fn the_plan_a_job_below_asks_its_starter_to_approve_is_read_with_it_until_approved() {
+    let (rig, _top, _children, grandchild, _great) = a_tree().await;
+    let plan_of = |read: StartedSessions| read.jobs.into_iter().find(|one| one.summary.id == grandchild).expect("listed").plan;
+    assert!(plan_of(rig.listed_children().await).is_none(), "no plan recorded, none read");
+
+    rig.fleet.record_plan(None, fleet_support::session_plan::first(&grandchild), false).await.expect("recorded");
+    let asked = plan_of(rig.listed_children().await).expect("the plan it asks the Job above to approve");
+    let groups: Vec<&str> = asked.groups.iter().map(|group| group.title.as_str()).collect();
+    assert_eq!((asked.version, groups), (1, vec!["Store", "Fleet"]));
+
+    rig.commanded(vec![StartedCommand { item_id: Some("plan:1".into()), ..command(&grandchild, StartedAct::Approve) }]).await;
+    assert!(plan_of(rig.listed_children().await).is_none(), "an approved plan asks nothing, so it is not carried");
+}
+
+#[tokio::test]
 async fn a_job_starts_a_job_on_a_workflow_and_a_plan_it_approved_and_a_plan_refused_leaves_no_job() {
     let rig = fleet_support::agent_starts::rig_on_the_rail();
     let parent = rig.an_agent().await;
