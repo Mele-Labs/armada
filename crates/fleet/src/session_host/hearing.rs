@@ -59,7 +59,7 @@ impl Fleet {
                     // Lines it never took are not lost with it: once.
                     let lost = match state.retried {
                         true => Vec::new(),
-                        false => std::mem::take(&mut state.unstarted),
+                        false => state.unstarted.take(),
                     };
                     state.unstarted.clear();
                     state.retried = !lost.is_empty();
@@ -266,6 +266,8 @@ impl Fleet {
         match event {
             DroneEvent::Started { model, harness, .. } => {
                 self.init_kept(id, &harness).await;
+                // Before a mend reads them: what was written before the turn before this one is read by now.
+                runtime.state().unstarted.turn_began();
                 // A process mended on this line has not started the turn: it is sent again to the next.
                 if self.tools_healed(id, runtime, &harness).await {
                     return;
@@ -295,11 +297,10 @@ impl Fleet {
                     state.carded = false;
                     state.resolved_model = (!model.is_empty()).then_some(model);
                     state.last_active = std::time::Instant::now();
+                    let counted = state.queued > 0;
+                    state.unstarted.began_with_a_line(counted);
                     if state.queued > 0 {
                         state.queued -= 1;
-                        if !state.unstarted.is_empty() {
-                            state.unstarted.remove(0);
-                        }
                         state.retried = false;
                         state.turn = SessionTurn::Working { woken_by: None };
                     } else {
@@ -589,7 +590,7 @@ impl Fleet {
         let runtime = self.hosts().of(id);
         let unstarted = {
             let mut state = runtime.state();
-            let unstarted = std::mem::take(&mut state.unstarted);
+            let unstarted = state.unstarted.take();
             Self::let_go(&mut state);
             unstarted
         };

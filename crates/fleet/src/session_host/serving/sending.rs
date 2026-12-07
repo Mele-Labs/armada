@@ -486,7 +486,7 @@ impl Fleet {
             match (state.process.is_none(), state.retried) {
                 (true, false) if !state.unstarted.is_empty() => {
                     state.retried = true;
-                    std::mem::take(&mut state.unstarted)
+                    state.unstarted.take()
                 }
                 _ => Vec::new(),
             }
