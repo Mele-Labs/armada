@@ -27,7 +27,7 @@ const NAMES_DIFFER: &str = "fleet.merge_names_differ";
 /// The project to keep is not shared with his other Macs. A 422.
 const KEPT_NOT_SHARED: &str = "fleet.merge_kept_not_shared";
 /// The Mac told to give its project up holds no copy of the one kept. A 422.
-const KEPT_NOT_HELD: &str = "fleet.merge_kept_not_held";
+pub const KEPT_NOT_HELD: &str = "fleet.merge_kept_not_held";
 
 /// The members of `held` with `added` joined: a repository already whole adds no folder of it, and a whole repository
 /// takes the place of the folders of it.

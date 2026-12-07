@@ -190,6 +190,7 @@ The merge ends with one project on each Mac: the kept one, its own on one Mac an
 
 > **Rule (19 Nov).** A Mac gives its project up only while it holds the copy of the kept one; otherwise it refuses, `fleet.merge_kept_not_held`, and changes nothing.
 > Pressed on the Mac that keeps the project, the give-up is sent first, and a refusal leaves both projects as they were.
+> Queued while the other Mac slept, a give-up it refuses this way stays queued and is sent again when that Mac next speaks, while the kept project is still shared here, since the copy may not have reached it yet (armada-54kf).
 > Why: on 19 Nov a merge deleted the other Mac's project while that Mac had no copy of the kept one, so the project vanished there and its Jobs stopped being shared.
 
 Sync never ticks a task: a copy is only what the holding Mac says, and a tick crosses only as his own.
