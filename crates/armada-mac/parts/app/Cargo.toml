@@ -1,0 +1,18 @@
+[package]
+name = "armada-mac"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+dev-dynamic = ["dep:armada-mac-dev-shell"]
+
+[dependencies]
+armada-mac-dev-shell = { path = "../dev-shell", optional = true }
+armada-mac-model = { path = "../model" }
+armada-mac-shell = { path = "../.." }
+armada-mac-voyage = { path = "../voyage" }
+gpui = { package = "gpui-pre", version = "=0.3.11" }

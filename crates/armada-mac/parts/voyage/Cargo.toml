@@ -1,0 +1,13 @@
+[package]
+name = "armada-mac-voyage"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.11" }
+armada-mac-model = { path = "../model" }
+armada-mac-kit = { path = "../kit" }

@@ -8,7 +8,7 @@
 
 pub mod export;
 pub mod kit;
-pub mod layout;
+pub use armada_mac_customise_layout as layout;
 pub mod panel;
 pub mod skin;
 pub mod tokens;

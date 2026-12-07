@@ -209,10 +209,61 @@ dependencies = [
 name = "armada-mac"
 version = "0.0.0"
 dependencies = [
+ "armada-mac-dev-shell",
+ "armada-mac-model",
+ "armada-mac-shell",
+ "armada-mac-voyage",
+ "gpui-pre",
+]
+
+[[package]]
+name = "armada-mac-customise-layout"
+version = "0.0.0"
+dependencies = [
+ "gpui-base",
+ "gpui-pre",
+ "serde",
+ "toml 0.8.23",
+]
+
+[[package]]
+name = "armada-mac-dev-shell"
+version = "0.0.0"
+dependencies = [
+ "armada-mac-shell",
+]
+
+[[package]]
+name = "armada-mac-kit"
+version = "0.0.0"
+dependencies = [
+ "armada-mac-model",
+ "gpui-pre",
+]
+
+[[package]]
+name = "armada-mac-model"
+version = "0.0.0"
+
+[[package]]
+name = "armada-mac-observability"
+version = "0.0.0"
+dependencies = [
  "chrono",
- "config",
  "core-model",
  "getrandom 0.3.4",
+ "ipc",
+ "serde",
+]
+
+[[package]]
+name = "armada-mac-shell"
+version = "0.0.0"
+dependencies = [
+ "armada-mac-customise-layout",
+ "armada-mac-observability",
+ "armada-mac-theme-values",
+ "config",
  "gpui-base",
  "gpui-component",
  "gpui-kit-assets",
@@ -225,6 +276,19 @@ dependencies = [
  "store",
  "toml 0.8.23",
  "wuff",
+]
+
+[[package]]
+name = "armada-mac-theme-values"
+version = "0.0.0"
+
+[[package]]
+name = "armada-mac-voyage"
+version = "0.0.0"
+dependencies = [
+ "armada-mac-kit",
+ "armada-mac-model",
+ "gpui-pre",
 ]
 
 [[package]]

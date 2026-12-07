@@ -30,6 +30,7 @@ export = "Export layout"
 
 # The window's modules, by id: what Customise names each one.
 [module]
+voyage = "Voyage"
 rail = "Rail"
 themes = "Themes"
 bar = "Bar"

@@ -1,0 +1,15 @@
+[package]
+name = "armada-mac-observability"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+core-model = { path = "../../../core-model" }
+ipc = { path = "../../../ipc" }
+chrono = "0.4"
+getrandom = "0.3"
+serde = { version = "1", features = ["derive"] }

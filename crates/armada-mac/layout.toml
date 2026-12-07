@@ -20,7 +20,7 @@ sizes = [220.0, 760.0]
 tabs = ["rail"]
 
 [[layouts.dock.children.children]]
-tabs = ["themes"]
+tabs = ["themes", "voyage"]
 
 [[layouts.dock.children]]
 tabs = ["bar"]
@@ -36,7 +36,7 @@ sizes = [200.0, 600.0, 360.0]
 tabs = ["rail"]
 
 [[layouts.dock.children]]
-tabs = ["themes"]
+tabs = ["themes", "voyage"]
 
 [[layouts.dock.children]]
 tabs = ["bar"]

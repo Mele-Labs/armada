@@ -1,0 +1,16 @@
+[package]
+name = "armada-mac-dev-shell"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["dylib"]
+test = false
+doctest = false
+
+[dependencies]
+armada-mac-shell = { path = "../.." }
