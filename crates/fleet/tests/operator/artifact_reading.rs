@@ -328,3 +328,48 @@ async fn pages_and_takes_resolve_the_current_file_at_the_project_link() {
     let outside = rig.fleet.get_artifact_page(reader, page, None).await.unwrap();
     assert!(!outside.html.contains("data:image/webp;base64,bmV3"));
 }
+
+#[tokio::test]
+async fn a_linked_png_member_serves_its_original_bytes_to_a_localhost_image_request() {
+    use axum::body::Body;
+    use axum::http::{header, Request, StatusCode};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    // A 1×1 RGBA PNG, with its complete header, data and end chunks.
+    const PNG: &[u8] = &[
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+        0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00,
+        0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0,
+        0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x89, 0x99, 0x3d, 0x1d, 0x00, 0x00,
+        0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+    let rig = rig_placing(None);
+    let (publisher, _) = a_job(&rig).await;
+    in_project(&rig, &publisher, Some("p1")).await;
+    let path = std::path::Path::new(&rig.root).join("bosun.png");
+    std::fs::write(&path, PNG).unwrap();
+    let link = rig.fleet.share_project_file_set(None, ipc::ShareProjectFileSet {
+        project: "p1".into(), title: "Crew".into(), files: vec![path.to_str().unwrap().into()],
+        replace: None, session_id: Some(publisher),
+    }).await.unwrap();
+    std::fs::remove_file(path).unwrap();
+
+    let app = api::router(api::Served::sharing(Arc::clone(&rig.fleet), ipc::RunId::carried("01RUN"), rig.fleet.events()));
+    let url = format!("http://127.0.0.1:40000{}p1/{}/bosun.png", ipc::PROJECT_ASSET_PREFIX, link.artifact);
+    let request = Request::builder().uri(&url)
+        .header(header::REFERER, "http://127.0.0.1:43851/")
+        .header("sec-fetch-mode", "no-cors")
+        .header("sec-fetch-dest", "image")
+        .body(Body::empty()).unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/png");
+    assert_eq!(response.into_body().collect().await.unwrap().to_bytes().as_ref(), PNG);
+
+    let with_origin = Request::builder().uri(&url)
+        .header(header::ORIGIN, "http://127.0.0.1:43851")
+        .body(Body::empty()).unwrap();
+    assert_eq!(app.oneshot(with_origin).await.unwrap().status(), StatusCode::FORBIDDEN);
+}

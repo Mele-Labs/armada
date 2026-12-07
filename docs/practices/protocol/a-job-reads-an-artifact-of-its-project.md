@@ -39,3 +39,7 @@ For example, a page on Fleet can write `<img src="/projects/artifacts/content/cr
 Sealed pages and takes resolve raster links within their own project at read time, so the original source can stay sealed.
 Share a replacement set with `replace` equal to its artifact ID to publish a new revision at the same URL.
 The raw URL uses the artifact ID as a capability on the local Fleet listener.
+
+A page on another localhost port prepends Fleet's origin, for example `http://127.0.0.1:<Fleet-port>`.
+A plain image source or CSS image URL needs no extra token.
+Fleet returns 403 to requests carrying `Origin`, including a CORS-mode image request.
