@@ -402,20 +402,24 @@ impl Fleet {
                     self.page_written(id, path).await;
                 }
                 // The CLI hands the person's held words over with the round of results that frees the turn.
-                let read = {
+                let (read, reads_now) = {
                     let mut state = runtime.state();
                     let takes_words = !state.words_wait_for_turn_end;
-                    state.call_rows.answered(&call, takes_words)
+                    (state.call_rows.answered(&call, takes_words), state.call_rows.reads_now(takes_words))
                 };
-                for row in read {
-                    self.row_put(id, row).await;
+                for row in &read {
+                    self.row_put(id, row.clone()).await;
+                }
+                if reads_now {
+                    self.forgotten_words_read(id, &read).await;
                 }
             }
             DroneEvent::Ended { cost_micros, .. } => {
                 let read = runtime.state().call_rows.read();
-                for row in read {
-                    self.row_put(id, row).await;
+                for row in &read {
+                    self.row_put(id, row.clone()).await;
                 }
+                self.forgotten_words_read(id, &read).await;
                 self.turn_ended(id, runtime, cost_micros).await;
             }
             // The harness's words for it were shown as a row; this signs the Fleet out.
