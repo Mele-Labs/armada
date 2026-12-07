@@ -11,7 +11,7 @@ use axum::extract::{MatchedPath, Request, State};
 use axum::http::{header, Method, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use ipc::{AnswerFleetAsk, AnswerItems, DispatchOn, FirstMateNotes, FleetAsk, JobDispatched, ManifestSummary, PreviewOffers, Projects, SessionList, StartSession, SubProjects, ToReview};
+use ipc::{AnswerFleetAsk, AnswerItems, DispatchOn, FirstMateNotes, FleetAsk, JobDispatched, JobMap, ManifestSummary, PreviewOffers, Projects, SessionList, StartSession, SubProjects, ToReview};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
@@ -33,6 +33,8 @@ enum Ruling {
     Passes,
     /// The Job is the query's `session_id`.
     JobInQuery,
+    /// A Job's map, the query's `session_id`, cut to the Jobs below it that the phone sees.
+    JobMap,
     /// The Job is the body's `session_id`, or `waiting_session`.
     JobInBody,
     /// A terminal run of a Job, the body's `run_id`.
@@ -131,7 +133,8 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
         "/projects" if get => Some(Ruling::Projects),
         "/features" | "/sessions/project_artifacts" if get => Some(Ruling::ProjectInQuery),
         "/sessions/design_catalogue" if get => Some(Ruling::JobInQuery),
-        "/sessions/one" | "/sessions/thread" | "/sessions/shown" | "/sessions/terminal/list" | "/sessions/repository_file" | "/sessions/job_map" if get => Some(Ruling::JobInQuery),
+        "/sessions/one" | "/sessions/thread" | "/sessions/shown" | "/sessions/terminal/list" | "/sessions/repository_file" if get => Some(Ruling::JobInQuery),
+        "/sessions/job_map" if get => Some(Ruling::JobMap),
         "/sessions/artifacts" | "/sessions/artifacts/page" | "/sessions/artifacts/page/source" | "/sessions/artifacts/prototype" | "/sessions/artifacts/prototype/picture" if get => Some(Ruling::JobInQuery),
         "/sessions/run/write" if post => Some(Ruling::RunInBody),
         "/sessions/run/:run_id/observe" if get => Some(Ruling::RunInPath),
@@ -202,6 +205,35 @@ async fn fleet_for_phone(served: &Served, asks: Vec<FleetAsk>) -> Vec<FleetAsk> 
     seen
 }
 
+/// A Job's map cut to the Jobs the phone sees: a Job it does not see goes, with every node nested below it, so its
+/// title and state reach the phone through no child of a Job it does see, and every edge to or from a node that went.
+async fn map_for_phone(served: &Served, mut map: JobMap) -> JobMap {
+    let mut gone: Vec<String> = Vec::new();
+    for node in &map.nodes {
+        if let Some(job) = &node.session_id {
+            if !served.other_macs().job_for_phone(job.as_str()).await {
+                gone.push(node.id.clone());
+            }
+        }
+    }
+    // A node nests under its `parent`, a Job's id, which is its node's id; a grandchild under a hidden child goes too.
+    loop {
+        let below: Vec<String> = map
+            .nodes
+            .iter()
+            .filter(|node| !gone.contains(&node.id) && gone.iter().any(|one| one == node.parent.as_str()))
+            .map(|node| node.id.clone())
+            .collect();
+        if below.is_empty() {
+            break;
+        }
+        gone.extend(below);
+    }
+    map.nodes.retain(|node| !gone.contains(&node.id));
+    map.edges.retain(|edge| !gone.iter().any(|one| one == edge.from.as_str() || *one == edge.to));
+    map
+}
+
 /// The layer: a call the Gateway makes as the phone goes on as its route's ruling says, and every other passes.
 pub(crate) async fn to_the_phone(State(served): State<Served>, request: Request, next: Next) -> Response {
     let phone = request.headers().get(CALLER_HEADER).is_some_and(|said| said.as_bytes() == PHONE.as_bytes());
@@ -223,6 +255,20 @@ pub(crate) async fn to_the_phone(State(served): State<Served>, request: Request,
                     as_no_job(next.run(Request::from_parts(parts, body)).await, &job).await
                 }
                 _ => next.run(request).await,
+            }
+        }
+        Ruling::JobMap => {
+            if let Some(job) = query_job(request.uri()) {
+                if !served.other_macs().job_for_phone(&job).await {
+                    let (mut parts, body) = request.into_parts();
+                    parts.uri = without_job(&parts.uri);
+                    return as_no_job(next.run(Request::from_parts(parts, body)).await, &job).await;
+                }
+            }
+            match read::<JobMap>(next.run(request).await).await {
+                Some(Ok(map)) => answer(StatusCode::OK, &map_for_phone(&served, map).await, served.run_id()),
+                Some(Err(as_said)) => as_said,
+                None => StatusCode::BAD_GATEWAY.into_response(),
             }
         }
         Ruling::ProjectInQuery => {
