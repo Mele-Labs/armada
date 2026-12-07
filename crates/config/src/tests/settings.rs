@@ -196,6 +196,7 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::WALK_BUILDS_KEPT,
         s::DISK_RECLAIM_MARGIN_GIB,
         s::LOGBOOK_STANDS_AT,
+        s::PROJECT_ARTIFACT_ARCHIVE_DAYS,
     ] {
         assert!(
             matches!(kinds(key.name()), Kind::Integer { .. }),
@@ -300,6 +301,7 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::LOOK_RESULTS,
         s::LOOK_QUESTIONS,
         s::LISTEN_VOICE,
+        s::PROJECT_ARTIFACT_BACKUP_FOLDER,
     ] {
         assert!(
             matches!(kinds(key.name()), Kind::Text | Kind::Choice(_)),
@@ -333,7 +335,7 @@ fn every_handle_names_an_entry_of_its_kind() {
             key.name()
         );
     }
-    let handles = 31 + 12 + 17 + 30 + 4 + 23 + 50 + s::prompt_keys().count();
+    let handles = 31 + 12 + 17 + 30 + 4 + 23 + 50 + 2 + s::prompt_keys().count();
     assert_eq!(
         entries().count(),
         handles,
