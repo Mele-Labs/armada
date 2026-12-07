@@ -272,7 +272,9 @@ impl Sessions for Fleet {
                 if opened {
                     opened_pull = attachment.detail.get("address").map(|address| (manifest_of(&session), address.clone()));
                 }
-                // The mod reports a pull request again as it acts on it; a dismissal made since is not undone by it.
+                // The mod reports a pull request again as it acts on it, and every one it knows when its Job
+                // wakes, with no more than `gh pr create` printed: what the forge said of it stays, and so does a
+                // dismissal made since (armada-1p9g).
                 let mut detail = attachment.detail;
                 if attachment.kind == crate::pull_requesting::PR {
                     if let Some(held) = store
@@ -280,7 +282,9 @@ impl Sessions for Fleet {
                         .ok()
                         .and_then(|rows| rows.into_iter().find(|one| one.kind == attachment.kind && one.target == attachment.target))
                     {
-                        detail = crate::pull_requesting::dismissal_kept(detail, &held.detail);
+                        let mut kept = held.detail;
+                        kept.extend(detail);
+                        detail = kept;
                     }
                     // Its own where it opened it or it stands on a branch the Session holds; else one it acts on.
                     let own_branch = detail.get("branch").is_some_and(|branch| {
