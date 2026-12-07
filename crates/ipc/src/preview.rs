@@ -180,9 +180,15 @@ pub struct PreviewOffers {
     /// Branches routed to each preview, in offer order. Keys are classic, mac, pocket and fleet.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub app_branches: std::collections::BTreeMap<String, Vec<String>>,
-    /// The Pocket preview's installed tips, keyed by branch.
+    /// Offers that affect Fleet, including offers that also change an app.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fleet_branches: Vec<String>,
+    /// Mac offers whose changes from main stay inside the reloadable view.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mac_view_only: Vec<String>,
+    /// Each app preview's installed tips, keyed by branch.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub pocket_installed: std::collections::BTreeMap<String, String>,
+    pub app_installed: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
     /// Absent when every ready offer is in the build, or the row was skipped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refresh: Option<PreviewRefresh>,

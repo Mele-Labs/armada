@@ -77,7 +77,7 @@ export function builtOf(
   const offer = offers?.offers.find((one) => one.branch === branch && one.mac === undefined);
   if (offer === undefined) return undefined;
   if (pocket !== undefined && !pocket.includes(branch)) return undefined;
-  const held = pocket === undefined ? offer.in_build : offers?.pocket_installed?.[branch] === offer.tip;
+  const held = pocket === undefined ? offer.in_build : offers?.app_installed?.pocket?.[branch] === offer.tip;
   if (held)
     return {
       built: "in",

@@ -203,7 +203,9 @@ pub fn source_in(support: &Path) -> Result<BuildSource, NotOffered> {
     let tree = recorded.trim();
     if tree.is_empty() {
         Ok(BuildSource::Main)
-    } else if tree.trim_end_matches('/').ends_with(PREVIEW_TREE) {
+    } else if [PREVIEW_TREE, "/.armada/preview-classic", "/.armada/preview-fleet", "/.armada/preview-pocket"]
+        .into_iter().any(|suffix| tree.trim_end_matches('/').ends_with(suffix))
+    {
         Ok(BuildSource::Preview)
     } else {
         Err(NotOffered::OtherTree(tree.to_string()))

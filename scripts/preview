@@ -267,7 +267,7 @@ def support_dir():
 
 
 def offers(app=None):
-    """`Armada/preview-offered`: [(branch, tip sha, about)] in file order, oldest offer first.
+    """`Armada/preview-offered`: [(branch, tip sha, about, affects Fleet)] in oldest-first order.
     A branch offered twice keeps its latest offer. No file is no offers."""
     try:
         filename = f"preview-offered-{app}" if app else "preview-offered"
@@ -279,11 +279,25 @@ def offers(app=None):
     for line in lines:
         if not line.strip() or line.startswith("#"):
             continue
-        fields = line.split("\t", 3) + [""] * 4
+        fields = line.split("\t", 4) + [""] * 5
         if fields[0].strip() and fields[1].strip():
             found.pop(fields[0].strip(), None)
-            found[fields[0].strip()] = (fields[1].strip(), fields[3].strip())
-    return [(branch, tip, about) for branch, (tip, about) in found.items()]
+            found[fields[0].strip()] = (fields[1].strip(), fields[3].strip(), fields[4] == "true")
+    return [(branch, tip, about, fleet) for branch, (tip, about, fleet) in found.items()]
+
+
+def installed_fleet():
+    """Fleet's own preview inputs, while the installed build still matches their record."""
+    try:
+        with open(os.path.join(support_dir(), "restart-commit")) as f:
+            running = f.read().strip()
+        with open(os.path.join(support_dir(), "preview-fleet-held")) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return []
+    if not lines or lines[0] != running:
+        return []
+    return [(branch, tip, "", True) for line in lines[2:] if "\t" in line for branch, tip in [line.split("\t", 1)]]
 
 
 class Chosen:
@@ -292,6 +306,8 @@ class Chosen:
     offers the default read."""
     def __init__(self, held):
         self.picked, self.notes, self.remarks, self.held, self.offered = [], [], [], held, None
+        self.fleet = set()
+        self.prerequisites = set()
 
 
 def offered_in_flight(root, base, skip, held, app=None):
@@ -299,7 +315,12 @@ def offered_in_flight(root, base, skip, held, app=None):
     chosen = Chosen(held)
     asked = offers(app)
     chosen.offered = len(asked)
-    for branch, tip, about in asked:
+    if app and app != "fleet":
+        own = {branch for branch, _, _, _ in asked}
+        prerequisites = [entry for entry in installed_fleet() if entry[0] not in own]
+        chosen.prerequisites = {entry[0] for entry in prerequisites}
+        asked = prerequisites + asked
+    for branch, tip, about, fleet in asked:
         if never(branch):
             continue
         short = tip[:10]
@@ -314,6 +335,8 @@ def offered_in_flight(root, base, skip, held, app=None):
             if exists(root, branch) and out(root, "rev-parse", f"refs/heads/{branch}") != full:
                 chosen.remarks.append(f"{branch}: previewing the offered {short}; the branch has moved since")
             chosen.picked.append((branch, full, about))
+            if fleet:
+                chosen.fleet.add(branch)
     return chosen
 
 
@@ -535,6 +558,11 @@ def merge_pass(root, only, skip, dropped=None, every=False, app=None):
         f.write(text)
     sys.stdout.write(text)
     sys.stdout.flush()
+    if app:
+        with open(os.path.join(wt, "PREVIEW-FLEET.txt"), "w") as f:
+            f.writelines(f"{tips[branch]}\n" for branch in chosen.fleet if branch in tips)
+        with open(os.path.join(wt, "PREVIEW-PREREQUISITES.txt"), "w") as f:
+            f.writelines(f"{branch}\n" for branch in chosen.prerequisites)
     return wt, base, rows, tips
 
 
@@ -864,7 +892,7 @@ def write_broke(wt, rows, tips, output, left_out, changed, name="preview-broke")
         f.write("\n".join(lines) + "\n\n")
 
 
-def restart(root, wt, dry_run, adopt, keep_only=False, app=None):
+def restart(root, wt, dry_run, adopt, keep_only=False, app=None, with_fleet=False):
     """Run the restart script with its output flowing on as it always did, and
     return its exit code with all it said, for the errors to be read from. A
     kept-only build reads what it held from `snapshot-held`, so the running
@@ -872,7 +900,8 @@ def restart(root, wt, dry_run, adopt, keep_only=False, app=None):
     scripts = os.path.dirname(os.path.abspath(__file__)) if app else os.path.join(root, "scripts")
     script = os.environ.get("ARMADA_PREVIEW_RESTART") or os.path.join(scripts, "restart")
     command = ([script, "--from", wt] + (["--dry-run"] if dry_run else []) + (["--adopt"] if adopt else [])
-               + (["--keep-only"] if keep_only else []) + (["--app", app] if app else []))
+               + (["--keep-only"] if keep_only else []) + (["--app", app] if app else [])
+               + (["--with-fleet"] if with_fleet else []))
     print("running " + " ".join(command), flush=True)
     env = dict(os.environ)
     if keep_only:
@@ -919,7 +948,7 @@ def main():
     if args.app and (args.all or args.only or args.skip or args.picked or args.at or args.watch is not None
                      or args.push_as or args.keep_only):
         sys.exit("preview: --app assembles the scoped offers in that app's own worktree")
-    if args.app and args.restart and args.app != "pocket":
+    if args.app and args.restart and args.app not in ("classic", "fleet", "pocket"):
         sys.exit("preview: this app's scoped install is not available")
     if args.push_as is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", args.push_as):
         sys.exit("preview: --push-as takes a name of letters, digits, dots, dashes and underscores")
@@ -992,9 +1021,27 @@ def main():
         if args.app:
             if any(state.startswith("skipped") for _, state, _ in rows):
                 sys.exit("preview: the app's offers did not merge")
-            code, _ = restart(root, wt, args.dry_run, args.adopt, app=args.app)
+            try:
+                with open(os.path.join(support_dir(), "restart-commit")) as f:
+                    running = f.read().strip()
+            except OSError:
+                running = ""
+            with open(os.path.join(wt, "PREVIEW-FLEET.txt")) as f:
+                fleet_tips = f.read().splitlines()
+            with_fleet = args.app == "fleet" or any(
+                not running or git(root, "merge-base", "--is-ancestor", tip, running, check=False).returncode != 0
+                for tip in fleet_tips)
+            if with_fleet and not args.dry_run:
+                write_held(root, wt, base, rows, tips)
+            code, _ = restart(root, wt, args.dry_run, args.adopt, app=args.app, with_fleet=with_fleet)
             if code == 0 and not args.dry_run:
-                write_held(root, wt, base, rows, tips, f"preview-{args.app}-held")
+                with open(os.path.join(wt, "PREVIEW-PREREQUISITES.txt")) as f:
+                    prerequisites = set(f.read().splitlines())
+                app_rows = [row for row in rows if row[0] not in prerequisites]
+                write_held(root, wt, base, app_rows, tips, f"preview-{args.app}-held")
+                if with_fleet:
+                    fleet_rows = rows if args.app == "fleet" else [row for row in rows if tips[row[0]] in fleet_tips]
+                    write_held(root, wt, base, fleet_rows, tips, "preview-fleet-held")
             return code
         dropped = {}
         # A preview build that fails is told to the Jobs it names, and so is the train's; a kept-only build of his

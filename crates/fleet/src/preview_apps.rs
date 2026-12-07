@@ -1,5 +1,7 @@
 //! Routes each offered tip to the previews affected by its changes from main.
 
+mod mac_update;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -11,25 +13,42 @@ use crate::previewing::MAIN;
 const APPS: [&str; 3] = ["classic", "mac", "pocket"];
 pub(crate) const TARGETS: [&str; 4] = ["classic", "mac", "pocket", "fleet"];
 
-pub(crate) fn pocket_installed(support: &Path) -> BTreeMap<String, String> {
-    std::fs::read_to_string(support.join("preview-pocket-held")).unwrap_or_default()
+pub(crate) fn installed(support: &Path, app: &str) -> Vec<(String, String)> {
+    std::fs::read_to_string(support.join(format!("preview-{app}-held"))).unwrap_or_default()
         .lines().skip(2).filter_map(|line| line.split_once('\t'))
         .map(|(branch, tip)| (branch.to_owned(), tip.to_owned())).collect()
 }
 
-pub(crate) async fn branches(root: Option<PathBuf>, rows: &[PreviewOfferRow]) -> BTreeMap<String, Vec<String>> {
+#[derive(Default)]
+pub(crate) struct RoutedBranches {
+    pub apps: BTreeMap<String, Vec<String>>,
+    pub fleet: Vec<String>,
+    pub mac_view_only: Vec<String>,
+}
+
+pub(crate) async fn branches(root: Option<PathBuf>, rows: &[PreviewOfferRow]) -> RoutedBranches {
     let Some(root) = root else {
-        return BTreeMap::new();
+        return Default::default();
     };
     let offers: Vec<_> = rows.iter().map(|row| (row.branch.clone(), row.tip.clone())).collect();
     tokio::task::spawn_blocking(move || {
-        let mut by_app: BTreeMap<String, Vec<String>> =
-            TARGETS.into_iter().map(|target| (target.to_owned(), Vec::new())).collect();
+        let mut routed = RoutedBranches {
+            apps: TARGETS.into_iter().map(|target| (target.to_owned(), Vec::new())).collect(),
+            ..RoutedBranches::default()
+        };
+        if offers.is_empty() {
+            return routed;
+        }
+        let Some(base) = adapters::preview_check::commit_of(&root, MAIN)
+            .or_else(|| adapters::preview_check::commit_of(&root, "main"))
+        else {
+            return routed;
+        };
         for (branch, tip) in offers {
             // Disable rename detection so moves between apps count at both ends.
             let Ok(diff) = Command::new("git")
                 .current_dir(&root)
-                .args(["diff", "--name-only", "--no-renames", "-z", &format!("{MAIN}...{tip}"), "--"])
+                .args(["diff", "--name-only", "--no-renames", "-z", &format!("{base}...{tip}"), "--"])
                 .output()
             else {
                 continue;
@@ -38,15 +57,23 @@ pub(crate) async fn branches(root: Option<PathBuf>, rows: &[PreviewOfferRow]) ->
                 continue;
             }
             let paths = String::from_utf8_lossy(&diff.stdout);
-            for app in targets(paths.split_terminator('\0')) {
-                by_app.entry(app.to_owned()).or_default().push(branch.clone());
+            let paths: Vec<_> = paths.split_terminator('\0').collect();
+            let (targets, fleet) = targets(paths.iter().copied());
+            if fleet {
+                routed.fleet.push(branch.clone());
+            }
+            if mac_update::view_only(&paths) {
+                routed.mac_view_only.push(branch.clone());
+            }
+            for app in targets {
+                routed.apps.entry(app.to_owned()).or_default().push(branch.clone());
             }
         }
-        by_app
+        routed
     }).await.unwrap_or_default()
 }
 
-fn targets<'a>(paths: impl IntoIterator<Item = &'a str>) -> Vec<&'static str> {
+fn targets<'a>(paths: impl IntoIterator<Item = &'a str>) -> (Vec<&'static str>, bool) {
     let mut apps = [false; 3];
     let mut fleet = false;
     for path in paths {
@@ -67,10 +94,10 @@ fn targets<'a>(paths: impl IntoIterator<Item = &'a str>) -> Vec<&'static str> {
         }
     }
     if fleet && apps.iter().any(|changed| *changed) {
-        APPS.to_vec()
+        (APPS.to_vec(), true)
     } else if fleet {
-        vec!["fleet"]
+        (vec!["fleet"], true)
     } else {
-        APPS.into_iter().zip(apps).filter_map(|(app, changed)| changed.then_some(app)).collect()
+        (APPS.into_iter().zip(apps).filter_map(|(app, changed)| changed.then_some(app)).collect(), false)
     }
 }

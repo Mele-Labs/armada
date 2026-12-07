@@ -352,7 +352,11 @@ pub(crate) async fn to_the_phone(State(served): State<Served>, request: Request,
                 for branches in list.app_branches.values_mut() {
                     branches.retain(|branch| seen(branch));
                 }
-                list.pocket_installed.retain(|branch, _| seen(branch));
+                list.fleet_branches.retain(|branch| seen(branch));
+                list.mac_view_only.retain(|branch| seen(branch));
+                for tips in list.app_installed.values_mut() {
+                    tips.retain(|branch, _| seen(branch));
+                }
                 list.refresh = list.refresh.take().and_then(|mut refresh| {
                     refresh.branches.retain(|branch| seen(branch));
                     refresh.keeps.retain(|kept| seen(&kept.branch));

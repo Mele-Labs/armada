@@ -468,9 +468,13 @@ impl Fleet {
         let refresh = (!new.is_empty() && !skipped).then_some(PreviewRefresh { id, branches: new, keeps });
         let support = crate::runtime::support_dir(&self.host().home);
         let restarting = restarting_in(&support, SystemTime::now());
-        let pocket_installed = crate::preview_apps::pocket_installed(&support);
-        let app_branches = crate::preview_apps::branches(self.build_checkout(), &rows).await;
-        PreviewOffers { offers: rows, app_branches, pocket_installed, refresh, left_out: partners.left_out.clone(), restarting }
+        let app_installed = crate::preview_apps::TARGETS.into_iter().filter_map(|app| {
+            let tips = crate::preview_apps::installed(&support, app);
+            (!tips.is_empty()).then(|| (app.to_owned(), tips.into_iter().collect()))
+        }).collect();
+        let routed = crate::preview_apps::branches(self.build_checkout(), &rows).await;
+        PreviewOffers { offers: rows, app_branches: routed.apps, fleet_branches: routed.fleet, mac_view_only: routed.mac_view_only,
+            app_installed, refresh, left_out: partners.left_out.clone(), restarting }
     }
 
     /// `skip_preview_refresh`: keep the id skipped, so the row is hidden until the ready set changes.
@@ -545,6 +549,7 @@ impl Fleet {
         }
         let now = self.preview_offers_read_with(partners).await;
         let withdrawn = self.store().lock().await.preview_withdrawn_all().unwrap_or_default();
+        let support = crate::runtime::support_dir(&self.host().home);
         for app in crate::preview_apps::TARGETS {
             let branches = now.app_branches.get(app);
             let incoming: Vec<_> = wanted.lines().filter(|line| {
@@ -552,17 +557,17 @@ impl Fleet {
                 branches.is_some_and(|branches| branches.iter().any(|one| one == branch))
             }).collect();
             let mut scoped = String::new();
-            if app == "pocket" {
-                for (branch, tip) in &now.pocket_installed {
-                    let replaced = incoming.iter().any(|line| line.split_once('\t').is_some_and(|(one, _)| one == branch));
-                    if !replaced && !withdrawn.iter().any(|(one, old)| one == branch && old == tip) {
-                        scoped.push_str(&format!("{branch}\t{tip}\n"));
-                    }
+            for (branch, tip) in crate::preview_apps::installed(&support, app) {
+                let replaced = incoming.iter().any(|line| line.split_once('\t').is_some_and(|(one, _)| one == branch));
+                if !replaced && !withdrawn.iter().any(|(one, old)| one == &branch && old == &tip) {
+                    let needs_fleet = now.app_installed.get("fleet").is_some_and(|tips| tips.get(&branch) == Some(&tip));
+                    scoped.push_str(&format!("{branch}\t{tip}\t\t\t{needs_fleet}\n"));
                 }
             }
             for line in incoming {
-                scoped.push_str(line);
-                scoped.push('\n');
+                let branch = line.split('\t').next().unwrap_or_default();
+                let needs_fleet = now.fleet_branches.iter().any(|one| one == branch);
+                scoped.push_str(&format!("{line}\t{needs_fleet}\n"));
             }
             let path = path.with_file_name(format!("{OFFERED}-{app}"));
             if std::fs::read_to_string(&path).ok().as_deref() != Some(scoped.as_str()) {

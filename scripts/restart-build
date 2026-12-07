@@ -160,8 +160,8 @@ def parse(args):
         sys.exit(USAGE)
     if build == "main" and given:
         sys.exit(f"restart-build: {' '.join(given)} is for preview, not main\n{USAGE}")
-    if "--app" in given and (given["--app"] != "pocket" or len(given) != 1):
-        sys.exit("restart-build: --app pocket is a preview on this Mac")
+    if "--app" in given and (given["--app"] not in ("classic", "fleet", "pocket") or len(given) != 1):
+        sys.exit("restart-build: --app takes classic, fleet or pocket for a preview on this Mac")
     if "--tell" in given and "--push-as" not in given:
         sys.exit(f"restart-build: --tell needs --push-as, the ref it tells the other Mac to fetch\n{USAGE}")
     if ("--at" in given) != ("--ref" in given):
@@ -247,7 +247,7 @@ def main():
             command += ["--push-as", given["--push-as"]]
         if "--app" in given:
             command += ["--app", given["--app"]]
-        tree = os.path.join(root, ".armada", "preview-pocket" if "--app" in given else "preview")
+        tree = os.path.join(root, ".armada", f"preview-{given['--app']}" if "--app" in given else "preview")
     if adopt:
         command.append("--adopt")
 

@@ -329,7 +329,19 @@ pub struct ChangeFleetBuild {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PreviewApp {
+    Classic,
+    Fleet,
     Pocket,
+}
+
+impl PreviewApp {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Classic => "classic",
+            Self::Fleet => "fleet",
+            Self::Pocket => "pocket",
+        }
+    }
 }
 
 /// `change_fleet_build`'s answer: the restart has begun, and this is what it
