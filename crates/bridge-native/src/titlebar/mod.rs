@@ -92,6 +92,8 @@ pub enum Asked {
     BuildNotes,
     /// Restart onto `build`; `clear` first moves the untracked files that stop main updating.
     ChangeBuild { build: BuildSource, clear: Option<ClearBlocked> },
+    /// Refresh one app's preview on this Mac.
+    RefreshApp(ipc::PreviewApp),
     /// Refresh preview on this Mac and the other paired one, onto one commit.
     RefreshBoth,
     Revert,

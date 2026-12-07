@@ -1061,7 +1061,7 @@ impl JobView {
                 let act = crate::pairing::refresh_act(crate::pairing::macs(cx));
                 (act.route(), act.body().unwrap_or_else(|| Err("no body".into())))
             }
-            _ => ("/fleet/build/change", ipc::encode(&ipc::ChangeFleetBuild { build, adopt, clear: None }).map_err(|why| format!("{why:?}"))),
+            _ => ("/fleet/build/change", ipc::encode(&ipc::ChangeFleetBuild { build, app: None, adopt, clear: None }).map_err(|why| format!("{why:?}"))),
         };
         self.mark_run(&job, &command, Some(RunMark::Running), cx);
         let Some(port) = self.fleet.as_ref().and_then(|fleet| fleet.read(cx).held().port()) else {

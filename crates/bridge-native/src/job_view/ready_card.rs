@@ -750,7 +750,7 @@ impl JobView {
     /// This Mac only: Fleet here restarts onto the preview, and the other Mac stays where it is.
     fn refresh_this_mac(&mut self, cx: &mut Context<Self>) {
         if let Some(fleet) = self.fleet.clone() {
-            let act = crate::fleet::BuildAct::Change(ipc::ChangeFleetBuild { build: ipc::BuildSource::Preview, adopt: false, clear: None });
+            let act = crate::fleet::BuildAct::Change(ipc::ChangeFleetBuild { build: ipc::BuildSource::Preview, app: None, adopt: false, clear: None });
             fleet.update(cx, |fleet, cx| fleet.build_act(act, cx));
         }
     }

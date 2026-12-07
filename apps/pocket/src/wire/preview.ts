@@ -78,6 +78,14 @@ export type PreviewKept = {
 export type PreviewOffers = {
   /** Oldest offer first. */
   offers: PreviewOfferRow[];
+  /** Branches routed to each preview, in offer order. Keys are classic, mac, pocket and fleet. */
+  app_branches?: Record<string, string[]>;
+  /** Offers that affect Fleet, including offers that also change an app. */
+  fleet_branches?: string[];
+  /** Mac offers whose changes from main stay inside the reloadable view. */
+  mac_view_only?: string[];
+  /** Each app preview's installed tips, keyed by branch. */
+  app_installed?: Record<string, Record<string, string>>;
   /** Absent when every ready offer is in the build, or the row was skipped. */
   refresh?: PreviewRefresh;
   /** The Macs whose offers this answer leaves out, and why. Since 19 Nov 2026. */

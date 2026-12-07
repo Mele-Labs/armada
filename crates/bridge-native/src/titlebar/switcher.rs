@@ -285,7 +285,8 @@ impl TitleBar {
         };
         // Another Mac paired: Refresh takes it along, and a Mac pressing alone is what froze the link.
         let partner = crate::pairing::refresh_partner(crate::pairing::macs(cx)).map(|other| other.name.clone());
-        let refresh = (on == BuildSource::Preview || refresh_row.is_some()).then(|| {
+        let scoped = offers.is_some_and(|offers| offers.app_branches.contains_key("classic"));
+        let refresh = (!scoped && (on == BuildSource::Preview || refresh_row.is_some())).then(|| {
             let label = match (refreshing.is_some(), partner.is_some()) {
                 (true, _) => "Refreshing",
                 (false, true) => "Refresh both Macs",

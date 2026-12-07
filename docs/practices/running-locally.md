@@ -420,7 +420,20 @@ scripts/preview --watch [seconds]       # merge again when main or an included b
 scripts/preview --restart [--dry-run] [--adopt]   # then scripts/restart --from .armada/preview
 scripts/preview [--restart] --push-as <name>      # also push the preview commit to preview/<name> on origin (forced)
 scripts/preview [--restart] --at <sha> [--ref <ref>]  # merge nothing: land on that commit, fetched from origin <ref> if missing
+scripts/preview --app <classic|mac|pocket|fleet>      # assemble a scoped preview in .armada/preview-<app>
 ```
+
+Fleet routes an offer by the files changed at its offered tip. A Fleet-only
+offer goes in the Fleet preview. An offer that touches Fleet and an app goes
+in all three app previews. A scoped refresh starts from the checked offers
+for that app and carries the Fleet changes already running.
+
+In the Fleet panel, Armada Classic and Fleet have separate Refresh buttons.
+Pocket refreshes from Ready to try. These refreshes install the selected app,
+or restart Fleet alone when the Fleet row is used. An app refresh also
+restarts Fleet if the app needs a Fleet offer that is missing from the
+running build. The unscoped preview commands still operate on a combined
+build.
 
 **Two Macs build one preview commit.** The Mac that merges pushes its preview
 commit with `--push-as`, and the other builds exactly that commit with `--at`,
