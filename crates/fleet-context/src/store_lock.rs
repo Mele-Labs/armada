@@ -22,6 +22,8 @@ const LONG_WAIT: Duration = Duration::from_secs(2);
 pub struct StoreLock {
     store: Mutex<Store>,
     noting: Option<Noting>,
+    /// Where the file is, known without the lock, for a read on a connection of its own.
+    path: String,
 }
 
 /// What a line in Fleet's log is stamped with: the time and this process's run.
@@ -33,12 +35,17 @@ struct Noting {
 impl StoreLock {
     /// A lock that notes nothing: a test's.
     pub fn new(store: Store) -> Self {
-        StoreLock { store: Mutex::new(store), noting: None }
+        StoreLock { path: store.path().to_string(), store: Mutex::new(store), noting: None }
     }
 
     /// Fleet's lock, which notes a long wait or hold as an envelope on Fleet's standard error.
     pub fn noting(store: Store, clock: Arc<dyn Clock>, run: Ulid) -> Self {
-        StoreLock { store: Mutex::new(store), noting: Some(Noting { clock, run }) }
+        StoreLock { path: store.path().to_string(), store: Mutex::new(store), noting: Some(Noting { clock, run }) }
+    }
+
+    /// The store's file, read without waiting on the lock.
+    pub fn path(&self) -> &str {
+        &self.path
     }
 
     /// One warning line, with how long and where the lock was asked for.
