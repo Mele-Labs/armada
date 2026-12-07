@@ -59,12 +59,17 @@ fn a_launchctl_or_system_query_reads() {
         "sleep 3 &\nps -o pid,ppid,pri,command -p $!; wait; launchctl print gui/502/com.armada.fleet 2>/dev/null",
         "diskutil list",
         "systemctl status ssh",
+        // 6 Dec 2026: `launchctl limit` only prints launchd's limits, and was refused as a write (armada-05ld).
+        "launchctl limit maxfiles",
+        "launchctl limit",
+        "launchctl getenv PATH",
     ]);
     refused(
         &[
             "launchctl unload /repo/x.plist",
             "launchctl bootout gui/502/com.armada.fleet",
             "launchctl kickstart -k gui/502/com.armada.fleet",
+            "launchctl limit maxfiles 65536 200000",
             "diskutil eraseDisk JHFS+ x disk2",
             "systemctl stop ssh",
         ],
