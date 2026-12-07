@@ -22,7 +22,7 @@ mod keymap;
 mod labels;
 use armada_mac_observability as log;
 #[allow(dead_code)]
-mod look;
+pub mod look;
 mod modules;
 #[cfg(test)]
 mod no_literals;

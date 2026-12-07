@@ -11,6 +11,7 @@ workspace = true
 dev-dynamic = ["dep:armada-mac-dev-shell"]
 
 [dependencies]
+armada-mac-kit = { path = "../kit" }
 armada-mac-dev-shell = { path = "../dev-shell", optional = true }
 armada-mac-model = { path = "../model" }
 armada-mac-shell = { path = "../.." }

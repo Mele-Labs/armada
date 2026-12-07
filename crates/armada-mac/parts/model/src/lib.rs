@@ -1,25 +1,39 @@
-//! The Voyage data a page reads, independent of the window that displays it.
-
-#[derive(Clone, Debug)]
-pub struct Message {
-    pub author: String,
-    pub body: String,
+//! Sample data from the crew design. Sender indices refer to the ordered crew strip.
+pub struct CrewMember {
+    pub name: &'static str,
+    pub status: &'static str,
+    pub working: bool,
 }
 
-#[derive(Clone, Debug)]
+pub struct Message {
+    pub sender: Option<usize>,
+    pub body: &'static str,
+}
+
 pub struct Voyage {
-    pub title: String,
+    pub title: &'static str,
+    pub crew: Vec<CrewMember>,
     pub messages: Vec<Message>,
 }
 
 impl Voyage {
     pub fn sample() -> Self {
-        Self {
-            title: "Mac Voyage Sample".into(),
-            messages: vec![Message {
-                author: "Armada Way of Working".into(),
-                body: "Measure a leaf page edit and a shared kit edit.".into(),
-            }],
-        }
+        let crew = [
+            ("First mate", "Ordering Voyages", true),
+            ("Navigator", "Planning Pacing", true),
+            ("Bosun", "Reviewing item 2", true),
+            ("Carpenter", "Wakes at 18:00", false),
+            ("Lookout", "Wakes on a Signal", false),
+            ("Surveyor", "UAT signed off", false),
+            ("Quartermaster", "Setup current", false),
+        ].into_iter().map(|(name, status, working)| CrewMember { name, status, working }).collect();
+        let messages = [
+            (Some(1), "Pacing plan is ready. Bosun, can you check item 2 before I hand it to the Carpenter?"),
+            (Some(2), "Item 2 fails the slot cap. Sending it back with the line that breaks."),
+            (Some(1), "Fixed. Cap is four per post now."),
+            (Some(2), "Passes. Carpenter, it’s yours."),
+            (None, "Ship the cap first, the rest can wait."),
+        ].into_iter().map(|(sender, body)| Message { sender, body }).collect();
+        Self { title: "Pacing", crew, messages }
     }
 }

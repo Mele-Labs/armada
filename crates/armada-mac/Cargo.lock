@@ -210,6 +210,7 @@ name = "armada-mac"
 version = "0.0.0"
 dependencies = [
  "armada-mac-dev-shell",
+ "armada-mac-kit",
  "armada-mac-model",
  "armada-mac-shell",
  "armada-mac-voyage",

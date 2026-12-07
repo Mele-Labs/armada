@@ -1,14 +1,28 @@
-//! Shared page elements. GPUI asks for the rows in the current viewport.
-use std::rc::Rc;
+//! Variable-height chat rows. GPUI retains list geometry between frames.
+use gpui::{div, img, list, prelude::*, Hsla, Image, ListState, Pixels};
 use armada_mac_model::Voyage;
-use gpui::{div, prelude::*, uniform_list, IntoElement};
+use std::{rc::Rc, sync::Arc};
 
-pub fn thread(voyage: Rc<Voyage>) -> impl IntoElement {
-    uniform_list("voyage-thread", voyage.messages.len(), move |range, _, _| {
-        voyage.messages[range].iter().map(|message| {
-            div().flex().flex_col()
-                .child(message.author.clone())
-                .child(message.body.clone())
-        }).collect()
-    }).flex_1()
+#[derive(Clone, Copy)]
+pub struct PageStyle {
+    pub space: Pixels,
+    pub portrait: Pixels,
+    pub radius: Pixels,
+    pub panel: Hsla,
+    pub muted: Hsla,
+}
+
+pub fn thread(voyage: Rc<Voyage>, portraits: Rc<[Arc<Image>]>, state: ListState, style: PageStyle) -> impl IntoElement {
+    list(state, move |index, _, _| {
+        let message = &voyage.messages[index];
+        let author = message.sender.map(|i| voyage.crew[i].name).unwrap_or("You");
+        let row = div().flex().gap(style.space).py(style.space);
+        let row = match message.sender {
+            Some(i) => row.child(img(portraits[i].clone()).size(style.portrait).flex_none()),
+            None => row.justify_end(),
+        };
+        row.child(div().min_w_0().flex().flex_col().bg(style.panel).rounded(style.radius)
+            .p(style.space).child(div().text_color(style.muted).child(author)).child(message.body))
+            .into_any_element()
+    }).flex_1().min_h_0()
 }
