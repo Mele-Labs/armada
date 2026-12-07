@@ -240,8 +240,8 @@ impl Fleet {
     }
 
     /// The round on `round` ends where every finding is marked and, where one is fixed, the Job has pushed.
-    /// **True where the round took the push in**: it stays open, or it re-ran on the push. A round that ends with
-    /// no re-run, as one told with nothing to mark ends, leaves the push its own.
+    /// **True where the round took the push in**: it stays open, it re-ran on the push, or, ending with nothing
+    /// fixed, it ran the tools set on `push` for a push it took in.
     async fn check_round_ended(self: &Arc<Self>, job: &str, manifest: &str, number: u64, round: &KeptCheckSet) -> bool {
         let (view, _) = self.check_set_view(round).await;
         let findings: Vec<&ipc::PrCheckFinding> = view.tools.iter().flat_map(|tool| tool.findings.iter()).collect();
@@ -262,7 +262,7 @@ impl Fleet {
             return false;
         }
         let Some(head) = pushed else {
-            return false;
+            return self.check_push_taken_in(job, manifest, number, round).await;
         };
         let changed = self.paths_pushed(manifest, &round.head, head).await;
         let rule = {
@@ -286,6 +286,21 @@ impl Fleet {
         // A re-run of what found something was let go already; a check on `push` set to Ask me waits for his OK again.
         tools.extend(self.check_asks_split(job, manifest, number, on_push).await);
         self.check_tools_started(job, manifest, number, &tools, true).await;
+        true
+    }
+
+    /// A round that ended with nothing fixed re-runs nothing, but a push it took in while a finding was unmarked
+    /// still has the tools set on `push`. **True where they ran**, so the push is not heard twice. A head some set of
+    /// the Job already ran on was heard before the round was told, and runs nothing again.
+    async fn check_push_taken_in(self: &Arc<Self>, job: &str, manifest: &str, number: u64, round: &KeptCheckSet) -> bool {
+        let Some(head) = self.store().lock().await.check_pull_head(manifest, number).ok().flatten() else {
+            return false;
+        };
+        if head == round.head || self.job_sets(job, manifest, number).await.iter().any(|set| set.head == head) {
+            return false;
+        }
+        let changed = self.paths_pushed(manifest, &round.head, &head).await;
+        self.check_push_heard(job, manifest, number, changed.as_deref()).await;
         true
     }
 
