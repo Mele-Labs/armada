@@ -39,13 +39,23 @@ pub(super) fn standing(
 }
 
 /// The pid of the `armada session-keep` serving `socket`, in a `ps -axo
-/// pid=,command=` listing.
+/// pid=,command=` listing. `ps` prints the command unquoted, so the socket is found as a run of
+/// the line bounded by spaces, not as one word: its path can hold spaces itself.
 pub fn keeper_in(listing: &str, socket: &str) -> Option<u32> {
     listing.lines().find_map(|line| {
-        let mut words = line.split_whitespace();
-        let pid = words.next()?.parse().ok()?;
-        let words: Vec<&str> = words.collect();
-        (words.contains(&"session-keep") && words.contains(&socket)).then_some(pid)
+        let (pid, command) = line.trim_start().split_once(char::is_whitespace)?;
+        let pid = pid.parse().ok()?;
+        let keeps = command.split_whitespace().any(|word| word == "session-keep");
+        (keeps && names_whole(command, socket)).then_some(pid)
+    })
+}
+
+/// Whether `command` holds `path` with a space or an end on each side.
+fn names_whole(command: &str, path: &str) -> bool {
+    command.match_indices(path).any(|(at, _)| {
+        let before = command[..at].chars().next_back();
+        let after = command[at + path.len()..].chars().next();
+        before.is_none_or(char::is_whitespace) && after.is_none_or(char::is_whitespace)
     })
 }
 
