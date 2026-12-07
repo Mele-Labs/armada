@@ -147,3 +147,9 @@ size = "var(--text-xs)"
 [type.label]
 font = "var(--font-sans)"
 size = "var(--text-xs)"
+
+[agents]
+# Fleet sends this name for the agent using the account sign-in operation.
+account_harness = "Claude Code"
+request_timeout_seconds = 5
+status_refresh_seconds = 1
