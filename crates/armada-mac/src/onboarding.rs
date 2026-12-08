@@ -98,6 +98,9 @@ pub(crate) struct Onboarding {
     repositories: Vec<repositories::Repository>,
     repository_editor: Option<repositories::RepositoryEditor>,
     furthest_setup_step: usize,
+    setup_rail_width: Option<gpui::Pixels>,
+    setup_rail_focus: FocusHandle,
+    setup_rail_drag: Option<armada_mac_ui::rail::Resize>,
     checklist: [bool; 5],
     rollout: bool,
     credential_ready: bool,
@@ -166,7 +169,7 @@ impl Onboarding {
         let mut view = Self {
             route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, request, artifact_query, file_query, focus, repo: 0,
             repositories: repositories::Repository::fixtures(), repository_editor: None,
-            furthest_setup_step: 0, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, crew_run: None, fixture_check: None,
+            furthest_setup_step: 0, setup_rail_width: None, setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, crew_run: None, fixture_check: None,
             boot_frame: None, boot_art: boot::Art::load(&look), crew, look,
             install, update_channel, events, toast: events::Toast::default(),
             report_menu: None, report: None, reports: Vec::new(),
@@ -311,6 +314,10 @@ impl Onboarding {
                 };
                 this.go(route, window, cx);
             }));
+            if let Some(width) = self.setup_rail_width {
+                let viewport = window.viewport_size().width;
+                home.update(cx, |view, cx| view.set_rail_width(width, viewport, cx));
+            }
             self.home = Some(home);
         }
         if let Some(home) = &self.home {
@@ -767,7 +774,7 @@ impl Onboarding {
 }
 
 impl Render for Onboarding {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(frame) = self.boot_frame {
             return self.boot_art.draw(frame, &self.look).into_any_element();
         }
@@ -815,7 +822,7 @@ impl Render for Onboarding {
         let scroll = self.scrolls.entry(route).or_default().clone();
         let in_workspace = self.home.is_some() && !matches!(route, Route::Repositories | Route::Discovery | Route::SetupSitting);
         if let Some(step) = self.setup_step() {
-            return self.setup_shell(step, content, scroll, cx).into_any_element();
+            return self.setup_shell(step, content, scroll, window, cx).into_any_element();
         }
         let main = div().id("workspace-content").flex_1().min_w_0().h_full()
             .overflow_y_scroll().track_scroll(&scroll).bg(self.look.color("surface")).text_color(self.look.color("on-surface"))
@@ -833,7 +840,9 @@ impl Render for Onboarding {
             .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
             .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
             .children(self.home.clone().filter(|_| in_workspace))
-            .when(!in_workspace, |shell| shell.child(self.setup_rail(self.furthest_setup_step, cx)))
+            .when(!in_workspace, |shell| shell
+                .child(self.setup_rail(self.furthest_setup_step, window, cx))
+                .child(self.setup_splitter(cx)).child(self.setup_resize_tracker(cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))
             .child(main).children(self.toast(cx)).children(self.report_menu(cx)).children(self.report_preview(cx))).into_any_element()
     }
@@ -857,7 +866,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
     let route = match stage.as_str() {
         "discovery" => Route::Discovery,
         "sitting" => Route::SetupSitting,
-        "updates" => Route::Updates,
+        "updates" | "rail-menu" | "rail-status" => Route::Updates,
         _ => Route::Repositories,
     };
     let boot_frame = std::env::var("ARMADA_BOOT_FRAME").ok()
@@ -887,6 +896,31 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         cx.update_window(window.into(), |view, window, cx| {
             if let Ok(view) = view.downcast::<Onboarding>() {
                 view.update(cx, |view, cx| view.open_report(None, window, cx));
+            }
+        }).map_err(|why| why.to_string())?;
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .map_err(|why| why.to_string())?;
+    }
+    if matches!(stage.as_str(), "rail-menu" | "rail-status") {
+        cx.update_window(window.into(), |_, window, cx| {
+            let (role, label) = if stage == "rail-menu" { (Role::Button, "rail.menu") }
+                else { (Role::Status, "home_blocks.healthy") };
+            let position = cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), role, words::get(label))
+                .map(|element| element.bounds.center());
+            if let Some(position) = position {
+                window.dispatch_event(gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
+                    position, modifiers: gpui::Modifiers::none(), pressed_button: None,
+                }), cx);
+                if stage == "rail-menu" {
+                    window.dispatch_event(gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
+                        position, button: MouseButton::Left, modifiers: gpui::Modifiers::none(), click_count: 1, first_mouse: false,
+                    }), cx);
+                    window.dispatch_event(gpui::PlatformInput::MouseUp(gpui::MouseUpEvent {
+                        position, button: MouseButton::Left, modifiers: gpui::Modifiers::none(), click_count: 1,
+                    }), cx);
+                }
             }
         }).map_err(|why| why.to_string())?;
         cx.run_until_parked();
@@ -1057,10 +1091,10 @@ mod tests {
                 .map(|button| button.bounds.center())
         });
         cx.run_until_parked();
-        assert!(find(cx, "Update available").is_none());
+        assert!(find(cx, "Details").is_none());
         cx.update(|_, cx| view.read(cx).events.try_send(events::Event::UpdateStatus(preview_update::Status::fixture())).unwrap());
         cx.run_until_parked();
-        let setup_banner = find(cx, "Update available").expect("setup rail banner");
+        let setup_banner = find(cx, "Details").expect("setup rail banner");
         let width = cx.update(|window, _| window.viewport_size().width);
         assert!(setup_banner.x < width / 4.);
         cx.simulate_click(setup_banner, gpui::Modifiers::none());
@@ -1129,7 +1163,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn first_voyage_can_go_from_boot_to_a_reviewed_sitting(cx: &mut gpui::TestAppContext) {
+    fn boot_finishes_before_setup_accepts_input(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
             gpui_component::init(cx);
             navigation::bind(cx);
@@ -1144,10 +1178,20 @@ mod tests {
             clock.advance_clock(Duration::from_millis(40));
             cx.run_until_parked();
         }
-        cx.update(|_, cx| {
-            assert!(view.read(cx).boot_frame.is_none());
+        cx.update(|_, cx| assert!(view.read(cx).boot_frame.is_none()));
+
+    }
+
+    #[gpui::test]
+    fn first_voyage_can_go_from_boot_to_a_reviewed_sitting(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
             cx.set_reduce_motion(true);
         });
+        let clock = cx.executor();
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.run_until_parked();
 
         fn press(cx: &mut gpui::VisualTestContext, name: &str) {
             let point = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
@@ -1267,6 +1311,71 @@ mod tests {
         });
     }
 
+
+    #[gpui::test]
+    fn rail_drag_tracks_pointer_across_setup_and_workspace_panes(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.run_until_parked();
+        let splitter = |cx: &mut gpui::VisualTestContext| cx.update(|window, cx| {
+            cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Splitter, words::get("module.resize")).unwrap().bounds.center()
+        });
+        let drag = |cx: &mut gpui::VisualTestContext, start: gpui::Point<gpui::Pixels>, delta| {
+            let end = start + gpui::point(gpui::px(delta), gpui::Pixels::ZERO);
+            cx.simulate_mouse_down(start, MouseButton::Left, gpui::Modifiers::none());
+            cx.run_until_parked();
+            for fraction in [0.25, 0.6, 1.] {
+                let position = start + (end - start) * fraction;
+                cx.simulate_mouse_move(position, Some(MouseButton::Left), gpui::Modifiers::none());
+                cx.run_until_parked();
+                let drawn = splitter(cx).x;
+                assert!((f32::from(drawn - position.x)).abs() < 2., "splitter at {drawn:?}, pointer at {:?}", position.x);
+            }
+            cx.simulate_mouse_up(end, MouseButton::Left, gpui::Modifiers::none());
+            cx.run_until_parked();
+            cx.simulate_mouse_move(start, None, gpui::Modifiers::none());
+            cx.run_until_parked();
+            assert!((f32::from(splitter(cx).x - end.x)).abs() < 2.);
+            end
+        };
+        let keyboard_resize = |cx: &mut gpui::VisualTestContext| {
+            let before = splitter(cx);
+            cx.simulate_keystrokes("right");
+            cx.run_until_parked();
+            let after = splitter(cx);
+            assert!(after.x > before.x);
+
+            cx.simulate_mouse_down(after, MouseButton::Left, gpui::Modifiers::none());
+            cx.run_until_parked();
+            let end = after + gpui::point(gpui::px(20.), gpui::Pixels::ZERO);
+            cx.simulate_mouse_move(end, Some(MouseButton::Left), gpui::Modifiers::none());
+            cx.run_until_parked();
+            assert!(splitter(cx).x > after.x);
+            cx.simulate_keystrokes("escape");
+            cx.run_until_parked();
+            cx.simulate_mouse_up(end, MouseButton::Left, gpui::Modifiers::none());
+            cx.run_until_parked();
+            assert_eq!(splitter(cx).x, after.x);
+            after
+        };
+        let setup = splitter(cx);
+        drag(cx, setup, 250. - f32::from(setup.x));
+        let setup = keyboard_resize(cx);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            this.open_home(window, cx);
+            this.go(Route::Voyages, window, cx);
+        }));
+        cx.run_until_parked();
+        let project = splitter(cx);
+        assert!((f32::from(project.x - setup.x)).abs() < 2.);
+        drag(cx, project, 48.);
+        keyboard_resize(cx);
+    }
 
     #[gpui::test]
     fn workspace_keeps_the_rail_and_history_when_opening_project_pages(cx: &mut gpui::TestAppContext) {

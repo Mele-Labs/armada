@@ -1,4 +1,4 @@
-use gpui::{div, relative, svg, prelude::*, Context, Div, MouseButton, Role, ScrollHandle};
+use gpui::{div, svg, prelude::*, Context, Div, MouseButton, Role, ScrollHandle, Window};
 use gpui_component::{button::{Button, ButtonVariants}, input::Input, switch::Switch, Disableable};
 
 use super::{label_root, labelled, navigation, words, Onboarding, Route};
@@ -14,13 +14,13 @@ impl Onboarding {
         STEPS.iter().position(|step| step.0 == *self.route.current())
     }
 
-    pub(super) fn setup_shell(&self, step: usize, content: Div, scroll: ScrollHandle, cx: &mut Context<Self>) -> crate::labels::Labelled {
+    pub(super) fn setup_shell(&self, step: usize, content: Div, scroll: ScrollHandle, window: &Window, cx: &mut Context<Self>) -> crate::labels::Labelled {
         let look = &self.look;
         let (_, label, _, heading) = STEPS[step];
         let quiet = look.color("on-surface-variant");
         let border = look.color("outline-variant");
         let hairline = look.length("hairline");
-        let rail = self.setup_rail(step, cx);
+        let rail = self.setup_rail(step, window, cx);
         let reduced_motion = cx.reduce_motion();
         let header = div().h(look.length("setup-bar-height")).flex_shrink_0().w_full().flex().items_center()
             .justify_between().px(look.length("sitting-padding"))
@@ -61,11 +61,61 @@ impl Onboarding {
             .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
             .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))
-            .child(header).child(div().flex().flex_1().min_h_0().child(rail).child(body)).children(self.toast(cx))
+            .child(header).child(div().flex().flex_1().min_h_0().child(rail).child(self.setup_splitter(cx)).child(self.setup_resize_tracker(cx)).child(body)).children(self.toast(cx))
             .children(self.report_menu(cx)).children(self.report_preview(cx)))
     }
 
-    pub(super) fn setup_rail(&self, step: usize, cx: &mut Context<Self>) -> impl IntoElement {
+    fn setup_width(&self, window: &Window) -> gpui::Pixels {
+        let viewport = window.viewport_size().width;
+        armada_mac_ui::rail::clamp(self.setup_rail_width.unwrap_or(viewport / 4.), viewport, &self.look)
+    }
+
+    pub(super) fn setup_splitter(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        labelled(armada_mac_ui::rail::splitter(&self.look, "setup.rail.resize", &self.setup_rail_focus, self.setup_rail_drag.is_some(),
+            cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                this.setup_rail_focus.focus(window, cx);
+                this.setup_rail_drag = Some(armada_mac_ui::rail::Resize::new(event.position.x, this.setup_width(window)));
+                cx.notify();
+            }),
+            {
+                let adjust = cx.listener(|this, adjustment: &armada_mac_ui::rail::Adjustment, window, cx| {
+                    use armada_mac_ui::rail::Adjustment;
+                    let width = match *adjustment {
+                        Adjustment::Nudge(delta) => this.setup_width(window) + delta,
+                        Adjustment::Cancel => this.setup_rail_drag.take()
+                            .map_or_else(|| this.setup_width(window), |drag| drag.initial_width()),
+                    };
+                    this.setup_rail_width = Some(armada_mac_ui::rail::clamp(
+                        width, window.viewport_size().width, &this.look,
+                    ));
+                    cx.notify();
+                });
+                move |delta, window, cx| adjust(&delta, window, cx)
+            }), Role::Splitter, words::get("module.resize"))
+    }
+
+    pub(super) fn setup_resize_tracker(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        armada_mac_ui::rail::track(self.setup_rail_drag.is_some(), cx.listener(|this, event: &gpui::MouseMoveEvent, window, cx| {
+            if let Some(drag) = this.setup_rail_drag {
+                if event.pressed_button == Some(MouseButton::Left) {
+                    let width = drag.width(event.position.x, window.viewport_size().width, &this.look);
+                    if Some(width) != this.setup_rail_width {
+                        this.setup_rail_width = Some(width);
+                        cx.notify();
+                    }
+                } else {
+                    this.setup_rail_drag = None;
+                    cx.notify();
+                }
+            }
+        }), cx.listener(|this, _, _, cx| {
+            if this.setup_rail_drag.take().is_some() {
+                cx.notify();
+            }
+        })).into_any_element()
+    }
+
+    pub(super) fn setup_rail(&self, step: usize, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = &self.look;
         let quiet = look.color("on-surface-variant");
         let border = look.color("outline-variant");
@@ -139,24 +189,32 @@ impl Onboarding {
                 ["setup.decision_rollout", "setup.decision_words", "setup.decision_landing"].into_iter().map(body),
             ));
         let available = self.update_status.available(self.update_channel);
-        let label = words::get(if available { "preview_update.available" } else { "preview_update.title" });
         let update = if available {
-            Button::new("setup.update").ghost().w_full().h(look.length("update-rail-height")).p_0()
-                .accessibility_label(label)
-                .child(crate::chartroom::update_rail_content(look, words::get("home_blocks.restart"),
-                    words::get(if self.update_status.includes_fleet(self.update_channel) {
-                        "home_blocks.restart_detail"
-                    } else {
-                        "preview_update.rail_detail"
-                    }), true))
+            let action = |key| Button::new(key).w_full().h(look.length("rail-update-action"))
+                .px(look.length("item-gap")).accessibility_label(words::get(key))
+                .child(div().text_size(look.length("label-text")).font_weight(look.weight("title-weight"))
+                    .child(words::get(key)));
+            let update = action("preview_update.update_now").primary()
+                .bg(look.color("primary")).text_color(look.color("on-primary"))
+                .on_click(cx.listener(|this, _, _, cx| this.apply_rail_update(cx)));
+            let details = action("preview_update.details")
+                .on_click(cx.listener(|this, _, window, cx| this.go(Route::Updates, window, cx)));
+            crate::chartroom::ready_update_card(look, self.setup_width(window) < look.length("rail-update-stack"),
+                words::get("home_blocks.restart"), words::get(if self.update_status.includes_fleet(self.update_channel) {
+                    "home_blocks.restart_detail"
+                } else {
+                    "preview_update.rail_detail"
+                }), update, labelled(div().id("setup.update-label").w_full().child(details),
+                    Role::Button, words::get("preview_update.details"))).into_any_element()
         } else {
-            Button::new("setup.update").ghost().w_full().label(label)
+            let label = words::get("preview_update.title");
+            let button = Button::new("setup.update").ghost().w_full().label(label)
+                .on_click(cx.listener(|this, _, window, cx| this.go(Route::Updates, window, cx)));
+            labelled(div().id("setup.update-label").w_full()
+                .child(armada_mac_ui::interaction::hover_feedback(look, "setup.update", true, button)),
+                Role::Button, label).into_any_element()
         };
-        let update = update.on_click(cx.listener(|this, _, window, cx| this.go(Route::Updates, window, cx)));
-        let update = labelled(div().id("setup.update-label").w_full()
-            .child(armada_mac_ui::interaction::hover_feedback(look, "setup.update", true, update)),
-            Role::Button, label);
-        div().id("setup.rail").w(relative(0.25)).flex_shrink_0().h_full()
+        div().id("setup.rail").w(self.setup_width(window)).flex_shrink_0().h_full()
             .overflow_y_scroll().bg(look.color("surface-dim")).border_r(hairline).border_color(border)
             .p(look.length("card-padding")).flex().flex_col().justify_between().gap(look.length("card-padding"))
             .child(div().flex().flex_col().gap(look.length("card-padding"))
@@ -167,7 +225,7 @@ impl Onboarding {
                 .child(navigation).child(settings))
             .child(div().flex().flex_col().gap(look.length("item-gap"))
                 .child(decisions)
-                .child(crate::chartroom::update_rail_entry(look, available, update)))
+                .child(update))
     }
 
     pub(super) fn setup_context(&self, messages: [&'static str; 3]) -> Div {

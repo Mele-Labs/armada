@@ -50,6 +50,8 @@
   --update-restart-width: 158px;
   --update-rail-height: 50px;
   --update-display-weight: 700;
+  --rail-update-stack: 214px;
+  --rail-status-tooltip: 248px;
   --rail-update-action: 28px;
   --report-menu-width: 200px;
   --report-menu-height: 80px;
@@ -71,6 +73,8 @@
   --setup-bar-height: 53px;
   --setup-heading-line: 34px;
   --rail-width: 232px;
+  --rail-splitter-width: 6px;
+  --rail-grip-height: 32px;
   --rail-min-width: 184px;
   --rail-max-width: 360px;
   --shell-padding: 32px;

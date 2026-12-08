@@ -65,13 +65,17 @@ pub struct HomeFixture {
     pub focus: FocusHandle,
     action: FocusHandle,
     rail_width: Pixels,
+    rail_focus: FocusHandle,
     more_places: bool,
     update_entry: Option<bool>,
     update_includes_fleet: bool,
     footer_menu: bool,
+    main_status_hovered: bool,
+    main_status_open: bool,
+    main_status_focus: gpui::FocusHandle,
     closed_folders: std::collections::BTreeSet<String>,
     pages_filter: Option<gpui::Entity<gpui_component::input::InputState>>,
-    rail_drag: Option<(Pixels, Pixels)>,
+    rail_drag: Option<armada_mac_ui::rail::Resize>,
     dragged_block: Option<String>,
     layout: Layout,
     defaults: Layout,
@@ -136,7 +140,7 @@ impl HomeFixture {
                 Destination::Page(crate::PageId::SequoiaFocusSpec), Destination::Page(crate::PageId::ChangelogDraft)]
                 .into_iter().map(|destination| (destination, cx.focus_handle())).collect(),
             avatars, flagship, routes: History::new(Place::Home), focus, action: cx.focus_handle(),
-            rail_width, rail_drag: None, dragged_block: None, more_places: false, update_entry: None, update_includes_fleet: false, footer_menu: false,
+            rail_width, rail_focus: cx.focus_handle(), rail_drag: None, dragged_block: None, more_places: false, update_entry: None, update_includes_fleet: false, footer_menu: false, main_status_hovered: false, main_status_open: false, main_status_focus: cx.focus_handle(),
             closed_folders: ["Window tree polish".to_owned(), "Release v1.4 notes".to_owned()].into(), pages_filter: None,
             layout, defaults, layout_path, block_resize: None, inspector: None, picker: None,
         }))
@@ -160,6 +164,13 @@ impl HomeFixture {
 
     fn place(&self) -> Place {
         *self.routes.current()
+    }
+
+    pub fn set_rail_width(&mut self, width: Pixels, viewport: Pixels, cx: &mut Context<Self>) {
+        self.rail_width = armada_mac_ui::rail::clamp(width, viewport, &self.look);
+        self.layout.set_rail_width(f32::from(self.rail_width));
+        self.save_layout();
+        cx.notify();
     }
 
     pub fn set_update_entry(&mut self, available: Option<bool>, includes_fleet: bool, cx: &mut Context<Self>) {
@@ -232,6 +243,12 @@ impl HomeFixture {
     }
 
     fn keyboard(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.key == "escape" && self.footer_menu {
+            self.footer_menu = false;
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         let key = &event.keystroke;
         if key.modifiers.platform && key.modifiers.shift && key.key.eq_ignore_ascii_case("i")
             && self.place() == Place::Home

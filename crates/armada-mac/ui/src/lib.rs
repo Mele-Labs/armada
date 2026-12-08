@@ -3,4 +3,5 @@
 pub mod chartroom;
 pub mod interaction;
 pub mod navigation;
+pub mod rail;
 pub mod tokens;

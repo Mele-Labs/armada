@@ -82,3 +82,16 @@ pub fn check_indicator(look: &Tokens, checked: bool) -> Div {
                 .text_color(look.color("on-surface")),
         ))
 }
+
+pub fn ready_update_card(
+    look: &Tokens, narrow: bool, title: &'static str, detail: &'static str,
+    update: impl IntoElement, details: impl IntoElement,
+) -> Div {
+    update_rail_entry(look, true, div().flex().flex_col()
+        .child(update_rail_content(look, title, detail, false))
+        .child(div().flex().gap(look.length("nav-row-vertical")).px(look.length("item-radius"))
+            .when(narrow, |row| row.flex_col())
+            .pb(look.length("item-radius"))
+            .child(div().flex_1().min_w_0().child(update))
+            .child(div().flex_1().min_w_0().child(details))))
+}

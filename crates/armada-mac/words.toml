@@ -45,6 +45,12 @@ band = "Modules"
 unknown = "Module"
 
 [rail]
+update = "Update"
+main_revision = "a48f21c"
+main_last_merged = "LAST MERGED TO MAIN"
+main_when = "18m ago"
+main_change = "PR #421 · Composer model effort toolbar"
+main_checks = "Merged by Alex Rivera · All 14 checks passed"
 menu = "Menu"
 theme = "Theme"
 dark = "Dark"
