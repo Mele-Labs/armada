@@ -1,10 +1,11 @@
+//! The Home and Sitting fixture screens use the app shell’s accessibility services.
+
 use gpui::{div, img, prelude::*, relative, svg, Context, Div, Hsla, MouseButton, Role, Window};
 
-use armada_mac_home::{Item, PageFolder};
+use crate::{Item, PageFolder};
 
 use super::{HomeFixture, Place, BACK, OPEN};
-use crate::labels::{label_root, labelled};
-use crate::navigation;
+use armada_mac_ui::{chartroom, navigation};
 
 #[derive(Clone)]
 struct BlockDrag(String);
@@ -32,7 +33,7 @@ impl HomeFixture {
     }
 
     fn card(&self, token: &str) -> Div {
-        crate::chartroom::card(&self.look, self.color(token))
+        chartroom::card(&self.look, self.color(token))
     }
 
     pub(super) fn icon(&self, name: &str, tone: &str) -> gpui::Svg {
@@ -59,7 +60,7 @@ impl HomeFixture {
             .child(div().flex().flex_col().gap(self.length("caption-gap"))
                 .child(div().flex().justify_between().child(self.quiet("PLACES")).child(self.quiet("Edit")))
                 .children(places.clone().take(6).map(|(place, glyph)| self.place_row(place, glyph)))
-                .child(labelled(div().id("home.rail.more").flex().items_center().justify_between()
+                .child(self.label(div().id("home.rail.more").flex().items_center().justify_between()
                     .px(self.length("item-gap")).py(self.length("nav-row-vertical")).cursor_pointer()
                     .child(div().flex().gap(self.length("item-gap")).items_center()
                         .child(self.icon("ellipsis", "on-surface-variant")).child(format!("More ({})", places.len().saturating_sub(6))))
@@ -81,7 +82,7 @@ impl HomeFixture {
             .px(self.length("item-radius")).py(self.length("nav-row-vertical"))
             .child(leading().child(div().size(self.length("status-dot"))
                 .rounded(self.length("pill-radius")).bg(self.color("success"))))
-            .child(self.quiet(crate::words::get("home_blocks.healthy")).text_size(self.length("label-text"))
+            .child(self.quiet(self.word("home_blocks.healthy")).text_size(self.length("label-text"))
                 .text_color(self.color("success")));
         div().flex().flex_col().gap(self.length("nav-row-vertical"))
             .border_t(self.length("hairline")).border_color(self.color("outline-variant")).pt(self.length("rail-padding"))
@@ -92,15 +93,15 @@ impl HomeFixture {
                     .border(self.length("hairline")).border_color(self.color("sitting-border"))
                     .child(leading().child(self.icon("refresh-cw", "primary")))
                     .child(div().flex_1().min_w_0()
-                        .child(self.quiet(crate::words::get("home_blocks.restart")).text_size(self.length("label-text"))
+                        .child(self.quiet(self.word("home_blocks.restart")).text_size(self.length("label-text"))
                             .text_color(self.color("primary")))
-                        .child(self.quiet(crate::words::get("home_blocks.restart_detail")).text_size(self.length("label-text"))))
-                    .child(labelled(div().id("home.rail.dismiss-update").cursor_pointer().flex_none()
+                        .child(self.quiet(self.word("home_blocks.restart_detail")).text_size(self.length("label-text"))))
+                    .child(self.label(div().id("home.rail.dismiss-update").cursor_pointer().flex_none()
                         .child(self.icon("x", "on-surface-variant").size(self.length("page-glyph-size")))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.update_notice = false;
                             cx.notify();
-                        })), Role::Button, crate::words::get("home_blocks.dismiss_update")))))
+                        })), Role::Button, self.word("home_blocks.dismiss_update")))))
     }
 
     fn rail_splitter(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -113,7 +114,7 @@ impl HomeFixture {
                 this.rail_drag = Some((event.position.x, this.rail_width));
                 cx.notify();
             }));
-        labelled(handle, Role::Splitter, crate::words::get("module.resize"))
+        self.label(handle, Role::Splitter, self.word("module.resize"))
     }
 
     fn place_row(&self, place: &str, glyph: &str) -> Div {
@@ -133,7 +134,7 @@ impl HomeFixture {
         use gpui_component::input::{Input, InputEvent, InputState};
         let tone = "on-surface-variant";
         let query = self.pages_filter.as_ref().map_or_else(String::new, |input| input.read(cx).value().to_lowercase());
-        let filter = labelled(div().id("home.pages.filter").cursor_pointer()
+        let filter = self.label(div().id("home.pages.filter").cursor_pointer()
             .child(self.icon("search", tone))
             .on_click(cx.listener(|this, _, window, cx| {
                 if this.pages_filter.take().is_none() {
@@ -158,7 +159,7 @@ impl HomeFixture {
             }
             let expanded = !query.is_empty() || !self.closed_folders.contains(&folder.name);
             let name = folder.name.clone();
-            let row = labelled(div().id(name.clone()).flex().items_center().justify_between()
+            let row = self.label(div().id(name.clone()).flex().items_center().justify_between()
                 .px(self.length("item-radius")).py(self.length("nav-row-vertical")).cursor_pointer()
                 .child(div().flex().items_center().gap(self.length("item-gap"))
                     .child(self.icon(if expanded { "folder-open" } else { "folder" }, tone))
@@ -194,7 +195,7 @@ impl HomeFixture {
             .child(div().flex().flex_col().gap(self.length("caption-gap"))
                 .child(self.quiet(data.day.to_uppercase()).text_color(self.color("secondary"))
                     .text_size(self.length("date-text")).line_height(self.length("date-line")))
-                .child(labelled(self.title(self.heading(name)).id("home-fixture-heading")
+                .child(self.label(self.title(self.heading(name)).id("home-fixture-heading")
                     .text_size(self.length("display-text")).line_height(self.length("display-line")), Role::Heading, self.heading(name)))
                 .child(self.quiet(data.summary.clone()).text_size(self.length("body-text")).line_height(self.length("body-line"))))
             .child(div().flex().gap(self.length("item-gap")).items_center().p(self.length("item-gap"))
@@ -211,7 +212,7 @@ impl HomeFixture {
             .child(div().flex().items_center().justify_between()
                 .child(div().flex().items_center().gap(self.length("item-gap"))
                     .child(self.icon("anchor", "secondary"))
-                    .child(labelled(self.title(self.block_title("fixture.home.posts")).id("home.posts"), Role::Heading, self.block_title("fixture.home.posts"))))
+                    .child(self.label(self.title(self.block_title("fixture.home.posts")).id("home.posts"), Role::Heading, self.block_title("fixture.home.posts"))))
                 .child(self.quiet(data.posts_summary.clone())))
             .child(div().flex().gap(self.length("rail-padding"))
                 .children(data.posts.iter().map(|post| {
@@ -263,7 +264,7 @@ impl HomeFixture {
         let caption = self.heading(id);
         let hover = self.color("primary-hover");
         let pressed = self.color("primary-pressed");
-        labelled(
+        self.label(
             div().id(id).track_focus(&self.action).tab_stop(true)
                 .cursor_pointer().hover(move |style| style.bg(hover)).active(move |style| style.bg(pressed))
                 .bg(self.color("action")).text_color(self.color("on-primary"))
@@ -280,11 +281,11 @@ impl HomeFixture {
         let waiting = sitting.items.iter().map(|item| item.title.as_str()).collect::<Vec<_>>().join(", ");
         self.card("panel")
             .child(div().flex().items_center().justify_between()
-                .child(labelled(self.title(self.block_title("fixture.home.sitting")).id("home.next-sitting"),
+                .child(self.label(self.title(self.block_title("fixture.home.sitting")).id("home.next-sitting"),
                     Role::Heading, self.block_title("fixture.home.sitting")))
                 .child(self.quiet(sitting.waiting.clone()).text_color(self.color("primary"))))
             .child(self.summary_card()
-                .child(self.title(crate::words::get("home_blocks.decisions")))
+                .child(self.title(self.word("home_blocks.decisions")))
                 .child(self.quiet(waiting)))
             .child(div().flex().justify_end().pt(self.length("item-gap"))
                 .border_t(self.length("hairline")).border_color(self.color("outline-variant"))
@@ -341,11 +342,11 @@ impl HomeFixture {
             "fixture.home.budget" => (self.block_title("fixture.home.budget"), self.budget()),
             _ => return None,
         };
-        let drag_label = format!("{} {label}", crate::words::get("home_blocks.move"));
+        let drag_label = format!("{} {label}", self.word("home_blocks.move"));
         let background = self.color("surface-container-high");
         let group = id.to_owned();
         let view = cx.entity().downgrade();
-        let handle = labelled(
+        let handle = self.label(
             div().id("move").absolute().left(-self.length("grid-gap")).top_0()
                 .w(self.length("grid-gap")).h(self.length("grid-gap")).flex().items_center().justify_center()
                 .cursor_grab().opacity(0.).hover(|style| style.opacity(1.)).group_hover(group.clone(), |style| style.opacity(1.))
@@ -364,7 +365,7 @@ impl HomeFixture {
         let selected = self.inspector.as_ref().is_some_and(|inspector| inspector.id == id);
         let height = self.layout.height(id).map(gpui::px);
         let editor = self.block_resize_handle(id, group.clone(), cx);
-        Some(labelled(div().id(id.to_owned()).group(group).relative().min_w_0()
+        Some(self.label(div().id(id.to_owned()).group(group).relative().min_w_0()
             .child(div().id("body").when_some(height, |body, height| body.h(height).overflow_y_scroll())
                 .child(content.when_some(height, |content, height| content.min_h(height))
                     .when(self.layout.muted_surface(id), |content| content.bg(self.color("surface-container-low")))))
@@ -387,14 +388,14 @@ impl HomeFixture {
             .when(!vertical, |line| line.h(self.length("grid-gap")).w_full())
             .when(dragging, |line| line.bg(tint).border(self.length("hairline")).border_color(subdued)
                 .when(!vertical, |line| line.child(div().px(self.length("item-gap")).bg(amber)
-                    .rounded(self.length("pill-radius")).text_color(text).child(crate::words::get("home_blocks.drop")))))
+                    .rounded(self.length("pill-radius")).text_color(text).child(self.word("home_blocks.drop")))))
             .when(dragging, |gap| gap.drag_over(move |style, _: &BlockDrag, _, _| style.bg(tint).border_color(amber)))
             .on_drop(cx.listener(move |this, drag: &BlockDrag, _, cx| {
                 if this.move_block(&drag.0, index) {
                     cx.notify();
                 }
             }));
-        labelled(gap, Role::Group, format!("{} {}", crate::words::get("home_blocks.drop"), place + 1))
+        self.label(gap, Role::Group, format!("{} {}", self.word("home_blocks.drop"), place + 1))
     }
 
     fn overview(&self, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -430,7 +431,7 @@ impl HomeFixture {
                 .child(div().flex_1().min_w_0().flex().flex_col().gap(self.length("card-padding")).children(right)))
             .child(self.drop_gap(3, end_gap, false, valid(end_gap), cx))
             .when(!hidden.is_empty(), |page| page.child(div().flex().flex_wrap().items_center().gap(self.length("item-gap"))
-                .child(self.quiet(crate::words::get("home_blocks.hidden_blocks"))).children(hidden)))
+                .child(self.quiet(self.word("home_blocks.hidden_blocks"))).children(hidden)))
 
     }
 
@@ -446,7 +447,7 @@ impl Render for HomeFixture {
                     .children(self.spec.fields.next_sitting.items.iter().map(|item| self.item(item)))
                     .child(div().flex().child(self.action(BACK, window, cx))))),
         };
-        label_root(div().id("home-fixture").size_full().flex().track_focus(&self.focus)
+        (self.host.root)(div().id("home-fixture").size_full().flex().track_focus(&self.focus)
             .font_family("Maritime Body").text_size(self.length("body-text")).line_height(self.length("body-line"))
             .bg(self.color("background")).text_color(self.color("on-surface"))
             .key_context(navigation::CONTEXT)
@@ -472,6 +473,6 @@ impl Render for HomeFixture {
             .children(self.inspector_panel(cx).filter(|_| self.place() == Place::Home).map(|panel| {
                 div().absolute().top(self.length("header-padding")).right(self.length("shell-padding"))
                     .w(self.length("rail-max-width")).child(panel)
-            })))
+            })).into_any_element())
     }
 }

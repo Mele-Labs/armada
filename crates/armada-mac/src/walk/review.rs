@@ -183,7 +183,7 @@ pub(super) fn open(session: Option<Session>) {
             window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::centered(None, super::viewport(), cx))),
             ..Default::default()
         };
-        let opened = HomeFixture::create(cx).and_then(|home| {
+        let opened = crate::home_fixture::create(cx).and_then(|home| {
             cx.open_window(options, |window, cx| {
                 home.read(cx).focus.clone().focus(window, cx);
                 cx.new(|cx| WalkWindow {

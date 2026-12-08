@@ -102,6 +102,11 @@ Put common components and shared types below the places that use them.
 Move a place out of the app crate as it grows so editing one place does not require recompiling the others' implementations.
 Follow the [modular build practices](../../docs/practices/armada-mac.md#modular-by-place) when deciding where new code belongs.
 
+Home's renderer, layout rules, and saved arrangement live in the `armada-mac-home` crate.
+The `armada-mac-ui` crate hosts Chartroom primitives, token lookup, and the route actions shared across places.
+The app shell gives Home translated words, accessibility labels, fonts, and layout diagnostics through its host interface.
+A local Home view edit rebuilt Home and the app crate, and left the shared UI crate cached.
+
 The build spike at roughly 370,000 lines measured 6.1 seconds after a one-file edit in one crate and 2.0 seconds split into crates.
 Those values describe the spike setup.
 Track the current app's cold build and warm one-file rebuild separately when changing crate boundaries.

@@ -4,7 +4,7 @@ use gpui::{div, prelude::*, AnyElement, Context, Div, Entity, Focusable, MouseBu
 use gpui_component::{button::Button, input::{Input, InputState}};
 
 use super::HomeFixture;
-use crate::{labels::{labelled, LabelBook}, words};
+use armada_mac_ui::chartroom;
 
 pub(super) struct Inspector {
     pub(super) id: String,
@@ -23,23 +23,23 @@ impl HomeFixture {
         self.layout.title(id).map_or_else(|| match id {
             "fixture.home.posts" => self.heading("home.posts"),
             "fixture.home.sitting" => self.heading("home.next-sitting"),
-            "fixture.home.progress" => words::get("home_blocks.progress").to_owned(),
-            _ => words::get("home_blocks.budget").to_owned(),
+            "fixture.home.progress" => self.word("home_blocks.progress").to_owned(),
+            _ => self.word("home_blocks.budget").to_owned(),
         }, str::to_owned)
     }
 
     pub(super) fn save_layout(&self) {
         if let Some(path) = &self.layout_path {
             if let Err(why) = self.layout.save(path) {
-                crate::log::warn("Home layout could not be saved", [("why", why.to_string().into())]);
+                (self.host.layout_error)(why);
             }
         }
     }
 
     fn block_height(&self, id: &str, window: &Window, cx: &gpui::App) -> f32 {
         self.layout.height(id).or_else(|| {
-            cx.try_global::<LabelBook>()?.find(window.window_handle().window_id(), Role::Group, &self.block_title(id))
-                .map(|drawn| f32::from(drawn.bounds.size.height))
+            (self.host.bounds)(window, cx, Role::Group, &self.block_title(id))
+                .map(|bounds| f32::from(bounds.size.height))
         }).unwrap_or_else(|| f32::from(self.length("post-height")))
     }
 
@@ -64,8 +64,8 @@ impl HomeFixture {
 
     pub(super) fn block_resize_handle(&self, id: &str, group: String, cx: &mut Context<Self>) -> impl IntoElement {
         let block = id.to_owned();
-        let label = format!("{} {}", words::get("home_blocks.resize"), self.block_title(id));
-        labelled(div().id("resize-block").absolute().bottom_0().right_0()
+        let label = format!("{} {}", self.word("home_blocks.resize"), self.block_title(id));
+        self.label(div().id("resize-block").absolute().bottom_0().right_0()
             .size(self.length("grid-gap")).flex().items_center().justify_center().cursor_row_resize()
             .opacity(0.).hover(|style| style.opacity(1.)).group_hover(group, |style| style.opacity(1.))
             .child(self.icon("grip-horizontal", "on-surface-variant"))
@@ -98,16 +98,16 @@ impl HomeFixture {
         &self, id: &'static str, cx: &mut Context<Self>,
         press: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> AnyElement {
-        let label = words::get(id);
-        labelled(div().id(id).child(Button::new(id).label(label)
+        let label = self.word(id);
+        self.label(div().id(id).child(Button::new(id).label(label)
             .on_click(cx.listener(move |this, _, window, cx| press(this, window, cx)))), Role::Button, label).into_any_element()
     }
 
     pub(super) fn inspector_panel(&self, cx: &mut Context<Self>) -> Option<Div> {
         let inspector = self.inspector.as_ref()?;
         let id = inspector.id.clone();
-        Some(crate::chartroom::card(&self.look, self.color("surface-container-high"))
-            .child(format!("{} · {}", words::get("home_blocks.inspector"), self.block_title(&id)))
+        Some(chartroom::card(&self.look, self.color("surface-container-high"))
+            .child(format!("{} · {}", self.word("home_blocks.inspector"), self.block_title(&id)))
             .child(Input::new(&inspector.text))
             .child(div().flex().flex_wrap().gap(self.length("item-gap"))
                 .child(self.inspector_button("home_blocks.apply_text", cx, |this, _, cx| {

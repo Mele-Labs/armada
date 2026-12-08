@@ -81,14 +81,16 @@ fn literals(line: &str) -> Vec<&'static str> {
 
 #[test]
 fn no_colour_or_size_is_written_outside_the_tokens() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
-    sources(&root, &mut files);
+    for source in ["src", "home/src", "ui/src"] {
+        sources(&root.join(source), &mut files);
+    }
     let mut written = Vec::new();
     for path in files {
         let shown = path.strip_prefix(&root).unwrap_or(&path).display().to_string();
         // A `tests.rs` is a test module of its own, compiled only for tests.
-        if shown.starts_with("look") || shown == "no_literals.rs" || path.file_name().is_some_and(|name| name == "tests.rs") {
+        if shown.starts_with("src/look") || shown == "ui/src/tokens.rs" || shown == "src/no_literals.rs" || path.file_name().is_some_and(|name| name == "tests.rs") {
             continue;
         }
         let text = std::fs::read_to_string(&path).expect("a source file reads");

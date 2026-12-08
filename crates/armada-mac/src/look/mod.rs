@@ -9,7 +9,7 @@
 mod components;
 mod controller;
 mod css;
-pub(crate) mod home_fixture_tokens;
+pub(crate) use armada_mac_ui::tokens as home_fixture_tokens;
 mod picker;
 mod sheet;
 mod sources;

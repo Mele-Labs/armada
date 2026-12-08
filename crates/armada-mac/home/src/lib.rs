@@ -1,6 +1,9 @@
 //! Home's data, editing rules, and saved arrangement. The app supplies the renderer.
 
 mod spec;
+mod renderer;
+
+pub use renderer::{review_size, HomeFixture, Host};
 
 pub use spec::*;
 
@@ -140,4 +143,31 @@ impl Layout {
 fn valid_title(title: &str) -> Option<String> {
     let title = title.trim();
     (!title.is_empty()).then(|| title.chars().take(120).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn home_layout_reopens_edits_and_adds_new_default_blocks() {
+        let path = std::env::temp_dir().join(format!("armada-mac-home-model-{}.json", std::process::id()));
+        let mut layout = Layout::new(vec!["posts".into(), "sitting".into(), "old".into()]);
+        assert!(layout.move_block("sitting", 0));
+        layout.rename("posts", " Crew posts ");
+        layout.resize("posts", MAX_BLOCK_HEIGHT + 1.);
+        layout.toggle_visibility("sitting");
+        layout.toggle_surface("sitting");
+        layout.save(&path).expect("save the Home arrangement");
+
+        let defaults = Layout::new(vec!["posts".into(), "sitting".into(), "voyages".into()]);
+        let loaded = Layout::read(&path, &defaults).expect("reopen the Home arrangement");
+        fs::remove_file(path).expect("remove the saved fixture");
+
+        assert_eq!(loaded.order(), ["sitting", "posts", "voyages"]);
+        assert_eq!(loaded.title("posts"), Some("Crew posts"));
+        assert_eq!(loaded.height("posts"), Some(MAX_BLOCK_HEIGHT));
+        assert!(loaded.hidden("sitting"));
+        assert!(loaded.muted_surface("sitting"));
+    }
 }

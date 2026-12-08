@@ -18,7 +18,7 @@ fn action(cx: &mut VisualTestContext, name: &str) -> gpui::Point<gpui::Pixels> {
 
 #[gpui::test]
 fn mac_home_accepts_direct_pointer_and_keyboard_input(cx: &mut TestAppContext) {
-    let home = cx.update(|cx| HomeFixture::create(cx).expect("the Home fixture"));
+    let home = cx.update(|cx| crate::home_fixture::create(cx).expect("the Home fixture"));
     let view = home.clone();
     let (_, cx) = cx.add_window_view(move |window, cx| {
         view.read(cx).focus.clone().focus(window, cx);
@@ -49,7 +49,7 @@ fn mac_home_accepts_direct_pointer_and_keyboard_input(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn mac_home_splitter_moves_the_rail_and_stops_on_release(cx: &mut TestAppContext) {
-    let home = cx.update(|cx| HomeFixture::create(cx).expect("the Home fixture"));
+    let home = cx.update(|cx| crate::home_fixture::create(cx).expect("the Home fixture"));
     let (_, cx) = cx.add_window_view(move |_, _| Root(home));
     cx.run_until_parked();
     let splitter = |cx: &mut VisualTestContext| cx.update(|window, cx| {
@@ -70,7 +70,7 @@ fn mac_home_splitter_moves_the_rail_and_stops_on_release(cx: &mut TestAppContext
 
 #[gpui::test]
 fn mac_home_drag_handle_inserts_at_a_gap(cx: &mut TestAppContext) {
-    let home = cx.update(|cx| HomeFixture::create(cx).expect("the Home fixture"));
+    let home = cx.update(|cx| crate::home_fixture::create(cx).expect("the Home fixture"));
     let (_, cx) = cx.add_window_view(move |_, _| Root(home));
     cx.run_until_parked();
     let posts = action(cx, "Move Posts");
@@ -94,7 +94,7 @@ fn mac_home_can_inspect_rename_and_resize_a_block(cx: &mut TestAppContext) {
     let path = std::env::temp_dir().join(format!("armada-home-layout-{}.json", std::process::id()));
     let home = cx.update(|cx| {
         gpui_component::init(cx);
-        HomeFixture::with_layout(cx, Some(path.clone())).expect("the Home fixture")
+        crate::home_fixture::with_layout(cx, Some(path.clone())).expect("the Home fixture")
     });
     let (_, cx) = cx.add_window_view(move |window, cx| {
         home.read(cx).focus.clone().focus(window, cx);
@@ -122,16 +122,33 @@ fn mac_home_can_inspect_rename_and_resize_a_block(cx: &mut TestAppContext) {
     cx.simulate_click(apply, Modifiers::none());
     cx.run_until_parked();
     bounds(cx, Role::Group, "Crew posts");
+    let defaults = armada_mac_home::Layout::new(vec!["fixture.home.posts".to_owned()]);
+    let saved = armada_mac_home::Layout::read(&path, &defaults).expect("reopen the saved arrangement");
+    assert_eq!(saved.title("fixture.home.posts"), Some("Crew posts"));
+    std::fs::remove_file(path).expect("remove the fixture layout");
+}
+
+#[gpui::test]
+fn mac_home_can_hide_and_restore_a_block(cx: &mut TestAppContext) {
+    let home = cx.update(|cx| {
+        gpui_component::init(cx);
+        crate::home_fixture::create(cx).expect("the Home fixture")
+    });
+    let (_, cx) = cx.add_window_view(move |window, cx| {
+        home.read(cx).focus.clone().focus(window, cx);
+        Root(home)
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("cmd-shift-i");
+    cx.run_until_parked();
     let hide = action(cx, "Hide block");
     cx.simulate_click(hide, Modifiers::none());
     cx.run_until_parked();
     assert!(!cx.update(|window, cx| cx.global::<LabelBook>()
-        .find(window.window_handle().window_id(), Role::Group, "Crew posts").is_some()));
+        .find(window.window_handle().window_id(), Role::Group, "Posts").is_some()));
     let show = action(cx, "Show block");
     cx.simulate_click(show, Modifiers::none());
     cx.run_until_parked();
-    bounds(cx, Role::Group, "Crew posts");
-    let reopened = cx.update(|_, cx| HomeFixture::with_layout(cx, Some(path.clone())).expect("reopened Home"));
-    assert_eq!(cx.update(|_, cx| reopened.read(cx).saved_title("fixture.home.posts")), Some("Crew posts".to_owned()));
-    std::fs::remove_file(path).expect("remove the fixture layout");
+    assert!(cx.update(|window, cx| cx.global::<LabelBook>()
+        .find(window.window_handle().window_id(), Role::Group, "Posts").is_some()));
 }

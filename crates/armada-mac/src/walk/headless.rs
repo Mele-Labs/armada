@@ -6,7 +6,7 @@ use gpui::{
 };
 use ipc::{LookReport, LookStep};
 
-use crate::{home_fixture::HomeFixture, labels::LabelBook};
+use crate::{labels::LabelBook};
 use super::{viewport, HOME, STEPS};
 
 fn input(window: &mut Window, cx: &mut App, step: usize) -> Result<(), String> {
@@ -50,7 +50,7 @@ pub(super) fn play(shots: &Path, comparison: Option<(&Path, &Path)>) -> Result<i
         gpui_platform::current_headless_renderer,
     );
     cx.update(|cx| cx.set_reduce_motion(true));
-    let view = cx.update(HomeFixture::create)?;
+    let view = cx.update(crate::home_fixture::create)?;
     let window = show(cx.open_window(viewport(), move |window, cx| {
         view.read(cx).focus.clone().focus(window, cx);
         view

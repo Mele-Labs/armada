@@ -16,7 +16,7 @@ doctest = false
 # Outside the root workspace on purpose (the root `exclude`), for bridge-native's reason: gpui pulls hundreds
 # of crates and Linux system libraries that no Linux CI job should build. Its own lockfile sits beside this file.
 [workspace]
-members = ["home"]
+members = ["home", "ui"]
 
 # The root's `forbid`, declared by this crate's own workspace and inherited as the root's crates inherit theirs:
 # this crate calls no `unsafe` API.
@@ -29,6 +29,8 @@ workspace = true
 [dependencies]
 # Owns Home layout editing, persistence, and the renderer-independent spec.
 armada-mac-home = { path = "home" }
+# Shared native components and route actions used by multiple places.
+armada-mac-ui = { path = "ui" }
 # Reads the approved PNGs to compare them with a headless Mac walk.
 image = { version = "0.25", default-features = false, features = ["png"] }
 gpui = { package = "gpui-pre", version = "=0.3.11", features = ["test-support"] }

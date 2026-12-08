@@ -1,0 +1,12 @@
+[package]
+name = "armada-mac-ui"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# The native component and navigation primitives use the app's pinned gpui.
+gpui = { package = "gpui-pre", version = "=0.3.11" }

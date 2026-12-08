@@ -4,30 +4,30 @@ use gpui::{actions, App, KeyBinding};
 
 actions!(armada_mac_navigation, [Back, Forward]);
 
-pub(crate) const CONTEXT: &str = "ArmadaNavigation";
+pub const CONTEXT: &str = "ArmadaNavigation";
 
-pub(crate) fn bind(cx: &mut App) {
+pub fn bind(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("cmd-[", Back, Some(CONTEXT)),
         KeyBinding::new("cmd-]", Forward, Some(CONTEXT)),
     ]);
 }
 
-pub(crate) struct History<Route> {
+pub struct History<Route> {
     entries: Vec<Route>,
     cursor: usize,
 }
 
 impl<Route: PartialEq> History<Route> {
-    pub(crate) fn new(initial: Route) -> Self {
+    pub fn new(initial: Route) -> Self {
         Self { entries: vec![initial], cursor: 0 }
     }
 
-    pub(crate) fn current(&self) -> &Route {
+    pub fn current(&self) -> &Route {
         &self.entries[self.cursor]
     }
 
-    pub(crate) fn open(&mut self, route: Route) -> bool {
+    pub fn open(&mut self, route: Route) -> bool {
         if self.current() == &route {
             return false;
         }
@@ -37,21 +37,21 @@ impl<Route: PartialEq> History<Route> {
         true
     }
 
-    pub(crate) fn can_back(&self) -> bool {
+    pub fn can_back(&self) -> bool {
         self.cursor > 0
     }
 
-    pub(crate) fn can_forward(&self) -> bool {
+    pub fn can_forward(&self) -> bool {
         self.cursor + 1 < self.entries.len()
     }
 
-    pub(crate) fn back(&mut self) -> bool {
+    pub fn back(&mut self) -> bool {
         let Some(previous) = self.cursor.checked_sub(1) else { return false };
         self.cursor = previous;
         true
     }
 
-    pub(crate) fn forward(&mut self) -> bool {
+    pub fn forward(&mut self) -> bool {
         if !self.can_forward() {
             return false;
         }

@@ -136,7 +136,8 @@ mod tests {
     /// Every literal id the code hands the lookup, by file.
     fn ids_in_source() -> Vec<(String, String)> {
         let mut found = Vec::new();
-        let mut folders = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut folders = [root.join("src"), root.join("home/src")].to_vec();
         while let Some(folder) = folders.pop() {
             for entry in std::fs::read_dir(&folder).expect("the source folder reads").flatten() {
                 let path = entry.path();
@@ -144,9 +145,11 @@ mod tests {
                     folders.push(path);
                 } else if path.extension().is_some_and(|ext| ext == "rs") {
                     let text = std::fs::read_to_string(&path).expect("a source file reads");
-                    for (_, rest) in text.match_indices("words::get(\"").map(|(at, call)| (at, &text[at + call.len()..])) {
-                        if let Some(id) = rest.split('"').next() {
-                            found.push((path.display().to_string(), id.to_string()));
+                    for lookup in ["words::get(\"", "self.word(\""] {
+                        for (at, call) in text.match_indices(lookup) {
+                            if let Some(id) = text[at + call.len()..].split('"').next() {
+                                found.push((path.display().to_string(), id.to_string()));
+                            }
                         }
                     }
                 }

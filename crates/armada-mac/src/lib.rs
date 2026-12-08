@@ -14,7 +14,7 @@ mod assets;
 mod button_row;
 mod capture;
 mod cards;
-mod chartroom;
+use armada_mac_ui::chartroom;
 mod customise;
 mod home_fixture;
 mod feed;
@@ -26,7 +26,7 @@ mod log;
 #[allow(dead_code)]
 mod look;
 mod modules;
-mod navigation;
+use armada_mac_ui::navigation;
 #[cfg(test)]
 mod no_literals;
 mod onboarding;
