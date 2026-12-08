@@ -1117,7 +1117,7 @@ armada disk reclaim          # one pass now, under limits.diskReclaimFloorGib, o
 armada disk reclaim --help   # what it does; exits 0 on a build that has the verb
 ```
 
-**It removes build output only**: the `target` folders Cargo tagged with `CACHEDIR.TAG`, in the order Fleet's own pass drops them.
+**It removes build output only**: the `target` folders Cargo tagged with `CACHEDIR.TAG` or that sit beside a `Cargo.toml`, in the order Fleet's own pass drops them.
 First, whatever the free space, it removes the loose `.o` files in each profile's `deps/` that no binary of that profile names (macOS debug builds leave one set per incremental rebuild, and nothing else removes them), in every checkout including held slots.
 A profile is left alone where a binary cannot be read by `nm -ap`, and a folder a build holds is skipped.
 Incremental caches go first, then whole folders of checkouts the base already has, then free slots, then held slots unbuilt for six hours.

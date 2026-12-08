@@ -118,6 +118,7 @@ A push the queue did not test, such as the owner's bypass, still runs every Chec
 **`test_map` runs on a push to `main` and nowhere else, at most once a day, and gates nothing.** It builds the workspace again with coverage on, runs every test of the Check `test`, and uploads which files each test reached as the artifact `test-map-<sha>`, kept three days (`armada test-map record`, `docs/practices/rust.md`).
 Fleet downloads it for the commit `main` moved to and keeps the laps as edges of that commit (`docs/concepts/test-map.md`, *How it stays current*).
 The job's first step lists the pushes to `main` of the last day and records only when none of their `test_map` jobs recorded or is still recording, read from its step *Record the laps*.
+A step left unfinished in a job that ended is a runner that died, and the push records again (armada-wos9).
 A push in between skips every other step, uploads nothing, and Fleet carries on with the last laps it had.
 Decided by the owner, 31 Oct 2026 (armada-r1tz): run on every push, it was cancelled at its 180-minute limit on 59 of 60 pushes from 30 Oct 05:26 UTC, so no laps were uploaded, every run read as a red `main`, and each push held a runner for three hours that the merge queue needed.
 A pull request and a merge group never run it: it is a cold instrumented build of every member, and the map's own rule puts that on the forge's runner after a merge, never on a shared machine.
@@ -156,6 +157,11 @@ build of `armada` failing, is red, never an empty plan.
 **`.github/ci/plan.py` places every key, and fails the plan on one it cannot.** A key is run, or named in `EXCLUDED` with its reason, which the plan writes to the job summary.
 A Check added to a manifest that is neither makes `plan` red, so it is never skipped by omission.
 Its tests run in `foundations` with the others in `.github/ci/`.
+
+**A workspace Check that runs a root Check's command runs as that root job**, through `AS_ROOT` in `plan.py`.
+The root never sees a path a workspace owns, yet xtask's rules read every `.rs` under `crates/`, the native Bridge's too.
+So `crates/bridge-native/armada.yml` names `xtask_test` itself, and a change there alone runs it.
+Without it #4328 put a second declaration of one error code on main, and the next pull request that reached xtask failed on it.
 
 **A change under `.github/` hits the Checks that exercise every job shape in the workflow:** every root Check, and the workspace Checks that reach the grouped job.
 `.github/**` is in each root `when` and in that workspace's `depends_on`.

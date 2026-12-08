@@ -457,6 +457,7 @@ fn a_repositorys_forecast_is_read_off_its_recent_landed_sessions() {
         service: None,
         service_name: None,
         to_id: None,
+        wait_id: None,
         live: false,
         over: false,
     };
@@ -514,6 +515,7 @@ fn timeline_entry(minute: u32, kind: &str) -> store::TimelineEntry {
         service: None,
         service_name: None,
         to_id: None,
+        wait_id: None,
         live: false,
         over: false,
     }

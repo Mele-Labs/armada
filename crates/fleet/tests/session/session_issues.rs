@@ -204,7 +204,36 @@ async fn the_issue_a_pull_request_names_by_key_names_its_session_as_a_holder() {
     fleet.get_pull_request(id.clone(), 12).await.expect("read");
 
     let holders = fleet.issue_holders(&id).await.expect("read");
-    assert_eq!(holders.get("ABC-12").map(Vec::as_slice), Some(&["s1".to_string()][..]));
+    assert_eq!(holders.jobs.get("ABC-12").map(Vec::as_slice), Some(&["s1".to_string()][..]));
+}
+
+/// An issue a Job files with its tracker's own command is told by the key that command printed, with
+/// no address. It is held where the Manifest names a tracker, and not where the Job asks the forge,
+/// whose issues have no keys.
+#[tokio::test]
+async fn an_issue_filed_by_a_trackers_key_is_held_where_the_manifest_names_a_tracker() {
+    async fn key_filed(fleet: &Fleet) {
+        fleet
+            .report_session(ipc::SessionReport {
+                harness: "a_harness".into(),
+                session_id: ipc::SessionId::carried("s1"),
+                fact: ipc::SessionFact::Attached {
+                    attachment: ipc::AttachmentReport { kind: "issue".into(), target: "ABC-31".into(), detail: Default::default() },
+                },
+            })
+            .await
+            .expect("attached");
+    }
+    let home = TempDir::new();
+    let tracked = a_jira_fleet_holding_pull_request_12(&home).await;
+    key_filed(&tracked).await;
+    assert_eq!(targets(&issues(&tracked, "s1").await), vec!["ABC-31"]);
+
+    let home = TempDir::new();
+    let forge = Fleet::assembled(fittings(&home, FakeWorkProduct::changed(&[])));
+    a_session_holding_pull_request_12(&forge, "s1").await;
+    key_filed(&forge).await;
+    assert!(issues(&forge, "s1").await.is_empty());
 }
 
 /// The pull reading reads each issue a Session holds once a pass, as it reads each pull request: a

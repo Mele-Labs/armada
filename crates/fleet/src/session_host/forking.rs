@@ -327,6 +327,7 @@ impl Fleet {
             store
                 .keep_hosting(&KeptHosting {
                     harness: None,
+                    start_pressed_at: None,
                     project,
                     session_id: id.clone(),
                     manifest_id: manifest.clone(),

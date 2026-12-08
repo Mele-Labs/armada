@@ -127,6 +127,41 @@ async fn a_lock_that_is_never_given_up_still_ends_the_run() {
     assert!(took >= budget * 2 && took < Duration::from_secs(10), "the run took {took:?}");
 }
 
+/// **Time cargo spends compiling is not charged to the budget** (bug armada-u8hy). On a loaded Mac a cold compile
+/// of Fleet's tests ran past 900 s, and the kill threw away the crate it was in, so every retry started over.
+#[tokio::test]
+async fn time_spent_compiling_is_not_charged_to_the_budget() {
+    let ran = attempt(
+        "/bin/sh -c 'echo \"   Compiling fleet v0.1.0\" >&2; sleep 1.3; echo \"    Finished `test` profile\" >&2'",
+        Duration::from_secs(1),
+    )
+    .await;
+    assert_eq!(ran.exit, Exit::Code(0), "the compile was charged to the budget: {:?}", ran.output);
+}
+
+/// The tests a compile builds are charged in full once cargo says it finished.
+#[tokio::test]
+async fn what_runs_after_the_compile_is_charged() {
+    let budget = Duration::from_millis(500);
+    let ran = attempt(
+        "/bin/sh -c 'echo \"   Compiling fleet v0.1.0\" >&2; echo \"    Finished `test` profile\" >&2; sleep 3600'",
+        budget,
+    )
+    .await;
+    assert_eq!(ran.exit, Exit::TimedOut { after: budget });
+}
+
+/// A compile that never finishes still ends the run, one more budget later.
+#[tokio::test]
+async fn a_compile_that_never_finishes_still_ends_the_run() {
+    let budget = Duration::from_millis(300);
+    let started = Instant::now();
+    let ran = attempt("/bin/sh -c 'echo \"   Compiling fleet v0.1.0\" >&2; sleep 3600'", budget).await;
+    let took = started.elapsed();
+    assert_eq!(ran.exit, Exit::TimedOut { after: budget });
+    assert!(took >= budget * 2 && took < Duration::from_secs(10), "the run took {took:?}");
+}
+
 /// A path under the system's temporary directory that no other test names.
 fn scratch(name: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!(

@@ -176,6 +176,7 @@ async fn a_merge_the_timeline_kept_is_told_with_its_time() {
             service: None,
             service_name: None,
             to_id: None,
+            wait_id: None,
             live: false,
             over: false,
         };

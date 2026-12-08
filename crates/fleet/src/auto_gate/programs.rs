@@ -155,13 +155,14 @@ pub(super) fn forge(arguments: &[&str]) -> Option<Because> {
         // **Opening a pull request runs** (the owner, 23 Oct 2026): it lands nothing.
         "pr" if matches!(verb, "merge" | "ready") => Some(Because::PushesToShared),
         "release" if matches!(verb, "create" | "upload") => Some(Because::PushesToShared),
-        "pr" | "issue" if matches!(verb, "close" | "delete" | "reopen") => {
-            Some(Because::Destructive)
-        }
+        "issue" if verb == "delete" => Some(Because::Destructive),
         // An edit keeps what it replaced in the forge's history, so it is a write and
         // not a removal (the owner, 13 Oct 2026, after a rewrite of #2248 was refused).
-        "issue" if matches!(verb, "create" | "comment" | "edit") => Some(Because::WritesOffMachine),
-        "pr" if verb == "edit" => Some(Because::WritesOffMachine),
+        // A close is the same: the forge keeps it and a reopen brings it back.
+        "issue" if matches!(verb, "create" | "comment" | "edit" | "close" | "reopen") => {
+            Some(Because::WritesOffMachine)
+        }
+        "pr" if matches!(verb, "edit" | "close" | "reopen") => Some(Because::WritesOffMachine),
         "api"
             if arguments
                 .iter()

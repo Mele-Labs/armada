@@ -173,3 +173,22 @@ async fn the_ticket_a_job_handed_on_is_rebuilt_as_handed_for_that_job_and_the_st
     assert_eq!(handed(&parent), [("armada-7gs".to_string(), false), ("armada-95v".to_string(), true)], "a rule over the parent's held tickets passes the one it gave");
     assert_eq!(handed(&child), [("armada-95v".to_string(), false)], "and acts on it for the Job that has it");
 }
+
+#[tokio::test]
+async fn a_job_handed_on_for_context_hands_its_ticket_to_the_job_that_takes_its_place() {
+    let rig = rig_placing(None);
+    let parent = planning(&rig, &["armada-95v"]).await;
+    let child = started_for(&rig, &parent, "g1").await;
+
+    rig.fleet.handed_on(child.as_str(), None).await;
+    fleet_support::session_host::eventually(|| async { record(&rig, &child).await.state == ipc::SessionState::Ended }).await;
+    let new = record(&rig, &child).await.attachments.into_iter().find(|one| one.kind == "replaced_by").map(|one| SessionId::carried(&one.target)).expect("a successor");
+
+    assert_eq!(tickets(&rig, &new).await, [ticket("armada-95v", false, "")], "the successor holds it");
+    assert_eq!(tickets(&rig, &child).await, [ticket("armada-95v", true, new.as_str())], "the original's ends as handed to it");
+    let kept = rig.fleet.store().lock().await.lifecycle_instances_of(parent.as_str()).expect("reads");
+    let job = kept.iter().find(|one| one.lifecycle == "job" && one.key == new.as_str()).expect("the successor, as a Job the parent holds");
+    assert!(job.links.contains(&("ticket".to_string(), "armada-95v".to_string())), "linked to the ticket: {:?}", job.links);
+    let issues: Vec<String> = record(&rig, &new).await.attachments.into_iter().filter(|one| one.kind == "issue").map(|one| one.target).collect();
+    assert_eq!(issues, ["armada-95v"], "the successor holds it on its ledger too");
+}

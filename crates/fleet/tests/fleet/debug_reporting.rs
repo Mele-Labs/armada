@@ -25,6 +25,7 @@ fn opening_line() -> Vec<DroneEvent> {
             door: "connected".into(),
             tools: vec!["Bash".into(), "Read".into(), "mcp__armada-fleet__waiting_for".into()],
             skills: vec!["armada:reading-a-brief".into()],
+            cwd: String::new(),
         },
     }]
 }

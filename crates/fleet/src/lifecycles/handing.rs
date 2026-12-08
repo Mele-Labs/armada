@@ -65,4 +65,50 @@ impl Fleet {
         self.job_lifecycles_published(parent).await;
         self.job_lifecycles_published(child_id).await;
     }
+
+    /// Job `old` is handed on for context to `new`: **each ticket it still holds goes to `new`**, as
+    /// [`Self::ticket_handed`] hands a group's, and the Job that started `old` finds it through `new`.
+    /// Called before `old` ends, since ending a Job ends what it still holds (armada-o7sg).
+    pub(crate) async fn tickets_handed_on(&self, old: &str, new: &str) {
+        let at = self.now().as_str().to_string();
+        let (keys, manifest, parent) = {
+            let mut store = self.store().lock().await;
+            let keys: Vec<String> = store
+                .lifecycle_instances_of(old)
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|one| one.lifecycle == TICKET && one.ended_at.is_empty())
+                .map(|one| one.key)
+                .collect();
+            if keys.is_empty() || !store.is_lifecycle_job(new).unwrap_or(false) {
+                return;
+            }
+            let parent = store
+                .attachments_of(&store::Holder::session(old))
+                .unwrap_or_default()
+                .into_iter()
+                .find(|one| one.kind == "started_by")
+                .map(|one| one.target);
+            for key in &keys {
+                if store.take_on_lifecycle_instance(new, TICKET, key, &[], &at).is_err() {
+                    continue;
+                }
+                let _ = store.hand_lifecycle_instance(old, TICKET, key, new, &at);
+                if let Some(parent) = parent.as_deref() {
+                    let _ = store.take_on_lifecycle_instance(parent, JOB, new, &[(JOB, parent), (TICKET, key)], &at);
+                }
+            }
+            let manifest = store.session(old).ok().flatten().and_then(|one| one.manifest_id);
+            (keys, manifest, parent)
+        };
+        if let Some(manifest) = manifest {
+            let issues = keys.iter().filter_map(|key| IssueReference::read(key)).map(|issue| (issue, BTreeMap::new())).collect();
+            self.issues_held(new, manifest.as_str(), issues).await;
+        }
+        self.job_lifecycles_published(old).await;
+        self.job_lifecycles_published(new).await;
+        if let Some(parent) = parent {
+            self.job_lifecycles_published(&parent).await;
+        }
+    }
 }

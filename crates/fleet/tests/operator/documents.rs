@@ -384,6 +384,38 @@ async fn a_page_another_job_left_in_the_checkout_is_not_raised_until_this_job_ch
     assert!(waits_on(&record_of(&rig, &other).await, &path));
 }
 
+/// **A page no Job kept is not the next Job's** (armada-0lbi): one copied by hand into a shared checkout before
+/// this Job's turn began is left alone at its end, so nothing asks him to approve a page this Job never wrote.
+#[tokio::test]
+async fn a_page_no_job_kept_copied_before_the_turn_is_not_claimed_at_its_end() {
+    let rig = rig_placing(None);
+    let (copied, path) = page_at_root(&rig, "lease.html");
+    std::fs::write(&copied, page("Lease", &[])).unwrap();
+
+    let (id, at) = a_job(&rig).await;
+    turn_swept(&rig, &id, at, "zz.html").await;
+
+    let record = record_of(&rig, &id).await;
+    assert_eq!(revisions_of(&record, &path), None, "a page this Job never wrote");
+    assert!(!waits_on(&record, &path), "{:?}", record.waiting_for);
+}
+
+/// **A page a script changed in the turn a lease moves the Job is kept** (armada-yof): the turn ends with
+/// the Job's checkout already the slot, and the page is read where the Job changed it too.
+#[tokio::test]
+async fn a_page_a_script_changed_in_the_turn_a_lease_moves_the_job_is_kept() {
+    let rig = rig_placing(None);
+    let (id, at) = a_job(&rig).await;
+    let (file, path) = page_at_root(&rig, "lease.html");
+    std::fs::write(&file, page("Lease", &[])).unwrap();
+
+    let held = rig.gate(&id, "Edit", &format!(r#"{{"file_path":"{}/src/lib.rs"}}"#, rig.root)).await;
+    assert!(format!("{held:?}").contains("Slot"), "the first write leases: {held:?}");
+    rig.stand_in.finishes(at, "I will stop here");
+
+    eventually(|| async { revisions_of(&record_of(&rig, &id).await, &path).is_some() }).await;
+}
+
 #[tokio::test]
 async fn a_page_handed_on_unanswered_still_asks_and_one_dismissed_stays_dismissed() {
     use api::HostedSessions;

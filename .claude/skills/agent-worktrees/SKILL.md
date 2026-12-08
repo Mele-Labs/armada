@@ -276,6 +276,7 @@ old dependency build, incremental job or test binary, and on 6 Oct 2026 24
 checkouts reached 50 GB each. A `release` (and `armada clean` giving back a
 slot) drops every file under the slot's `target/` that no build has
 written in 14 days (never a build script's `out/`, which cargo would not rebuild). Still over 20 GiB, it removes the incremental caches, which keeps every third-party build, and removes the whole `target/` only if that was not enough.
+A build folder is any `target` within three levels that Cargo tagged with `CACHEDIR.TAG` or that sits beside a `Cargo.toml`, so `crates/bridge-native/target`, its own workspace's, counts on its own against the ceiling.
 Debug builds on macOS also leave loose `.o` files in `deps/`, one set per incremental rebuild, and Fleet removes the ones no binary names on the same hourly pass (and `armada disk reclaim` does), so a slot's `target/` does not grow with the number of rebuilds.
 Fleet also sweeps every checkout's `target/` once an hour: the main checkout,
 slots held or free, bases, land trees, preview, and the agent worktrees.

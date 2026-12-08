@@ -208,7 +208,7 @@ impl Fleet {
         let ask = Ask::put(reviewing.model.clone(), &prompt, reviewing.environment.clone())
             .map_err(|why| not_written(format!("the question could not be put: {why:?}")))?;
         let (answered, cost_micros) = asked_and_costed(&reviewing, &ask).await;
-        let answer = answered.map_err(|why| not_written(format!("the agent did not answer: {why}")))?;
+        let answer = answered.map_err(|why| not_written(self.not_answered("query", &why)))?;
         let (query, row_fields) =
             query_read(&answer, &guide).map_err(|why| not_written(format!("the answer was refused: {why}")))?;
         let found = self.query_run(&served, &query).await?;

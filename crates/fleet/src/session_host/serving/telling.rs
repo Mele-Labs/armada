@@ -267,6 +267,12 @@ impl Fleet {
         self.fleet_word(session, text, false, Some(Written::Row(row))).await
     }
 
+    /// Fleet's word to a Job moved into its slot whose process came up somewhere else, so it does not
+    /// take "You are now in" at its word (armada-pjn2). Kept from no mute or rule, as the move's own word is.
+    pub async fn told_where_it_runs(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
+        self.fleet_word(session, text, false, None).await
+    }
+
     /// Fleet's word to a Job the person has just resumed, kept from no mute or rule: it is the answer
     /// to his own press, and a Job that missed it would not carry on.
     pub async fn told_of_a_resume(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {

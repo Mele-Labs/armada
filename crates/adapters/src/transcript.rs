@@ -209,13 +209,15 @@ fn harness_read(system: &SystemLine) -> HarnessReading {
         update: crate::harness::HeadlessAgent::update_command(),
         version: system.claude_code_version.clone().unwrap_or_default(),
         mod_loaded: system.plugins.iter().filter_map(Entry::name).any(|name| name.split('@').next() == Some(MOD_PLUGIN)),
+        // A door that connected but serves no tools is no door to the Job.
         door_connected: system.mcp_servers.iter().any(|one| {
             one.name() == Some(ipc::door::SERVER) && one.status() == Some("connected")
-        }),
+        }) && system.tools.iter().filter_map(Entry::name).any(|name| name.starts_with("mcp__") && kept_tool(name)),
         task_tools: system.tools.iter().filter_map(Entry::name).any(|name| TASK_TOOLS.contains(&name)),
         door: door_state(system),
         tools: kept_names(system.tools.iter(), kept_tool),
         skills: kept_names(system.skills.iter(), |name| name.starts_with(MOD_SKILLS)),
+        cwd: system.cwd.clone().unwrap_or_default(),
     }
 }
 
@@ -531,6 +533,8 @@ struct SystemLine {
     subtype: String,
     session_id: Option<String>,
     model: Option<String>,
+    /// Present on `init`: the directory the process runs in.
+    cwd: Option<String>,
     #[serde(default)]
     mcp_servers: Vec<Entry>,
     /// Present on `init`: the plugins the session loaded, and the tools it was served. Read for the

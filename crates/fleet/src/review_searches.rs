@@ -296,7 +296,7 @@ impl Fleet {
         let ask = Ask::put(reviewing.model.clone(), &prompt, reviewing.environment.clone())
             .map_err(|why| spent(format!("the question could not be put: {why:?}")))?;
         let (answered, micros) = asked_and_costed(&reviewing, &ask).await;
-        let answer = answered.map_err(|why| (format!("the agent did not answer: {why}"), micros))?;
+        let answer = answered.map_err(|why| (self.not_answered("search", &why), micros))?;
         let gathered: Vec<(String, u64)> =
             open.iter().map(|one| (one.pull.repository.clone(), one.pull.number)).collect();
         let kept = matches_read(&answer, &gathered).map_err(|why| (format!("the answer was refused: {why}"), micros))?;

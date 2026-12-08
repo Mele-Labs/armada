@@ -837,8 +837,10 @@ jobs:
     steps:
       # Newest first, the pushes to main of the last day before this one. A
       # test_map job whose recording step passed, or has not finished, is a
-      # recording of the last day, so this push skips. A read that fails warns
-      # and records: a map a day late is worse than a second run.
+      # recording of the last day, so this push skips. A step left unfinished
+      # in a job that ended is a runner that died, not a recording (armada-wos9).
+      # A read that fails warns and records: a map a day late is worse than a
+      # second run.
       - name: Recorded in the last day
         id: due
         env:
@@ -854,7 +856,8 @@ jobs:
           for run in $runs; do
             [ "$run" -lt "$GITHUB_RUN_ID" ] || continue
             step=$(gh run view "$run" --repo "$GITHUB_REPOSITORY" --json jobs \
-              --jq '.jobs[] | select(.name == "test_map") | .steps[] | select(.name == "Record the laps") | "\(.status) \(.conclusion)"') || continue
+              --jq '.jobs[] | select(.name == "test_map") | .status as $job | .steps[] | select(.name == "Record the laps")
+                | if $job == "completed" and .status != "completed" then "ended \(.status)" else "\(.status) \(.conclusion)" end') || continue
             case "$step" in
               "completed success"|queued*|pending*|in_progress*|waiting*)
                 echo "SKIP run $run recorded or is recording: $step"

@@ -264,6 +264,20 @@ export function ghIssueCreate(command: string): boolean {
   return /\bgh\s+issue\s+create\b/.test(command)
 }
 
+/** A Bash command that files an issue with `bd`, which prints the new issue's id. */
+export function bdCreate(command: string): boolean {
+  return /\bbd\s+(?:create|new)\b/.test(command)
+}
+
+const BEAD_ID = '[a-z][a-z0-9_]*-[a-z0-9]{3,}(?:\\.[0-9]+)*'
+
+/** The ids `bd create` printed, once each: one per `Created issue:` line, or the bare lines `--silent` prints. */
+export function beadsFiledIn(text: string): string[] {
+  const said = [...text.matchAll(new RegExp(`Created issue:\\s+(${BEAD_ID})\\b`, 'g'))].map((hit) => hit[1]!)
+  const bare = text.split('\n').map((line) => line.trim()).filter((line) => new RegExp(`^${BEAD_ID}$`).test(line))
+  return [...new Set(said.length > 0 ? said : bare)]
+}
+
 export type GhAct = { act: 'create' | 'merge' | 'close'; number?: string }
 
 /** `command` with each heredoc's body taken out: text handed to another command is not a command that runs. */

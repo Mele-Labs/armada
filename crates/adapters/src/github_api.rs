@@ -600,7 +600,7 @@ impl GitHubApi {
                 let seconds = self.held_for().unwrap_or(1);
                 return Err(ApiFailure::RateLimited { said: messages.clone(), seconds });
             }
-            Err(_) => forge_tally::counted(at, api, Outcome::Failed, None),
+            Err(failure) => forge_tally::counted(at, api, Outcome::Failed, Some((failure.to_string(), None))),
         }
         answer
     }

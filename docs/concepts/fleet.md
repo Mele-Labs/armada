@@ -328,6 +328,7 @@ When the merge queue throws a Job's pull request out, Fleet reads which tests fa
 
 | The test | Fleet | The Job |
 |---|---|---|
+| Is claimed by the Job itself, its pull request the fix | Keeps no wait and starts no Job | Is told the queue still fails its fix, and makes it pass in its branch |
 | Fails on main too | Keeps a wait on main's own fix | Waits, and its pull request is queued again once main is green |
 | Is claimed by another Job | Keeps a wait on that claim | Waits, told the holder's person, Mac and Job title |
 | Is not reached by the pull request's changed files, or failed the queue for another pull request in the last day | Calls it a flake, claims it and starts one Job titled "Fix the flaky test …" holding the claim | Waits on that Job |
@@ -498,6 +499,7 @@ A failed job's log is not kept: it is asked of the forge when a person presses t
 It is `rate_limited` where that refusal was GitHub's rate limit, with `until` from its `Retry-After`, else from the reset of a window it spent, and with none where it named no time, as a secondary limit may not.
 It is `not_answering` for anything else.
 Both are in memory and a restart forgets them.
+The first unanswered visit of a quiet spell writes one line to Fleet's log, naming the repository, the latest call GitHub did not answer and what it said; the rest of the spell writes none.
 A repository whose forge has never answered since the start is served as a hub holding `quiet_since` alone.
 A log or a culprit asked only after main changes is not one of the five.
 Every visit moves `forge_read_at`, so the merge line is published once a visit.
@@ -592,6 +594,8 @@ Stopping a run is the only forge write besides queueing; Fleet posts nothing.
 
 **A drop for want of a runner is put back, once for each time `limits.queueRequeuesPerCommit` allows, and told to nobody.**
 The drop is read as infrastructure when the queue's run for it has failed jobs and every one has an annotation saying no runner took it or it ran past its time limit.
+GitHub marks a job no runner took as cancelled, so a cancelled job counts when its annotation says so, and a cancel that says nothing else is no failure.
+A job that failed only after a runner or time failure had ended waited on it, as the `ci` gate does, and is set aside.
 **A job that failed in its own code makes the drop the Job's**, told as above, and so does a drop with no failed job or a run the forge would not read.
 Each put-back is kept under the pull request's commit, so a new commit starts the count again.
 
@@ -1021,7 +1025,8 @@ A lease taken by hand, or before this was written, names none.
 It is kept thirty days, and `get_slot_history` serves it with the checkouts the slot's own `HEAD` reflog holds (`docs/practices/protocol.md`, *A bay's history*).
 
 **Fleet reclaims build output on its own, well before the disk is full.**
-A build folder is any directory named `target` that holds the `CACHEDIR.TAG` Cargo writes, within three levels of a checkout, so `crates/bridge-native/target` is swept like `target`.
+A build folder is any directory named `target` within three levels of a checkout that holds the `CACHEDIR.TAG` Cargo writes or sits beside a `Cargo.toml`, so `crates/bridge-native/target` is swept like `target`.
+Cargo writes the tag only into a folder it creates, so a workspace's target is found from its `Cargo.toml` too (armada-1grm).
 The checkouts are the main one, the slots, the bases, the land trees, the preview, the Job and agent worktrees, and every worktree git lists for the repository, wherever it sits.
 Every build sweep trims all of them, and a free slot also sheds by age: its incremental caches after two hours unbuilt, the whole folder after a day.
 **Dead object files go first, on the hourly trim and before any pass under pressure.**

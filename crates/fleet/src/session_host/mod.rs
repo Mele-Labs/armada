@@ -593,6 +593,12 @@ pub struct State {
     /// The slot the session was leased, waiting for its turn to end and its agents to finish so
     /// the process can be resumed there.
     pub moving: Option<Move>,
+    /// The slot a moved Job was told it is now in, until its process's opening line says where it
+    /// really runs (armada-pjn2). In memory, taken on that line.
+    pub arriving: Option<String>,
+    /// The directory the session worked in before its lease moved it, so the turn's end reads the
+    /// pages it changed there too (armada-yof). In memory, taken when a turn ends.
+    pub left: Option<String>,
     /// The Mac the person moved the Job to, while its turn finishes and it is handed over. In memory: a
     /// Fleet that stops mid-wait leaves the Job where it is. `to_other_mac`.
     pub to_mac: Option<String>,
@@ -650,6 +656,9 @@ pub struct State {
     /// When the turn running now began, by Fleet's clock, for the timeline's account of how long it
     /// took. Set when the process says a turn started and taken when one ends.
     pub turn_began: Option<String>,
+    /// When the last turn ended, or this was made where none has, by the wall clock files are stamped with:
+    /// a turn's end claims a page no Job kept only where it changed since (armada-0lbi). In memory.
+    pub pages_since: std::time::SystemTime,
     /// The `turn_began` of the turn Send now wrote an interrupt to, so a second press before it ends
     /// does not cut off the turn his message starts. In memory.
     pub interrupted: Option<String>,
@@ -765,6 +774,7 @@ impl State {
             turn: SessionTurn::Idle,
             queued: 0,
             moving: None,
+            arriving: None,
             to_mac: None,
             carrying_to_mac: false,
             woken_by: Vec::new(),
@@ -787,6 +797,8 @@ impl State {
             cut_off: Vec::new(),
             reattached_busy: false,
             turn_began: None,
+            pages_since: std::time::SystemTime::now(),
+            left: None,
             interrupted: None,
             said: None,
             carded: false,

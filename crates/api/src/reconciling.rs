@@ -34,7 +34,8 @@ impl Reconciliation {
         self.0.send_replace(true);
     }
 
-    pub(crate) fn watched(&self) -> watch::Receiver<bool> {
+    /// What a held command waits on: `true` once finished, closed when every holder is gone unfinished.
+    pub fn watched(&self) -> watch::Receiver<bool> {
         self.0.subscribe()
     }
 }
