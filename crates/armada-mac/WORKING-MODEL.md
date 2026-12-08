@@ -116,14 +116,18 @@ In the connected Mac fixture, Crew and Voyage use the same Post rows and assignm
 
 ## Lookout review before a pull request
 
-By default, flag changes to **APIs, databases, other contracts, and user experience** for thorough Lookout review. A project can adjust the risk categories, file patterns, and review expectations to fit its work. Show the effective rules in Project Settings and use them on the Voyage. Surface risky changes before a pull request is created, with the affected contract or behavior and evidence the owner and crew can review.
+Source is the five-round *Lookout early risk review* quiz. The default Lookout rules flag changes to **APIs, databases, other contracts, and user experience** for thorough review. Projects can override individual risk categories, file patterns, and review expectations. They inherit the remaining defaults. Project Settings shows the effective rules and which values are inherited.
 
-- **During planning.** Check the proposed scope and affected boundaries against the effective rules. Flag expected changes and record the Lookout review in the plan.
-- **As work changes.** Match changed files against the project’s risk patterns. A match requests Lookout review and points to the changed paths and the rule that matched.
-- **Periodically during work.** Have Lookout examine the cumulative diff for risky changes, including changes missed by path rules. Link repeated detections to the same finding while keeping new evidence.
-- **When a pull request opens.** Run the configured review checks as another chance to catch issues, following the useful Classic behavior.
+- **Planning.** Check the proposed scope and affected boundaries against the effective rules. Flag expected changes and record the review in the Voyage plan.
+- **During work.** Start review as soon as a changed file matches a risk rule. Show the matched rule and changed paths on the Voyage while Lookout reviews.
+- **At work checkpoints and before opening a PR.** Review the cumulative diff, including risks that file patterns missed. Repeated matches for the same risk add evidence to one finding.
+- **When a PR opens.** Run the configured review checks as another chance to catch issues.
 
-The Mac fixture should show a Voyage with an expected API change at planning, a migration found by a file pattern during work, and a contract change found by periodic review in a file that matched no pattern. Show findings and evidence on the Voyage before its PR opens, along with the subsequent PR check. The review cadence and any rules that gate PR creation need a product decision. Fleet implementation stays paused.
+When review completes, the Voyage leads with what changed, why it matters, and the First mate’s recommendation. The rule, files, and evidence stay available from the finding. The named project reviewer can recommend a decision. The owner discusses it with the First mate and decides whether to proceed or change course.
+
+When the finding needs a decision, link to it from an Inbox alert and include the same decision in the next Sitting while it remains open. Resolve it across the Voyage, Inbox, and Sitting together. A draft PR may open with an unresolved finding linked in Armada. Keep the finding and discussion in Armada. A draft with a confirmed finding can be marked ready after the owner decides to proceed. If the risky change is edited, keep the existing approval unless Lookout finds a new risk. If the owner changes course, hold affected work, let independent work continue, and have the First mate propose a plan revision.
+
+The Mac fixture should show an expected API change at planning, a migration matched during work, and a contract change caught by a checkpoint review without a file-pattern match. Show the reviewing state, a completed finding with evidence, a repeated match adding evidence, and the shared decision across all three surfaces. Exercise opening a draft with an open finding, marking it ready after approval, retaining approval through a later edit without a new risk, and holding affected work on a change of course. Fleet implementation stays paused.
 
 ## Right-click inspector
 
