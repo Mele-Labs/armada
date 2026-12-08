@@ -114,17 +114,24 @@ pub fn render<T: 'static>(
             .text_color(color("success")))
         .when(show_menu, |row| row.child(quiet(word("rail.main_revision"))
             .font_family("Fragment Mono").text_size(length("label-text"))))
-        .when(show_menu && !state.menu_open && (state.status_hovered || state.status_open), |row| row.child(
-            gpui::deferred(label(div().id("rail.main-status-detail").absolute().bottom_full().left_0().w(length("rail-status-tooltip"))
-                .p(length("rail-padding")).flex().flex_col().gap(length("nav-row-vertical"))
-                .bg(color("surface-container-high")).border(length("hairline"))
-                .border_color(color("outline-variant")).rounded(length("item-radius"))
-                .child(div().flex().justify_between().font_family("Fragment Mono").text_size(length("label-text"))
+        .when(show_menu && !state.menu_open && (state.status_hovered || state.status_open), |row| {
+            // Keep the positioning box separate from the label and the card's content.
+            let card = div().id("rail.main-status-detail").flex().flex_col().gap(length("nav-row-vertical"))
+                .p(length("rail-padding")).bg(color("surface-container-high"))
+                .border(length("hairline")).border_color(color("outline-variant"))
+                .rounded(length("panel-radius")).shadow_lg()
+                .child(div().flex().justify_between().gap(length("item-gap"))
+                    .font_family("Fragment Mono").text_size(length("label-text")).line_height(length("date-line"))
                     .child(div().text_color(color("success")).child(word("rail.main_last_merged")))
-                    .child(quiet(word("rail.main_when")).font_family("Fragment Mono").text_size(length("label-text"))))
-                .child(div().font_weight(look.weight("title-weight")).child(word("rail.main_change")))
-                .child(quiet(word("rail.main_checks"))),
-                Role::Tooltip, word("rail.main_last_merged")))));
+                    .child(div().flex_none().text_color(color("on-surface-variant")).child(word("rail.main_when"))))
+                .child(div().font_family("Voyage Label").font_weight(look.weight("title-weight"))
+                    .text_size(length("body-text")).line_height(length("body-line"))
+                    .text_color(color("on-surface")).child(word("rail.main_change")))
+                .child(quiet(word("rail.main_checks")).font_family("Maritime Body"));
+            row.child(gpui::deferred(div().absolute().bottom_full().left_0()
+                .mb(length("nav-row-vertical")).w(length("rail-status-tooltip"))
+                .child(label(card, Role::Tooltip, word("rail.main_last_merged")))))
+        });
     let status = label(status, Role::Status, word("home_blocks.healthy"));
     let menu = label(div().id("rail.menu")
         .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
@@ -175,7 +182,8 @@ pub fn render<T: 'static>(
                             navigate(this, action, window, cx);
                             cx.notify();
                         }));
-                    label(div().id(key).child(button), Role::Button, word(key))
+                    label(div().id(key).child(armada_mac_ui::interaction::hover_feedback(look, key, true, button)),
+                        Role::Button, word(key))
                 }))
                 .child(div().flex().items_center().gap(length("item-gap")).p(length("item-gap"))
                     .child(icon("moon", "on-surface-variant"))

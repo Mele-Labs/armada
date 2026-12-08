@@ -883,7 +883,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         "inspector" | "splitter-home" => Route::Home,
         "discovery" => Route::Discovery,
         "sitting" => Route::SetupSitting,
-        "updates" | "rail-menu" | "rail-menu-over-status" | "rail-status" => Route::Updates,
+        "updates" | "rail-menu" | "rail-menu-over-status" | "rail-menu-hover" | "rail-status" => Route::Updates,
         _ => Route::Repositories,
     };
     let boot_frame = std::env::var("ARMADA_BOOT_FRAME").ok()
@@ -894,7 +894,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         cx.new(|cx| {
             let mut view = Onboarding::new(window, cx);
             view.boot_frame = boot_frame;
-            if matches!(stage.as_str(), "setup-update" | "setup-menu" | "setup-menu-over-status" | "setup-status") {
+            if matches!(stage.as_str(), "setup-update" | "setup-menu" | "setup-menu-over-status" | "setup-menu-hover" | "setup-status") {
                 view.update_status = preview_update::Status::fixture();
                 view.setup_rail_width = Some(view.look.length("rail-width"));
             }
@@ -1001,8 +1001,14 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
             .map_err(|why| why.to_string())?;
     }
-    let hover_covered_status = stage.ends_with("menu-over-status");
-    let open_menu = hover_covered_status || matches!(stage.as_str(), "rail-menu" | "setup-menu");
+    let menu_hover = if stage.ends_with("menu-over-status") {
+        Some((Role::Status, "home_blocks.healthy"))
+    } else if stage.ends_with("menu-hover") {
+        Some((Role::Button, "rail.update"))
+    } else {
+        None
+    };
+    let open_menu = menu_hover.is_some() || matches!(stage.as_str(), "rail-menu" | "setup-menu");
     if open_menu || matches!(stage.as_str(), "rail-status" | "setup-status") {
         cx.update_window(window.into(), |_, window, cx| {
             let (role, label) = if open_menu { (Role::Button, "rail.menu") }
@@ -1028,13 +1034,13 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
             .map_err(|why| why.to_string())?;
     }
-    if hover_covered_status {
+    if let Some((role, key)) = menu_hover {
         cx.update_window(window.into(), |_, window, cx| {
-            let status = cx.global::<crate::labels::LabelBook>()
-                .find(window.window_handle().window_id(), Role::Status, words::get("home_blocks.healthy"))
-                .map(|item| item.bounds.center()).ok_or("Missing main status row")?;
+            let position = cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), role, words::get(key))
+                .map(|item| item.bounds.center()).ok_or("Missing rail hover target")?;
             window.dispatch_event(gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
-                position: status, modifiers: gpui::Modifiers::none(), pressed_button: None,
+                position, modifiers: gpui::Modifiers::none(), pressed_button: None,
             }), cx);
             Ok::<_, &str>(())
         }).map_err(|why| why.to_string())??;
