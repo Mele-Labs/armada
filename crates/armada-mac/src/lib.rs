@@ -28,6 +28,7 @@ mod modules;
 mod navigation;
 #[cfg(test)]
 mod no_literals;
+mod onboarding;
 mod prefs;
 mod ready;
 #[allow(dead_code)]
@@ -57,6 +58,10 @@ pub fn run() {
         look::init(cx);
         if std::env::args_os().any(|arg| arg == "--home-fixture") {
             home_fixture::open(cx);
+            return;
+        }
+        if std::env::args_os().any(|arg| arg == "--onboarding-fixture") {
+            onboarding::open(cx);
             return;
         }
         shell::bind(cx);

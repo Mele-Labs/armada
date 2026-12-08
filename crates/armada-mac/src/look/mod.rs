@@ -9,6 +9,7 @@
 mod components;
 mod controller;
 mod css;
+pub(crate) mod home_fixture_tokens;
 mod picker;
 mod sheet;
 mod sources;

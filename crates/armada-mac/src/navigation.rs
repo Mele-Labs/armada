@@ -37,6 +37,14 @@ impl<Route: PartialEq> History<Route> {
         true
     }
 
+    pub(crate) fn can_back(&self) -> bool {
+        self.cursor > 0
+    }
+
+    pub(crate) fn can_forward(&self) -> bool {
+        self.cursor + 1 < self.entries.len()
+    }
+
     pub(crate) fn back(&mut self) -> bool {
         let Some(previous) = self.cursor.checked_sub(1) else { return false };
         self.cursor = previous;
@@ -44,7 +52,7 @@ impl<Route: PartialEq> History<Route> {
     }
 
     pub(crate) fn forward(&mut self) -> bool {
-        if self.cursor + 1 == self.entries.len() {
+        if !self.can_forward() {
             return false;
         }
         self.cursor += 1;

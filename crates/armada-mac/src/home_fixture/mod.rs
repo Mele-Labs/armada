@@ -2,14 +2,13 @@
 
 mod model;
 mod view;
-#[path = "../look/home_fixture_tokens.rs"]
-mod tokens;
 
 use std::{borrow::Cow, collections::BTreeMap, sync::Arc};
 
 use gpui::{prelude::*, App, Context, FocusHandle, Hsla, Image, ImageFormat, Pixels, Window};
 use model::Home;
 
+use crate::look::home_fixture_tokens as tokens;
 use crate::navigation::{self, History};
 
 const FIXTURE: &str = include_str!("../../design/fixtures/home/home.json");
