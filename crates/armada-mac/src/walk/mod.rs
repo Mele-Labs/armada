@@ -5,7 +5,7 @@ mod review;
 #[cfg(test)]
 mod tests;
 
-use std::path::Path;
+use std::{io::Write, path::Path};
 
 pub const HOME: &str = "mac-home-fixture";
 const STEPS: &[&str] = &[
@@ -20,8 +20,15 @@ const STEPS: &[&str] = &[
 pub fn run_if_requested() -> Option<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.as_slice() == ["--list-walks"] {
-        println!("{HOME}");
-        return Some(0);
+        // Fleet reads these names from stdout as command output.
+        let status = match writeln!(std::io::stdout().lock(), "{HOME}") {
+            Ok(()) => 0,
+            Err(why) => {
+                crate::log::warn("the Mac walk list could not be written", [("why", why.to_string().into())]);
+                2
+            }
+        };
+        return Some(status);
     }
     if !args.iter().any(|arg| arg == "--walk") {
         return None;
@@ -50,7 +57,10 @@ pub fn run_if_requested() -> Option<i32> {
         };
         session.map(|session| { review::open(session); 0 })
     };
-    Some(result.unwrap_or_else(|why| { eprintln!("{why}"); 2 }))
+    Some(result.unwrap_or_else(|why| {
+        crate::log::warn("the Mac walk could not run", [("why", why.into())]);
+        2
+    }))
 }
 
 fn viewport() -> gpui::Size<gpui::Pixels> {

@@ -193,7 +193,7 @@ pub(super) fn open(session: Option<Session>) {
             }).map_err(|why| why.to_string())
         });
         if let Err(why) = opened {
-            eprintln!("{why}");
+            crate::log::warn("the Mac walk window did not open", [("why", why.into())]);
             cx.quit();
             return;
         }
