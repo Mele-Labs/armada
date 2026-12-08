@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ForgeChecks, ManifestId, PullRequestStanding, PullRequestState};
 
@@ -17,24 +16,15 @@ use crate::pull_requesting::{AUTO_MERGE_REFUSED, NOT_A_DRAFT, READY_REFUSED};
 
 /// What one write came to: the reply, and whether the forge was written to, which is whether a
 /// read after it is owed.
-pub(crate) struct Acted {
+pub struct Acted {
     manifest_id: ManifestId,
     reply: PullRequestState,
     written: bool,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Take a draft out of draft: the pre-read, the refusals it decides, and the write.
-    pub(crate) async fn ready_acted(&self, manifest_id: &ManifestId, number: u64) -> Result<Acted, Refusal> {
+    pub async fn ready_acted(&self, manifest_id: &ManifestId, number: u64) -> Result<Acted, Refusal> {
         let served = self.served_named(Some(manifest_id))?;
         let root = served.root();
         let before = self.pull_request_read_off(manifest_id, root, number).await?;
@@ -47,7 +37,7 @@ where
             }
             _ => return Err(self.not_open_refusal(&before).expect("not open")),
         }
-        self.forge_asked(root, move |vcs: &V, root: &str| vcs.mark_ready(root, &number.to_string()))
+        self.forge_asked(root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.mark_ready(root, &number.to_string()))
             .await
             .map_err(|said| Refusal::IllegalMove(self.pr_refusal(READY_REFUSED, said)))?;
         let reply = PullRequestState { state: PullRequestStanding::Open, ..before };
@@ -55,7 +45,7 @@ where
     }
 
     /// Merge it, only once the checks have passed.
-    pub(crate) async fn merge_acted(&self, manifest_id: &ManifestId, number: u64) -> Result<Acted, Refusal> {
+    pub async fn merge_acted(&self, manifest_id: &ManifestId, number: u64) -> Result<Acted, Refusal> {
         let served = self.served_named(Some(manifest_id))?;
         let root = served.root();
         let before = self.pull_request_read_off(manifest_id, root, number).await?;
@@ -68,10 +58,11 @@ where
             PullRequestStanding::Open => {}
             _ => return Err(self.not_open_refusal(&before).expect("not open")),
         }
+        self.merge_not_held(manifest_id.as_str(), number).await?;
         if before.checks != ForgeChecks::Passed {
             return Err(self.checks_not_passed(&before));
         }
-        self.forge_asked(root, move |vcs: &V, root: &str| vcs.merge(root, &number.to_string()))
+        self.forge_asked(root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.merge(root, &number.to_string()))
             .await
             .map_err(|why| self.not_merged_refusal(number, why))?;
         let reply = PullRequestState { state: PullRequestStanding::Merged, ..before };
@@ -79,7 +70,7 @@ where
     }
 
     /// Ask the forge to merge it when its checks pass.
-    pub(crate) async fn auto_merge_acted(&self, manifest_id: &ManifestId, number: u64) -> Result<Acted, Refusal> {
+    pub async fn auto_merge_acted(&self, manifest_id: &ManifestId, number: u64) -> Result<Acted, Refusal> {
         let served = self.served_named(Some(manifest_id))?;
         let root = served.root();
         let before = self.pull_request_read_off(manifest_id, root, number).await?;
@@ -93,10 +84,11 @@ where
             return Ok(Acted { manifest_id: manifest_id.clone(), reply: before, written: false });
         }
         // Passed already is not a refusal: the forge queues it, as `gh pr merge --auto` does.
+        self.merge_not_held(manifest_id.as_str(), number).await?;
         if let ForgeChecks::Failed { .. } = &before.checks {
             return Err(self.checks_not_passed(&before));
         }
-        self.forge_asked(root, move |vcs: &V, root: &str| vcs.enable_auto_merge(root, &number.to_string()))
+        self.forge_asked(root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.enable_auto_merge(root, &number.to_string()))
             .await
             .map_err(|said| Refusal::IllegalMove(self.pr_refusal(AUTO_MERGE_REFUSED, said)))?;
         let reply = PullRequestState { auto_merge: true, ..before };
@@ -124,7 +116,7 @@ where
 
     /// The reply to a press. Where the forge was written to, the read after it and the ledger run
     /// in a task of their own.
-    pub(crate) fn replied_to(self: Arc<Self>, acted: Acted) -> PullRequestState {
+    pub fn replied_to(self: Arc<Self>, acted: Acted) -> PullRequestState {
         if !acted.written {
             return acted.reply;
         }
@@ -138,7 +130,7 @@ where
     /// Ask the forge to merge it when its checks pass, for a caller that holds the Fleet by
     /// reference and goes on when the ledger has followed: Auto land, which asks pull request by
     /// pull request. **The same act as the trait's**, answering after the read instead of before.
-    pub(crate) async fn enable_auto_merge(
+    pub async fn enable_auto_merge(
         &self,
         manifest_id: ManifestId,
         number: u64,

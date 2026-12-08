@@ -1,7 +1,7 @@
 //! The Vitals page's readings, kept a day, and its log of changes to limits.
 
 use crate::tests::TempDir;
-use crate::{KeptChanger, KeptVitals, Store, READINGS_KEPT_MS};
+use crate::{KeptChanger, KeptShare, KeptVitals, KeptWho, Store, READINGS_KEPT_MS};
 
 /// A reading with every figure given, at `at_ms`.
 fn full(at_ms: i64) -> KeptVitals {
@@ -24,6 +24,13 @@ fn full(at_ms: i64) -> KeptVitals {
         compiler_pool: Some(14),
         drones_working: 3,
         compile_cores: Some([9.1, 0.2, 2.4, 0.8]),
+        by_job: vec![
+            KeptShare { who: KeptWho::Job { id: "s-1".into(), title: "Train board".into() }, cores: 6.8, memory_gb: 6.1, doing: Some("cargo_check".into()) },
+            KeptShare { who: KeptWho::Fleet, cores: 1.1, memory_gb: 1.1, doing: None },
+            KeptShare { who: KeptWho::OtherApps, cores: 0.3, memory_gb: 7.4, doing: None },
+        ],
+        by_job_ms: Some(7),
+        by_job_skipped: false,
     }
 }
 
@@ -33,7 +40,7 @@ fn a_reading_comes_back_with_every_figure_and_one_past_a_day_is_dropped_as_the_n
     let mut store = Store::open(&dir.db()).expect("opens");
     let now = 1_795_838_400_000;
     let old = KeptVitals { at_ms: now - READINGS_KEPT_MS - 1, ..full(0) };
-    let unread = KeptVitals { at_ms: now - 5_000, load: [None; 3], pressure: None, compile_cores: None, compiler_pool: None, ..full(0) };
+    let unread = KeptVitals { at_ms: now - 5_000, load: [None; 3], pressure: None, compile_cores: None, compiler_pool: None, by_job: Vec::new(), ..full(0) };
     store.keep_vitals_reading(&old).expect("kept");
     assert_eq!(store.vitals_readings(0).expect("read").len(), 1);
     store.keep_vitals_reading(&unread).expect("kept");
@@ -41,6 +48,17 @@ fn a_reading_comes_back_with_every_figure_and_one_past_a_day_is_dropped_as_the_n
     let kept = store.vitals_readings(0).expect("read");
     assert_eq!(kept, vec![unread, full(now)], "the reading a day older than the newest is gone, and a null stays a null");
     assert_eq!(store.vitals_readings(now).expect("read"), vec![full(now)]);
+}
+
+#[test]
+fn a_skipped_pass_comes_back_with_the_time_it_took_and_no_shares() {
+    let dir = TempDir::new();
+    let mut store = Store::open(&dir.db()).expect("opens");
+    let skipped = KeptVitals { by_job: Vec::new(), by_job_ms: Some(74), by_job_skipped: true, ..full(1_000) };
+    let unread = KeptVitals { by_job: Vec::new(), by_job_ms: None, ..full(2_000) };
+    store.keep_vitals_reading(&skipped).expect("kept");
+    store.keep_vitals_reading(&unread).expect("kept");
+    assert_eq!(store.vitals_readings(0).expect("read"), vec![skipped, unread], "the milliseconds and the skip are kept with the reading, and no time stays none");
 }
 
 #[test]
@@ -56,4 +74,17 @@ fn a_change_is_logged_with_who_and_an_undo_marks_the_change_it_put_back() {
     let log = store.limit_changes(10).expect("read");
     assert_eq!(log.iter().map(|one| (one.id, one.by.clone(), one.undoes)).collect::<Vec<_>>(), vec![(undo.id, KeptChanger::Owner, Some(first.id)), (first.id, job, None)]);
     assert_eq!(store.limit_change(99).expect("read"), None);
+}
+
+/// `Store::keeping` says the hours: at one, a reading two hours older than the newest goes, where the
+/// day it ships at would have kept it.
+#[test]
+fn the_hours_readings_are_kept_are_the_ones_the_store_was_told() {
+    let dir = TempDir::new();
+    let mut store = Store::open(&dir.db()).expect("opens");
+    store.keeping(crate::Retention { vitals_hours: 1, ..crate::Retention::SHIPPED });
+    let now = 1_795_838_400_000;
+    store.keep_vitals_reading(&full(now - 2 * 60 * 60 * 1000)).expect("kept");
+    store.keep_vitals_reading(&full(now)).expect("kept");
+    assert_eq!(store.vitals_readings(0).expect("read"), vec![full(now)]);
 }

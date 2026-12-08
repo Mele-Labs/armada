@@ -397,6 +397,797 @@
    "overridden_by_env": null
   },
   {
+   "key": "timeouts.turnStuckMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Turn counts as stuck",
+   "description": "How long a running turn may show nothing before it is called stuck.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 120,
+    "unit": "minutes"
+   },
+   "default": 10,
+   "value": 10,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.workHungMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Subagent counts as hung",
+   "description": "How long a subagent or background task may show nothing before it stops holding its Job's process.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 10,
+    "max": 480,
+    "unit": "minutes"
+   },
+   "default": 60,
+   "value": 60,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.stopNoticeSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Stopped Job nudge",
+   "description": "How long a Job whose turn ended stands before Fleet nudges it, and how long the nudge has to start a turn before the Job counts as stopped.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 10,
+    "max": 600
+   },
+   "default": 60,
+   "value": 60,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.repairMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Repair time limit",
+   "description": "How long one repair may run before Fleet stops it.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 5,
+    "max": 120,
+    "unit": "minutes"
+   },
+   "default": 20,
+   "value": 30,
+   "saved": 30,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.stepQuietMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Step quiet after you write",
+   "description": "How long a step stays plain after you last wrote on it. A step you are working through with the Job is not stalled.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 5,
+    "max": 240,
+    "unit": "minutes"
+   },
+   "default": 30,
+   "value": 30,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.pullSafetyReadMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Live pull request re-read",
+   "description": "How often a pull request Fleet hears about live is still read in full, for what no event says, such as a plain comment. Read when Fleet starts.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 60,
+    "unit": "minutes"
+   },
+   "default": 10,
+   "value": 10,
+   "saved": null,
+   "applies": "at_restart",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.autopilotGraceSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Autopilot grace",
+   "description": "How long an item waits before Autopilot answers it, so the Job's agent can carry on by itself first.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 0,
+    "max": 1800
+   },
+   "default": 120,
+   "value": 120,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.compactAfterMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Compact a waiting Job after",
+   "description": "How long a Job waiting on you has had no turn before Fleet compacts it. Only where compacting a waiting Job is on, and kept under the hour its prompt cache lasts.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 5,
+    "max": 59,
+    "unit": "minutes"
+   },
+   "default": 50,
+   "value": 50,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.prePrCheckSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Check before a pull request",
+   "description": "How long one Check run before a Job opens a pull request may take before it counts as failed.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 60,
+    "max": 1800
+   },
+   "default": 240,
+   "value": 240,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.walkBuildMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Walk build",
+   "description": "How long one build of a walk may take, held turns included.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 10,
+    "max": 240,
+    "unit": "minutes"
+   },
+   "default": 90,
+   "value": 90,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.forgeConnectSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "GitHub connect",
+   "description": "How long Fleet waits to open a connection to GitHub. Read when Fleet starts.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 5,
+    "max": 120
+   },
+   "default": 10,
+   "value": 10,
+   "saved": null,
+   "applies": "at_restart",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.forgeRequestSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "GitHub request",
+   "description": "How long one call to GitHub may take before it fails. Read when Fleet starts.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 10,
+    "max": 300
+   },
+   "default": 30,
+   "value": 30,
+   "saved": null,
+   "applies": "at_restart",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.forgeDownloadSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "GitHub download",
+   "description": "How long a download from GitHub, such as a job log, may take. Read when Fleet starts.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 30,
+    "max": 1800
+   },
+   "default": 120,
+   "value": 120,
+   "saved": null,
+   "applies": "at_restart",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.forgeBackoffSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "GitHub rate-limit wait",
+   "description": "How long Fleet holds its calls to GitHub after a rate limit refusal that names no wait. It doubles for each refusal that follows. Read when Fleet starts.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 30,
+    "max": 1800
+   },
+   "default": 180,
+   "value": 180,
+   "saved": null,
+   "applies": "at_restart",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.forgeBackoffMaxMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "GitHub longest rate-limit wait",
+   "description": "The longest the doubled wait after a rate limit refusal grows to when GitHub names no wait. Read when Fleet starts.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 60,
+    "unit": "minutes"
+   },
+   "default": 15,
+   "value": 15,
+   "saved": null,
+   "applies": "at_restart",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.redStreak",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Red runs before the Job is told",
+   "description": "How many runs of one Check in a row may end red before Fleet tells the Job to read the failure and not run it again.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 2,
+    "max": 20,
+    "unit": "runs"
+   },
+   "default": 5,
+   "value": 5,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.slotBehindCommits",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Slot behind its base",
+   "description": "How many commits behind its base a slot is before Fleet tells the Job that holds it.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 5,
+    "max": 200,
+    "unit": "commits"
+   },
+   "default": 20,
+   "value": 20,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.autopilotCallsPerPass",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Autopilot calls a pass",
+   "description": "The most model calls one Autopilot makes in one pass, for picking work and for answering waiting items each. What is left waits for the next pass.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 20,
+    "unit": "calls"
+   },
+   "default": 4,
+   "value": 4,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.prePrTailLines",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Check output lines a Job sees",
+   "description": "How many of the last lines of a Check's output a Job is told when a Check run before its pull request fails.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 10,
+    "max": 400,
+    "unit": "lines"
+   },
+   "default": 40,
+   "value": 40,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.walkBuildsKept",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Walk builds kept",
+   "description": "How many builds of a repository are kept for walks, and how many Jobs' build trees.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 10,
+    "unit": "builds"
+   },
+   "default": 3,
+   "value": 3,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.diskReclaimMarginGib",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Disk reclaim margin",
+   "description": "How far above the disk floor a reclaim stops, so one pass under pressure does not empty everything.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 0,
+    "max": 200,
+    "unit": "GiB"
+   },
+   "default": 20,
+   "value": 20,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.logbookStandsAt",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Logbook entry stands at",
+   "description": "How many distinct Sessions must confirm a Logbook entry before it stands. One Session's hard evidence stands it alone.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 10,
+    "unit": "Sessions"
+   },
+   "default": 2,
+   "value": 2,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "tokens.compactFromKtokens",
+   "group": "Fleet",
+   "section": "Token use",
+   "title": "Compact from",
+   "description": "A Job waiting on you is compacted only once its context is at least this many thousand tokens. Under it, starting again from the whole context costs too little to be worth a compaction.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 20,
+    "max": 500,
+    "unit": "thousand tokens"
+   },
+   "default": 100,
+   "value": 100,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.featureUnusedDays",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Feature unused for",
+   "description": "How long a feature's files and its Jobs may be quiet before the Librarian proposes to retire it.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 30,
+    "max": 730,
+    "unit": "days"
+   },
+   "default": 180,
+   "value": 180,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.logbookFadeDays",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Logbook entry fades after",
+   "description": "How long a standing Logbook entry may go unconfirmed and unserved before it can fade. It also needs the number of Sessions below.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 7,
+    "max": 365,
+    "unit": "days"
+   },
+   "default": 30,
+   "value": 30,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.logbookFadeSessions",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Logbook entry fades after Sessions",
+   "description": "How many of a repository's Sessions must have been read in that time before an unconfirmed Logbook entry fades.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 5,
+    "max": 200,
+    "unit": "Sessions"
+   },
+   "default": 20,
+   "value": 20,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.freeSlotCacheHours",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Free slot caches",
+   "description": "How long a free slot goes unbuilt before Fleet removes its incremental build caches.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 72,
+    "unit": "hours"
+   },
+   "default": 2,
+   "value": 2,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.freeSlotFolderHours",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Free slot build folder",
+   "description": "How long a free slot goes unbuilt before Fleet removes its whole build folder.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 336,
+    "unit": "hours"
+   },
+   "default": 24,
+   "value": 24,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.heldSlotIdleHours",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Held slot build folder",
+   "description": "How long a held slot goes unbuilt before a short disk may remove its whole build folder.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 168,
+    "unit": "hours"
+   },
+   "default": 6,
+   "value": 6,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.timelineDays",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Timeline",
+   "description": "How long an entry stays on the timeline. Read when Fleet starts.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 365,
+    "unit": "days"
+   },
+   "default": 30,
+   "value": 30,
+   "saved": null,
+   "applies": "at_restart",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.macActRunDays",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Other Macs' acts kept",
+   "description": "How long Fleet remembers an act it ran for another Mac, so a retry of it is answered and not run twice. Read when Fleet starts.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 90,
+    "unit": "days"
+   },
+   "default": 7,
+   "value": 7,
+   "saved": null,
+   "applies": "at_restart",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.vitalsHours",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Vitals readings kept",
+   "description": "How long the Vitals page keeps its readings of the machine. The page draws at most a day. Read when Fleet starts.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 168,
+    "unit": "hours"
+   },
+   "default": 24,
+   "value": 24,
+   "saved": null,
+   "applies": "at_restart",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.requestRuns",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Runs of a saved request",
+   "description": "How many runs of one saved request are kept. A write past it drops the oldest. Read when Fleet starts.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 20,
+    "max": 5000,
+    "unit": "runs"
+   },
+   "default": 200,
+   "value": 200,
+   "saved": null,
+   "applies": "at_restart",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.bannerBatchMs",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Banner batching",
+   "description": "How long Bridge collects what arrives before one banner goes out, counted from the first.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 0,
+    "max": 10000,
+    "unit": "ms"
+   },
+   "default": 2000,
+   "value": 2000,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.uiSoundVolume",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Interface sound volume",
+   "description": "How loud the ticks and clicks are, from silent up to the level they ship at. Their switch is under Features.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 0,
+    "max": 100,
+    "unit": "percent"
+   },
+   "default": 100,
+   "value": 100,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.buildsDifferSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Builds differ wait",
+   "description": "How long two Macs must run different builds before Bridge says so.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 5,
+    "max": 600
+   },
+   "default": 45,
+   "value": 45,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.mergeClaimStaleMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Merge claim stale after",
+   "description": "How long another Mac may hold a merge claim before Bridge draws it as stale.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 5,
+    "max": 720,
+    "unit": "minutes"
+   },
+   "default": 60,
+   "value": 60,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.mergeLineRotateSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Merge line rotation",
+   "description": "How long the stacked merge line rests on one repository before it moves to the next.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 5,
+    "max": 120
+   },
+   "default": 15,
+   "value": 15,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.toastsShown",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Toasts shown at once",
+   "description": "The most toasts Bridge draws in the corner at once. An older open one steps into history.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 8,
+    "unit": "toasts"
+   },
+   "default": 3,
+   "value": 3,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.toastsKept",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Toast history kept",
+   "description": "How many toasts the history file keeps.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 20,
+    "max": 1000,
+    "unit": "toasts"
+   },
+   "default": 200,
+   "value": 200,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
    "key": "machine.name",
    "group": "Fleet",
    "section": "Machine",
@@ -677,6 +1468,46 @@
    "overridden_by_env": null
   },
   {
+   "key": "plan.paceShare",
+   "group": "Agents",
+   "section": "Plan",
+   "title": "Weekly share",
+   "description": "How much of the weekly plan window Armada may use. Past this share of the time elapsed, Fleet holds what it starts in lower Jobs until the week is back on pace.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 100,
+    "unit": "percent"
+   },
+   "default": 100,
+   "value": 100,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "plan.paceMargin",
+   "group": "Agents",
+   "section": "Plan",
+   "title": "Pace margin",
+   "description": "How far past the pace the weekly window may run before it counts as ahead.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 0,
+    "max": 50,
+    "unit": "percent"
+   },
+   "default": 5,
+   "value": 5,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
    "key": "plan.contextHandoff",
    "group": "Agents",
    "section": "Plan",
@@ -807,17 +1638,68 @@
    "overridden_by_env": null
   },
   {
-   "key": "features.operator",
+   "key": "features.quizzes",
    "group": "Features",
    "section": "Features",
-   "title": "Operator",
-   "description": "The Operator rules on the work that arrives and keeps a Log of it. Off, nothing is handed to it, it makes no calls, and every start, plan and quiet Job goes on as it did before the Operator.",
+   "title": "Quizzes",
+   "description": "A Job can put rounds of questions to you through a quiz. Off, Fleet refuses a round and Bridge draws no question card.",
    "tip": null,
    "kind": {
     "kind": "boolean"
    },
-   "default": false,
-   "value": false,
+   "default": true,
+   "value": true,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "features.jobStory",
+   "group": "Features",
+   "section": "Features",
+   "title": "Job story",
+   "description": "Fleet sorts your messages into asks and keeps each Job's story. Off, nothing is sorted and Bridge draws no Story tab.",
+   "tip": null,
+   "kind": {
+    "kind": "boolean"
+   },
+   "default": true,
+   "value": true,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "features.featureCatalog",
+   "group": "Features",
+   "section": "Features",
+   "title": "Feature catalog",
+   "description": "Fleet keeps each project's feature catalog and hands a Job the pages of the features it works in. Off, nothing is kept or handed and Bridge draws no Project place.",
+   "tip": null,
+   "kind": {
+    "kind": "boolean"
+   },
+   "default": true,
+   "value": true,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "features.noticesOff",
+   "group": "Features",
+   "section": "Features",
+   "title": "Notices switched off",
+   "description": "Fleet notices no Job is sent, by their words, such as pr_checks_failed.",
+   "tip": null,
+   "kind": {
+    "kind": "json"
+   },
+   "default": [],
+   "value": [],
    "saved": null,
    "applies": "live",
    "pending_restart": false,
@@ -1047,6 +1929,66 @@
    },
    "default": "default",
    "value": "default",
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "code.textSize",
+   "group": "Appearance",
+   "section": "Code",
+   "title": "Text size",
+   "description": "How large code in a diff is drawn.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 10,
+    "max": 18,
+    "unit": "px"
+   },
+   "default": 12,
+   "value": 12,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "code.lineHeight",
+   "group": "Appearance",
+   "section": "Code",
+   "title": "Line height",
+   "description": "How tall each line of code in a diff stands, the room between lines included.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 14,
+    "max": 32,
+    "unit": "px"
+   },
+   "default": 20,
+   "value": 20,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "code.tabWidth",
+   "group": "Appearance",
+   "section": "Code",
+   "title": "Tab width",
+   "description": "How many columns a tab in code takes, so an indent made of tabs draws that wide.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 8,
+    "unit": "columns"
+   },
+   "default": 4,
+   "value": 4,
    "saved": null,
    "applies": "live",
    "pending_restart": false,

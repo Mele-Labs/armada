@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, ClaimKind, Claimant, Delivery, HolderClaims, Vcs, WorkProduct};
+use adapter_traits::{ClaimKind, Claimant, HolderClaims};
 use api::Refusal;
 use config::settings as keys;
 
@@ -136,19 +136,10 @@ fn group_wire(group: HolderClaims, named: &Named, machine: &str) -> ipc::ClaimsH
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_project_claims`: the project's store's claims, grouped by holder and named where this Mac can. **A copy of
     /// another Mac's is read here**, from the store it names and the repositories this Mac serves of it.
-    pub(crate) async fn project_claims(&self, project: &str) -> Result<ipc::ProjectClaims, Refusal> {
+    pub async fn project_claims(&self, project: &str) -> Result<ipc::ProjectClaims, Refusal> {
         let held = self.project_held(project).await?;
         let none = |store: bool, unread: Option<String>| ipc::ProjectClaims { project: project.to_string(), store, unread, holders: Vec::new() };
         if held.store().is_none() {

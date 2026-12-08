@@ -13,8 +13,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    actions, anchored, deferred, div, point, prelude::*, svg, Anchor, Animation, AnimationExt, AnyElement, App, Bounds, ClickEvent,
-    Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding, KeyDownEvent, MouseButton,
+    actions, div, point, prelude::*, svg, Anchor, AnyElement, App, Bounds, ClickEvent,
+    Context, DismissEvent, Entity, FocusHandle, Focusable, FontWeight, KeyBinding, KeyDownEvent, MouseButton,
     MouseDownEvent, Pixels, Point, Role, SharedString, Stateful, Subscription, Window,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
@@ -26,6 +26,7 @@ use crate::assets::icon_path;
 use crate::dropdown::{Dropdown, Entry, Picked};
 use crate::labels::{labelled, LabelBook};
 use crate::look::{token, ActiveLook, Look};
+pub(crate) use crate::job_parts::confirm::{in_flight_of, Confirm, Decided};
 
 actions!(job_head, [TabMenu]);
 
@@ -147,167 +148,6 @@ fn item(id: &'static str, label: impl Into<SharedString>, icon: &'static str) ->
     Entry::Item { id, label: label.into(), icon: Some(icon), danger: false, key: None, off: None }
 }
 
-/// A dialog over the window (`Dialog` in Electron): a title, its words, a list, and two buttons.
-/// Enter takes the confirm, which has the focus first; Esc and a press outside give it up.
-pub(super) struct Confirm {
-    title: SharedString,
-    body: Vec<SharedString>,
-    list_name: SharedString,
-    list: Vec<SharedString>,
-    confirm: SharedString,
-    cancel: SharedString,
-    danger: bool,
-    on_confirm: bool,
-    focus: FocusHandle,
-}
-
-pub(super) struct Decided;
-
-impl EventEmitter<Decided> for Confirm {}
-impl EventEmitter<DismissEvent> for Confirm {}
-
-impl Focusable for Confirm {
-    fn focus_handle(&self, _cx: &App) -> FocusHandle {
-        self.focus.clone()
-    }
-}
-
-impl Confirm {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(title: &str, body: &[&str], list: (&str, Vec<String>), confirm: &str, cancel: &str, danger: bool, cx: &mut Context<Self>) -> Self {
-        Confirm {
-            title: title.to_string().into(),
-            body: body.iter().map(|line| line.to_string().into()).collect(),
-            list_name: list.0.to_string().into(),
-            list: list.1.into_iter().map(Into::into).collect(),
-            confirm: confirm.to_string().into(),
-            cancel: cancel.to_string().into(),
-            danger,
-            on_confirm: true,
-            focus: cx.focus_handle(),
-        }
-    }
-
-    fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        match event.keystroke.key.as_str() {
-            "escape" => cx.emit(DismissEvent),
-            "enter" => self.decide(self.on_confirm, cx),
-            "left" | "right" | "tab" => {
-                if event.keystroke.key != "tab" {
-                    crate::ui_sounds::moved();
-                }
-                self.on_confirm = !self.on_confirm;
-                cx.notify();
-            }
-            _ => return,
-        }
-        cx.stop_propagation();
-    }
-
-    fn decide(&mut self, yes: bool, cx: &mut Context<Self>) {
-        if yes {
-            cx.emit(Decided);
-        }
-        cx.emit(DismissEvent);
-    }
-}
-
-impl Render for Confirm {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let look = cx.look();
-        let room = crate::room::of(window, cx);
-        let size = room.size;
-        let button = |id: &'static str, label: SharedString, primary: bool, yes: bool, cx: &Context<Self>| {
-            let fill = if primary {
-                if self.danger { look.color(token::STATUS_COMPLETED_FAILED) } else { look.color(token::ACCENT) }
-            } else {
-                look.color(token::BG_RAISED)
-            };
-            let ring = self.on_confirm == yes;
-            labelled(
-                div()
-                    .id(id)
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .h(look.length(token::H_CONTROL_LG))
-                    .px(look.length(token::SPACE_4))
-                    .rounded(look.length(token::RADIUS_LG))
-                    .border(look.length(token::BORDER_WIDTH))
-                    .border_color(if ring { look.color(token::ACCENT) } else { look.color(token::BORDER_DEFAULT) })
-                    .bg(fill)
-                    .text_size(look.length(token::TEXT_SM))
-                    .text_color(if primary { look.color(token::TEXT_ON_ACCENT) } else { look.color(token::FG_DEFAULT) })
-                    .cursor_pointer()
-                    .child(label.clone())
-                    .on_click(cx.listener(move |this, _, _, cx| this.decide(yes, cx))),
-                Role::Button,
-                label,
-            )
-        };
-        let list = (!self.list.is_empty()).then(|| {
-            labelled(
-                div()
-                    .id("confirm-list")
-                    .flex()
-                    .flex_col()
-                    .gap(look.length(token::SPACE_1))
-                    .children(self.list.iter().map(|row| div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(row.clone()))),
-                Role::List,
-                self.list_name.clone(),
-            )
-        });
-        let panel = div()
-            .id("confirm")
-            .track_focus(&self.focus)
-            .capture_key_down(cx.listener(Self::on_key))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .w(look.length(token::W_DIALOG))
-            .max_w_full()
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_4))
-            .p(look.length(token::SPACE_6))
-            .rounded(look.length(token::RADIUS_LG))
-            .border(look.length(token::BORDER_WIDTH))
-            .border_color(look.color(token::BORDER_DEFAULT))
-            .bg(look.color(token::BG_OVERLAY))
-            .shadow(look.shadows(token::SHADOW_OVERLAY))
-            .text_color(look.color(token::FG_DEFAULT))
-            .child(div().text_size(look.length(token::TEXT_BASE)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(self.title.clone()))
-            .children(self.body.iter().map(|line| div().text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_MUTED)).child(line.clone())))
-            .children(list)
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(look.length(token::SPACE_2))
-                    .child(button("confirm-cancel", self.cancel.clone(), false, false, cx))
-                    .child(button("confirm-yes", self.confirm.clone(), true, true, cx)),
-            );
-        deferred(
-            anchored().position(room.origin).anchor(Anchor::TopLeft).child(
-                labelled(
-                    div()
-                        .id("scrim")
-                        .occlude()
-                        .w(size.width)
-                        .h(size.height)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(look.color(token::SCRIM))
-                        .on_mouse_down(MouseButton::Left, cx.listener(|_, _, _, cx| cx.emit(DismissEvent)))
-                        .child(panel),
-                    Role::Dialog,
-                    self.title.clone(),
-                ),
-            ),
-        )
-        .with_priority(2)
-    }
-}
-
 /// How the Job's mark reads: glyph, words, hue, and whether it turns.
 fn mark_of(job: Option<&SessionRecord>, overlay: Option<&Overlay>) -> Option<(&'static str, SharedString, crate::look::Token, bool)> {
     let job = job?;
@@ -367,11 +207,6 @@ impl JobView {
             .unwrap_or_default()
     }
 
-    /// Fleet's refusal of the last act asked for this Job from its head.
-    pub(super) fn head_said(&self, id: &str) -> Option<SharedString> {
-        self.head.said.get(id).cloned()
-    }
-
     /// An act Fleet is asked for. `clear` puts the overlay field back, on a refusal with Fleet's
     /// reason, and a beat after an answer once the record has had time to move.
     pub(super) fn ask_act(&mut self, id: SharedString, path: String, body: Result<String, ipc::Unencodable>, clear: fn(&mut Overlay), window: &mut Window, cx: &mut Context<Self>) {
@@ -389,6 +224,21 @@ impl JobView {
         });
         self.post(path, body, window, cx, done);
         cx.notify();
+    }
+
+    /// Stop one subagent or command of the Job's `running` (`POST /sessions/stop_running`). The turn goes on; Fleet's refusal is
+    /// said where the turn's Stop says its own.
+    pub(super) fn stop_running(&mut self, work: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
+        let body = ipc::encode(&ipc::StopRunning { session_id: Self::session_id(&id), id: work });
+        self.head.said.remove(&id);
+        let done: Done = Box::new(move |this, answer, _, cx| {
+            if let Err(why) = answer {
+                this.head.said.insert(id, why.into());
+            }
+            cx.notify();
+        });
+        self.post(STOP_RUNNING.into(), body, window, cx, done);
     }
 
     /// Let go of an overlay field after Fleet's record has had time to arrive. On mock data nothing
@@ -468,6 +318,14 @@ impl JobView {
         // Ended Jobs move as live ones do: Fleet writes the project on either. A Job on another Mac is off, with why, below.
         if crate::move_to_project::movable(job) {
             acts.push(Entry::Item { id: "move_project", label: "Move to project".into(), icon: None, danger: false, key: None, off: None });
+        }
+        if live {
+            if let Some(offer) = self.list.read(cx).wait_offer(id, cx) {
+                acts.push(Entry::Item { id: "wait_on", label: "Wait on a Job".into(), icon: Some("clock"), danger: false, key: None, off: offer.wait_off });
+                if let Some(off) = offer.clear {
+                    acts.push(Entry::Item { id: "clear_wait", label: "Clear the wait".into(), icon: Some("x"), danger: false, key: None, off });
+                }
+            }
         }
         if live && hosted {
             acts.push(Entry::Toggle { id: "land", label: "Auto land".into(), on: self.auto_land(id, cx) });
@@ -611,6 +469,13 @@ impl JobView {
                 let back = Some(self.head.tab.clone());
                 self.list.update(cx, |list, cx| list.open_project_picker(vec![id.clone()], at, true, back, window, cx));
             }
+            "wait_on" => {
+                // Under the tab, and back to it when the picker shuts, as Move to project does.
+                let at = drawn(window, cx, Role::Row, &self.tab_name(&id, cx)).map(below_left);
+                let back = Some(self.head.tab.clone());
+                self.list.update(cx, |list, cx| list.open_wait_picker(&id, at, true, back, window, cx));
+            }
+            "clear_wait" => self.list.update(cx, |list, cx| list.clear_wait(&id, cx)),
             "wake" => self.list.update(cx, |list, cx| list.snooze(&id, None, cx)),
             "land" => {
                 let on = !self.auto_land(&id, cx);
@@ -667,6 +532,7 @@ impl JobView {
             })
             .flatten();
         let start = ipc::StartSession {
+            harness: None,
             manifest_id,
             title: None,
             model: None,
@@ -728,10 +594,7 @@ impl JobView {
         if self.off_here(id, cx).is_some() {
             return;
         }
-        let in_flight: Vec<String> = self
-            .record(id, cx)
-            .map(|job| job.in_flight.iter().map(|one| if one.state.is_empty() { one.label.clone() } else { format!("{}: {}", one.label, one.state) }).collect())
-            .unwrap_or_default();
+        let in_flight: Vec<String> = self.record(id, cx).map(in_flight_of).unwrap_or_default();
         let job = id.clone();
         if in_flight.is_empty() {
             self.end(&job, window, cx);
@@ -831,20 +694,15 @@ impl JobView {
         let spinner = match mark_of(self.record(id, cx), self.head.overlays.get(id.as_str())) {
             Some((_, _, hue, true)) => {
                 let look = cx.look();
-                let (ink, glyph, spin) = (look.color(hue), look.length(token::SPACE_4), look.duration(token::DURATION_SPIN));
+                let (ink, glyph, spin) = (look.color(hue), look.length(token::SPACE_4), look.duration(token::DURATION_SPIN).as_secs_f32().max(0.1));
                 Some(self.own_frames(
                     format!("head-working:{id}"),
                     move |_, _| {
-                        svg()
-                            .path(icon_path("loader-circle"))
-                            .size(glyph)
-                            .text_color(ink)
-                            .with_animation(
-                                "head-working",
-                                Animation::new(spin).repeat(),
-                                |mark, delta| mark.with_transformation(gpui::Transformation::rotate(gpui::percentage(delta))),
-                            )
-                            .into_any_element()
+                        crate::parts::ticker::moving(true, move |at| {
+                            let turn = at.map_or(0., |seconds| crate::parts::ticker::phase(seconds, spin));
+                            svg().path(icon_path("loader-circle")).size(glyph).text_color(ink).with_transformation(gpui::Transformation::rotate(gpui::percentage(turn)))
+                        })
+                        .into_any_element()
                     },
                     cx,
                 ))
@@ -953,6 +811,7 @@ impl JobView {
                 .border_r(look.length(token::BORDER_WIDTH))
                 .border_color(look.color(token::BORDER_GLASS))
                 .children(state)
+                .child(crate::job_parts::boat::boat(&look, id, &title, working, glyph))
                 .child(label)
                 .children(stop)
                 .child(more)
@@ -989,13 +848,15 @@ impl JobView {
     }
 
     /// The Jobs this one came from, above its thread: the conversation it was forked from, folded,
-    /// and Started by (1.6), whose press opens that Job.
+    /// and Started by (1.6), whose press opens that Job; the line is left out where the `Started by` card draws.
     pub(super) fn render_origin(&self, id: &SharedString, window: &mut Window, cx: &Context<Self>) -> Option<AnyElement> {
         let look = cx.look();
         let job = self.record(id, cx)?;
         let from = |kind: &str| job.attachments.iter().find(|one| one.kind == kind).map(|one| one.target.clone());
         let fork = self.render_forked_from(id, window, cx);
-        let lines: Vec<(&'static str, String)> = [("started_by", "Started by")].into_iter().filter_map(|(kind, words)| from(kind).map(|target| (words, target))).collect();
+        // The `Started by` card under the thread's header says it where it draws (`job_map_draw.rs`).
+        let drawn = self.started_by_card_draws(id, cx);
+        let lines: Vec<(&'static str, String)> = [("started_by", "Started by")].into_iter().filter(|_| !drawn).filter_map(|(kind, words)| from(kind).map(|target| (words, target))).collect();
         if lines.is_empty() && fork.is_none() {
             return None;
         }
@@ -1126,7 +987,7 @@ impl JobView {
         }
         let ask = format!("/sessions/thread?session_id={}&upto={}", super::wire::encoded(origin), super::wire::encoded(at));
         let origin = origin.to_string();
-        let done: super::wire::Done = Box::new(move |this, answer, _, cx| {
+        let done: Done = Box::new(move |this, answer, _, cx| {
             match answer.ok().and_then(|body| ipc::decode::<ipc::JobThread>("JobThread", &body).ok()) {
                 Some(cut) => {
                     this.forks_read.insert(key, cut.items);
@@ -1275,6 +1136,7 @@ impl JobView {
             text.push_str(&format!("\nreason: {reason}"));
         }
         let start = ipc::StartSession {
+            harness: None,
             manifest_id,
             title: None,
             model: None,
@@ -1297,6 +1159,7 @@ impl JobView {
             let body = ipc::SendSessionMessageBody {
                 message: ipc::SendSessionMessage { session_id: SessionId::carried(fixer.clone()), text, attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() },
                 aim: None,
+                on_screen: None,
             };
             let opened: Done = Box::new(move |this, answer, _, cx| {
                 if answer.is_ok() {
@@ -1609,8 +1472,9 @@ impl JobView {
             self.lanes_forward(window, cx);
             return true;
         }
-        // The whole plan (`WHOLE_KEY`), on a Job in panes its Plan tab, from the same listener.
-        if alone && keys.key == "n" && self.record(&id, cx).is_some_and(|job| job.plan.is_some()) {
+        // The whole plan (`WHOLE_KEY`), on a Job in panes its Plan tab, from the same listener: a workflow's steps are its
+        // track where it has no plan.
+        if alone && keys.key == "n" && self.record(&id, cx).is_some_and(|job| job.plan.is_some() || self.work(job, cx).stepped()) {
             self.add_tab("plan", window, cx);
             return true;
         }
@@ -1651,12 +1515,16 @@ impl JobView {
     }
 }
 
+/// The route a row's Stop in the background section posts to.
+pub(super) const STOP_RUNNING: &str = "/sessions/stop_running";
+
 /// The route a head act posts to, where it has one of its own, for `crate::pairing` to say whether it crosses.
 fn route_of(act: &str) -> Option<&'static str> {
     Some(match act {
         "stop" => "/sessions/stop",
         "pause" => "/sessions/pause",
         "resume" => "/sessions/resume",
+        "snooze" | "wake" => "/sessions/snooze",
         "name" => "/sessions/name",
         "land" => "/sessions/auto_land",
         "release" => "/sessions/release_holds",
@@ -1664,6 +1532,8 @@ fn route_of(act: &str) -> Option<&'static str> {
         "rename" => "/sessions/rename",
         "move_mac" => crate::move_to_mac::ROUTE,
         "move_project" => crate::move_to_project::ROUTE,
+        "wait_on" => crate::live_wait::WAIT_ROUTE,
+        "clear_wait" => crate::live_wait::CLEAR_ROUTE,
         _ => return None,
     })
 }

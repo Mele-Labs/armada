@@ -12,6 +12,7 @@ use ipc::{
     ArtifactPageShared, BugReports, Event, JobAct, JobArtifact, JobMessage, JobThread, JobThreadRead, MacAct, MacClaimsWaiting, MacNamed, OpenOtherMacPage, OtherMacBugReports, OtherMacEvent,
     OtherMacPageOpened, OtherMacPreviewOffers, OtherMacProjects, OtherMacSessions, ProjectActFromMac, Projects, QueuedList, SessionId, SessionList, SessionThread, SessionWindow, TakeBack,
 };
+use ipc::{FirstMateAct, FirstMateActs, FirstMateUndoFromMac};
 use ipc::{ArrivingJob, JobTerminals, ManifestSummary, MoveJobToMac, SessionRunUnderway, StartSession, TerminalFromMac, TerminalOfJob};
 
 use crate::daemon::Refusal;
@@ -41,6 +42,7 @@ pub enum ActBegun {
     Run(ActTurn),
 }
 
+#[api_twin::twin]
 pub trait OtherMacs: Send + Sync + 'static {
     /// `share_sessions` — this Mac's own Jobs in a project shared with his other Macs, whole. Never a row
     /// held from another Mac.
@@ -98,9 +100,16 @@ pub trait OtherMacs: Send + Sync + 'static {
     /// from another Mac does.
     fn mac_holding_pull(&self, repository: &str, number: u64) -> impl Future<Output = Option<(String, SessionId)>> + Send;
 
-    /// Whether his answer on Ready to try card `asked`, of a Job held from another Mac, may go there: **the build he
+    /// Whether his answer on Ready to try card `asked`, of a Job held from Mac `mac`, may go there: **the build he
     /// runs here holds the card's branch at its tip**, so he answers what he tried. [`Refusal::IllegalMove`] where it does not.
-    fn ready_in_this_build(&self, asked: &ipc::AnswerReadyToTry) -> Result<(), Refusal>;
+    /// **A card that is tried in the Job's slot has no build to hold**, so any answer on it may go, which `mac` says by its card.
+    /// **`Ok(true)` is a card this Mac could not read from the holder, and whose branch its build does not hold**: the
+    /// answer goes as a `ReadyAnswerUnread`, for the holder to gate.
+    fn ready_in_this_build(&self, mac: &str, asked: &ipc::AnswerReadyToTry) -> impl Future<Output = Result<bool, Refusal>> + Send;
+
+    /// Whether Ready to try card `asked`, of a Job this Mac holds, is tried in the Job's slot, which is what an answer sent
+    /// as a `ReadyAnswerUnread` needs. [`Refusal::IllegalMove`] where it is not.
+    fn ready_tried_in_slot(&self, asked: &ipc::AnswerReadyToTry) -> impl Future<Output = Result<(), Refusal>> + Send;
 
     /// `act` sent to Mac `mac`, which holds the Job, and its answer passed back as it was said. **202 with the
     /// `Queued` where that Mac cannot be reached or has acts waiting**; a Mac this one is not linked to is refused by name.
@@ -118,6 +127,14 @@ pub trait OtherMacs: Send + Sync + 'static {
     /// `share_job_thread` — a shared Job's thread. [`Refusal::NotFound`] for any other, worded as for a Job
     /// that does not exist.
     fn share_job_thread(self: Arc<Self>, read: JobThreadRead) -> impl Future<Output = Result<JobThread, Refusal>> + Send;
+
+    /// `share_first_mate_acts` — a shared project's first mate Record, as `list_first_mate_acts` answers it.
+    /// [`Refusal::NotFound`] for any other project, worded as for one that does not exist.
+    fn share_first_mate_acts(&self, project: String, since: Option<String>) -> impl Future<Output = Result<FirstMateActs, Refusal>> + Send;
+
+    /// `undo_first_mate_act_from_mac` — an Undo pressed on another Mac's Record of a shared project's first mate, run as
+    /// `undo_first_mate_act` runs it here. [`Refusal::NotFound`] for any other project, worded as for one that does not exist.
+    fn undo_first_mate_act_from_mac(self: Arc<Self>, sent: FirstMateUndoFromMac) -> impl Future<Output = Result<FirstMateAct, Refusal>> + Send;
 
     /// `share_job_session` — a shared Job's row and thread, as `get_session` answers, cut to `window` where there is one.
     /// [`Refusal::NotFound`] for a Job not shared, worded as for one that does not exist.
@@ -228,6 +245,15 @@ pub trait OtherMacs: Send + Sync + 'static {
     /// `act_from_mac`'s `move_settled` — the Mac a Job of this Mac moved to took it, and it is ended here, or refused
     /// it, and it is resumed here. [`Refusal::NotFound`] for a Job not moving to `mac`.
     fn move_settled_from_mac(self: Arc<Self>, mac: String, settled: ipc::MoveSettled) -> impl Future<Output = Result<(), Refusal>> + Send;
+
+    /// `act_from_mac`'s `hold_note` — a bug report or a note of his made on Mac `mac`, held for the first mate of the
+    /// shared project it names, as a note made here is. Answered `taken: false` where no first mate runs there or the
+    /// note's hold has passed. [`Refusal::NotFound`] for a project that is not shared.
+    fn note_from_mac(self: Arc<Self>, mac: String, note: ipc::NoteFromMac) -> impl Future<Output = Result<ipc::NoteTaken, Refusal>> + Send;
+
+    /// `act_from_mac`'s `note_back` — what Mac `mac`'s first mate did with a note this Mac sent it, or that it stopped
+    /// waiting there. [`Refusal::NotFound`] for a note this Mac never sent to `mac`.
+    fn note_back_from_mac(self: Arc<Self>, mac: String, back: ipc::NoteBack) -> impl Future<Output = Result<(), Refusal>> + Send;
 
     /// `share_job_conversation` — up to [`CONVERSATION_PIECE`] bytes of Job `job`'s conversation from byte `from`,
     /// for Mac `mac`, which the Job is moving to. [`Refusal::NotFound`] for any other Job or Mac.

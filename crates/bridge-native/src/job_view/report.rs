@@ -42,8 +42,6 @@ impl JobView {
     pub(super) fn box_key(&self) -> Option<SharedString> {
         match &self.reporting {
             Some(report) => Some(format!("report:{}", report.job).into()),
-            // His words to the Operator are kept for the page, or for the card the box names.
-            None if self.beside_in() => self.beside_key().map(Into::into),
             None => self.shown.clone(),
         }
     }
@@ -150,6 +148,7 @@ impl JobView {
             Some(id) => self.tell_report(id, brief, files, mentions, window, cx),
             None => {
                 let start = StartSession {
+                    harness: None,
                     manifest_id,
                     title: None,
                     model: None,
@@ -190,7 +189,7 @@ impl JobView {
         cx.spawn_in(window, async move |this, cx| {
             let uploads = cx.background_executor().spawn(async move { encoded_files(files) }).await;
             let _ = this.update_in(cx, |this, window, cx| {
-                let body = SendSessionMessageBody { message: SendSessionMessage { session_id, text: brief, attachments: uploads, mentions, sketches: Vec::new() }, aim: None };
+                let body = SendSessionMessageBody { message: SendSessionMessage { session_id, text: brief, attachments: uploads, mentions, sketches: Vec::new() }, aim: None, on_screen: None };
                 let done: Done = Box::new(move |this, answer, window, cx| match answer {
                     Ok(_) => this.report_sent(Some(id), window, cx),
                     Err(why) => this.report_refused(why.into(), cx),

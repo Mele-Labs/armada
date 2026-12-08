@@ -11,7 +11,7 @@ use gpui::{canvas, div, prelude::*, px, relative, AnyElement, Context, DragMoveE
 use super::model::{self, Page};
 use super::rail_width;
 use super::{panel, panel_inner_radius, said, tabs, ReviewsScreen};
-use crate::job_view::pane_tree::{self as tree, Dir, Node, Pane, Side, Size, Zone};
+use crate::pane_tree::{self as tree, Dir, Node, Pane, Side, Size, Zone};
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
 use crate::titlebar::parts::{glyph, mono, sans, small, tip};
@@ -248,8 +248,8 @@ impl ReviewsScreen {
                 .justify_center()
                 .group("rail-gap")
                 .on_drag(RailDrag, |drag, _, _, cx| cx.new(|_| drag.clone()))
-                .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| rail_width::keep(this.rail_width)))
-                .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, _| rail_width::keep(this.rail_width)))
+                .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.keep_rail_width()))
+                .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, _| this.keep_rail_width()))
                 .child(div().h_full().w(look.length(token::BORDER_WIDTH) * 2.).rounded_full().group_hover("rail-gap", move |style| style.bg(line))),
             Role::Splitter,
             "Resize the Files rail",

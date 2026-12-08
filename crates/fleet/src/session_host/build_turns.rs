@@ -4,10 +4,9 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::leasing::Holder;
 
-use crate::build_turns::{send, Contender, LISTING, TURN};
+use crate::build_turns::{send, Contender, FLEETS_OWN_ENV, LISTING, TURN};
 use crate::daemon::Fleet;
 
 /// What a Job whose builds run again is told.
@@ -23,19 +22,10 @@ fn held_said(leader: Option<&str>, why: &str) -> String {
     )
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Hold every live Job's builds but one while the machine is short by
     /// [`crate::limits::gate_limits`], and let them go when it recovers. Logs each change of turn.
-    pub(crate) async fn builds_taken_in_turns(self: &Arc<Self>) {
+    pub async fn builds_taken_in_turns(self: &Arc<Self>) {
         // A store that will not answer is asked again on the next look.
         let Ok(ids) = self.store().lock().await.live_session_ids_oldest_first() else {
             return;
@@ -66,7 +56,8 @@ where
             };
             let peers = Arc::clone(fleet.peers());
             let mut turns = fleet.build_turns().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            let held_before = turns.jobs_held();
+            let fleets_own = |pid| peers.carries(pid, FLEETS_OWN_ENV, "1");
+            let held_before = turns.jobs_told(fleets_own);
             let now = Instant::now();
             let loaded = turns.loaded(short, now);
             let why = match short {
@@ -84,7 +75,7 @@ where
             );
             send(&signals);
             let leader = turns.leader().map(str::to_string);
-            Some((held_before, turns.jobs_held(), leader, why))
+            Some((held_before, turns.jobs_told(fleets_own), leader, why))
         })
         .await;
         let Ok(Some((before, after, leader, why))) = looked else {

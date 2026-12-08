@@ -8,11 +8,7 @@ use serde::Deserialize;
 
 use crate::RawScene;
 
-/// The registry glyphs a node may carry (`SCENE_ICONS`). Anything else fails the scene.
-pub const SCENE_ICONS: [&str; 25] = [
-    "activity", "bot", "box", "clock", "cpu", "eye", "file", "git-branch", "git-merge", "globe", "hammer", "hard-drive", "layers", "lock",
-    "package", "rocket", "scale", "scroll-text", "server", "settings", "shield-check", "terminal", "webhook", "wrench", "zap",
-];
+pub use crate::sketch::SCENE_ICONS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -231,4 +227,19 @@ mod tests {
         assert!(raw(r#"{"nodes":[{"id":"a","kind":"box","x":0,"y":0}],"edges":[{"id":"e","from":"a","to":"z"}]}"#).scene().is_none());
         assert!(raw(r#"{"nodes":[{"id":"a","kind":"box","x":0,"y":0},{"id":"a","kind":"box","x":1,"y":1}],"edges":[]}"#).scene().is_none());
     }
+}
+
+/// Replace just the named mock nodes' HTML, leaving the scene's other fields
+/// in their original wire shape.
+pub fn scene_with_html(scene: &str, html: &[(String, String)]) -> Option<String> {
+    let mut wire: serde_json::Value = crate::decode("artifact scene", scene.as_bytes()).ok()?;
+    let nodes = wire.get_mut("nodes")?.as_array_mut()?;
+    for node in nodes {
+        let Some(node) = node.as_object_mut() else { continue };
+        let Some(id) = node.get("id").and_then(serde_json::Value::as_str) else { continue };
+        if let Some((_, replacement)) = html.iter().find(|(name, _)| name == id) {
+            node.insert("html".into(), serde_json::Value::String(replacement.clone()));
+        }
+    }
+    crate::encode(&wire).ok()
 }

@@ -12,7 +12,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     AddPart, AnswerDocument, AnswerPart, AnswerSketch, ArtifactForm, ArtifactPart, ArtifactState, AttachmentReport, DocumentHow, DraftHow, Instant,
@@ -25,11 +24,11 @@ use super::drafting::DRAFT_PREFIX;
 use super::sketching::TARGET_PREFIX;
 use crate::daemon::Fleet;
 
-pub(crate) const PART_REFUSED: &str = "fleet.part_refused";
-pub(crate) const PART_UNNAMED: &str = "fleet.part_unnamed";
+pub const PART_REFUSED: &str = "fleet.part_refused";
+pub const PART_UNNAMED: &str = "fleet.part_unnamed";
 const PART_UNKNOWN: &str = "fleet.part_unknown";
 const PART_NOT_OPEN: &str = "fleet.part_not_open";
-pub(crate) const PART_REDRAWN: &str = "fleet.part_redrawn";
+pub const PART_REDRAWN: &str = "fleet.part_redrawn";
 const PART_ANSWER_EMPTY: &str = "fleet.part_answer_empty";
 const PART_HOW: &str = "fleet.part_how";
 /// The most ids a refusal names.
@@ -38,12 +37,12 @@ const MOST_NAMED: usize = 20;
 // ---- what the ledger rows say ----
 
 /// The parts the Job added with `add_part`, as an artifact's row keeps them.
-pub(crate) fn stored(detail: &BTreeMap<String, String>) -> Vec<ArtifactPart> {
+pub fn stored(detail: &BTreeMap<String, String>) -> Vec<ArtifactPart> {
     detail.get(ARTIFACT_PARTS).and_then(|written| ipc::decode("an artifact's parts", written.as_bytes()).ok()).unwrap_or_default()
 }
 
 /// [`store_parts`] for a caller that keeps what it read, so it cannot grow past what it held.
-pub(crate) fn keep_stored(detail: &mut BTreeMap<String, String>, parts: &[ArtifactPart]) {
+pub fn keep_stored(detail: &mut BTreeMap<String, String>, parts: &[ArtifactPart]) {
     let _ = store_parts(detail, parts);
 }
 
@@ -78,18 +77,18 @@ fn unkept(scene: &str) -> bool {
 }
 
 /// Whether a row's detail is a sketch row, which is what an artifact is kept as.
-pub(crate) fn is_sketch(one: &ipc::Attachment) -> bool {
+pub fn is_sketch(one: &ipc::Attachment) -> bool {
     one.kind == "artifact" && one.detail.get("form").map(String::as_str) == Some("sketch")
 }
 
 /// The artifact a row joined, where that artifact is held. **A row that names one is a part and raises no item.**
-pub(crate) fn joined_of<'a>(attachments: &'a [ipc::Attachment], one: &'a ipc::Attachment) -> Option<&'a str> {
+pub fn joined_of<'a>(attachments: &'a [ipc::Attachment], one: &'a ipc::Attachment) -> Option<&'a str> {
     let root = one.detail.get(ARTIFACT_IN)?.as_str();
     (root != one.target && attachments.iter().any(|held| is_sketch(held) && held.target == root)).then_some(root)
 }
 
 /// Whether any draft, page or sketch joined the artifact at `root`.
-pub(crate) fn holds_members(attachments: &[ipc::Attachment], root: &str) -> bool {
+pub fn holds_members(attachments: &[ipc::Attachment], root: &str) -> bool {
     attachments.iter().any(|one| one.target != root && joined_of(attachments, one) == Some(root))
 }
 
@@ -99,14 +98,14 @@ fn drawing_asks(detail: &BTreeMap<String, String>) -> bool {
 }
 
 /// Whether a row keeps a takes part.
-pub(crate) fn holds_takes(detail: &BTreeMap<String, String>) -> bool {
+pub fn holds_takes(detail: &BTreeMap<String, String>) -> bool {
     stored(detail).iter().any(|part| part.content.kind() == PartKind::Takes)
 }
 
 /// Why a drawing may not be drawn again on the sketch row `row`, where it may not. **Takes stand alone**, so no
 /// drawing goes on an artifact that holds them, and **one artifact asks one thing**, so a drawing that asks does not
 /// go on one whose other part still asks.
-pub(crate) fn drawing_refused(held: &[ipc::Attachment], row: &ipc::Attachment, asks: bool) -> Option<String> {
+pub fn drawing_refused(held: &[ipc::Attachment], row: &ipc::Attachment, asks: bool) -> Option<String> {
     let title = row.detail.get("title").map_or(row.target.as_str(), String::as_str);
     let root = joined_of(held, row).and_then(|root| held.iter().find(|one| one.target == root));
     if holds_takes(&row.detail) || root.is_some_and(|root| holds_takes(&root.detail)) {
@@ -151,12 +150,12 @@ fn part_refused(title: &str, detail: &BTreeMap<String, String>, checked: &ipc::C
 }
 
 /// Whether a sketch row has a part still asking: its drawing, or one `add_part` put to him.
-pub(crate) fn row_asks(detail: &BTreeMap<String, String>) -> bool {
+pub fn row_asks(detail: &BTreeMap<String, String>) -> bool {
     drawing_asks(detail) || stored(detail).iter().any(ArtifactPart::is_open_ask)
 }
 
 /// One artifact that asks him now, as Needs you raises it.
-pub(crate) struct Asking {
+pub struct Asking {
     /// The artifact's id, which is the item's.
     pub root: String,
     /// What is still open, each named for the part: a drawing or a draft by its title, a page by its title, a part
@@ -182,7 +181,7 @@ fn group_at(groups: &mut Vec<Asking>, root: &str) -> usize {
 /// Every artifact with a part still asking, in the order its first part was kept. `in_plan` is the titles of the sketches the
 /// pending plan names. `open_drafts` is the ledger id of
 /// each draft whose row is still open, and `dismissed` what he passed on: both are what a part's own item answers to.
-pub(crate) fn asking_groups(attachments: &[ipc::Attachment], in_plan: &[String], open_drafts: &BTreeSet<String>, dismissed: &[String]) -> Vec<Asking> {
+pub fn asking_groups(attachments: &[ipc::Attachment], in_plan: &[String], open_drafts: &BTreeSet<String>, dismissed: &[String]) -> Vec<Asking> {
     let mut groups: Vec<Asking> = Vec::new();
     let titled = |one: &ipc::Attachment| one.detail.get("title").cloned().unwrap_or_else(|| one.target.trim_start_matches(TARGET_PREFIX).to_string());
     for one in attachments.iter().filter(|one| one.kind == "artifact") {
@@ -231,7 +230,7 @@ pub(crate) fn asking_groups(attachments: &[ipc::Attachment], in_plan: &[String],
 }
 
 /// The ledger id of each draft whose row is still open, which is what a draft that joined an artifact asks by.
-pub(crate) fn open_drafts(attachments: &[ipc::Attachment], rows: &[ipc::SessionRow]) -> BTreeSet<String> {
+pub fn open_drafts(attachments: &[ipc::Attachment], rows: &[ipc::SessionRow]) -> BTreeSet<String> {
     let open: BTreeSet<&str> = rows
         .iter()
         .filter_map(|row| match row {
@@ -248,7 +247,7 @@ pub(crate) fn open_drafts(attachments: &[ipc::Attachment], rows: &[ipc::SessionR
 }
 
 /// The row id of each draft that joined an artifact, which raises no item of its own.
-pub(crate) fn joined_drafts(attachments: &[ipc::Attachment]) -> BTreeSet<String> {
+pub fn joined_drafts(attachments: &[ipc::Attachment]) -> BTreeSet<String> {
     attachments
         .iter()
         .filter(|one| one.kind == "artifact" && one.detail.get("form").map(String::as_str) == Some("draft") && joined_of(attachments, one).is_some())
@@ -259,7 +258,7 @@ pub(crate) fn joined_drafts(attachments: &[ipc::Attachment]) -> BTreeSet<String>
 /// The item text for an artifact: its title alone where it is one drawing, else the title and what is still open.
 /// **The question of its one open ask**, where the Job worded one. An artifact kept before every ask was a question
 /// reads as its title, with what is still open where it holds more than one part.
-pub(crate) fn asking_text(title: &str, asking: &Asking) -> String {
+pub fn asking_text(title: &str, asking: &Asking) -> String {
     if let [Some(question)] = asking.questions.as_slice() {
         return question.clone();
     }
@@ -273,7 +272,7 @@ pub(crate) fn asking_text(title: &str, asking: &Asking) -> String {
 // ---- reading an artifact's parts ----
 
 /// A row of the Job's, as one part of the artifact it is in.
-pub(crate) fn part_of(artifact: &JobArtifact, one: &store::KeptAttachment, draft_text: Option<&str>) -> Option<ArtifactPart> {
+pub fn part_of(artifact: &JobArtifact, one: &store::KeptAttachment, draft_text: Option<&str>) -> Option<ArtifactPart> {
     let said = |key: &str| one.detail.get(key).cloned();
     let state = match artifact.state {
         ArtifactState::Approved => PartState::Approved,
@@ -305,12 +304,12 @@ pub(crate) fn part_of(artifact: &JobArtifact, one: &store::KeptAttachment, draft
 }
 
 /// The question Fleet words for a draft or a page that asks, which the Job does not word: his approval of it.
-pub(crate) fn fleet_question(title: &str) -> String {
+pub fn fleet_question(title: &str) -> String {
     format!("Approve \"{title}\"?")
 }
 
 /// The title a question [`fleet_question`] worded names, where `text` is one.
-pub(crate) fn fleet_question_of(text: &str) -> Option<&str> {
+pub fn fleet_question_of(text: &str) -> Option<&str> {
     text.strip_prefix("Approve \"")?.strip_suffix("\"?")
 }
 
@@ -326,7 +325,7 @@ fn form_of_first(part: &ArtifactPart) -> ArtifactForm {
 /// The artifacts folded: each sketch, draft or page that joined one is a part of it and no artifact of its own, and
 /// each artifact's state is read from all its parts. **One that holds no other part is left as it was read.**
 /// `rows` are the rows `artifacts` were read from, in the same order, and `dismissed` what he passed on.
-pub(crate) fn folded(artifacts: Vec<JobArtifact>, rows: &[&store::KeptAttachment], dismissed: &[String]) -> Vec<JobArtifact> {
+pub fn folded(artifacts: Vec<JobArtifact>, rows: &[&store::KeptAttachment], dismissed: &[String]) -> Vec<JobArtifact> {
     let ids: Vec<String> = artifacts.iter().map(|one| one.id.clone()).collect();
     let mut members: Vec<(String, JobArtifact)> = Vec::new();
     let mut roots: Vec<(JobArtifact, &store::KeptAttachment)> = Vec::new();
@@ -362,7 +361,7 @@ pub(crate) fn folded(artifacts: Vec<JobArtifact>, rows: &[&store::KeptAttachment
 fn group_state(root: &JobArtifact, dismissed: &[String]) -> (ArtifactState, Option<String>, Option<String>) {
     let open = root.parts.iter().any(ArtifactPart::is_open_ask);
     let answered: Vec<&ArtifactPart> =
-        root.parts.iter().filter(|part| part.asks && !matches!(part.state, PartState::Open | PartState::Withdrawn)).collect();
+        root.parts.iter().filter(|part| part.asks && !matches!(part.state, PartState::Open | PartState::Withdrawn | PartState::Dismissed)).collect();
     // The dismissal an archive wrote is not his Dismiss.
     let his = root.archived.is_none() && dismissed.contains(&root.id);
     if his {
@@ -372,6 +371,10 @@ fn group_state(root: &JobArtifact, dismissed: &[String]) -> (ArtifactState, Opti
         return (ArtifactState::Asking, None, root.archived.is_none().then(|| root.id.clone()));
     }
     if answered.is_empty() {
+        // His Dismiss closed the part and an archive hid the ledger's mark of it: the artifact still reads dismissed.
+        if root.parts.iter().any(|part| part.state == PartState::Dismissed) {
+            return (ArtifactState::Dismissed, None, None);
+        }
         // The Job took every ask back: nothing was answered, so the artifact reads as withdrawn.
         if root.parts.iter().any(|part| part.state == PartState::Withdrawn) {
             return (ArtifactState::Withdrawn, None, None);
@@ -391,16 +394,7 @@ fn group_state(root: &JobArtifact, dismissed: &[String]) -> (ArtifactState, Opti
     (state, words, None)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A scene-less artifact titled `title`, which holds parts and is no drawing. Its target is unique among the Job's.
     async fn container_made(&self, id: &str, harness: &str, title: &str) -> Result<String, Refusal> {
         let held = self.held_rows(id).await?;
@@ -421,7 +415,7 @@ where
     }
 
     /// His answer to a part put again since he read it.
-    pub(crate) fn part_redrawn(&self, part: &str) -> Refusal {
+    pub fn part_redrawn(&self, part: &str) -> Refusal {
         Refusal::IllegalMove(WireError::raised(
             PART_REDRAWN,
             format!("`{part}` is not the revision he read: the job has put it again since"),
@@ -429,7 +423,7 @@ where
         ))
     }
 
-    pub(crate) async fn held_rows(&self, id: &str) -> Result<Vec<ipc::Attachment>, Refusal> {
+    pub async fn held_rows(&self, id: &str) -> Result<Vec<ipc::Attachment>, Refusal> {
         let store = self.store().lock().await;
         let session = store.session(id).map_err(|why| self.ledger_fault(why))?.ok_or_else(|| self.hosted_refusal(PART_UNNAMED, "a job Fleet knows"))?;
         Ok(self.ledger_row(&store, &session)?.attachments)
@@ -437,7 +431,7 @@ where
 
     /// `add_part`: one more part on the artifact that asks him, or on a new one where none does. A part put under
     /// an id the Job used before is that part's next revision, and asks again.
-    pub(crate) async fn part_added(&self, caller: Option<api::Caller>, add: AddPart) -> Result<SessionRecord, Refusal> {
+    pub async fn part_added(&self, caller: Option<api::Caller>, add: AddPart) -> Result<SessionRecord, Refusal> {
         let checked = add.checked().map_err(|why| self.hosted_refusal(PART_REFUSED, &why))?;
         let said = add.for_checked().map_err(|why| self.hosted_refusal(PART_REFUSED, &why))?;
         let id = caller
@@ -497,7 +491,7 @@ where
     /// **Drawings and takes a Fleet kept before their mocks carried `kept` are styled once, the first time they are
     /// read**: each mock with no `kept` is kept with its style set and the row is written back, so it stops drawing
     /// blank. One that cannot be styled now is left as it was.
-    pub(crate) async fn old_mocks_styled(&self, id: &str) -> Result<(), Refusal> {
+    pub async fn old_mocks_styled(&self, id: &str) -> Result<(), Refusal> {
         let held = self.held_rows(id).await?;
         for row in held.into_iter().filter(is_sketch) {
             let mut detail = row.detail;
@@ -543,7 +537,7 @@ where
     }
 
     /// `checked` put on the artifact at `target`, kept, and the artifact asked again where the part asks.
-    pub(crate) async fn part_put(&self, id: &str, harness: &str, target: &str, checked: &ipc::CheckedPart, said: Option<ipc::ArtifactFor>) -> Result<SessionRecord, Refusal> {
+    pub async fn part_put(&self, id: &str, harness: &str, target: &str, checked: &ipc::CheckedPart, said: Option<ipc::ArtifactFor>) -> Result<SessionRecord, Refusal> {
         let held = self.held_rows(id).await?;
         let row = held.into_iter().find(|one| is_sketch(one) && one.target == target).ok_or_else(|| self.hosted_refusal(PART_UNKNOWN, "an artifact the job holds"))?;
         let mut detail = row.detail;
@@ -610,7 +604,7 @@ where
 
     /// `answer_part`: he answers one asking part of an artifact on its own, and the Job is told as his message. The
     /// artifact settles once every part that asks is answered.
-    pub(crate) async fn part_answered(self: Arc<Self>, said: AnswerPart) -> Result<JobArtifact, Refusal> {
+    pub async fn part_answered(self: Arc<Self>, said: AnswerPart) -> Result<JobArtifact, Refusal> {
         let id = said.session_id.as_str().trim().to_string();
         let artifact = self.artifact_held(&id, &said.artifact).await?;
         let named = said.part.trim();
@@ -649,8 +643,22 @@ where
             }));
         }
         if let PartContent::Takes { form, .. } = &part.content {
-            if *form != ipc::VoteForm::Pick {
-                return Err(wrong(&format!("`{}` is a {} vote, which carries more than one take: cast it with cast_page_vote", part.id, form.word())));
+            if *form == ipc::VoteForm::Rank {
+                return Err(wrong(&format!("`{}` is a rank vote, which carries more than one take: cast it with cast_page_vote", part.id)));
+            }
+            if said.how == PartHow::Picked {
+                match (form, said.take.is_some(), said.marks.is_empty()) {
+                    (ipc::VoteForm::Score, true, _) => {
+                        return Err(wrong(&format!("`{}` is a score vote, answered with `marks`, his keep or drop on its parts. `take` is for a pick vote", part.id)));
+                    }
+                    (ipc::VoteForm::Score, false, true) => {
+                        return Err(self.hosted_refusal(PART_ANSWER_EMPTY, "a score vote is answered with his keep or drop on one or more of its parts: `marks`"));
+                    }
+                    (ipc::VoteForm::Pick, _, false) => {
+                        return Err(wrong(&format!("`{}` is a pick vote, answered with `take`, the one he chose. `marks` are for a score vote", part.id)));
+                    }
+                    _ => {}
+                }
             }
         }
         let sketch_how = if said.how == PartHow::Approved { SketchHow::Approved } else { SketchHow::SentBack };
@@ -673,6 +681,11 @@ where
             // Ask for changes on takes: none of them, and his words say what to draw instead.
             (PartContent::Takes { .. }, _) if said.how == PartHow::SentBack => {
                 Arc::clone(&self).stored_words_answered(&id, &artifact, &part, said.how, words.clone(), &said.extras).await?;
+            }
+            // His marks on a score vote, checked against its takes and parts where a page's vote is.
+            (PartContent::Takes { form: ipc::VoteForm::Score, .. }, _) => {
+                let result = ipc::VoteResult::Score { marks: said.marks.clone(), notes: said.notes.clone() };
+                Arc::clone(&self).part_voted(&id, &artifact, &part, part.revision, result, words.clone()).await?;
             }
             (PartContent::Takes { .. }, _) => {
                 let Some(take) = said.take.as_deref().map(str::trim).filter(|take| !take.is_empty()) else {
@@ -719,7 +732,7 @@ where
     /// Every part of the artifact still asking, answered one after another the same way: his Approve of the artifact,
     /// or his note sent back on each. **A takes part is answered with a pick, so an artifact that holds one is not
     /// approved whole.** Each part is told to the Job as its own answer.
-    pub(crate) async fn artifact_answered_all(self: Arc<Self>, id: &str, root: &str, approve: bool, words: Option<String>, extras: ipc::AnswerExtras) -> Result<JobArtifact, Refusal> {
+    pub async fn artifact_answered_all(self: Arc<Self>, id: &str, root: &str, approve: bool, words: Option<String>, extras: ipc::AnswerExtras) -> Result<JobArtifact, Refusal> {
         let artifact = self.artifact_held(id, root).await?;
         let open: Vec<ArtifactPart> = artifact.parts.iter().filter(|part| part.is_open_ask()).cloned().collect();
         if let Some(takes) = open.iter().find(|part| approve && part.content.kind() == PartKind::Takes) {
@@ -737,6 +750,7 @@ where
                 take: None,
                 words: words.clone(),
                 notes: BTreeMap::new(),
+                marks: Vec::new(),
                 extras: extras.take().unwrap_or_default(),
             };
             Box::pin(Arc::clone(&self).part_answered(said)).await?;
@@ -761,7 +775,7 @@ where
                 let his = Box::pin(self.draft_his(id, &row)).await;
                 let body = match his {
                     Some(his) => super::drafting::approved_his(&title, &his, words.as_deref()),
-                    None => super::drafting::approved(&title, words.as_deref()),
+                    None => self.draft_approved(id, &row, &title, words.as_deref()).await,
                 };
                 (body, DraftHow::Approved)
             }
@@ -811,7 +825,7 @@ where
     /// **Each drawing of the artifact at `root` that still asks him stops asking**, as one shown with asks false. Only
     /// an artifact kept before takes stood alone holds a drawing beside them, and his pick answers it whole.
     /// `except` is a row the caller writes itself.
-    pub(crate) async fn drawings_informed(&self, id: &str, root: &str, except: Option<&str>) -> Result<(), Refusal> {
+    pub async fn drawings_informed(&self, id: &str, root: &str, except: Option<&str>) -> Result<(), Refusal> {
         let held = self.held_rows(id).await?;
         let ours = |one: &ipc::Attachment| one.target == root || joined_of(&held, one) == Some(root);
         let asking: Vec<ipc::Attachment> =
@@ -836,7 +850,7 @@ where
     }
 
     /// Keep how a stored part was answered, where it is still the revision he read. `false` where it was put again.
-    pub(crate) async fn stored_part_settled(&self, id: &str, root: &str, part: &str, drawn: &str, state: PartState, answer: PartAnswer) -> Result<bool, Refusal> {
+    pub async fn stored_part_settled(&self, id: &str, root: &str, part: &str, drawn: &str, state: PartState, answer: PartAnswer) -> Result<bool, Refusal> {
         let held = self.held_rows(id).await?;
         let Some(row) = held.into_iter().find(|one| is_sketch(one) && one.target == root) else { return Ok(false) };
         let harness = {
@@ -858,10 +872,24 @@ where
         Ok(true)
     }
 
+    /// **He dismissed an artifact that still asks**: every part of it still asking is settled `dismissed`, so it reads the
+    /// same to Bridge and Pocket as the ledger's mark of his Dismiss does, and still does once the artifact is archived.
+    /// Nothing is sent: the Job was told before this.
+    pub async fn parts_dismissed(&self, id: &str, root: &str) -> Result<(), Refusal> {
+        let rows = self.held_rows(id).await?;
+        for one in rows.iter().filter(|one| is_sketch(one) && (one.target == root || joined_of(&rows, one) == Some(root))) {
+            for part in stored(&one.detail).into_iter().filter(ArtifactPart::is_open_ask) {
+                let answer = PartAnswer { at: Some(self.instant()), ..PartAnswer::default() };
+                self.stored_part_settled(id, &one.target, &part.id, &part.drawn, PartState::Dismissed, answer).await?;
+            }
+        }
+        Ok(())
+    }
+
     /// **The Job archived an artifact that still asks him**: every ask on it is taken back, as `withdraw_sketch`,
     /// `withdraw_draft` and `withdraw_document` take theirs, so it leaves his list marked the Job's own and reads
     /// `withdrawn`. Nothing is sent to the Job, which made the call. His own Archive never comes here.
-    pub(crate) async fn asks_withdrawn(&self, id: &str, artifact: &JobArtifact) -> Result<(), Refusal> {
+    pub async fn asks_withdrawn(&self, id: &str, artifact: &JobArtifact) -> Result<(), Refusal> {
         let rows = self.held_rows(id).await?;
         let drafts = open_drafts(&rows, &self.rows_of(id).await?);
         let dismissed = self.store().lock().await.dismissed_waiting(id).map_err(|why| self.ledger_fault(why))?;

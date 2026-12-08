@@ -44,7 +44,7 @@ fn leads() -> leads::Leads {
 
 /// The list by `group`, with no library held: the headings come from the rows.
 fn grouped(group: Group) -> Vec<Line> {
-    lines_led(&three(), &[], Scope::Active, "", &[], &Names::default(), None, &[], group, false, &leads::Leads::default(), &built::Builds::default())
+    lines_led(&three(), &[], Scope::Active, "", &[], &Names::default(), None, None, &[], group, false, &leads::Leads::default(), &built::Builds::default())
 }
 
 /// Each heading, and each Job by id with its muted line, in the order drawn.
@@ -57,7 +57,7 @@ fn drawn(lines: &[Line]) -> Vec<String> {
                 Some(aside) => format!("{} ({aside})", row.id),
                 None => row.id.to_string(),
             }),
-            Line::Asleep(_) => None,
+            Line::Asleep(_) | Line::Card(_) => None,
         })
         .collect()
 }
@@ -114,6 +114,7 @@ fn sub(id: &str, name: &str, jobs: &[&str], features: &[&str]) -> ipc::SubProjec
         orchestrator: None,
         started_at: ipc::Instant::carried("2026-11-26T12:00:00Z"),
         ended_at: None,
+        release: None,
     }
 }
 
@@ -122,7 +123,7 @@ fn a_sub_project_heads_its_jobs_on_top_with_a_joined_one_and_each_still_stands_i
     let mut held = leads::Leads::default();
     // mock-01 he picked; mock-02 writes to the sub project's feature and joins it; one with no Job listed is not drawn.
     held.subs = vec![sub("s1", "Librarian rollout", &["mock-01"], &["job-list-and-live-status"]), sub("s2", "Gone quiet", &["mock-15"], &[])];
-    let lines = lines_led(&three(), &[], Scope::Active, "", &[], &Names::default(), None, &[], Group::State, false, &held, &built::Builds::default());
+    let lines = lines_led(&three(), &[], Scope::Active, "", &[], &Names::default(), None, None, &[], Group::State, false, &held, &built::Builds::default());
     let drawn = drawn(&lines);
     assert_eq!(drawn[..3], ["# Librarian rollout", "mock-01", "mock-02 (Joined: it writes to Job list and live status)"]);
     assert!(matches!(&lines[0], Line::Group(head) if head.lead == Some(leads::Lead::SubProject { id: "s1".into() })));
@@ -272,13 +273,14 @@ fn a_press_on_a_sub_project_heading_opens_its_board_where_a_job_opens(cx: &mut g
 }
 
 #[gpui::test]
-fn a_press_on_a_feature_heading_in_the_cockpit_opens_its_board_over_the_page(cx: &mut gpui::TestAppContext) {
+fn a_press_on_a_feature_heading_in_the_cockpit_opens_its_board_over_the_home(cx: &mut gpui::TestAppContext) {
     cx.update(crate::init_app);
     let (screen, cx) = cx.add_window_view(|window, cx| {
         let list = cx.new(|cx| JobsList::mock(&three(), cx));
-        let page = cx.new(|cx| crate::operator::page::OperatorPageView::mock(window, cx));
+        let features = cx.new(|cx| crate::features::FeaturesScreen::mock(window, cx));
+        let home = cx.new(|cx| crate::home::HomeScreen::mock(features, list.clone(), cx));
         let mut screen = JobsScreen::new(list, None, window, cx);
-        screen.set_home(page, cx);
+        screen.set_home(home, cx);
         screen
     });
     let list = screen.read_with(cx, |screen, _| screen.list.clone());
@@ -301,7 +303,7 @@ fn a_press_on_a_feature_heading_in_the_window_opens_its_board_in_the_right_colum
     let held = list.clone();
     let (_window, cx) = cx.add_window_view(move |window, cx| {
         let jobs = cx.new(|cx| JobsScreen::new(held, None, window, cx));
-        crate::operator::screen::OperatorScreen::mock_cockpit_holding(jobs, leads().libraries.remove(0), window, cx)
+        crate::cockpit::CockpitScreen::mock_cockpit_holding(jobs, leads().libraries.remove(0), window, cx)
     });
     cx.run_until_parked();
     list.update(cx, |list, cx| {

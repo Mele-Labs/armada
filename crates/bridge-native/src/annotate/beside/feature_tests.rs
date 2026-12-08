@@ -12,6 +12,7 @@ fn ready(cx: &mut TestAppContext) {
         gpui_component::init(cx);
         crate::look::init(cx);
         crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
+        crate::hand_in_screens(cx);
     });
 }
 
@@ -96,6 +97,28 @@ fn a_note_naming_the_open_jobs_feature_sends_to_that_features_jobs(cx: &mut Test
     assert!(drawn(cx, Role::Button, "Start a Job's Jobs"), "the card's send names the feature");
     let feature = layer.read_with(cx, |layer, cx| layer.feature_of(1, cx)).expect("the note maps to the feature it names");
     assert_eq!(feature.jobs.iter().map(|job| job.title.as_str()).collect::<Vec<_>>(), ["Add the model picker to the start card"], "the Jobs on it now, as the library has them");
+}
+
+/// A note on a part of an open Job's page: the Job's features route it, but its text names only what the part maps to.
+#[gpui::test]
+fn a_note_on_a_jobs_page_names_the_spots_features_and_not_the_jobs(cx: &mut TestAppContext) {
+    let start = json!([{ "project": crate::features::mock::PROJECT, "slug": "start-a-job", "title": "Start a Job", "area": "Running a Job" }]);
+    let mut on_a_part = note("job-part", None, Some("ThreadComposerView"));
+    on_a_part["paths"] = json!(["crates/bridge-native/src/job_view"]);
+    on_a_part["features"] = start.clone();
+    let mut on_nothing = note("job-nothing", None, Some("Zebra"));
+    on_nothing["paths"] = json!(["crates/bridge-native/src/job_view"]);
+    on_nothing["features"] = start;
+    let (layer, cx) = open(cx, vec![on_a_part, on_nothing]);
+    assert_eq!(slugs_of("job-part"), ["thread-and-composer"], "the part's own feature, and not the Job's");
+    let first = layer.read_with(cx, |layer, cx| layer.feature_of(1, cx)).expect("the note maps to a feature");
+    assert_eq!(first.slug, "start-a-job", "the Job's feature still routes it first");
+    assert!(!drawn(cx, Role::Button, "Feature: Thread and composer"), "the component adds no chip beside the named feature");
+    cx.update(|window, cx| layer.update(cx, |layer, cx| layer.open_note(2, window, cx)));
+    settle(cx);
+    assert!(slugs_of("job-nothing").is_empty(), "a part that maps to nothing names no feature");
+    let routed = layer.read_with(cx, |layer, cx| layer.feature_of(2, cx)).expect("the note is still routed");
+    assert_eq!(routed.slug, "start-a-job");
 }
 
 #[gpui::test]
@@ -273,7 +296,7 @@ fn a_story_opened_from_the_page_replaces_it_and_one_esc_goes_back(cx: &mut TestA
     cx.simulate_keystrokes("f");
     settle(cx);
     let overlay = layer.read_with(cx, |layer, cx| layer.features_overlay(cx)).expect("the page is open");
-    cx.update(|window, cx| overlay.update(cx, |overlay, cx| overlay.push_story(ipc::SessionId::carried(crate::job_view::story::mock::JOB), "ask-3".into(), window, cx)));
+    cx.update(|window, cx| overlay.update(cx, |overlay, cx| overlay.push_story(ipc::SessionId::carried(crate::features::mock::STORY_JOB), "ask-3".into(), window, cx)));
     settle(cx);
     assert_eq!(overlay.read_with(cx, |overlay, _| overlay.depth()), 2);
     assert!(drawn(cx, Role::Dialog, "Feature page"), "still the one panel");

@@ -81,6 +81,35 @@
     }
    ],
    "standing": "idle",
+   "waiting_for": [
+    {
+     "id": "done:2026-11-09T15:30:00Z",
+     "text": "Was the goal met?",
+     "since": "2026-11-09T15:30:00Z",
+     "source": "done",
+     "options": [
+      {
+       "label": "Yes"
+      },
+      {
+       "label": "No"
+      }
+     ],
+     "done": {
+      "goal": "Dark mode for the settings page",
+      "open": [
+       {
+        "kind": "pull_request",
+        "text": "PR #421"
+       },
+       {
+        "kind": "pull_request",
+        "text": "PR #422"
+       }
+      ]
+     }
+    }
+   ],
    "done_since": "2026-11-09T15:30:00Z",
    "done_summary": "The settings page follows the system theme and the toggle keeps the person's choice."
   },

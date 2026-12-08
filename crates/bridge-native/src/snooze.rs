@@ -2,7 +2,7 @@
 //! `docs/concepts/session/snoozing-a-job.md`). Fleet takes the instant; the presets are worked out here, in
 //! local time, by [`instant`].
 //!
-//! Every door asks through [`crate::dispatch::screen::snooze_ask`]: the Jobs list's menu, the Job head's More
+//! Every door asks through [`crate::screens::snooze_ask`]: the Jobs list's menu, the Job head's More
 //! menu, the palette's panel and `z`. The answer is [`Snooze`], which the dispatch screen draws over the
 //! window: a menu of the four presets, and for Custom a sheet with a date and a time. A wake needs no
 //! choice, so each door posts it at once through [`crate::jobs::JobsList::snooze`].
@@ -156,12 +156,6 @@ pub fn preset_rows(now: DateTime<Local>, format: TimeFormat) -> Vec<Entry> {
 /// What is posted to `/sessions/snooze`: `SnoozeSession`, with `until` to snooze and none to wake now.
 pub fn body(job: &str, until: Option<DateTime<Utc>>) -> Result<String, ipc::Unencodable> {
     ipc::encode(&ipc::SnoozeSession { session_id: ipc::SessionId::carried(job.to_string()), until: until.map(instant_of) })
-}
-
-/// The sentence a refused snooze or wake is toasted with: Fleet's own words, or its status where the body is
-/// not a refusal.
-pub fn refusal_said(status: u16, bytes: &[u8]) -> String {
-    crate::refusal::Refusal::read("POST", "/sessions/snooze", status, bytes).to_string()
 }
 
 /// A snooze or a wake sent to Fleet. A refusal is said in a toast with Fleet's reason.
@@ -611,6 +605,7 @@ mod tests {
 
     #[test]
     fn each_refusal_fleet_gives_is_toasted_in_its_own_sentence() {
+        let refusal_said = |status: u16, bytes: &[u8]| crate::refusal::Refusal::read("POST", "/sessions/snooze", status, bytes).to_string();
         let refused = |code: &str, message: &str| ipc::encode(&ipc::WireError::raised(code, message, ipc::RunId::carried("run-1"))).expect("encodes");
         let ended = refused("fleet.session_not_snoozable", "This Job has ended, so it cannot be snoozed.");
         assert_eq!(refusal_said(409, ended.as_bytes()), "This Job has ended, so it cannot be snoozed.");
@@ -650,5 +645,46 @@ mod tests {
                 ("Custom\u{2026}".to_string(), None),
             ]
         );
+    }
+
+    /// The calls that once read their refusal through snooze's own reading each raise the failure toast under the
+    /// route they called, never `/sessions/snooze`.
+    #[gpui::test]
+    fn each_call_that_borrowed_the_snooze_reading_names_its_own_route(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        const REFUSED: &str = r#"{"code":"fleet.no_such_session","message":"no job is named mock-99","run_id":"r","fields":{},"chain":[]}"#;
+        let (port, _) = crate::refusal::tests::refusing(409, REFUSED);
+        let jobs = crate::mock::jobs("ways-buttons").expect("the fixture decodes");
+        let fleet = cx.new(crate::fleet::FleetConnection::idle);
+        fleet.update(cx, |fleet, cx| fleet.connect_at(port, cx));
+        let list = cx.new(|cx| crate::jobs::JobsList::mock_over(&jobs, fleet.clone(), cx));
+        let frozen = crate::pairing::Frozen { id: "mac-2".into(), name: "Studio".into(), colour: Default::default(), why: String::new(), label: String::new(), update: Default::default(), hide_at: None };
+        let asks: [(&str, &str, Box<dyn FnOnce(&mut gpui::TestAppContext)>); 4] = [
+            ("The Job was not moved to the Mac", crate::move_to_mac::ROUTE, Box::new(move |cx| cx.update(|cx| crate::move_to_mac::post(Some(port), crate::move_to_mac::body("mock-01", None), cx)))),
+            ("The Job was not moved to the project", crate::move_to_project::ROUTE, Box::new(move |cx| cx.update(|cx| crate::move_to_project::post(Some(port), crate::move_to_project::body(&["mock-01".into()], None), cx)))),
+            ("The Mac was not updated", "/macs/update", Box::new(move |cx| cx.update(|cx| crate::pairing::update_frozen(&frozen, Some(port), cx)))),
+            // A clone, so the list outlives the press and its answer has somewhere to land.
+            ("The Job was not closed", "/sessions/close", Box::new({
+                let list = list.clone();
+                move |cx| list.update(cx, |list, cx| list.end_row("mock-01", cx))
+            })),
+        ];
+        for (what, route, ask) in asks {
+            cx.update(crate::toasts::at_rest);
+            ask(cx);
+            let mut told = Vec::new();
+            for _ in 0..100 {
+                cx.run_until_parked();
+                told = cx.update(|cx| crate::toasts::told_so_far(cx));
+                if !told.is_empty() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            let [(headline, refusal)] = told.as_slice() else { panic!("{what}: one toast, {told:?}") };
+            assert_eq!(headline, &format!("{what}: Fleet refused it"));
+            let refusal = refusal.as_ref().unwrap_or_else(|| panic!("{what}: the failure toast"));
+            assert_eq!((refusal.route.as_str(), refusal.status), (route, 409), "{what}");
+        }
     }
 }

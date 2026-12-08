@@ -9,6 +9,11 @@ publish = false
 # Embeds the token, theme and font files from `packages/tokens` when it builds.
 build = "build.rs"
 
+# The app is the library and `src/main.rs` only starts it, so the test programs and the crates split
+# out of it link one build. Its doc comments are prose, not examples to compile.
+[lib]
+doctest = false
+
 # Outside the root workspace on purpose (the root `exclude`): gpui pulls hundreds of
 # crates and Linux system libraries, and every Linux CI job and the whole-workspace
 # test map would build them. Its own lockfile is committed beside this file.
@@ -31,6 +36,8 @@ gpui = { package = "gpui-pre", version = "=0.3.11", features = ["test-support"] 
 # log line. `test-support` is the headless context the walk check plays in.
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", features = ["runtime_shaders", "font-kit", "test-support"] }
 gpui-component = "=0.9.0"
+# The `hot` feature's patch listener for a headless walk; gpui starts its own only in `Application::run`.
+dioxus-devtools = { version = "=0.7.10", optional = true }
 # The window's text selection, which gpui-component draws and reads through: the selected words and clearing them.
 gpui-base = "=0.9.0"
 # The lucide SVGs the icon registry names, all 1,830. gpui-component already links this exact version.
@@ -43,7 +50,10 @@ markdown = "=1.0.0"
 # A diff's code is coloured by syntect's grammars, the version gpui-component's own `syntect` backend
 # names, without its theme: only scopes are read, and each scope takes a token. `regex-fancy` is pure
 # Rust, so no C library builds.
-syntect = { version = "=5.3.0", default-features = false, features = ["parsing", "default-syntaxes", "regex-fancy"] }
+syntect = { version = "=5.3.0", default-features = false, features = ["parsing", "regex-fancy"] }
+# syntect's own grammars have no TypeScript, TSX or TOML. two-face ships bat's set, which has them and
+# every language syntect's own set has, as a prebuilt dump, so it replaces syntect's default grammars.
+two-face = { version = "=0.5.3", default-features = false, features = ["syntect-fancy"] }
 # The wire, linked and never copied: the protocol ID covers this crate.
 ipc = { path = "../ipc" }
 # The log envelope's own type, so a line from here joins to a line from Fleet.
@@ -91,9 +101,15 @@ objc2-foundation = "0.3"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSApplication", "NSDockTile", "NSResponder", "NSRunningApplication", "NSSound", "libc", "NSAppearance", "NSBezierPath", "NSBitmapImageRep", "NSColor", "NSEvent", "NSImage", "NSImageRep", "NSPasteboard", "NSView", "NSWindow"] }
 # Web pages: Apple's web view, WKWebView, placed over the gpui window's own NSView (`src/web/`). The owner chose it over
 # embedding Chrome on 13 Nov. Only the classes `src/web/wk.rs` calls. `raw-window-handle` is how gpui hands out that NSView.
-objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKWebpagePreferences", "WKSnapshotConfiguration", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKPDFConfiguration", "WKContentWorld", "WKFrameInfo", "WKScriptMessage", "WKScriptMessageHandler", "WKUserContentController"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKHTTPCookieStore", "WKWebpagePreferences", "WKSnapshotConfiguration", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKPDFConfiguration", "WKContentWorld", "WKFrameInfo", "WKScriptMessage", "WKScriptMessageHandler", "WKUserContentController"] }
 raw-window-handle = "0.6"
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNNotificationContent", "UNNotificationRequest", "UNNotificationSound", "UNUserNotificationCenter"] }
+
+[features]
+# Hot reload: a debug build run under `dx serve --hot-patch` (dioxus-cli 0.7) takes changed code into its open
+# windows without a restart. gpui builds the hook into debug builds only, so a release build ignores it. Build it
+# with `--profile hot`, below.
+hot = ["gpui/hot-reload", "dep:dioxus-devtools"]
 
 [dev-dependencies]
 # The Mac's own text system for a layout test in gpui's test context: a test runs off the main thread,
@@ -107,6 +123,25 @@ ctor = "=1.0.13"
 # The fonts in `packages/tokens/fonts` are WOFF2; gpui's text system takes TrueType, so the build
 # unpacks them. Pure Rust.
 wuff = { version = "0.2", default-features = false, features = ["brotli"] }
+
+# Backtraces, not variable inspection, as the root's `[profile.dev]` says. This crate is a workspace of its
+# own, so that line never reached it: a slot's debug build here carried full DWARF, 38 GB in one slot on
+# 1 Dec 2026.
+[profile.dev]
+debug = "line-tables-only"
+
+# What a native walk is built with (`walks:` in armada.yml): this crate unoptimised with line tables, its
+# dependencies optimised with no debug info. A warm rebuild took 23 to 29 s and peaked at 7.5 GB, where
+# `--release` took 17 s to 6 min and 9.1 GB (1 Dec 2026). Debug assertions stay on, which hot reload needs.
+[profile.hot]
+inherits = "dev"
+[profile.hot.package."*"]
+opt-level = 3
+debug = false
+# Optimised, a crate is split by rustc's local ThinLTO, which names a function shared across its pieces with a
+# hash. Built incrementally, a path crate such as ipc kept its unchanged pieces naming an old hash, and the walk
+# failed to link (armada-mltd). Registry crates are never built incrementally, so this reaches the path ones.
+incremental = false
 
 # A note's picture is a whole Retina window, burned and encoded as PNG. Unoptimised, that took
 # 1.5s a picture, so Send notes sat for seconds; these crates are built optimised even in debug.
@@ -125,7 +160,7 @@ opt-level = 3
 [profile.dev.package.base64]
 opt-level = 3
 
-# The Job browser's site asks, popups, downloads and dialogs (`src/job_browser/`, `src/web/wk.rs`). Cargo joins these
+# The Job browser's site asks, popups, downloads and dialogs (`src/job_view/job_browser/`, `src/web/wk.rs`). Cargo joins these
 # features to the ones `[dependencies]` names, so the long lines there stay as other work edits them.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSAlert", "NSButton", "NSGraphics"] }

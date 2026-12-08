@@ -87,3 +87,17 @@
     status = "Proposed"
     reserved = "On the chip's trailing edge. Chrome, like the dialog close: it removes the chip and nothing else, and the Job carries on."
     notes = "Proposed 6 Nov 2026 for Try it in your app, as the owner's brief drew it. Tooltip `Leave out of the build`, under the label `Next build holds`: the owner ruled on 6 Nov that the words, not the glyph, say what it does."
+
+  [[icons.x.usage]]
+    means = "A part he drops on a take of a score vote, and Drop all at the take's head"
+    group = "Takes"
+    size = "12px"
+    status = "Proposed"
+    notes = "Proposed 3 Dec 2026 for marking score takes. In `--run-failed`, in a small chip at the top right of each element of the take's picture named by the part, over a tint and a full hairline of the same hue; beside Drop all, tooltip `Drop every part of this take`. The pair to the keep check."
+
+[[icons.x.usage]]
+  means = "Close on a file opened over the place"
+  group = "File viewer"
+  size = "14px"
+  status = "Proposed"
+  notes = "Proposed 4 Dec 2026 for the native walk `file-viewer`, for the owner to rule on."

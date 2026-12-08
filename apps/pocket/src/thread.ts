@@ -1,8 +1,8 @@
 // A Job's thread as the phone draws it: Fleet's `SessionThread` (from `/api/sessions/one`) read with
 // Bridge's own wire mapping (`kit/screens/sessions-wire`), then laid on `SessionThread`'s rows the way Bridge's
-// `session-thread-rows.ts` does, with one difference: a walk window is a row saying it opens on the Mac.
+// `session-thread-rows.ts` does, with one difference: a walk is drawn as native Bridge draws it, and says it opens on the Mac.
 
-import { AppWindow } from "lucide-react";
+import { MessageCircleQuestion } from "lucide-react";
 import type {
   AskOffer,
   AskedQuestion,
@@ -13,6 +13,7 @@ import type { Scene } from "./kit/components/compositions/SketchScene/scene";
 import type { SketchSettled } from "./kit/components/compositions/SessionThread/sketch-answer";
 import type {
   JobArtifact,
+  QuizView,
   SessionThread as WireThread,
   WaitingItem,
   WaitingOption,
@@ -30,6 +31,7 @@ import { fileCallOf, keptFrom, sessionOfRecord, sketchCallOf } from "./kit/scree
 import { withDocuments } from "./kit/screens/thread-cards";
 
 import { asks, foldedSaid, keptAt, ofParts } from "./artifacts";
+import { walkRowOf } from "./walks";
 import { revisionSaid, type RowFacts } from "./kit/components/compositions/BandCard/BandCard";
 
 const NOTHING_BESIDE = {
@@ -47,6 +49,40 @@ export const handedOf = (
   kind: "replaces" | "replaced_by",
 ): string | undefined =>
   record?.attachments.find((one) => one.kind === kind && one.state === "spent")?.target;
+
+/**
+ * A first mate's replies, each under a quiet line naming the item Fleet stamped its talk with (`join_talk`): that item's
+ * question. A reply in the plain conversation, or about an item no longer waiting, has none.
+ */
+export function withTalk(
+  rows: readonly SessionThreadRow[],
+  wire: WireThread["rows"],
+  items: readonly WaitingItem[],
+): SessionThreadRow[] {
+  const talks = new Map<string, string>();
+  for (const row of wire)
+    if (row.kind === "message" && row.talk !== undefined && row.talk !== "")
+      talks.set(row.id, row.talk);
+  return rows.flatMap((row): SessionThreadRow[] => {
+    const talk = row.kind === "message" && row.from === "agent" ? talks.get(row.id) : undefined;
+    const question = items.find((one) => one.id === talk)?.text;
+    return question === undefined
+      ? [
+          row,
+        ]
+      : [
+          {
+            id: `talk-${row.id}`,
+            at: row.at,
+            kind: "act",
+            icon: MessageCircleQuestion,
+            said: "The ask this reply is about",
+            text: question,
+          },
+          row,
+        ];
+  });
+}
 
 /** **A Job that took another's place carries that Job's turns above its own**, over a plain rule, as Bridge draws it: one Job, one scroll. */
 export function withEarlier(
@@ -267,16 +303,9 @@ export function rowsOf(session: Session): SessionThreadRow[] {
         return (
           sketchCardOf(row, ledger) ?? prototypeCardOf(row, ledger) ?? fileRowOf(row, ledger) ?? row
         );
-      // A walk is the Mac's: the phone says where it is and nothing more.
-      if (row.kind === "window")
-        return {
-          id: row.id,
-          at: row.at,
-          kind: "act",
-          icon: AppWindow,
-          said: row.title,
-          text: OPEN_ON_MAC,
-        };
+      // A walk plays on the Mac alone: where it was shown, and his answers on it, are its lines (`walks.ts`).
+      const walk = walkRowOf(row, session.rows);
+      if (walk !== undefined) return walk;
       if (row.kind === "sent") {
         const { files, sketches, tags, ...rest } = row;
         return {
@@ -465,12 +494,13 @@ const CHOICE_ONLY: readonly WaitingSource[] = [
   "slot_choice",
   "task_done",
   "rule_act",
-  "operator_suggestion",
   "browser_ask",
 ];
 /** The sources answered beside the thread. The rest are answered from their own cards, or on the Mac. */
 const ASKS: readonly WaitingSource[] = [
   "agent",
+  // A question nobody answered in time, which Fleet reads from every row: the rows Pocket holds may not reach its ask.
+  "lapsed_ask",
   "watch_not_ours",
   "words_address",
   ...CHOICE_ONLY,
@@ -484,6 +514,26 @@ export const asksOf = (session: Session): readonly WaitingItem[] =>
   session.dead === undefined
     ? (session.waitingFor ?? []).filter(
         (one) => ASKS.includes(one.source) && one.act?.kind !== "run",
+      )
+    : [];
+
+/** The rounds of a quiz the Job waits on, each with the round it carries, answered from its own card. */
+export const quizzesOf = (
+  session: Session,
+): readonly {
+  item: WaitingItem;
+  view: QuizView;
+}[] =>
+  session.dead === undefined
+    ? (session.waitingFor ?? []).flatMap((one) =>
+        one.source === "quiz" && one.quiz !== undefined
+          ? [
+              {
+                item: one,
+                view: one.quiz,
+              },
+            ]
+          : [],
       )
     : [];
 
@@ -602,6 +652,7 @@ export type AskKind =
   | "plan"
   | "drawing"
   | "draft"
+  | "quiz"
   | "run";
 
 /** A step's words, Bridge's own for each kind. A question with options is a pick, as takes are. */
@@ -615,6 +666,7 @@ export function stepWords(kind: AskKind, item: WaitingItem): string {
     plan: "Approve the plan",
     drawing: "Approve a drawing",
     draft: "Approve a draft",
+    quiz: "Answer a quiz",
     run: "Run",
   }[kind];
 }
@@ -793,6 +845,28 @@ export function sketchOf(
           against: sceneOfSketch(held.against.drawing),
         }),
   };
+}
+
+/** The id of the Job's own document that a relative link in the document `from` names, read against `from`'s folder. `undefined` for anything else. */
+export function documentNamedBy(session: Session, from: string, href: string): string | undefined {
+  const value = href.trim().split("#")[0]?.split("?")[0] ?? "";
+  if (value === "" || value.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(value))
+    return undefined;
+  const parts = value.startsWith("/")
+    ? [
+        "",
+      ]
+    : from.split("/").slice(0, -1);
+  for (const part of value.split("/")) {
+    if (part === "..") parts.pop();
+    else if (part !== "." && part !== "") parts.push(part);
+  }
+  const named = parts.join("/");
+  return session.attachments.some(
+    (one) => one.kind === "artifact" && one.form === "document" && one.id === named,
+  )
+    ? named
+    : undefined;
 }
 
 /** A page the Job wrote as its document, by the ledger id the thread's card names. `waits` is its newest revision put to him and not answered. */

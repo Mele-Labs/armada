@@ -10,7 +10,7 @@
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::enums::{Actor, LandsIn, LessonState, Via, Whose};
+use crate::enums::{Actor, LandsIn, LessonReader, LessonState, Via, Whose};
 use crate::ids::Instant;
 
 /// `get_session_retro`.
@@ -62,7 +62,7 @@ pub enum RetroState {
 /// a reader that predates the three still has a sentence to draw.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RetroItem {
-    /// Names this item in `start_lesson_session` and `disagree_lesson`. Stable:
+    /// Names this item in `start_lesson_session`, `file_lesson`, `keep_lesson` and `disagree_lesson`. Stable:
     /// it is the Session's id, the retro's number and the item's place in it.
     pub id: String,
     /// Whose way it got in.
@@ -98,6 +98,43 @@ pub struct RetroItem {
     /// What Accept applied, as on [`Lesson`]. Since 23.35.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub applied: Option<RetroChange>,
+    /// Who reads it. Absent on an item kept before readers, 1 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reader: Option<LessonReader>,
+    /// The earlier item the person resolved that this one brings back. **Present is
+    /// "Back again"**, and such items lead their retro. Absent on every other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reopened: Option<ReopenedLesson>,
+    /// The issue `file_lesson` filed for it, as the tracker names it. State `agreed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue_filed: Option<String>,
+    /// The Logbook entry `keep_lesson` kept it as. State `accepted`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logbook_entry: Option<String>,
+    /// The repository its fix is worked in keeps a cleanup queue, so `start_lessons_session` files it there for the
+    /// Cleanup Job and starts no Job. Absent where it keeps none. Since 4 Dec 2026.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub for_cleanup: bool,
+    /// Where it stands in the cleanup queue since a press sent it there, while this Fleet runs. Absent before, and
+    /// after a restart. Since 4 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cleanup_filing: Option<crate::LessonFiled>,
+}
+
+/// The earlier item an item brings back, and the fix it was resolved with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReopenedLesson {
+    /// The earlier item, as [`RetroItem::id`].
+    pub lesson_id: String,
+    /// The Job started for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_proposed: Option<String>,
+    /// The issue filed for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue_filed: Option<String>,
+    /// The Logbook entry it was kept as.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logbook_entry: Option<String>,
 }
 
 /// A change to Kit a retro item carries, which `agree_lesson` applies. Since
@@ -161,6 +198,14 @@ pub struct RetroAnswered {
     /// Absent is an item that is dropped, the way a place spelt wrong is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lands_in: Option<LandsIn>,
+    /// Absent is `owner`, whose acts every item had before readers: a prompt a
+    /// person saved over the shipped one asks for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reader: Option<LessonReader>,
+    /// The id of an earlier resolved item this one repeats, off the list the
+    /// model was handed. An id off no list is left off, and the item stays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeats: Option<String>,
     pub title: String,
     pub what: String,
     pub fix: String,
@@ -201,6 +246,9 @@ pub struct RetroWritten {
     /// dropped.
     #[serde(deserialize_with = "readable")]
     pub items: Vec<RetroAnswered>,
+    /// One update for each entry of what the Job worked with, where the question handed it any. Absent is none.
+    #[serde(default, deserialize_with = "crate::retro_worked::readable", skip_serializing_if = "Vec::is_empty")]
+    pub worked: Vec<crate::WorkedAnswered>,
 }
 
 /// One item of a model's answer, or whatever it wrote in that place instead.
@@ -269,6 +317,19 @@ pub struct Lesson {
     /// read of the item. Since 23.35.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub applied: Option<RetroChange>,
+    /// Who reads it. Absent on an item kept before readers, 1 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reader: Option<LessonReader>,
+    /// The earlier item the person resolved that this one brings back. **Present is
+    /// "Back again"**, and such items lead their retro. Absent on every other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reopened: Option<ReopenedLesson>,
+    /// The issue `file_lesson` filed for it, as the tracker names it. State `agreed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue_filed: Option<String>,
+    /// The Logbook entry `keep_lesson` kept it as. State `accepted`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logbook_entry: Option<String>,
 }
 
 /// Everything on a Session's thread a retro is read from. Every row carries a
@@ -300,6 +361,41 @@ pub struct RetroRecord {
     /// bucket ran far over the usual**; absent on every other record, and on one kept before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time: Option<RecordTime>,
+    /// The Job's first message: what it was asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brief: Option<RecordSaid>,
+    /// The Job's pull requests, and the commits of its checkout that are on no base yet.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub landed: Vec<RecordLanded>,
+    /// What its agent said it would do or left, that no Later item holds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub promises: Vec<RecordSaid>,
+    /// The follow-ups it kept for later.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub laters: Vec<RecordLater>,
+}
+
+/// One thing a Job landed or has on its branch. **Its cite names the thing**,
+/// `pr:812` or `commit:1a2b3c4d`, so a commit gone from the checkout moves no other cite.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordLanded {
+    pub cite: String,
+    /// The pull request's title or the commit's first line.
+    pub what: String,
+    /// `open`, `draft`, `merged` or `closed`, on a pull request alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+}
+
+/// A follow-up the Job kept for later. Its cite is the item's own number.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordLater {
+    pub cite: String,
+    pub at: Instant,
+    pub said: String,
+    /// How it was settled: `done`, `filed`, `dropped` or `handed`. Absent while it is open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub how: Option<String>,
 }
 
 /// Milliseconds in each bucket of a Job's time. Every millisecond of a Job lands in one.

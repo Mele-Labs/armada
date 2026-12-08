@@ -1,7 +1,7 @@
 //! Margin threads: each kept whole with its messages, read back by page, and rounds numbered in order with their notes.
 
 use crate::tests::{open, TempDir};
-use crate::{KeptMarginMessage, KeptMarginNote, KeptMarginRound, KeptMarginSuggestion, KeptMarginThread};
+use crate::{KeptMarginMessage, KeptMarginNote, KeptMarginPlanSpot, KeptMarginRound, KeptMarginSuggestion, KeptMarginThread};
 
 fn thread(id: &str, document: &str, at: &str) -> KeptMarginThread {
     KeptMarginThread {
@@ -16,6 +16,7 @@ fn thread(id: &str, document: &str, at: &str) -> KeptMarginThread {
         outcome: None,
         opened_at: at.to_string(),
         messages: vec![KeptMarginMessage { voice: "you".into(), text: "Why ten?".into(), at: at.to_string(), held: true }],
+        plan: None,
     }
 }
 
@@ -46,6 +47,36 @@ fn a_thread_is_kept_whole_and_read_back_by_page() {
     assert_eq!(store.margin_thread("s1", "m1").expect("reads"), Some(one));
     assert_eq!(store.margin_threads("s1", None).expect("reads").len(), 2);
     assert!(store.margin_threads("s2", None).expect("reads").is_empty(), "another Job's are its own");
+}
+
+#[test]
+fn a_thread_on_the_plan_keeps_its_line_and_a_page_thread_reads_none() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    let task = KeptMarginThread {
+        block: None,
+        section: None,
+        plan: Some(KeptMarginPlanSpot { version: 2, group: Some("g3".into()), field: "task".into(), task: Some("Add the tables".into()) }),
+        ..thread("m1", "plan", "2026-11-30T10:00:00.000Z")
+    };
+    let headline = KeptMarginThread {
+        plan: Some(KeptMarginPlanSpot { version: 1, group: None, field: "headline".into(), task: None }),
+        ..thread("m2", "plan", "2026-11-30T10:01:00.000Z")
+    };
+    let page = thread("m3", "quiet-hours.html", "2026-11-30T10:02:00.000Z");
+    store.keep_margin_threads("s1", &[task.clone(), headline.clone(), page.clone()]).expect("kept");
+
+    assert_eq!(store.margin_threads("s1", Some("plan")).expect("reads"), vec![task.clone(), headline]);
+    assert_eq!(store.margin_thread("s1", "m3").expect("reads").and_then(|one| one.plan), None);
+
+    // Kept again on a new version's line: the spot is replaced with the row.
+    let moved = KeptMarginThread {
+        gone: true,
+        plan: Some(KeptMarginPlanSpot { version: 2, group: Some("g4".into()), field: "task".into(), task: Some("Add the tables".into()) }),
+        ..task
+    };
+    store.keep_margin_threads("s1", &[moved.clone()]).expect("kept again");
+    assert_eq!(store.margin_thread("s1", "m1").expect("reads"), Some(moved));
 }
 
 #[test]

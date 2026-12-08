@@ -29,7 +29,7 @@ The credential stays where the forge CLI already keeps it, in the operator's own
 
 | Act | When | Where |
 |---|---|---|
-| List the open issues | On ask from Bridge, held five minutes, or read again on refresh | `crates/fleet/src/tracking.rs`, `list_issues` |
+| List the open issues | On ask from Bridge, held five minutes, or read again on refresh. `state`, `q` and `limit` narrow the answer, and a first mate reads 30 where it names no limit | `crates/fleet/src/tracking.rs`, `list_issues` |
 | Read one issue | By its reference | `read_issue` |
 | Search the issues | A query in the tracker's own language, open or closed as it says, newest edit first, at most 100 | `search_issues` |
 | Teach its query language | What a model needs to write a query, and the tracker's own Open and Assigned to me | `query_guide` |
@@ -38,11 +38,7 @@ The credential stays where the forge CLI already keeps it, in the operator's own
 | Run, save, edit and forget a query | On ask from Bridge, a saved one run as one tracker call | `crates/fleet/src/issue_queries.rs`, `crates/store/src/issue_queries.rs` |
 
 **Fleet never comments on, labels or edits an issue or a pull request on the owner's behalf**, unless he presses for it.
-There are three exceptions: a beads backlog, which Fleet syncs and claims in ([Beads](#beads)), the writes of a rule he saved ([Writes a saved rule makes](#writes-a-saved-rule-makes)), and the [Operator](operator.md)'s File, Close and Group, which create a new issue for a Later item no open issue covers, close an open issue a merged pull request finished, and group a new issue with an open one, closing it as a duplicate or putting it under that one.
-**File only ever creates**: it comments on, labels and closes nothing, and files nothing the person typed himself.
-**Close and Group only ever close or set a parent, and only in beads**: each is asked first, as a go-ahead, or done by a rule he kept for that project.
-Group writes to the new issue and never to the one it is grouped with, and writes only a close with its reason, or a parent link.
-It files in a repository's beads now, and on a tracker with a forge each new issue needs his yes.
+There are two exceptions: a beads backlog, which Fleet syncs and claims in ([Beads](#beads)), and the writes of a rule he saved ([Writes a saved rule makes](#writes-a-saved-rule-makes)).
 A review or comment he approves or types and sends from Bridge is his own act. #91 asked for write-back to the issue a Job came from, and it is not built.
 
 ## Rules
@@ -160,13 +156,19 @@ values:
 | The Issues tab, one repository at a time | The repository's, always |
 | The project's issues (`list_project_issues`) | The project's. A project that names none has no issues of its own and is refused, `fleet.project_no_tracker` |
 | The issue rows of a project and the issues its tasks link | The project's, where it names one |
-| What Autopilot and the Operator file and read in a repository | The repository's, since neither is a Job in a project |
+| What Autopilot files and reads in a repository | The repository's, since it is not a Job in a project |
 
 The root stays the Job's own repository's: only the choice changes.
 A project's choice is read at each call, so a project saved with a new tracker changes the next call of its Jobs and does not move one already made.
 A Job's frozen values leave the tracker out for that reason.
 Kit has no tracker, and a `tracker` in Kit's values is refused.
 `get_values` resolves it from the repository to the project, the project's winning, and names the layer.
+It also says which trackers this build has, the forge's own first, and Fleet's refusal of the block as it stands, such as the keys a Jira block lacks.
+
+Settings › Starting Jobs › Tracker is a menu of those, the forge's own first, then this Mac's tracker mods, the ones that ship with Armada ahead of his own.
+A mod that is switched off, not valid, failed its try, was never tried, or was edited since its try says so on its row with a glyph and stays pickable.
+Picking the forge's own drops the project's block.
+A block Fleet refuses is named in one line under the row; the keys are written in the project's file.
 A project's issues are read in the first member repository Fleet serves, or the repository Fleet started in where it serves none, and held five minutes as a repository's are.
 An issue row or an issue linked to a task, in a project that names a tracker, is read through that tracker, its title and state held five minutes as before, and linking one reads it there: a tracker that answers it has none refuses the link, 404 `fleet.no_such_issue`, and one that cannot answer refuses nothing.
 A loose task and a task in a project that names none read theirs through their repository's tracker, and a link there is not checked.

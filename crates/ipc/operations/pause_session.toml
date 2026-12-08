@@ -13,5 +13,9 @@ Refused with nothing changed: 409 `fleet.session_not_pausable` for an ended Job,
 
 **A paused Job halts all of its work.** Its running Checks are force stopped before the slot is parked (up to three seconds; one that does not end is failed), its watches wait and run again after the resume, its process is not started again by a message: the turns written to it are kept, a Fleet notice is not told, and it raises nothing on Needs you. Only `resume_session` lifts the pause.
 
+**A project's first mate's pause waits for the Job's turn to end**, as a wait's does, and is kept as its own: it is refused 409 `fleet.session_not_pausable` while a walk of the Job is open, and a walk opened since the ask holds it until a turn ends after the walk. To stop a runaway Job at once, the first mate ends the turn first with `stop_session`. The door holds it to its own project's Jobs.
+
 Publishes `session.changed`. `agent_access` is `On your words`, `park_job`'s: a Job on your words pauses on a person's ask and never on its own reading.
+
+**A Job held from another Mac is paused there**: the call is passed on as the act `pause`, queued while that Mac sleeps, and what it answers is passed back. Not passed on for a call through a Job's own door, a first mate's included. Since 5 Dec 2026.
 """

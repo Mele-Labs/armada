@@ -41,15 +41,16 @@ pub fn supplied() -> Supplied {
         .words(keys::MODELS_SESSION, HeadlessAgent::session_model())
         .words(keys::MODELS_REVIEW, HeadlessAgent::review_model())
         .words(keys::MODELS_JUDGE, HeadlessAgent::judge_model())
+        .words(keys::MODELS_REVIEW_HARNESS, HeadlessAgent::harness_name())
+        .words(keys::MODELS_JUDGE_HARNESS, HeadlessAgent::harness_name())
         .words(keys::MODELS_PROPOSER, HeadlessAgent::proposer_model())
         .words(keys::MODELS_RETRO, HeadlessAgent::retro_model())
         .words(keys::MODELS_SECOND_OPINION, HeadlessAgent::second_opinion_model())
         .words(keys::MODELS_DISPUTE, HeadlessAgent::dispute_model())
         .words(keys::MODELS_TEST_MAP, HeadlessAgent::test_map_model())
         .words(keys::MODELS_ACCOUNT, HeadlessAgent::account_model())
-        .words(keys::MODELS_OPERATOR, HeadlessAgent::operator_model())
         .words(keys::PLAN_DOWNSHIFT_TO, HeadlessAgent::downshift_model())
-        .harnesses(&[HeadlessAgent::harness_name()])
+        .harnesses(&[HeadlessAgent::harness_name(), adapters::CODEX_HARNESS_NAME])
 }
 
 /// The variables set in this process that win over the file.
@@ -152,16 +153,7 @@ where
 
 /// Watch Fleet's own file and hand each change to it, saying on the console
 /// what each came to.
-pub fn watched_by<H, V, W>(fleet: Arc<fleet::Fleet<H, V, W>>, path: PathBuf) -> Watching
-where
-    H: adapter_traits::AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: adapter_traits::Vcs + adapter_traits::Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: adapter_traits::WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn watched_by(fleet: Arc<fleet::Fleet>, path: PathBuf) -> Watching {
     let shown = path.clone();
     watch(path, move || {
         let fleet = Arc::clone(&fleet);

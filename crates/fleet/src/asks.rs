@@ -11,8 +11,12 @@
 //! one process inside one tool call, and a Fleet that restarts has lost the
 //! process whose call it was. A restart leaves nothing to resume.
 
+internal! {
 mod permitting;
 mod serving;
+/// `tell_session`: a Job on your words passes words to a live Job.
+mod telling;
+}
 
 pub use permitting::SHIPPED_ASK_HOLD;
 
@@ -125,10 +129,14 @@ pub struct Asks {
 }
 
 impl Asks {
-    pub fn holding_for(hold: AskHold) -> Asks {
+    /// **Ids count on from when Fleet `started`**, in milliseconds, not from one: a call's id names
+    /// its card row in a thread the store keeps, so a restarted Fleet counting from one again put a
+    /// new card on an old card's row (armada-c2bb).
+    pub fn holding_for(hold: AskHold, started: &Timestamp) -> Asks {
+        let from = started.epoch_millis().and_then(|at| u64::try_from(at).ok()).unwrap_or(0);
         Asks {
             waiting: Mutex::new(BTreeMap::new()),
-            minted: AtomicU64::new(0),
+            minted: AtomicU64::new(from),
             hold,
             stopping: AtomicBool::new(false),
         }

@@ -44,14 +44,21 @@ fn waiting(id: &str, text: &str, source: WaitingSource, place: Option<WindowPlac
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
+        done: None,
+        quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+        check_leftovers: None,
+        check_ask: None,
+        first_mate: None,
     }
 }
 
 /// A Session with a long past: forty merged pull requests, each carrying the body the forge gave.
-fn long_lived() -> SessionRecord {
+pub(super) fn long_lived() -> SessionRecord {
     let attachments = (0..40)
         .map(|old| Attachment {
             kind: "pr".to_string(),
@@ -88,6 +95,8 @@ fn long_lived() -> SessionRecord {
         mod_version: None,
         tools_missing: None,
         running: Vec::new(),
+        with_parent: Vec::new(),
+        with_first_mate: Vec::new(),
         waiting_for: vec![
             WaitingItem {
                 act: Some(ipc::WaitingAct { kind: ipc::WaitingActKind::Run, target: "scripts/restart".into(), on: None }),
@@ -116,9 +125,11 @@ fn long_lived() -> SessionRecord {
         ],
         done_since: Some(at()),
         done_summary: None,
+        done_sign_off: None,
         so_far: None,
         standing: None,
         held_until: None,
+        pace_held: None,
         snoozed_until: None,
         prioritised: false,
         context_breakdown: None,
@@ -142,6 +153,9 @@ fn long_lived() -> SessionRecord {
         closed: Vec::new(),
         answers: Vec::new(),
         waits: None,
+        also_waits: Vec::new(),
+        queued_for_place: false,
+        live_wait: None,
         later: Vec::new(),
         held_open_by: Vec::new(),
         slot_wait: None,
@@ -233,6 +247,7 @@ const DRAFT: &str = r#"{"title":" Pull request description for the label ","text
 const WITHDRAW_SKETCH: &str = r#"{"title":" Request flow "}"#;
 const WITHDRAW_DOCUMENT: &str = r#"{"path":" .armada/documents/lease.html "}"#;
 const WITHDRAW_DRAFT: &str = r#"{"draft":" draft:9 "}"#;
+const WITHDRAW_QUIZ: &str = r#"{"round":" 01abc "}"#;
 const BRIEF: &str = r#"{"brief":"The fix is on branch fix/reader."}"#;
 const WAIT: &str = r#"{"items":[{"id":"merge","text":"Approve the pull request"}]}"#;
 
@@ -257,6 +272,28 @@ async fn waiting_for_lists_fleets_items_apart_from_the_agents_own() {
     assert!(!own.contains("walk:"), "{said}");
     assert!(fleet.contains(r#"{"id":"walk:http://localhost:5173/","kind":"walk","text":"Walk the page"}"#), "{said}");
     assert!(!fleet.contains(r#""id":"merge""#), "{said}");
+}
+
+/// A Job another Job started asked a question after a Fleet notice: Fleet kept it for the Job above, and the
+/// receipt that read `[]` made the agent ask the person a second time.
+#[tokio::test]
+async fn waiting_for_lists_a_question_held_for_the_job_above_as_kept() {
+    let held = WaitingItem {
+        act: Some(ipc::WaitingAct { kind: ipc::WaitingActKind::Answer, target: "harbour-key".into(), on: None }),
+        options: vec![
+            ipc::WaitingOption { label: "Yes".into(), description: None, picture: None },
+            ipc::WaitingOption { label: "No".into(), description: None, picture: None },
+        ],
+        ..waiting("harbour-key", "May I open the harbour test site as you?", WaitingSource::Agent, None)
+    };
+    let daemon = FakeDaemon::new(Broadcaster::new());
+    *daemon.session_row.lock().expect("session row") = Some(SessionRecord { waiting_for: Vec::new(), with_parent: vec![held], ..long_lived() });
+    let app = router(Served::by(daemon, run_id(), Broadcaster::new()));
+    let said = through_the_door(&app, "waiting_for", WAIT).await;
+    assert_eq!(
+        said,
+        r#"{"session_id":"session-1","waiting_for":[{"id":"harbour-key","text":"May I open the harbour test site as you?","act":{"kind":"answer","target":"harbour-key"},"options":[{"label":"Yes"},{"label":"No"}],"with_parent":true}]}"#
+    );
 }
 
 #[tokio::test]
@@ -365,17 +402,30 @@ async fn record_plan_answers_the_version_and_each_id_fleet_gave() {
     );
 }
 
+/// 6 Dec 2026: a started Job recorded a plan with no page shown, and was told the owner approves it once he has approved
+/// every page, naming none. The plan waited on the Job above (armada-iima).
 #[tokio::test]
-async fn record_plan_says_so_when_the_plan_is_not_put_to_the_owner_yet() {
+async fn record_plan_held_for_the_job_above_names_it_and_no_page() {
     let daemon = FakeDaemon::new(Broadcaster::new());
+    let called = waiting("plan:2", "Plan to approve", WaitingSource::Plan, None);
     *daemon.session_row.lock().expect("session row") =
-        Some(SessionRecord { plan: Some(pending_plan()), waiting_for: Vec::new(), ..long_lived() });
+        Some(SessionRecord { plan: Some(pending_plan()), waiting_for: Vec::new(), with_parent: vec![called], ..long_lived() });
     let app = router(Served::by(daemon, run_id(), Broadcaster::new()));
     let said = through_the_door(&app, "record_plan", PLAN).await;
-    assert!(
-        said.contains(r#""held":"The owner is not asked to approve this plan until he has approved every page you showed. A page you changed after showing it waits until you show it again with show_window.""#),
-        "{said}"
-    );
+    assert!(!said.contains(r#""held""#), "no page holds it: {said}");
+    assert!(said.contains(r#""waits_on":"This plan waits on the Job that started you: it approves it, or passes it up to the owner.""#), "{said}");
+}
+
+#[tokio::test]
+async fn record_plan_held_for_the_first_mate_names_it() {
+    let daemon = FakeDaemon::new(Broadcaster::new());
+    let called = waiting("plan:2", "Plan to approve", WaitingSource::Plan, None);
+    *daemon.session_row.lock().expect("session row") =
+        Some(SessionRecord { plan: Some(pending_plan()), waiting_for: Vec::new(), with_first_mate: vec![called], ..long_lived() });
+    let app = router(Served::by(daemon, run_id(), Broadcaster::new()));
+    let said = through_the_door(&app, "record_plan", PLAN).await;
+    assert!(!said.contains(r#""held""#), "no page holds it: {said}");
+    assert!(said.contains(r#""waits_on":"This plan waits on your project's first mate: it approves it, or passes it up to the owner.""#), "{said}");
 }
 
 /// A plan re-recorded after he approved a walk the step lists stands with no card, so the agent must
@@ -487,6 +537,14 @@ async fn withdraw_draft_answers_the_draft_it_took_back() {
 }
 
 #[tokio::test]
+async fn withdraw_quiz_answers_the_round_it_took_back() {
+    let (app, _) = a_fleet();
+    let said = through_the_door(&app, "withdraw_quiz", WITHDRAW_QUIZ).await;
+    assert!(said.len() < MOST_A_RECEIPT_MAY_WEIGH, "{} bytes: {said}", said.len());
+    assert_eq!(said, r#"{"session_id":"session-1","withdrawn":"01abc"}"#);
+}
+
+#[tokio::test]
 async fn all_done_answers_that_it_is_done() {
     let (app, _) = a_fleet();
     let said = through_the_door(&app, "all_done", "{}").await;
@@ -526,6 +584,7 @@ async fn off_the_door_each_act_answers_the_whole_row_as_it_did() {
         ("/sessions/window/ask", ASK),
         ("/sessions/draft", DRAFT),
         ("/sessions/withdraw_draft", WITHDRAW_DRAFT),
+        ("/sessions/withdraw_quiz", WITHDRAW_QUIZ),
         ("/sessions/handoff_brief", BRIEF),
         ("/sessions/waiting", WAIT),
         ("/sessions/done", "{}"),
@@ -568,7 +627,7 @@ async fn a_body_the_door_refuses_names_its_whole_shape() {
     assert!(said.contains("missing field `text`") || said.contains("invalid type"), "{said}");
     assert!(
         said.contains(
-            "The body is {items: [{id: string, text: string, act?: {kind: walk|answer|approve_pr|run|message|queue_stuck, target: string, on?: string}"
+            "The body is {items: [{id: string, text: string, act?: {kind: walk|answer|approve_pr|run|message|queue_stuck|component, target: string, on?: string}"
         ),
         "{said}"
     );

@@ -102,6 +102,7 @@ impl Verdict {
     pub(super) fn of(stand: Stand, parts: &[ArtifactPart], words: Option<&str>) -> Self {
         let answered: Vec<&ArtifactPart> = parts.iter().filter(|part| part.asks && !matches!(part.state, PartState::Open | PartState::Withdrawn)).collect();
         let word = match answered.as_slice() {
+            [only] if only.state == PartState::Picked && stand == Stand::Approved && super::parts_card::is_scored(only) => "Marked".to_string(),
             [only] if only.state == PartState::Picked && stand == Stand::Approved => picked_take(only).map_or_else(|| stand.word().to_string(), |take| format!("Picked {take}")),
             _ => stand.word().to_string(),
         };
@@ -209,7 +210,7 @@ impl JobView {
                 }
             })
         };
-        let foot = Foot { ix, key: key.clone(), asking: false, archivable: false, openable: true, editable: false, commit: false, route: "", run: run.clone() };
+        let foot = Foot { ix, key: key.clone(), asking: false, archivable: false, openable: true, commit: false, route: "", run: run.clone() };
         let open = div().flex_none().ml_auto().child(ghost(look, &foot, "open", "Open", "\u{21b5}", "Read it on its own", Act::Open, cx)).into_any_element();
         let mut open = Some(open);
         let parts = vec![
@@ -286,6 +287,10 @@ pub(super) struct Rooted(gpui::Entity<JobView>);
 impl Rooted {
     pub(super) fn of(view: gpui::Entity<JobView>) -> Self {
         Rooted(view)
+    }
+
+    pub(super) fn view(&self) -> gpui::Entity<JobView> {
+        self.0.clone()
     }
 }
 
@@ -453,9 +458,8 @@ mod tests {
             assert!(page.anchors.iter().any(|one| one.artifact == "draft:Merge line wording" && one.revision == 1), "revision 1 stands under an item of the thread, not at its foot");
         });
         assert!(drawn(cx, Role::Article, "Artifact: Merge line wording, Revision 1"));
-        // The asking revision stands whole only as the Job's first ask; until then it is a line in the thread.
-        let first = view.read_with(cx, |view, cx| view.first_ask(JOB, cx).map(|item| super::super::first_card::first_key(&item)));
-        assert_eq!(drawn(cx, Role::Article, "Artifact: Merge line wording, Revision 2"), first.as_deref() == Some("draft:Merge line wording"), "first: {first:?}");
+        // The asking revision is a line in the thread: the Needs you card over the box is where it is answered.
+        assert!(!drawn(cx, Role::Article, "Artifact: Merge line wording, Revision 2"), "the asking revision is no card in the thread");
     }
 
     #[gpui::test]
@@ -514,7 +518,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn open_reads_a_page_in_the_review_panel_a_draft_in_its_own_tab_and_a_sketch_large(cx: &mut gpui::TestAppContext) {
+    fn open_reads_a_page_in_a_tab_of_its_job_a_draft_in_its_own_tab_and_a_sketch_large(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
             gpui_component::init(cx);
             crate::look::init(cx);
@@ -535,10 +539,10 @@ mod tests {
             redraw(cx);
             if form == ArtifactForm::Page {
                 view.read_with(cx, |view, _| {
-                    assert!(view.review_open(), "a page opens the review panel");
-                    assert!(!view.row_tab_list("draft-job").iter().any(|tab| tab.kind == RowKind::Document), "and no tab of its own");
+                    // A page whose card stands in the thread reads in a tab beside the thread, with its margin.
+                    assert!(view.row_tab_list("draft-job").iter().any(|tab| tab.kind == RowKind::Document), "a page opens in a tab of its own");
+                    assert!(!view.review_open(), "and the review panel stays shut");
                 });
-                view.update_in(cx, |view, window, cx| view.close_review(window, cx));
             } else {
                 view.read_with(cx, |view, _| assert!(view.row_tab_list("draft-job").iter().any(|tab| tab.kind == RowKind::Draft), "a {form:?} opens in its own tab"));
             }

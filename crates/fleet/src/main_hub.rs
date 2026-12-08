@@ -15,8 +15,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::{
-    AgentHarness, CiState, Delivery, OpenPull, PullMergeable, PullReview, QueueEntry, QueueState,
-    RecentlyMerged, Vcs, WorkProduct,
+    CiState, OpenPull, PullMergeable, PullReview, QueueEntry, QueueState,
+    RecentlyMerged,
 };
 use core_model::Timestamp;
 use ipc::{
@@ -32,10 +32,10 @@ use crate::repositories::Served;
 /// The branch name a log asked for under when it is main's own run. It is the
 /// word the head sends whatever the repository calls its base, and no branch
 /// is named for the base, so it names no Job's.
-pub(crate) const MAIN: &str = "main";
+pub const MAIN: &str = "main";
 
 /// A log read off the forge and held, read the way a file is.
-pub(crate) struct HeldLog(Vec<u8>);
+pub struct HeldLog(Vec<u8>);
 
 impl api::Follow for HeldLog {
     fn read(&self, from: u64, to_the_end: bool) -> api::Followed {
@@ -53,19 +53,19 @@ impl api::Follow for HeldLog {
 
 /// An open pull request as last read.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct OpenPulled {
-    pub(crate) pull: OpenPull,
+pub struct OpenPulled {
+    pub pull: OpenPull,
     /// Who registered it in the central store. Absent where nobody did, the switch is off or
     /// the store did not answer. `crate::pull_registry`.
-    pub(crate) owner: Option<PullOwner>,
+    pub owner: Option<PullOwner>,
     /// Opened by the person using this Fleet, `crate::my_pulls`.
-    pub(crate) mine: bool,
+    pub mine: bool,
 }
 
 /// A recently merged pull request as last read.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct MergedPulled {
-    pub(crate) pull: RecentlyMerged,
+pub struct MergedPulled {
+    pub pull: RecentlyMerged,
 }
 
 /// How many merged pull requests the hub carries.
@@ -82,7 +82,7 @@ const RUN_MAY_START: Duration = Duration::from_secs(600);
 
 /// What a commit's jobs add up to, for deciding main's state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Reduced {
+pub enum Reduced {
     Green,
     Running,
     Red,
@@ -90,18 +90,18 @@ pub(crate) enum Reduced {
 
 /// The CI run on one commit of main, as last read.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct MergedRun {
+pub struct MergedRun {
     /// Absent where nothing ran.
-    pub(crate) run: Option<MainRun>,
+    pub run: Option<MainRun>,
     /// Nothing is still going, so it is not asked again.
-    pub(crate) settled: bool,
+    pub settled: bool,
     /// The jobs themselves, for the commit that decides main.
-    pub(crate) runs: Vec<adapter_traits::CiRun>,
+    pub runs: Vec<adapter_traits::CiRun>,
 }
 
 impl MergedRun {
     /// `None` where nothing ran: a commit that proves nothing either way.
-    pub(crate) fn class(&self) -> Option<Reduced> {
+    pub fn class(&self) -> Option<Reduced> {
         Some(match self.run.as_ref()?.state {
             MainRunState::Failed => Reduced::Red,
             MainRunState::Passed => Reduced::Green,
@@ -110,23 +110,16 @@ impl MergedRun {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Read one repository's open pull requests. **A forge that will not answer
     /// keeps the last reading**, rather than drawing every pull request as gone.
     /// Says whether the forge answered, as the next two do.
-    pub(crate) async fn notice_pulls(&self, served: &Served) -> bool {
+    pub async fn notice_pulls(&self, served: &Served) -> bool {
+        // A held checkout's pull request sent before this listing began is on it while it is open.
+        let sent_before = self.sweeping().lock().await.checkout_sent.get(served.root()).copied();
         let gate = served.manifest().ci_gate().to_string();
         let listed = self
-            .forge_asked(served.root(), move |vcs: &V, root: &str| {
+            .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| {
                 vcs.open_pull_requests(root, &gate)
             })
             .await;
@@ -141,7 +134,7 @@ where
             }
             let (gate, author) = (served.manifest().ci_gate().to_string(), login.clone());
             let theirs = self
-                .forge_asked(served.root(), move |vcs: &V, root: &str| {
+                .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| {
                     vcs.open_pull_requests_by(root, &gate, &author)
                 })
                 .await;
@@ -158,7 +151,7 @@ where
         for number in self.held_beyond(served, &shown).await {
             let gate = served.manifest().ci_gate().to_string();
             let one = self
-                .forge_asked(served.root(), move |vcs: &V, root: &str| {
+                .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| {
                     vcs.open_pull_request(root, &gate, number)
                 })
                 .await;
@@ -169,7 +162,7 @@ where
         let numbers: Vec<u64> = listed.iter().map(|pull| pull.number).collect();
         let left = self.pulls_that_left(served.root(), &numbers).await;
         self.owners_deleted(served.root(), left).await;
-        self.review_offers_raised(served, &numbers).await;
+        self.review_asks_kept(served, &numbers).await;
         let mut owners = self.owners_read(served.root(), numbers).await;
         let read: Vec<OpenPulled> = listed
             .into_iter()
@@ -179,28 +172,33 @@ where
                 pull,
             })
             .collect();
-        self.sweeping()
-            .lock()
-            .await
-            .pulls
-            .insert(served.root().to_string(), read);
+        let mut sweep = self.sweeping().lock().await;
+        // **Closed without merging, it leaves the card**, which offers the press again. One sent
+        // while this listing was read is kept, and so is a merge: the hold clears by itself.
+        if let Some(sent) = sent_before.filter(|sent| !read.iter().any(|open| u64::from(sent.number) == open.pull.number)) {
+            let merged = sweep.merged.get(served.root()).is_some_and(|merged| merged.iter().any(|it| it.pull.number == u64::from(sent.number)));
+            if !merged && sweep.checkout_sent.get(served.root()) == Some(&sent) {
+                sweep.checkout_sent.remove(served.root());
+            }
+        }
+        sweep.pulls.insert(served.root().to_string(), read);
         true
     }
 
     /// The base branch's merge queue, **a forge call on the same visit** as
     /// the open pull requests, which it marks. A forge that will not answer
     /// keeps the last reading.
-    pub(crate) async fn notice_queue(&self, served: &Served) -> bool {
+    pub async fn notice_queue(&self, served: &Served) -> bool {
         let Some(base) = served.manifest().base().map(str::to_string) else {
             return true;
         };
         // **Listed before the queue is read**, so an entry made since is never a run's missing entry.
         let runs = {
             let base = base.clone();
-            self.forge_asked(served.root(), move |vcs: &V, root: &str| vcs.queue_runs(root, &base)).await
+            self.forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| vcs.queue_runs(root, &base)).await
         };
         let listed = self
-            .forge_asked(served.root(), move |vcs: &V, root: &str| {
+            .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| {
                 vcs.merge_queue(root, &base)
             })
             .await;
@@ -219,12 +217,12 @@ where
 
     /// The newest merged pull requests, **a second forge call on the same
     /// visit**. A forge that will not answer keeps the last reading.
-    pub(crate) async fn notice_merged(&self, served: &Served) -> bool {
+    pub async fn notice_merged(&self, served: &Served) -> bool {
         let Some(base) = served.manifest().base().map(str::to_string) else {
             return true;
         };
         let listed = self
-            .forge_asked(served.root(), move |vcs: &V, root: &str| {
+            .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| {
                 vcs.recently_merged_pull_requests(root, &base, DECIDING_WINDOW)
             })
             .await;
@@ -240,7 +238,7 @@ where
 
     /// Note how the forge answered a repository's visit. **One call unanswered makes it quiet**,
     /// from the first such visit until a visit is answered whole.
-    pub(crate) async fn forge_visited(&self, root: &str, answered: bool) {
+    pub async fn forge_visited(&self, root: &str, answered: bool) {
         let now = self.now();
         let reason = (!answered).then(|| quiet_reason(adapters::forge_tally::latest_failure(), &now));
         let mut sweep = self.sweeping().lock().await;
@@ -266,7 +264,7 @@ where
     /// The head and the newest [`MERGED_SHOWN`] are always read; older merges
     /// only while none of the newer has finished, up to [`DECIDING_WINDOW`]. Usually
     /// none after the first visit. Also says whether every ask was answered.
-    pub(crate) async fn notice_merged_runs(
+    pub async fn notice_merged_runs(
         &self,
         served: &Served,
         head: &str,
@@ -315,7 +313,7 @@ where
             }
             let asking = commit.clone();
             let answer = self
-                .forge_asked(&root, move |vcs: &V, root: &str| {
+                .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                     vcs.ci_runs_on(root, &asking)
                 })
                 .await;
@@ -368,7 +366,7 @@ where
     /// The log of one job that failed on a merged commit's run on main, for
     /// `observe_land_check` under `main@<commit>`. **`None` unless that run is
     /// one the hub shows as failed for that job.**
-    pub(crate) async fn main_run_log(
+    pub async fn main_run_log(
         &self,
         root: String,
         commit: String,
@@ -386,7 +384,7 @@ where
         shown.then_some(())?;
         let asked = commit.clone();
         let runs = self
-            .forge_asked(&root, move |vcs: &V, root: &str| {
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                 vcs.ci_runs_on(root, &asked)
             })
             .await?;
@@ -395,7 +393,7 @@ where
             .into_iter()
             .find(|run| run.state == CiState::Failed && run.name.as_written() == wanted)?;
         let text = self
-            .forge_asked(&root, move |vcs: &V, root: &str| vcs.ci_log(root, &run))
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.ci_log(root, &run))
             .await?;
         Some(api::LandOutput {
             root,
@@ -409,7 +407,7 @@ where
     /// `observe_land_check` under [`MAIN`]. `check` is the Check a failed job
     /// maps to, or the job's own name. **`None` unless main is red for that
     /// job**; the forge is asked for the job's log now, bounded.
-    pub(crate) async fn main_log(&self, root: String, check: String) -> Option<api::LandOutput> {
+    pub async fn main_log(&self, root: String, check: String) -> Option<api::LandOutput> {
         self.repositories()
             .served()
             .iter()
@@ -422,7 +420,7 @@ where
             .find(|job| job.name == check || job.check.as_deref() == Some(check.as_str()))?;
         let (name, commit) = (job.name.clone(), reading.red_commit().to_string());
         let runs = self
-            .forge_asked(&root, move |vcs: &V, root: &str| {
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                 vcs.ci_runs_on(root, &commit)
             })
             .await?;
@@ -430,7 +428,7 @@ where
             .into_iter()
             .find(|run| run.state == CiState::Failed && run.name.as_written() == name)?;
         let text = self
-            .forge_asked(&root, move |vcs: &V, root: &str| vcs.ci_log(root, &run))
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.ci_log(root, &run))
             .await?;
         Some(api::LandOutput {
             root,
@@ -443,7 +441,7 @@ where
     /// The Session that held a pull request, else its branch, in any state, **given back and spent
     /// included**: the question is who made it, and a Session that has finished still did. The
     /// newest hold stands where several do.
-    pub(crate) fn session_of_pull(
+    pub fn session_of_pull(
         &self,
         store: &store::Store,
         served: &Served,
@@ -466,7 +464,7 @@ where
     /// The Job that holds each open pull request of each served repository, by root and number: the
     /// one [`Self::session_of_pull`] finds, with its ledger title. A pull request no Job holds is
     /// left out.
-    pub(crate) async fn pull_holders(&self) -> Vec<(String, u64, HubSession)> {
+    pub async fn pull_holders(&self) -> Vec<(String, u64, HubSession)> {
         let served = self.repositories().served();
         let pulls = self.sweeping().lock().await.pulls.clone();
         let store = self.store().lock().await;
@@ -485,7 +483,7 @@ where
 
     /// Each served repository's hub, by root. A repository Fleet has read
     /// nothing for is left out.
-    pub(crate) async fn merge_hubs(&self) -> Vec<(String, MergeLineHub)> {
+    pub async fn merge_hubs(&self) -> Vec<(String, MergeLineHub)> {
         // The pull request each repository's pending form edit waits on a person for.
         let (roots, by_hand): (Vec<String>, BTreeMap<String, u64>) = {
             let served = self.repositories().served();
@@ -542,7 +540,15 @@ where
                 let fixing = main.as_ref().and_then(|main| self.fixing_of(&store, main));
                 hub.fixing_session = fixing.as_ref().map(|by| session_titled(by.session()));
                 hub.fixing_elsewhere = elsewhere.get(&root).map(fixing_elsewhere);
-                hub.checkout = held_back.get(&root).map(|held| held_checkout(held, checkout_sent.get(&root).copied()));
+                hub.checkout = held_back.get(&root).map(|held| {
+                    // Only a hold with files on the base has a pull request, as `catching_up` keeps it.
+                    let sendable = held.on.is_none() && !held.uncommitted.is_empty();
+                    let sent = checkout_sent
+                        .get(&root)
+                        .copied()
+                        .or_else(|| sendable.then(|| crate::sending_checkout::sent_on_the_forge(pulls.get(&root))).flatten());
+                    held_checkout(held, sent)
+                });
                 let instant = |at: &core_model::Timestamp| ipc::Instant::carried(at.as_str());
                 hub.forge_read_at = visits.get(&root).and_then(|it| it.read_at.as_ref()).map(instant);
                 hub.quiet_since = visits.get(&root).and_then(|it| it.quiet_since.as_ref()).map(instant);
@@ -591,7 +597,7 @@ fn fixing_elsewhere(holder: &adapter_traits::Holder) -> ipc::FixingElsewhere {
 }
 
 /// The hub for one repository, or `None` where there is nothing to say.
-pub(crate) fn hub_of(
+pub fn hub_of(
     main: Option<&MainCi>,
     pulls: Option<&Vec<OpenPulled>>,
     merged: Option<&Vec<MergedPulled>>,
@@ -654,7 +660,7 @@ pub(crate) fn hub_of(
 /// Why a visit went unanswered, from the latest call GitHub did not answer: **the rate limit, until
 /// when GitHub said**, its `Retry-After` from when it was refused, else a spent window's reset, else no
 /// time. Anything else, or no call counted, is not answering.
-pub(crate) fn quiet_reason(failed: Option<adapters::forge_tally::Failed>, now: &Timestamp) -> ipc::QuietReason {
+pub fn quiet_reason(failed: Option<adapters::forge_tally::Failed>, now: &Timestamp) -> ipc::QuietReason {
     let Some(failed) = failed.filter(|it| it.rate_limited) else {
         return ipc::QuietReason::NotAnswering;
     };

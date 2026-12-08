@@ -190,8 +190,6 @@ pub fn asides() -> JobArtifact {
 /// The Job and id of the `review-asks` takes: where the Features screen opens, three wireframes with the Job's pick second.
 pub const FEATURES_JOB: &str = "mock-01";
 pub const FEATURES_ID: &str = "sketch:Features place";
-/// The Operator's read of the Features place vote, as its page would keep one: the reading and the take it would pick.
-pub const FEATURES_OPERATOR_READ: (&str, &str) = ("Jobs and Usage open from the top bar, and Features is a screen of the same rank.", "In the top bar");
 
 /// One box of a wireframe, grey unless it is the place the take puts Features.
 fn wire_box(id: &str, x: u32, y: u32, w: u32, h: u32, title: &str, color: &str) -> String {
@@ -258,10 +256,173 @@ pub fn features_place() -> JobArtifact {
     }
 }
 
+/// The `one-ask` takes: how a round of the quiz is laid out, two wireframes with the Job's pick first.
+pub const ROUNDS_ID: &str = "sketch:Round layout";
+
+fn rounds_one() -> String {
+    wireframe(&[
+        wire_box("head", 0, 0, 400, 36, "Round 2: Question 1", "grey"),
+        wire_box("question", 0, 56, 400, 60, "Which file did the Job change first?", "blue"),
+        wire_box("a1", 0, 136, 400, 36, "1  job_view/mod.rs", "amber"),
+        wire_box("a2", 0, 184, 400, 36, "2  dock.rs", "grey"),
+        wire_box("a3", 0, 232, 400, 36, "3  composer.rs", "grey"),
+    ])
+}
+
+fn rounds_all() -> String {
+    wireframe(&[
+        wire_box("head", 0, 0, 400, 36, "Round 2", "grey"),
+        wire_box("q1", 0, 56, 400, 36, "Question 1", "blue"),
+        wire_box("q2", 0, 104, 400, 36, "Question 2", "blue"),
+        wire_box("q3", 0, 152, 400, 36, "Question 3", "blue"),
+        wire_box("send", 280, 232, 120, 36, "Send round", "amber"),
+    ])
+}
+
+/// The takes the `one-ask` round layout asks: one question at a time, or every question of the round on one page.
+pub fn round_layout() -> JobArtifact {
+    let takes = vec![take("one", "One question at a time (Job's pick)", rounds_one()), take("all", "Every question on one page", rounds_all())];
+    let parts = vec![part("layout", PartContent::Takes { question: Some("Which round layout reads better?".into()), form: VoteForm::Pick, takes, parts: Vec::new() }, true, 0)];
+    let kept = |number| ArtifactRevision { number, at: Instant::carried("2026-11-30T09:10:00Z"), by: ArtifactBy::Agent, form: ArtifactForm::Draft };
+    JobArtifact {
+        id: ROUNDS_ID.into(),
+        title: "Round layout".into(),
+        form: ArtifactForm::Draft,
+        revisions: vec![kept(1)],
+        state: ArtifactState::Asking,
+        words: None,
+        item: Some("agent-rounds".into()),
+        in_plan: None,
+        archived: None,
+        for_line: Some(ArtifactFor { text: Some("A round of the quiz, as it stands over the message box.".into()), links: Vec::new() }),
+        presses: Vec::new(),
+        votes: Vec::new(),
+        seen: None,
+        parts,
+    }
+}
+
+/// The `needs-quiz-and-takes` takes, on the Job whose quiz round is open beside them: three marks for a chat row, the Job's pick first.
+pub const CHAT_MARK_JOB: &str = "mock-02";
+pub const CHAT_MARK_ID: &str = "sketch:Chat row mark";
+
+/// Two chat rows as the HTML a `mock` node holds, each with the mark the take puts beside it and a short message.
+fn chat_rows(marks: [&str; 2], css: &str) -> String {
+    let rows = [("Fix the merge line", "The chip reads the last merge."), ("Quiet the notices", "Two clashes left to settle.")];
+    let html: String = marks.iter().zip(rows).map(|(mark, (who, text))| format!("<div class='row'>{mark}<div><div class='who'>{who}</div><div class='text'>{text}</div></div></div>")).collect();
+    let css = format!("body{{margin:0;font:14px -apple-system,sans-serif;background:#1d1b22;color:#ece9f2}}.row{{display:flex;gap:10px;align-items:center;padding:10px 14px}}.row+.row{{border-top:1px solid #2e2b36}}.who{{font-size:12px;color:#a39fb0}}.text{{font-size:14px}}{css}");
+    format!(r#"{{"nodes":[{{"id":"rows","kind":"mock","x":0,"y":0,"w":340,"html":"{html}","css":"{css}"}}],"edges":[]}}"#)
+}
+
+/// A small two by two signal flag, in each Job's own pair of colours. The page takes no `style` attribute, so each colour is
+/// a class of the sheet.
+fn flag_rows() -> String {
+    let flag = |one: &str, two: &str| format!("<span class='flag'><i class='{one}'></i><i class='{two}'></i><i class='{two}'></i><i class='{one}'></i></span>");
+    chat_rows(
+        [&flag("amber", "navy"), &flag("red", "white")],
+        ".flag{display:grid;grid-template-columns:9px 9px;grid-template-rows:9px 9px;flex:none}.flag i{display:block}.amber{background:#e0a526}.navy{background:#2b4fa8}.red{background:#d23c3c}.white{background:#f2f2f2}",
+    )
+}
+
+/// A tinted square with the agent type's glyph.
+fn glyph_rows() -> String {
+    let glyph = |kind: &str, mark: &str| format!("<span class='glyph {kind}'>{mark}</span>");
+    chat_rows(
+        [&glyph("writer", "&#9998;"), &glyph("judge", "&#9733;")],
+        ".glyph{flex:none;width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:15px}.writer{background:#1f4a46;color:#5fd4c4}.judge{background:#3a2f52;color:#b79cf2}",
+    )
+}
+
+/// A round chip holding the Job's emoji.
+fn emoji_rows() -> String {
+    let chip = |mark: &str| format!("<span class='chip'>{mark}</span>");
+    chat_rows([&chip("&#128640;"), &chip("&#127807;")], ".chip{flex:none;width:28px;height:28px;border-radius:50%;background:#2e2b36;display:flex;align-items:center;justify-content:center;font-size:16px}")
+}
+
+/// The takes `needs-quiz-and-takes` asks: which mark a chat row carries beside its avatar.
+pub fn chat_mark() -> JobArtifact {
+    let takes = vec![
+        take("flag", "Signal flag per Job (Job's pick)", flag_rows()),
+        take("glyph", "Coloured glyph per agent type", glyph_rows()),
+        take("emoji", "Emoji per Job", emoji_rows()),
+    ];
+    let parts = vec![part("mark", PartContent::Takes { question: Some("Which mark reads best on a chat row?".into()), form: VoteForm::Pick, takes, parts: Vec::new() }, true, 0)];
+    let kept = |number| ArtifactRevision { number, at: Instant::carried("2026-11-30T09:14:00Z"), by: ArtifactBy::Agent, form: ArtifactForm::Draft };
+    JobArtifact {
+        id: CHAT_MARK_ID.into(),
+        title: "Chat row mark".into(),
+        form: ArtifactForm::Draft,
+        revisions: vec![kept(1)],
+        state: ArtifactState::Asking,
+        words: None,
+        item: Some("agent-chat-mark".into()),
+        in_plan: None,
+        archived: None,
+        for_line: Some(ArtifactFor { text: Some("Each row in the thread names who wrote it.".into()), links: Vec::new() }),
+        presses: Vec::new(),
+        votes: Vec::new(),
+        seen: None,
+        parts,
+    }
+}
+
+/// The `score-takes` vote, on the same Job: keep or drop each named part of three sample documents, shaped as a Job's sample
+/// blocks are. `cards` stands twice in the first take, and no take carries `code`.
+pub const SCORE_ID: &str = "sketch:Sample documents";
+
+/// A take's picture: one mock page of `html`, its parts named by `data-part`.
+fn sample(html: &str) -> String {
+    let css = "body{margin:0;padding:12px;font:14px sans-serif;background:#f6f5f2;color:#1c1b19}h1{margin:0 0 8px;font-size:16px}div{margin:6px 0;padding:8px;border:1px solid #d8d4ca;border-radius:6px;background:#fff}";
+    serde_json::json!({"nodes": [{"id": "page", "kind": "mock", "x": 0, "y": 0, "w": 420, "html": html, "css": css}], "edges": []}).to_string()
+}
+
+/// The score vote: three takes, each a page of three or four named parts.
+pub fn score_samples() -> JobArtifact {
+    let takes = vec![
+        take("review", "Design review", sample(r#"<h1 data-part="header">Design review</h1><div data-part="cards">Layout</div><div data-part="cards">Copy</div><div data-part="actions">Approve</div>"#)),
+        take("incident", "Incident", sample(r#"<h1 data-part="header">Incident</h1><div data-part="timeline">10:02 Alert</div><div data-part="callout">Root cause found</div>"#)),
+        take("weekly", "Weekly status", sample(r#"<h1 data-part="header">Weekly status</h1><div data-part="metrics">12 merged</div><div data-part="table">Owner, State</div><div data-part="actions">Share</div>"#)),
+    ];
+    let names = ["header", "cards", "timeline", "callout", "metrics", "table", "code", "actions"].map(str::to_string).to_vec();
+    let parts = vec![part("samples", PartContent::Takes { question: Some("Which parts of each document stay?".into()), form: VoteForm::Score, takes, parts: names }, true, 0)];
+    let kept = |number| ArtifactRevision { number, at: Instant::carried("2026-12-03T09:10:00Z"), by: ArtifactBy::Agent, form: ArtifactForm::Sketch };
+    JobArtifact {
+        id: SCORE_ID.into(),
+        title: "Sample documents".into(),
+        form: ArtifactForm::Sketch,
+        revisions: vec![kept(1)],
+        state: ArtifactState::Asking,
+        words: None,
+        item: Some("agent-samples".into()),
+        in_plan: None,
+        archived: None,
+        for_line: Some(ArtifactFor { text: Some("The blocks a document is built from.".into()), links: Vec::new() }),
+        presses: Vec::new(),
+        votes: Vec::new(),
+        seen: None,
+        parts,
+    }
+}
+
+/// The Job on `blocks-document` that owes documents to read.
+const READS_JOB: &str = "plugin-manifest";
+
+/// A block document only to read, as Fleet lists one: at its absolute path in Fleet's copy, a space in it, the artifact of
+/// its one page part. Its card is older than the thread Bridge holds, so the thread has none.
+pub const PAGE_ALONE: &str = "/Users/person/Library/Application Support/Armada/attachments/documents/plugin-manifest/.armada/documents/block-documents.json";
+
+fn page_alone() -> JobArtifact {
+    single(PAGE_ALONE, "Block documents: what was built and what is left", ArtifactForm::Page, &[50], part(PAGE_ALONE, PartContent::Page { path: PAGE_ALONE.into() }, false, 50), ArtifactState::Reading)
+}
+
 /// The Job whose artifacts of parts the mock serves: the review sheet's Job on `review-asks`, else the tool rows' Job.
 pub fn holder() -> &'static str {
-    if crate::mock::scenario_is("review-asks") {
+    if crate::mock::scenario_is("needs-quiz-and-takes") || crate::mock::scenario_is("score-takes") {
+        CHAT_MARK_JOB
+    } else if crate::mock::scenario_is("review-asks") || crate::mock::scenario_is("one-ask") {
         FEATURES_JOB
+    } else if crate::mock::scenario_is("blocks-document") {
+        READS_JOB
     } else {
         JOB
     }
@@ -273,7 +434,7 @@ pub fn state_of(parts: &[ArtifactPart]) -> ArtifactState {
     if parts.iter().any(ArtifactPart::is_open_ask) {
         return ArtifactState::Asking;
     }
-    let answered: Vec<&ArtifactPart> = parts.iter().filter(|part| part.asks && !matches!(part.state, PartState::Open | PartState::Withdrawn)).collect();
+    let answered: Vec<&ArtifactPart> = parts.iter().filter(|part| part.asks && !matches!(part.state, PartState::Open | PartState::Withdrawn | PartState::Dismissed)).collect();
     match (answered.is_empty(), answered.iter().any(|part| part.state == PartState::SentBack)) {
         (true, _) => ArtifactState::Reading,
         (false, true) => ArtifactState::SentBack,
@@ -308,7 +469,17 @@ pub fn apply(artifact: &mut JobArtifact, said: &AnswerPart) -> Result<(), String
             "only a takes part is answered with a pick. Words, a drawing and a page are approved or sent back".into()
         });
     }
-    if let PartContent::Takes { takes, .. } = &part.content {
+    if let PartContent::Takes { form: VoteForm::Score, takes, parts, .. } = &part.content {
+        if said.take.is_some() {
+            return Err(format!("`{}` is a score vote, answered with `marks`, his keep or drop on its parts. `take` is for a pick vote", part.id));
+        }
+        if said.marks.is_empty() {
+            return Err("a score vote is answered with his keep or drop on one or more of its parts: `marks`".into());
+        }
+        if let Some(wrong) = said.marks.iter().find(|mark| !takes.iter().any(|one| one.id == mark.take) || !parts.contains(&mark.part)) {
+            return Err(format!("`{}` holds no take `{}` with a part `{}`", part.id, wrong.take, wrong.part));
+        }
+    } else if let PartContent::Takes { takes, .. } = &part.content {
         let Some(chosen) = said.take.as_deref() else { return Err("a pick names the take: `take`".into()) };
         if !takes.iter().any(|one| one.id == chosen) {
             return Err(format!("`{}` holds no take `{chosen}`. Takes it holds: {}", part.id, takes.iter().map(|one| one.id.as_str()).collect::<Vec<_>>().join(", ")));
@@ -320,6 +491,15 @@ pub fn apply(artifact: &mut JobArtifact, said: &AnswerPart) -> Result<(), String
         PartHow::Picked => PartState::Picked,
     };
     part.answer = Some(PartAnswer { words, take: said.take.clone(), notes: BTreeMap::new(), at: Some(at(40)) });
+    // Fleet keeps a score's marks as the artifact's vote, which Bridge draws back.
+    let cast = matches!(part.content, PartContent::Takes { form: VoteForm::Score, .. }).then(|| ipc::VoteCast {
+        revision: part.revision,
+        vote: part.id.clone(),
+        form: VoteForm::Score,
+        result: ipc::VoteResult::Score { marks: said.marks.clone(), notes: BTreeMap::new() },
+        at: at(40),
+    });
+    artifact.votes.extend(cast);
     artifact.state = state_of(&artifact.parts);
     artifact.item = (artifact.state == ArtifactState::Asking).then(|| artifact.id.clone());
     Ok(())
@@ -330,7 +510,7 @@ mod tests {
     use super::*;
 
     fn said(part: &str, drawn: &str, how: PartHow, take: Option<&str>, words: Option<&str>) -> AnswerPart {
-        AnswerPart { session_id: ipc::SessionId::carried(JOB), artifact: ID.into(), part: part.into(), drawn: drawn.into(), how, take: take.map(str::to_string), words: words.map(str::to_string), notes: BTreeMap::new(), extras: Default::default() }
+        AnswerPart { session_id: ipc::SessionId::carried(JOB), artifact: ID.into(), part: part.into(), drawn: drawn.into(), how, take: take.map(str::to_string), words: words.map(str::to_string), notes: BTreeMap::new(), marks: Vec::new(), extras: Default::default() }
     }
 
     #[test]
@@ -456,11 +636,23 @@ pub fn initial() -> Option<Vec<JobArtifact>> {
     if crate::mock::scenario_is("review-asks") {
         return Some(vec![features_place()]);
     }
+    if crate::mock::scenario_is("one-ask") {
+        return Some(vec![round_layout()]);
+    }
+    if crate::mock::scenario_is("needs-quiz-and-takes") {
+        return Some(vec![chat_mark()]);
+    }
+    if crate::mock::scenario_is("score-takes") {
+        return Some(vec![score_samples()]);
+    }
     if crate::mock::scenario_is("artifact-asides") {
         return Some(vec![asides()]);
     }
     if crate::mock::scenario_is("prototype") {
         return Some(vec![prototype()]);
+    }
+    if crate::mock::scenario_is("blocks-document") {
+        return Some(vec![page_alone()]);
     }
     if crate::mock::scenario_is("prototype-trouble") {
         return Some(vec![prototype_trouble()]);

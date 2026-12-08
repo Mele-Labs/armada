@@ -749,9 +749,64 @@
 .armada-session-thread__working {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) 0;
+  padding: var(--space-2) 0;
   color: var(--fg-muted);
+}
+
+/* The running turn's line: a pill the busy ring travels, with what the agent does, the turn's time and Stop. */
+.armada-working-pill.pk-ring {
+  /* Half its height: Stop's control height and the block padding around it. */
+  border-radius: calc(var(--h-control-sm) / 2 + var(--space-2));
+  max-width: 100%;
+  min-width: 0;
+  padding-block: var(--space-2);
+  padding-inline: var(--space-4) var(--space-2);
+}
+.armada-working-pill__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.armada-working-pill[data-card] .armada-working-pill__words {
+  flex: 1;
+}
+/* With work in the background the pill grows into a card, the ring still on its border. */
+.armada-working-pill.pk-ring[data-card] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1) var(--space-1) var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+}
+.armada-working-pill__words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+.armada-working-pill__time {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-subtle);
+}
+
+/* Stop: a filled square and its word, red, so it never reads as an empty checkbox. */
+.armada-button[data-stop] {
+  flex: none;
+  gap: var(--space-1);
+  border-radius: calc(var(--h-control-sm) / 2);
+  background: var(--status-completed-failed-bg);
+  color: var(--status-completed-failed);
+}
+.armada-button[data-stop]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--status-completed-failed) 24%, transparent);
+  color: var(--status-completed-failed);
 }
 
 /* A sent message with its tags in the line: plain words, as typed, with each tag a chip where it stood. */
@@ -1584,12 +1639,18 @@
 .armada-session-thread__trailing {
   list-style: none;
 }
-/* Held in sight at the thread's foot while subagents run, the rows scrolling under it. */
-.armada-session-thread__subagents {
-  position: sticky;
-  bottom: var(--space-2);
-  z-index: 1;
+/* The card of work left in the background where no turn works: the section alone. */
+.armada-session-thread__background {
   list-style: none;
+}
+.armada-background-card {
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-sunken);
+}
+.armada-background-card > .armada-background {
+  border-top: 0;
 }
 .armada-session-thread__tail {
   display: flex;

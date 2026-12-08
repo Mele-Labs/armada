@@ -9,6 +9,24 @@ use ipc::{Projects, RepositorySummary, ResolvedReviews, ResolvedValue, ResolvedV
 
 use super::wire::Refused;
 
+/// The files of the repository the walk of the judges a rule runs reads, as Fleet lists a checkout.
+pub const MOCK_REPOSITORY_FILES: [&str; 14] = [
+    "README.md",
+    "db/schema.sql",
+    "db/seeds.sql",
+    "db/migrations/001_init.sql",
+    "db/migrations/002_orders.sql",
+    "db/migrations/003_invoices.sql",
+    "db/migrations/README.md",
+    "crates/store/Cargo.toml",
+    "crates/store/src/lib.rs",
+    "crates/store/src/orders.rs",
+    "docs/api.md",
+    "docs/schema-notes.md",
+    "docs/runbook.md",
+    "docs/billing/invoices.md",
+];
+
 pub struct MockFleet {
     pub list: SettingsList,
     pub repositories: Vec<RepositorySummary>,
@@ -52,6 +70,10 @@ pub struct MockFleet {
     pub lanes_from_text: bool,
     /// The claims store each project names, and the calls the page made on them (`mock_store.rs`).
     pub stores: super::mock_store::MockStores,
+    /// Each project's first mate contract, as `GET /projects/project/:project/first_mate` answers it.
+    pub first_mates: BTreeMap<String, ipc::FirstMateContract>,
+    /// Each project's examples under the lines its first mate brings, as `list_brings_examples` answers them.
+    pub brings_examples: BTreeMap<String, Vec<ipc::BringsExample>>,
     /// The presses of Settings › Account's Register on GitHub, and what Fleet answers them with.
     pub sign_in_app: super::sign_in_app::MockSignInApp,
     /// The logins signed in on this Mac and the sign-in in flight (`mock_account.rs`).
@@ -62,8 +84,6 @@ pub struct MockFleet {
     pub resolved_tools: Vec<ipc::ReviewTool>,
     /// Every judge type, wherever kept: Armada's five, and what Kit and the repository add to them.
     pub judge_types: Vec<ipc::JudgeType>,
-    /// Each project's Operator settings, and the changes the page sent (`mock_operator.rs`).
-    pub operator: super::mock_operator::MockOperator,
 }
 
 /// What Fleet runs on All, as Classic's Workflows page is walked on (`mock/workflows-managed.ts`): Armada's four,
@@ -80,10 +100,20 @@ pub fn kit_models() -> ipc::ModelChoices {
         {{"name":"opus","display":"Opus 5.5","version":"opus-5-5","description":"For complex work and everyday tasks","efforts":{levels},"on":true}},
         {{"name":"fable","display":"Fable 5.1","version":"fable-5-1","description":"For your toughest challenges","efforts":{levels},"on":true}},
         {{"name":"sonnet","display":"Sonnet 5.5","version":"sonnet-5-5","description":"Most efficient for simpler tasks","efforts":{levels},"on":true}},
-        {{"name":"haiku","display":"Haiku 5.5","version":"haiku-5-5","description":"Fastest for quick answers","efforts":{levels},"on":false}}]}}"#
+        {{"name":"haiku","display":"Haiku 5.5","version":"haiku-5-5","description":"Fastest for quick answers","efforts":{levels},"on":false}}],"runs_on":[
+        {{"name":"Claude Code","installed":true,"default":true}},
+        {{"name":"Codex","installed":true,"models":[{{"name":"gpt-5-codex","display":"GPT-5 Codex","on":true}},{{"name":"gpt-5","display":"GPT-5","on":true}}]}}]}}"#
     );
     ipc::decode("ModelChoices", said.as_bytes()).unwrap_or_else(|why| panic!("the mock models do not decode: {why}"))
 }
+
+/// The agent the mock models offer first, named once here for the walks that press its button by name.
+macro_rules! own_agent {
+    () => {
+        "Claude Code"
+    };
+}
+pub(crate) use own_agent;
 
 /// The mock settings with Classic's mock Models choices in force, and the model rows Classic's fake settings
 /// leave out, written as Fleet serves them (`crates/config/src/settings/models.rs`).
@@ -97,8 +127,8 @@ fn with_models(mut list: SettingsList) -> SettingsList {
         ("models.proposer", "models.retro", "Retro model", "The model a Job's retro is written on, once the Job ends.", "sonnet"),
         ("models.proposer", "models.secondOpinion", "Second opinion model", "The model a judged gaming flag is read a second time on.", "opus"),
         ("effort.judge", "effort.proposer", "Job proposer effort", "How hard the Job proposer thinks reading a request.", "harness default"),
-        ("models.proposer", "models.operator", "Operator model", "The model the Operator rules on what arrives: who does the work, and what reaches you.", "sonnet"),
-        ("effort.judge", "effort.operator", "Operator effort", "How hard the Operator thinks, from the next time its session starts.", "harness default"),
+        ("models.proposer", "models.reviewHarness", "Review agent", "Which agent CLI an agent run about a pull request runs on.", "Claude Code"),
+        ("models.proposer", "models.judgeHarness", "Judge agent", "Which agent CLI a step is judged on.", "Claude Code"),
     ];
     for (from, key, title, description, value) in added {
         if like(&list, key).is_some() {
@@ -125,7 +155,7 @@ fn with_models(mut list: SettingsList) -> SettingsList {
 
 /// The review tools every mock repository resolves: Armada's, this project's own and Kit's.
 fn resolved_tools() -> Vec<ipc::ReviewTool> {
-    let one = |id: &str, name: &str, source: ipc::ReviewToolSource| ipc::ReviewTool { id: id.into(), kind: ipc::ReviewToolKind::Tool, name: name.into(), prompt: format!("Read the change for {}.", name.to_lowercase()), source, replaces: None, hides: None };
+    let one = |id: &str, name: &str, source: ipc::ReviewToolSource| ipc::ReviewTool { id: id.into(), kind: ipc::ReviewToolKind::Tool, name: name.into(), prompt: format!("Read the change for {}.", name.to_lowercase()), model: None, effort: None, harness: None, source, replaces: None, hides: None };
     vec![
         one("risks", "Risks", ipc::ReviewToolSource::Armada),
         one("bugs", "Possible bugs", ipc::ReviewToolSource::Armada),
@@ -173,7 +203,8 @@ impl MockFleet {
             job_projects: vec![("mock-02", "armada")],
             lanes_from_text: false,
             stores: super::mock_store::MockStores::new(),
-            operator: super::mock_operator::MockOperator::new(),
+            first_mates: BTreeMap::from([("armada".to_string(), first_mate())]),
+            brings_examples: BTreeMap::from([("armada".to_string(), brings_examples())]),
             sign_in_app: super::sign_in_app::MockSignInApp::new(),
             accounts: super::mock_account::MockAccounts::new(),
             mods: crate::mock::mods(),
@@ -205,11 +236,11 @@ impl MockFleet {
         }
         for (key, value) in changes {
             let Some(one) = self.list.settings.iter().find(|one| &one.key == key) else {
-                return Err(Refused { key: Some(key.clone()), said: format!("settings.json names `{key}`, which is not a setting Armada has"), code: None });
+                return Err(Refused { refusal: None, key: Some(key.clone()), said: format!("settings.json names `{key}`, which is not a setting Armada has"), code: None });
             };
             if let Some(value) = value {
                 if let Some(why) = fault(&one.kind, value) {
-                    return Err(Refused { key: Some(key.clone()), said: format!("`{key}` {why}"), code: None });
+                    return Err(Refused { refusal: None, key: Some(key.clone()), said: format!("`{key}` {why}"), code: None });
                 }
             }
         }
@@ -246,7 +277,6 @@ impl MockFleet {
             "listen_end_summary" => held.listen_end_summary = on,
             "listen_needs_you" => held.listen_needs_you = on,
             "listen_progress" => held.listen_progress = on,
-            "listen_operator" => held.listen_operator = on,
             "buttons_words" => held.buttons_words = on,
             other => return Err(Refused::said(format!("there is no preference {other}"))),
         }
@@ -259,7 +289,7 @@ impl MockFleet {
         if !self.connected {
             return Err(Refused::said("Fleet is not connected"));
         }
-        let unacceptable = |text: &str| Refused { key: None, said: format!("`{text}` is not a choice of `{name}`"), code: Some("fleet.unacceptable_choice".into()) };
+        let unacceptable = |text: &str| Refused { refusal: None, key: None, said: format!("`{text}` is not a choice of `{name}`"), code: Some("fleet.unacceptable_choice".into()) };
         if self.refuses.contains(&text) {
             return Err(unacceptable(&text));
         }
@@ -356,6 +386,7 @@ impl MockFleet {
         let served = self.repositories.iter().filter_map(|one| one.manifest.as_ref()).any(|manifest| manifest.id.as_str() == scope);
         if scope != "default" && !served {
             return Err(Refused {
+                refusal: None,
                 key: None,
                 said: format!("`{scope}` is not a level of this repository's lanes: the default's, a Workspace that holds it, or a repository read with it"),
                 code: Some("fleet.no_such_lanes_level".into()),
@@ -396,6 +427,18 @@ impl MockFleet {
                 open.differs = vec!["sample-web".into()];
             }
         }
+        Ok(lanes)
+    }
+
+    /// `GET /lifecycles/lanes`: the mock lanes with the workflow's lane taken out, and the rules that run between its steps.
+    /// A project's level is a Workspace's, which the mock does not keep: it reads the default's.
+    pub fn lifecycle_lanes(&self, scope: &str) -> Result<ipc::JobLanesView, Refused> {
+        let level = if scope.starts_with("workspace:") { "default" } else { scope };
+        let mut lanes = self.workflow_lanes("feature", level)?;
+        let steps: Vec<String> = lanes.lanes.iter().filter(|lane| lane.kind == ipc::LaneKind::Workflow).flat_map(|lane| lane.nodes.iter().map(|node| node.id.clone())).collect();
+        lanes.lanes.retain(|lane| lane.kind != ipc::LaneKind::Workflow);
+        lanes.rules.retain(|edge| !steps.contains(&edge.from) && !steps.contains(&edge.to));
+        lanes.workflow.clear();
         Ok(lanes)
     }
 
@@ -461,7 +504,7 @@ impl MockFleet {
         if !self.connected {
             return Err(Refused::said("Fleet is not connected"));
         }
-        let armada = [("tracker_write", "asks"), ("forge_write", "asks"), ("draft", "asks"), ("start_job", "asks"), ("start_watch", "acts"), ("tell_agent", "acts"), ("run_command", "acts"), ("run_agent", "acts"), ("run_review_tools", "acts")]
+        let armada = [("tracker_write", "asks"), ("forge_write", "asks"), ("draft", "asks"), ("start_job", "asks"), ("start_watch", "acts"), ("tell_agent", "acts"), ("run_command", "acts"), ("run_agent", "acts"), ("run_review_tools", "acts"), ("run_judges", "acts")]
             .into_iter()
             .map(|(kind, autonomy)| ipc::ActKindDefault { kind: kind.into(), autonomy: autonomy.into() })
             .collect();
@@ -588,9 +631,24 @@ impl MockFleet {
             layout: word(own_look.layout, kit_look.layout, None),
             theme: word(own_look.theme, kit_look.theme, Some("dark")),
             density: word(own_look.density, kit_look.density, Some("default")),
-            tracker: Some(ipc::ResolvedTracker { from: if tracker.is_some() { ValueLayer::Project } else { ValueLayer::Default }, value: tracker }),
+            tracker: Some(ipc::ResolvedTracker {
+                from: if tracker.is_some() { ValueLayer::Project } else { ValueLayer::Default },
+                // Fleet's words for a Jira block picked bare, as the adapter refuses it.
+                refused: tracker.as_ref().filter(|block| block.get("provider").map(String::as_str) == Some("jira") && !block.contains_key("site")).map(|_| {
+                    "the jira tracker needs `site`, and `project` or `jql` to say which issues it lists".to_string()
+                }),
+                value: tracker,
+                // The forge's own is named for no vendor here, which this crate may not spell; Fleet names it.
+                built_in: [("forge", "Forge", true), ("jira", "Jira", false), ("beads", "Beads", false)]
+                    .into_iter()
+                    .map(|(provider, name, forge)| ipc::TrackerBuiltIn { provider: provider.to_string(), name: name.to_string(), forge })
+                    .collect(),
+            }),
             reviews: Some(reviews),
             agent_starts: Some(word(own_starts, kit_starts, Some("at_once"))),
+            jobs_at_once: None,
+            preview: None,
+            versions: None,
             // The first project's word is the one Fleet learned from his first answer, until he changes it.
             delivery: Some(ResolvedValue { learned: own_delivery.as_deref() == Some("auto_land"), ..word(own_delivery, kit_delivery, None) }),
             autonomy: Vec::new(),
@@ -604,6 +662,31 @@ impl MockFleet {
             return Err(Refused::said("Fleet is not connected"));
         }
         Ok(crate::mock::judge_types_seen(&self.judge_types, project))
+    }
+
+    /// `GET /manifest/files` on the mock repository: its files, and the folders they stand in, whose paths hold the letters of
+    /// `query` in order.
+    pub fn files_found(&self, query: &str) -> Result<ipc::FilesFound, Refused> {
+        if !self.connected {
+            return Err(Refused::said("Fleet is not connected"));
+        }
+        let typed = query.trim().to_lowercase();
+        let has = |path: &&str| typed.is_empty() || crate::new_project::fuzzy(&typed, &path.to_lowercase()).is_some();
+        let paths: Vec<String> = MOCK_REPOSITORY_FILES.iter().filter(|path| has(path)).map(|path| path.to_string()).collect();
+        let mut folders: Vec<String> = Vec::new();
+        for path in MOCK_REPOSITORY_FILES {
+            let mut at = 0;
+            while let Some(next) = path[at..].find('/') {
+                at += next;
+                let folder = path[..at].to_string();
+                if !folders.contains(&folder) {
+                    folders.push(folder);
+                }
+                at += 1;
+            }
+        }
+        folders.retain(|folder| typed.is_empty() || crate::new_project::fuzzy(&typed, &folder.to_lowercase()).is_some());
+        Ok(ipc::FilesFound { paths, folders })
     }
 
     /// `POST /judge_types/:repository`: a copy kept in Kit, for all projects or one, or in the repository. A name already
@@ -623,7 +706,7 @@ impl MockFleet {
         let replaces = self.judge_types.iter().find(|one| one.id == id && one.source == ipc::ReviewToolSource::Armada).map(|_| ipc::ReviewToolSource::Armada);
         let held = self.judge_types.iter().position(|one| one.id == id && one.source == source && one.project == project);
         match held {
-            Some(_) if !save.overwrite => return Err(Refused { key: None, said: format!("{} is already kept there", save.name.trim()), code: Some("fleet.judge_type_exists".into()) }),
+            Some(_) if !save.overwrite => return Err(Refused { refusal: None, key: None, said: format!("{} is already kept there", save.name.trim()), code: Some("fleet.judge_type_exists".into()) }),
             Some(at) => {
                 self.judge_types[at].name = save.name.trim().to_string();
                 self.judge_types[at].prompt = save.prompt;
@@ -654,6 +737,79 @@ impl MockFleet {
             return Err(Refused::said("Fleet is not connected"));
         }
         Ok(ipc::ReviewTools { tools: self.resolved_tools.clone(), left_out: Vec::new() })
+    }
+
+    /// `POST /review_tools/:repository`: the tool written where `scope` says, refused as Fleet refuses a blank one or an id
+    /// already there without `overwrite`. A tool of Armada's written in Kit is Kit's from then on, and replaces Armada's.
+    pub fn save_review_tool(&mut self, save: ipc::SaveReviewTool) -> Result<ipc::ReviewTools, Refused> {
+        if !self.connected {
+            return Err(Refused::said("Fleet is not connected"));
+        }
+        if save.name.trim().is_empty() || save.prompt.trim().is_empty() {
+            return Err(Refused { code: Some("fleet.review_tool_blank".into()), ..Refused::said("A check needs a name and a prompt") });
+        }
+        let id = save.name.trim().to_lowercase().split_whitespace().collect::<Vec<_>>().join("-");
+        let source = match save.scope {
+            ipc::ReviewToolScope::Kit => ipc::ReviewToolSource::Kit,
+            ipc::ReviewToolScope::Repository => ipc::ReviewToolSource::Repository,
+        };
+        let model = save.model.filter(|model| !model.trim().is_empty());
+        let effort = save.effort.filter(|effort| !effort.trim().is_empty());
+        let harness = save.harness.filter(|harness| !harness.trim().is_empty());
+        match self.resolved_tools.iter_mut().find(|one| one.id == id) {
+            Some(held) if held.source == source && !save.overwrite => return Err(Refused { code: Some("fleet.review_tool_exists".into()), ..Refused::said(format!("There is a check named {} already", save.name.trim())) }),
+            Some(held) => {
+                if held.source != source {
+                    held.replaces = Some(held.source);
+                    held.source = source;
+                }
+                held.prompt = save.prompt;
+                held.model = model;
+                held.effort = effort;
+                held.harness = harness;
+            }
+            None => self.resolved_tools.push(ipc::ReviewTool { id, kind: save.kind, name: save.name.trim().to_string(), prompt: save.prompt, model, effort, harness, source, replaces: None, hides: None }),
+        }
+        Ok(ipc::ReviewTools { tools: self.resolved_tools.clone(), left_out: Vec::new() })
+    }
+
+    /// For the walk of the review checks: work-api's rule as the design drew it. Possible bugs on PR opened and push,
+    /// blocking, on all files; SQL safety on push, blocking, on src/db/**; API breaking changes on Job ready, advisory, on
+    /// api/**, Ask me; Risks off. A cap of $4.00 per pull request.
+    pub fn review_checks_project(&mut self) {
+        let member = ipc::ProjectMember { manifest_id: ipc::ManifestId::carried("sample-api"), folder: None };
+        self.projects.projects.push(ipc::Project { id: "work-api".into(), name: "work-api".into(), members: vec![member], ..ipc::Project::default() });
+        let tool = |id: &str, name: &str, model: &str, source: ipc::ReviewToolSource| ipc::ReviewTool { id: id.into(), kind: ipc::ReviewToolKind::Tool, name: name.into(), prompt: format!("Read the change for {}.", name.to_lowercase()), model: Some(model.into()), effort: None, harness: None, source, replaces: None, hides: None };
+        self.resolved_tools = vec![
+            ipc::ReviewTool { effort: Some("high".into()), ..tool("bugs", "Possible bugs", "opus", ipc::ReviewToolSource::Armada) },
+            tool("sql-safety", "SQL safety", "sonnet", ipc::ReviewToolSource::Repository),
+            tool("api-breaking-changes", "API breaking changes", "opus", ipc::ReviewToolSource::Armada),
+            tool("risks", "Risks", "opus", ipc::ReviewToolSource::Armada),
+        ];
+        let pick = |id: &str, on: &[ipc::ReviewTrigger], blocking: bool, paths: &[&str]| ipc::RuleReviewTool {
+            id: id.into(),
+            only: ipc::RuleNarrowing { paths: paths.iter().map(|one| one.to_string()).collect(), ..ipc::RuleNarrowing::default() },
+            on: on.to_vec(),
+            blocking,
+            off: false,
+            ask: false,
+        };
+        use ipc::ReviewTrigger::{Opened, Push, Ready};
+        let act = ipc::RuleAct::RunReviewTools {
+            tools: vec![pick("bugs", &[Opened, Push], true, &[]), pick("sql-safety", &[Push], true, &["src/db/**"]), ipc::RuleReviewTool { ask: true, ..pick("api-breaking-changes", &[Ready], false, &["api/**"]) }],
+            cap_cents: Some(400),
+        };
+        let rule = ipc::LifecycleRule {
+            id: "review_my_prs".into(),
+            name: "Review my PRs".into(),
+            scope: ipc::PieceScope::Within { id: "work-api".into() },
+            when: ipc::RuleWhen::Job { event: "pull_request_opened".into() },
+            conditions: Vec::new(),
+            does: vec![ipc::RuleDoing { what: act, kind: "run_review_tools".into(), autonomy: "acts".into() }],
+            autonomy: None,
+            on_failure: ipc::RuleOnFailure { retries: 1, then: "tell_agent".into() },
+        };
+        self.drafts.keep_rule(rule);
     }
 
     /// `POST /lifecycles/pieces/save`: a rule is kept as a published rule, so the next read of the rules has it.
@@ -710,10 +866,10 @@ impl MockFleet {
     pub fn review_rule_project(&mut self) {
         let member = ipc::ProjectMember { manifest_id: ipc::ManifestId::carried("sample-api"), folder: None };
         self.projects.projects.push(ipc::Project { id: "work-api".into(), name: "work-api".into(), members: vec![member], ..ipc::Project::default() });
-        let pick = |id: &str, features: &[&str]| ipc::RuleReviewTool { id: id.into(), only: ipc::RuleNarrowing { features: features.iter().map(|one| one.to_string()).collect(), ..ipc::RuleNarrowing::default() } };
-        let act = ipc::RuleAct::RunReviewTools { tools: vec![pick("risks", &[]), pick("adversarial-review", &["billing"]), pick("simplify", &[])] };
+        let pick = |id: &str, features: &[&str]| ipc::RuleReviewTool { id: id.into(), only: ipc::RuleNarrowing { features: features.iter().map(|one| one.to_string()).collect(), ..ipc::RuleNarrowing::default() }, on: ipc::ReviewTrigger::when_unsaid(), blocking: false, off: false, ask: false };
+        let act = ipc::RuleAct::RunReviewTools { tools: vec![pick("risks", &[]), pick("adversarial-review", &["billing"]), pick("simplify", &[])], cap_cents: None };
         let rule = ipc::LifecycleRule {
-            id: "review-my-prs".into(),
+            id: "review_my_prs".into(),
             name: "Review my PRs".into(),
             scope: ipc::PieceScope::Within { id: "work-api".into() },
             when: ipc::RuleWhen::Job { event: "pull_request_opened".into() },
@@ -727,6 +883,17 @@ impl MockFleet {
         self.resolved_tools.sort_by_key(|tool| ["risks", "adversarial-review", "simplify", "bugs"].iter().position(|id| *id == tool.id).unwrap_or(usize::MAX));
     }
 
+    /// For the walk of the judges a rule runs: the project work-api, three judge types, and the rule that has System design read a
+    /// pull request only when it changes the migrations, README apart.
+    pub fn judge_rules_project(&mut self) {
+        let member = ipc::ProjectMember { manifest_id: ipc::ManifestId::carried("sample-api"), folder: None };
+        self.projects.projects.push(ipc::Project { id: "work-api".into(), name: "work-api".into(), members: vec![member], ..ipc::Project::default() });
+        self.judge_types.retain(|one| ["adversarial", "system-design", "api-review"].contains(&one.id.as_str()));
+        let mut rule = super::judge_rule::made_rule("system-design", "System design", "work-api");
+        rule.conditions.push(ipc::RuleCondition::ChangesFiles { files: vec!["db/migrations/".into(), "!db/migrations/README.md".into()] });
+        self.drafts.keep_rule(rule);
+    }
+
     pub fn deletable_projects(&mut self) {
         let task = |n: usize| ipc::ProjectRow::Task {
             id: format!("task-{n}"),
@@ -738,6 +905,14 @@ impl MockFleet {
             parent: None,
             issues: Vec::new(),
             pulls: Vec::new(),
+            stage: Default::default(),
+            proposed: None,
+            last_move: None,
+            links: Vec::new(),
+            test: None,
+            folded_into: Vec::new(),
+            page: false,
+            added_by: None,
         };
         if let Some(one) = self.projects.projects.iter_mut().find(|one| one.id == "storefront") {
             one.rows = (1..=4).map(task).collect();
@@ -748,7 +923,7 @@ impl MockFleet {
     /// `merge_projects`: the gone project's tasks, repositories and values come into the kept one, a held task open, and
     /// the gone project goes. Refused as Fleet refuses it.
     pub fn merge_projects(&mut self, merge: ipc::MergeProjects) -> Result<Projects, Refused> {
-        let refused = |code: &str, said: &str| Refused { key: None, said: said.into(), code: Some(code.into()) };
+        let refused = |code: &str, said: &str| Refused { refusal: None, key: None, said: said.into(), code: Some(code.into()) };
         let find = |id: &str| self.projects.projects.iter().position(|one| one.id == id).ok_or_else(|| refused("fleet.no_such_project", &format!("There is no project {id}")));
         let (kept_at, gone_at) = (find(&merge.kept)?, find(&merge.gone)?);
         let (kept, gone) = (&self.projects.projects[kept_at], &self.projects.projects[gone_at]);
@@ -799,6 +974,14 @@ impl MockFleet {
             parent: None,
             issues: Vec::new(),
             pulls: Vec::new(),
+            stage: Default::default(),
+            proposed: None,
+            last_move: None,
+            links: Vec::new(),
+            test: None,
+            folded_into: Vec::new(),
+            page: false,
+            added_by: None,
         };
         let member = |repository: &str| ipc::ProjectMember { manifest_id: ipc::ManifestId::carried(repository), folder: None };
         let own = ipc::Project {
@@ -829,6 +1012,43 @@ impl MockFleet {
         }
         one.shared_with_macs = on;
         Ok(self.projects.clone())
+    }
+
+    /// A project that saved none answers the default, as Fleet does.
+    pub fn first_mate(&self, project: &str) -> Result<ipc::FirstMateContract, Refused> {
+        Ok(self.first_mates.get(project).cloned().unwrap_or_else(|| ipc::FirstMateContract { project: project.to_string(), ..Default::default() }))
+    }
+
+    /// Saved whole, refused as Fleet refuses a blank line.
+    pub fn save_first_mate(&mut self, project: &str, contract: ipc::FirstMateContract) -> Result<ipc::FirstMateContract, Refused> {
+        if contract.rules.iter().chain(&contract.brings).any(|line| line.trim().is_empty()) {
+            return Err(Refused::said("A rule or a line of what it brings you is blank."));
+        }
+        // A new cap is read against today's spend afresh; the mock's spend sits under any cap raised.
+        let past = self.first_mates.get(project).filter(|was| was.daily_tokens == contract.daily_tokens).and_then(|was| was.past_cap_since.clone());
+        let kept = ipc::FirstMateContract { project: project.to_string(), saved_at: Some("2026-12-03T09:00:00Z".to_string()), past_cap_since: past, ..contract };
+        self.first_mates.insert(project.to_string(), kept.clone());
+        Ok(kept)
+    }
+
+    /// The examples of the lines the contract has now, in its order, as Fleet answers them.
+    pub fn brings_examples(&self, project: &str) -> ipc::BringsExamples {
+        let lines = self.first_mate(project).map(|contract| contract.brings).unwrap_or_default();
+        let kept = self.brings_examples.get(project).cloned().unwrap_or_default();
+        ipc::BringsExamples { examples: lines.iter().filter_map(|line| kept.iter().find(|one| one.line == *line).cloned()).collect() }
+    }
+
+    /// Kept in place of the line's last, refused as Fleet refuses a line the contract lacks or a blank field.
+    pub fn write_brings_example(&mut self, project: &str, write: ipc::WriteBringsExample) -> Result<ipc::BringsExample, Refused> {
+        let lines = self.first_mate(project).map(|contract| contract.brings).unwrap_or_default();
+        if !lines.contains(&write.line) || write.would_bring.trim().is_empty() || write.would_not.trim().is_empty() {
+            return Err(Refused::said("An example is blank, or its line is not in the contract."));
+        }
+        let kept = ipc::BringsExample { line: write.line, would_bring: write.would_bring, would_not: write.would_not, written_at: "2026-12-03T09:00:00Z".to_string() };
+        let examples = self.brings_examples.entry(project.to_string()).or_default();
+        examples.retain(|one| one.line != kept.line);
+        examples.push(kept.clone());
+        Ok(kept)
     }
 
     pub fn project_store(&self, project: &str) -> Result<ipc::ProjectStoreState, Refused> {
@@ -964,5 +1184,36 @@ mod tests {
         assert!(fleet.save_put("look_questions", Put::Text("pictures_whole".into())).is_err());
         assert_eq!(fleet.preferences.look_questions, ipc::LookQuestions::PicturesMix);
         assert!(fleet.save_put("look_questions", Put::Text("pictures_mix".into())).is_ok());
+    }
+}
+
+/// What Armada's first mate wrote under each line it brings.
+fn brings_examples() -> Vec<ipc::BringsExample> {
+    let example = |line: &str, would_bring: &str, would_not: &str| ipc::BringsExample { line: line.into(), would_bring: would_bring.into(), would_not: would_not.into(), written_at: "2026-12-02T18:05:00Z".into() };
+    vec![
+        example("ui", "A new row in the Jobs list", "A colour token renamed with no change on screen"),
+        example("Anything that changes how a Job lands", "A Job that turns off the merge queue for its branch", "A Job that adds a test to the landing checks"),
+    ]
+}
+
+/// Armada's first mate, as the walk of its contract opens on it.
+fn first_mate() -> ipc::FirstMateContract {
+    use ipc::{FirstMateSwitch as Switch, FirstMateSwitchMode as Mode, FirstMateSwitchName as Name};
+    ipc::FirstMateContract {
+        project: "armada".into(),
+        on: true,
+        brings: vec!["ui".into(), "Anything that changes how a Job lands".into()],
+        pinned_paths: vec!["crates/ipc/**".into(), "docs/contracts/**".into()],
+        switches: vec![
+            Switch { name: Name::AnswerSimpleAsks, mode: Mode::Trial },
+            Switch { name: Name::NudgeStuckJobs, mode: Mode::Acting },
+            Switch { name: Name::FoldDuplicateWork, mode: Mode::Off },
+        ],
+        rules: vec!["Never approve a look".into(), "Ask before ending a Job I started".into()],
+        words: "Bring me UI changes, and anything that changes how a Job lands.\nSimple is a question the docs already answer.\nSpeak up when two Jobs change the same file.\nNever approve a look.\nAsk before ending a Job I started.".into(),
+        saved_at: Some("2026-12-02T18:00:00Z".into()),
+        daily_tokens: Some(2_000_000),
+        past_cap_since: Some("2026-12-03T15:42:00Z".into()),
+        ..Default::default()
     }
 }

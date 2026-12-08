@@ -2,7 +2,7 @@
 //! Fleet keeps each one and sends it when that Mac speaks again (`docs/concepts/pocket.md`, *Acting across Macs*).
 //!
 //! The window holds Fleet's list whole (`crate::fleet::Held::queued`); a Job's thread draws its own as the Waits
-//! for card (`crate::job_view`), whose rows say what each send is in [`said_of`].
+//! for card in the Job view, whose rows say what each send is in [`said_of`].
 
 use ipc::{JobAct, Queued, QueuedList, SketchHow, WaitingItem};
 
@@ -60,7 +60,12 @@ pub fn said_of(act: &JobAct, waiting: &[WaitingItem]) -> Said {
         JobAct::PlanChanges(changes) if changes.approve => said("Plan approved", Some("with changes".into())),
         JobAct::PlanChanges(_) => said("Plan changes", None),
         JobAct::Stop(_) => said("Stop", None),
+        JobAct::SendNow(_) => said("Send now", None),
         JobAct::Close(_) => said("End job", None),
+        JobAct::Pause(_) => said("Pause", None),
+        JobAct::Resume(_) => said("Resume", None),
+        JobAct::Snooze(body) if body.until.is_some() => said("Snooze", None),
+        JobAct::Snooze(_) => said("Wake now", None),
         JobAct::Merge { number, .. } => said(&format!("Merge #{number}"), None),
         JobAct::Start(_) => said("Start", None),
         JobAct::Dispatch(_) => said("Start", None),
@@ -69,6 +74,9 @@ pub fn said_of(act: &JobAct, waiting: &[WaitingItem]) -> Said {
         JobAct::Move { .. } => said("Bring here", None),
         JobAct::Arrive(_) | JobAct::MoveSettled(_) => said("Move", None),
         JobAct::AnswerRead(_) => said("Answer read", None),
+        // Kept in a queue of their own, which `list_queued` never names; here only so the match is whole.
+        JobAct::HoldNote(note) => said("Note", Some(first_line(&note.title))),
+        JobAct::NoteBack(_) => said("Note", None),
         JobAct::Notes(body) => said("Notes", body.notes.first().map(|note| first_line(&note.said))),
         JobAct::ArtifactPress(body) => said("Press", Some(body.action.clone())),
         JobAct::ArtifactVote(body) => said("Vote", Some(body.vote.clone())),
@@ -83,11 +91,11 @@ pub fn said_of(act: &JobAct, waiting: &[WaitingItem]) -> Said {
                 ipc::MarginAct::MakeChange => "Make this change",
                 ipc::MarginAct::Accept => "Accept",
                 ipc::MarginAct::Reject => "Reject",
-                ipc::MarginAct::Settle { .. } => "Settle",
+                ipc::MarginAct::Settle { .. } => "Resolve",
             },
             None,
         ),
-        JobAct::ReadyAnswer(body) => said(
+        JobAct::ReadyAnswer(body) | JobAct::ReadyAnswerUnread(body) => said(
             "Ready to try",
             Some(match body.answer {
                 ipc::ReadyAnswer::LooksGood => "Looks good".into(),
@@ -132,6 +140,10 @@ pub fn act_of(path: &str, body: &str) -> Option<JobAct> {
         "/sessions/sketch/answer" => JobAct::SketchAnswer(ipc::decode("AnswerSketch", bytes).ok()?),
         "/sessions/document/answer" => JobAct::DocumentAnswer(ipc::decode("AnswerDocument", bytes).ok()?),
         "/sessions/stop" => JobAct::Stop(ipc::decode("StopSession", bytes).ok()?),
+        "/sessions/send_now" => JobAct::SendNow(ipc::decode("SendNow", bytes).ok()?),
+        "/sessions/pause" => JobAct::Pause(ipc::decode("PauseSession", bytes).ok()?),
+        "/sessions/resume" => JobAct::Resume(ipc::decode("ResumeSession", bytes).ok()?),
+        "/sessions/snooze" => JobAct::Snooze(ipc::decode("SnoozeSession", bytes).ok()?),
         _ => return None,
     })
 }
@@ -164,6 +176,10 @@ mod tests {
         assert_eq!(words(r#"{"kind":"plan_approve","body":{"session_id":"j","version":2}}"#), "Plan approved");
         assert_eq!(words(r#"{"kind":"plan_changes","body":{"session_id":"j","version":2,"marks":[]}}"#), "Plan changes");
         assert_eq!(words(r#"{"kind":"stop","body":{"session_id":"j"}}"#), "Stop");
+        assert_eq!(words(r#"{"kind":"pause","body":{"session_id":"j"}}"#), "Pause");
+        assert_eq!(words(r#"{"kind":"resume","body":{"session_id":"j"}}"#), "Resume");
+        assert_eq!(words(r#"{"kind":"snooze","body":{"session_id":"j","until":"2026-12-05T16:00:00Z"}}"#), "Snooze");
+        assert_eq!(words(r#"{"kind":"snooze","body":{"session_id":"j"}}"#), "Wake now");
         assert_eq!(words(r#"{"kind":"merge","body":{"session_id":"j","repository":"armada","number":3548}}"#), "Merge #3548");
         assert_eq!(words(r#"{"kind":"sketch_answer","body":{"session_id":"j","sketch":"sketch:Tail layout","drawn":"d","how":"approved"}}"#), "Answer: Tail layout, approved");
         assert_eq!(words(r#"{"kind":"message","body":{"session_id":"j","text":"  "}}"#), "Message", "a message of pictures alone says its kind");
@@ -197,6 +213,7 @@ mod tests {
     #[test]
     fn a_crossing_route_body_is_kept_as_its_act() {
         assert_eq!(act_of("/sessions/stop", r#"{"session_id":"j"}"#), Some(act(r#"{"kind":"stop","body":{"session_id":"j"}}"#)));
-        assert_eq!(act_of("/sessions/pause", r#"{"session_id":"j"}"#), None);
+        assert_eq!(act_of("/sessions/pause", r#"{"session_id":"j"}"#), Some(act(r#"{"kind":"pause","body":{"session_id":"j"}}"#)));
+        assert_eq!(act_of("/sessions/prioritise", r#"{"session_id":"j"}"#), None);
     }
 }

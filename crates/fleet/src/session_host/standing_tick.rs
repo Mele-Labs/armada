@@ -6,23 +6,23 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
+    /// How long a running turn may be heard nothing from before the Session reads as stuck:
+    /// `timeouts.turnStuckMinutes`, read where the check runs so a change reaches the next look.
+    pub fn stuck_after(&self) -> std::time::Duration {
+        #[cfg(any(test, feature = "test-support"))]
+        if let Some(planted) = self.hosts().planted_stuck_after() {
+            return planted;
+        }
+        std::time::Duration::from_secs(60 * u64::try_from(self.machine_settings().now().get(config::settings::TURN_STUCK_MINUTES)).unwrap_or(0))
+    }
+
     /// Publish each Session whose stuck standing moved since the last look.
     pub async fn standing_checked(self: &Arc<Self>) {
-        let after = self.hosts().stuck_after();
+        let after = self.stuck_after();
         let stuck: HashSet<String> = self
             .hosts()
             .turns_quiet()

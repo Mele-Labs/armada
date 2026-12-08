@@ -21,7 +21,7 @@ A design, an investigation, a report or a set of findings is a document. The Job
 | Save as web page and Save as PDF | Built |
 | Share in the native reader, with Export to a document tool the Job has connected | Built in native; walk `native-reader-page` |
 | Each revision asking his approval, `answer_document`, the `document` item and the `document_approved` end | Built in Fleet; Bridge's wiring owed |
-| A page for reading unless it asks, by its mark or a `document_approved` gate | Built in Fleet; Classic draws no Approve on a reading page; native owed |
+| A page for reading unless it asks, by its mark or a `document_approved` gate | Built in Fleet; the Electron Bridge draws no Approve on a reading page; native owed |
 
 ## What a document is
 
@@ -172,6 +172,12 @@ A page served sealed draws them where the first such link stood, after the kit's
 
 ## Sealing
 
+**Rule.** A page the native Bridge reads is served sealed (`a-pages-sealed-serving.md`) and is not rebuilt from the list below.
+Every element stays as written, so a page may hold `input`, `select`, `textarea`, `button`, `canvas` and an `img` whose `src` is a `data:` address, and its own inline script reads and draws them.
+Nothing leaves the page: the policy is `default-src 'none'` with `connect-src 'none'` and `form-action 'none'`, so a form submits nowhere, and the web view refuses every navigation after the first.
+A relative address is taken off its tag, and an `img` that names any other address draws nothing, since only `data:` images load.
+`crates/bridge-native/fixtures/page-scripts-source.html` proves it with a calculator and a canvas chart.
+
 **Rule.** A page is read with `DOMParser`, which runs no script and loads nothing, and rebuilt element by element from an allow list.
 Why: the page is drawn inside Bridge's own page. The code is `classic-final:packages/screens/src/document-page.ts`, which Bridge and the phone both read a page with.
 
@@ -258,13 +264,21 @@ The Job's thread keeps his words and the passages. The agent reads the page's pa
 **Rule.** Make this change asks the agent for an edit. The agent's `suggest_edit` is drawn struck and added, with Accept and Reject, and only Accept writes the page.
 Accept writes it through the path his Edit takes, as the page's next revision, and tells the Job which revision holds it.
 
-**Rule.** Settle closes the thread and asks the agent to add its outcome to the page's Decisions section.
+**Rule.** Resolve closes the thread and asks the agent to add its outcome to the page's Decisions section.
 
 **Rule.** A revision that no longer holds a thread's quote marks the thread gone, and the thread keeps its quote.
 A later revision that holds it again clears the mark.
 
 **Rule.** The Job's thread draws one line for each round of margin talk, in place of the message the round sent.
 A page sent back draws as a card of the page, the section, the passage and each note, never the instruction the agent read or a path.
+
+**Rule.** The Job's plan takes margin threads as a page does, named `plan` in place of a file name.
+A thread is on one line of the plan, by group and field, never by position: the headline, the You'll see line, a group's gives or look line, or a task by its title.
+A version that drops the line, or whose line no longer holds the quote, marks the thread gone.
+
+**Rule.** An edit on the plan waits on his Accept only while the plan waits on his approval.
+Accept records the plan's next version with the edit, pending under the ask the plan already makes.
+On an approved plan the agent records a new version with `ask_again`.
 
 ## Revisions and Changes
 
@@ -293,7 +307,7 @@ Why: the person who opens it has neither Armada nor a network the Job could have
 
 **Rule.** Save as PDF prints that same file in a window that is never shown, with scripts off and nothing but the file loadable.
 Both ask where to save in the system's save dialog, named for the page title.
-Native lays the page out at A4's width and makes it one PDF page as tall as the page, where Classic prints A4 pages.
+Native lays the page out at A4's width and makes it one PDF page as tall as the page, where the Electron Bridge prints A4 pages.
 
 **Rule.** Add to the repo sends the Job one line naming the page as `.armada/documents/<name>`, in its own checkout, and saying it is gitignored, so the Job adds it with `git add -f`.
 

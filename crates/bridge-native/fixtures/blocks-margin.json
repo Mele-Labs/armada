@@ -1,0 +1,44 @@
+{
+ "session_id": "findings-job",
+ "document": "check-bay.json",
+ "threads": [
+  {
+   "id": "m1",
+   "document": "check-bay.json",
+   "anchor": {
+    "quote": "a median of 48 seconds",
+    "block": "lead"
+   },
+   "messages": [
+    {
+     "by": "you",
+     "text": "Say what the slowest car took as well.",
+     "at": "2026-12-03T16:52:00Z",
+     "held": true
+    }
+   ],
+   "state": "held"
+  },
+  {
+   "id": "m2",
+   "document": "check-bay.json",
+   "anchor": {
+    "quote": "142 of 151 cars",
+    "block": "lead"
+   },
+   "messages": [
+    {
+     "by": "you",
+     "text": "Which nine failed?",
+     "at": "2026-12-03T16:45:00Z"
+    },
+    {
+     "by": "agent",
+     "text": "Six on blocks-schema and three on check-bay-hook. They are the red rows in the table.",
+     "at": "2026-12-03T16:46:00Z"
+    }
+   ],
+   "state": "answered"
+  }
+ ]
+}

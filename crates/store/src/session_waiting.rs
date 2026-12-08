@@ -27,6 +27,12 @@ pub struct KeptWaiting {
     pub artifact: String,
     /// The Mac a `run` act's command is meant for, empty where it names none.
     pub act_on: String,
+    /// The first mate's one-line read of it, empty where it gave none.
+    pub read: String,
+    /// The ids of the Jobs it is about.
+    pub about_jobs: Vec<String>,
+    /// The feature catalog area it is in, empty where it named none.
+    pub area: String,
 }
 
 /// An item the person closed, kept whole at the moment he did. `source` is the wire name of the item's
@@ -48,6 +54,12 @@ pub struct KeptClosed {
     pub artifact: String,
     /// As [`KeptWaiting::act_on`].
     pub act_on: String,
+    /// As [`KeptWaiting::read`].
+    pub read: String,
+    /// As [`KeptWaiting::about_jobs`].
+    pub about_jobs: Vec<String>,
+    /// As [`KeptWaiting::area`].
+    pub area: String,
 }
 
 /// An Approve he pressed on an agent's item that asks for his approval. `at` is RFC3339.
@@ -56,6 +68,27 @@ pub struct KeptApproval {
     pub item_id: String,
     pub text: String,
     pub at: String,
+    /// When what he approved was raised, RFC3339. Absent for an Approve kept before this was written.
+    pub raised_at: Option<String>,
+}
+
+/// A project's first mate's reading of one open ask of a Job, kept apart from the Job's own so its `waiting_for` never
+/// writes over it. Empty strings where it gave none. `at` is RFC3339.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptFirstMateReading {
+    pub item_id: String,
+    pub read: String,
+    pub about_jobs: Vec<String>,
+    pub area: String,
+    pub at: String,
+}
+
+/// The SQL that drops the first mate's reading of one ask, run in the same write that closes it.
+const READING_DROPPED: &str = "DELETE FROM session_waiting_first_mate WHERE session_id = ?1 AND item_id = ?2";
+
+/// The Job ids an item is about, as kept one a line.
+fn jobs_of(kept: &str) -> Vec<String> {
+    kept.lines().filter(|line| !line.is_empty()).map(str::to_string).collect()
 }
 
 /// The most closed items kept for a session. An older one is still dismissed, and no longer listed.
@@ -87,7 +120,7 @@ impl Store {
         let mut statement = self
             .conn
             .prepare(
-                "SELECT item_id, text, since, act_kind, act_target, options, steps, approves, pictures, artifact, act_on
+                "SELECT item_id, text, since, act_kind, act_target, options, steps, approves, pictures, artifact, act_on, reading, about_jobs, area
                  FROM session_waiting WHERE session_id = ?1 ORDER BY position",
             )
             .map_err(fault(doing))
@@ -109,6 +142,9 @@ impl Store {
                     approves: row.get(7)?,
                     artifact: row.get(9)?,
                     act_on: row.get(10)?,
+                    read: row.get(11)?,
+                    about_jobs: jobs_of(&row.get::<_, String>(12)?),
+                    area: row.get(13)?,
                 })
             })
             .map_err(fault(doing))
@@ -127,12 +163,20 @@ impl Store {
         let doing = "keeping what a job waits on";
         let kept = (|| {
             let transaction = self.conn.transaction()?;
+            // An item the agent dropped closes, and the first mate's reading of it goes; one whose id stays keeps it.
+            let before: Vec<String> = transaction
+                .prepare("SELECT item_id FROM session_waiting WHERE session_id = ?1")?
+                .query_map([session_id], |row| row.get(0))?
+                .collect::<Result<_, _>>()?;
+            for gone in before.iter().filter(|id| !items.iter().any(|item| &item.item_id == *id)) {
+                transaction.execute(READING_DROPPED, params![session_id, gone])?;
+            }
             transaction.execute("DELETE FROM session_waiting WHERE session_id = ?1", [session_id])?;
             for (position, item) in items.iter().enumerate() {
                 transaction.execute(
                     "INSERT INTO session_waiting
-                     (session_id, position, item_id, text, since, act_kind, act_target, options, steps, approves, pictures, artifact, act_on)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                     (session_id, position, item_id, text, since, act_kind, act_target, options, steps, approves, pictures, artifact, act_on, reading, about_jobs, area)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
                     params![
                         session_id,
                         position as i64,
@@ -147,6 +191,9 @@ impl Store {
                         item.pictures,
                         item.artifact,
                         item.act_on,
+                        item.read,
+                        item.about_jobs.join("\n"),
+                        item.area,
                     ],
                 )?;
             }
@@ -303,7 +350,7 @@ impl Store {
         let mut statement = self
             .conn
             .prepare(
-                "SELECT item_id, text, source, act_kind, act_target, options, steps, since, closed_at, approves, pictures, artifact, act_on
+                "SELECT item_id, text, source, act_kind, act_target, options, steps, since, closed_at, approves, pictures, artifact, act_on, reading, about_jobs, area
                  FROM session_waiting_dismissed WHERE session_id = ?1 AND closed_at IS NOT NULL
                  ORDER BY closed_at DESC, rowid DESC",
             )
@@ -328,6 +375,9 @@ impl Store {
                     pictures: row.get(10)?,
                     artifact: row.get(11)?,
                     act_on: row.get(12)?,
+                    read: row.get(13)?,
+                    about_jobs: jobs_of(&row.get::<_, String>(14)?),
+                    area: row.get(15)?,
                 })
             })
             .map_err(fault(doing))
@@ -345,11 +395,11 @@ impl Store {
             let transaction = self.conn.transaction()?;
             transaction.execute(
                 "INSERT INTO session_waiting_dismissed
-                 (session_id, item_id, text, source, act_kind, act_target, options, steps, since, closed_at, approves, pictures, artifact, act_on)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+                 (session_id, item_id, text, source, act_kind, act_target, options, steps, since, closed_at, approves, pictures, artifact, act_on, reading, about_jobs, area)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
                  ON CONFLICT (session_id, item_id) DO UPDATE SET
                  text = ?3, source = ?4, act_kind = ?5, act_target = ?6, options = ?7, steps = ?8, since = ?9, closed_at = ?10,
-                 approves = ?11, pictures = ?12, artifact = ?13, act_on = ?14",
+                 approves = ?11, pictures = ?12, artifact = ?13, act_on = ?14, reading = ?15, about_jobs = ?16, area = ?17",
                 params![
                     session_id,
                     closed.item_id,
@@ -365,8 +415,12 @@ impl Store {
                     closed.pictures,
                     closed.artifact,
                     closed.act_on,
+                    closed.read,
+                    closed.about_jobs.join("\n"),
+                    closed.area,
                 ],
             )?;
+            transaction.execute(READING_DROPPED, params![session_id, closed.item_id])?;
             transaction.execute(
                 "UPDATE session_waiting_dismissed SET closed_at = NULL
                  WHERE session_id = ?1 AND closed_at IS NOT NULL AND rowid NOT IN (
@@ -403,9 +457,9 @@ impl Store {
                 if held == 0 {
                     transaction.execute(
                         "INSERT INTO session_waiting
-                         (session_id, position, item_id, text, since, act_kind, act_target, options, steps, approves, pictures, artifact, act_on)
+                         (session_id, position, item_id, text, since, act_kind, act_target, options, steps, approves, pictures, artifact, act_on, reading, about_jobs, area)
                          VALUES (?1, (SELECT COALESCE(MAX(position) + 1, 0) FROM session_waiting WHERE session_id = ?1),
-                                 ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                                 ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
                         params![
                             session_id,
                             item.item_id,
@@ -419,6 +473,9 @@ impl Store {
                             item.pictures,
                             item.artifact,
                             item.act_on,
+                            item.read,
+                            item.about_jobs.join("\n"),
+                            item.area,
                         ],
                     )?;
                 }
@@ -445,11 +502,11 @@ impl Store {
         let doing = "reading what he approved from a job's waiting list";
         let mut statement = self
             .conn
-            .prepare("SELECT item_id, text, at FROM session_waiting_approvals WHERE session_id = ?1 ORDER BY at, rowid")
+            .prepare("SELECT item_id, text, at, raised_at FROM session_waiting_approvals WHERE session_id = ?1 ORDER BY at, rowid")
             .map_err(fault(doing))
             .map_err(WriteError::Database)?;
         let rows = statement
-            .query_map([session_id], |row| Ok(KeptApproval { item_id: row.get(0)?, text: row.get(1)?, at: row.get(2)? }))
+            .query_map([session_id], |row| Ok(KeptApproval { item_id: row.get(0)?, text: row.get(1)?, at: row.get(2)?, raised_at: row.get(3)? }))
             .map_err(fault(doing))
             .map_err(WriteError::Database)?;
         rows.collect::<Result<_, _>>()
@@ -462,8 +519,8 @@ impl Store {
     pub fn keep_approval(&self, session_id: &str, approval: &KeptApproval) -> Result<(), WriteError> {
         self.conn
             .execute(
-                "INSERT OR IGNORE INTO session_waiting_approvals (session_id, item_id, text, at) VALUES (?1, ?2, ?3, ?4)",
-                params![session_id, approval.item_id, approval.text, approval.at],
+                "INSERT OR IGNORE INTO session_waiting_approvals (session_id, item_id, text, at, raised_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![session_id, approval.item_id, approval.text, approval.at, approval.raised_at],
             )
             .map(|_| ())
             .map_err(fault("keeping his approval of a preview"))
@@ -477,8 +534,8 @@ impl Store {
         let kept = (|| {
             let transaction = self.conn.transaction()?;
             transaction.execute(
-                "INSERT OR IGNORE INTO session_waiting_approvals (session_id, item_id, text, at) VALUES (?1, ?2, ?3, ?4)",
-                params![session_id, approval.item_id, approval.text, approval.at],
+                "INSERT OR IGNORE INTO session_waiting_approvals (session_id, item_id, text, at, raised_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![session_id, approval.item_id, approval.text, approval.at, approval.raised_at],
             )?;
             transaction.execute(
                 "INSERT OR IGNORE INTO session_waiting_dismissed (session_id, item_id) VALUES (?1, ?2)",
@@ -488,6 +545,7 @@ impl Store {
                 "DELETE FROM session_waiting WHERE session_id = ?1 AND item_id = ?2",
                 params![session_id, approval.item_id],
             )?;
+            transaction.execute(READING_DROPPED, params![session_id, approval.item_id])?;
             transaction.commit()
         })();
         kept.map_err(fault(doing)).map_err(WriteError::Database)
@@ -506,8 +564,39 @@ impl Store {
                 "DELETE FROM session_waiting WHERE session_id = ?1 AND item_id = ?2",
                 params![session_id, item_id],
             )?;
+            transaction.execute(READING_DROPPED, params![session_id, item_id])?;
             transaction.commit()
         })();
         kept.map_err(fault(doing)).map_err(WriteError::Database)
+    }
+
+    /// The first mate's readings of a session's asks. Some may be of asks no longer open, which a reader leaves out.
+    pub fn first_mate_readings(&self, session_id: &str) -> Result<Vec<KeptFirstMateReading>, WriteError> {
+        let doing = "reading the first mate's readings of a job's asks";
+        let mut statement = self
+            .conn
+            .prepare("SELECT item_id, reading, about_jobs, area, at FROM session_waiting_first_mate WHERE session_id = ?1")
+            .map_err(fault(doing))
+            .map_err(WriteError::Database)?;
+        let rows = statement
+            .query_map([session_id], |row| {
+                Ok(KeptFirstMateReading { item_id: row.get(0)?, read: row.get(1)?, about_jobs: jobs_of(&row.get::<_, String>(2)?), area: row.get(3)?, at: row.get(4)? })
+            })
+            .map_err(fault(doing))
+            .map_err(WriteError::Database)?;
+        rows.collect::<Result<_, _>>().map_err(fault(doing)).map_err(WriteError::Database)
+    }
+
+    /// Keep the first mate's reading of one ask, in place of any it gave before.
+    pub fn keep_first_mate_reading(&mut self, session_id: &str, reading: &KeptFirstMateReading) -> Result<(), WriteError> {
+        self.conn
+            .execute(
+                "INSERT INTO session_waiting_first_mate (session_id, item_id, reading, about_jobs, area, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT (session_id, item_id) DO UPDATE SET reading = ?3, about_jobs = ?4, area = ?5, at = ?6",
+                params![session_id, reading.item_id, reading.read, reading.about_jobs.join("\n"), reading.area, reading.at],
+            )
+            .map(|_| ())
+            .map_err(fault("keeping the first mate's reading of a job's ask"))
+            .map_err(WriteError::Database)
     }
 }

@@ -27,12 +27,12 @@ import {
   Rocket,
   ScrollText,
   SquareCheck,
-  Sparkles,
   SquareTerminal,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "./kit/components/primitives/Button/Button";
 import { Textarea } from "./kit/components/primitives/Textarea/Textarea";
+import { Skeleton } from "./kit/components/primitives/Skeleton/Skeleton";
 import { Tooltip } from "./kit/components/primitives/Tooltip/Tooltip";
 import {
   AskBox,
@@ -47,17 +47,18 @@ import { PlanCard } from "./kit/components/compositions/SessionThread/SessionThr
 import type { PreviewOffers, ThreadReadyToTry, ToReviewItem, ToReviewKind } from "./wire";
 
 import { ArtifactParts, PictureBox } from "./Artifact";
-import { answersItself, ItemForm, Read } from "./ItemForm";
+import { answersItself, ItemForm } from "./ItemForm";
 import { WithKeptStyles } from "./keptStyles";
 import { useArtifacts, partsOf } from "./artifacts";
 import { OnMac, PressCard, WaitingAsk } from "./cards";
 import type { Mac } from "./fleet";
 import { actsOn, attempt, useJob } from "./jobState";
+import { QuizForm } from "./QuizForm";
 import { TryCard, useTryCards } from "./ReadyToTry";
 import { builtOf, builtSaid, readOffers, useOffers, type Built } from "./offers";
 import { refreshEnded, refreshPreview, useRefreshing } from "./refresh";
 import { artifactPath, documentPath, go, jobPath, sketchPath } from "./router";
-import { approvalOf, draftsOf, sessionOfThread, sketchOf } from "./thread";
+import { approvalOf, draftsOf, quizzesOf, sessionOfThread, sketchOf } from "./thread";
 import { answersOn, readList, settle, type Entry } from "./reviewList";
 import { Trouble } from "./ui";
 
@@ -501,6 +502,60 @@ function AskForm({ mac, item, keep, onSaid, takes }: FormProps) {
   );
 }
 
+/**
+ * A round of a quiz. The item's row carries no round, so it is read off the Job's own list, where Fleet keeps it, and
+ * sent through `answer_quiz_round`: `answer_waiting` is refused for it.
+ */
+function QuizItem({ mac, item, keep, onSaid }: FormProps) {
+  const [read, reread] = useJob(mac.machine, item.job.id);
+  const session = read.thread === undefined ? undefined : sessionOfThread(read.thread);
+  if (session === undefined)
+    return (
+      <>
+        <Skeleton />
+        <Skeleton width="60%" />
+      </>
+    );
+  const round = quizzesOf(session).find((one) => one.item.id === item.row.id);
+  if (round === undefined) return null;
+  return (
+    <QuizForm
+      key={round.view.round}
+      view={round.view}
+      keep={keep}
+      headed
+      answer={(answers, end) =>
+        tried(
+          () =>
+            answersOn(mac.machine).answerQuizRound({
+              session_id: item.job.id,
+              round: round.view.round,
+              answers,
+              end,
+            }),
+          mac,
+          onSaid,
+        )
+      }
+      discuss={(question, text) =>
+        tried(
+          async () => {
+            await answersOn(mac.machine).discussQuizQuestion({
+              session_id: item.job.id,
+              round: round.view.round,
+              question,
+              text,
+            });
+            reread();
+          },
+          mac,
+          onSaid,
+        )
+      }
+    />
+  );
+}
+
 /** Something he does on his side, then marks done with a note if he has one. */
 function DoneForm({ mac, item, keep, onSaid }: FormProps) {
   const [note, setNote] = useState("");
@@ -681,6 +736,11 @@ function PressForm({ mac, item, onSaid }: FormProps) {
       return (
         <PressCard text={item.row.text} open={() => go(jobPath(mac.machine.origin, act.id))} />
       );
+    // The phone has no Design place: the press opens the Job that proposed the component.
+    case "open_component":
+      return (
+        <PressCard text={item.row.text} open={() => go(jobPath(mac.machine.origin, item.job.id))} />
+      );
     case "approve_pr":
       return <OnMac text={`Pull request ${act.target}`} />;
     default:
@@ -705,70 +765,11 @@ function RestartAct({ mac, label, onSaid }: { mac: Mac; label: string; onSaid: S
   );
 }
 
-/** An Operator's card: its options, the first the Operator's pick, each answering it with `operator_answer`. */
-function OperatorForm({ mac, item, onSaid, takes }: FormProps) {
-  const act = item.row.act;
-  const options = act.kind === "answer" ? act.options : [];
-  const id = item.answer.op === "operator_answer" ? item.answer.id : "";
-  return (
-    <>
-      {item.form === undefined && item.read !== undefined ? <Read text={item.read} /> : null}
-      {takes === true || options.length === 0 ? null : (
-        <div className="pk-choices" role="group" aria-label="Options">
-          {options.map((option, at) => {
-            const button = (
-              <Button
-                key={option.label}
-                variant="secondary"
-                onClick={() =>
-                  void tried(
-                    () =>
-                      answersOn(mac.machine).operatorAnswer(
-                        {
-                          id,
-                          answer: "yes",
-                          option: option.label,
-                        },
-                        item.job.id,
-                      ),
-                    mac,
-                    onSaid,
-                  )
-                }
-              >
-                <span className="pk-choice__words">
-                  {at === 0 ? (
-                    <span className="pk-rv__pick" role="img" aria-label="Operator's pick">
-                      <Sparkles size={14} aria-hidden="true" />
-                    </span>
-                  ) : null}
-                  {option.label}
-                  {option.description === undefined ? null : (
-                    <span className="pk-choice__says">{option.description}</span>
-                  )}
-                </span>
-              </Button>
-            );
-            return at === 0 ? (
-              <Tooltip key={option.label} label="The Operator's pick">
-                {button}
-              </Tooltip>
-            ) : (
-              button
-            );
-          })}
-        </div>
-      )}
-    </>
-  );
-}
-
 /** The form an item asks in, by its kind and the operation that answers it. */
 function PlainForm(props: FormProps) {
   const { item } = props;
+  if (item.row.source === "quiz") return <QuizItem {...props} />;
   switch (item.answer.op) {
-    case "operator_answer":
-      return <OperatorForm {...props} />;
     case "answer_items":
       switch (item.kind) {
         case "plan":
@@ -814,7 +815,7 @@ function Form(props: FormProps) {
   const alone = item.answer.op === "answer_items" && answersItself(form.part);
   return (
     <>
-      <ItemForm mac={props.mac} item={item} form={form} keep={props.keep} onSaid={props.onSaid} />
+      <ItemForm mac={props.mac} item={item} form={form} keep={props.keep} />
       {alone ? null : <PlainForm {...props} takes={form.part.kind === "takes"} />}
     </>
   );
@@ -965,6 +966,7 @@ export function ReadyToTryAll({
               mac={mac}
               several={several}
               restarting={restarting.includes(mac)}
+              scoped={offers[mac.machine.origin]?.app_branches?.pocket !== undefined}
             />
           ))}
       </header>
@@ -992,10 +994,12 @@ function RefreshAct({
   mac,
   several,
   restarting,
+  scoped,
 }: {
   mac: Mac;
   several: boolean;
   restarting: boolean;
+  scoped: boolean;
 }) {
   const going = useRefreshing(mac.machine.origin) || restarting;
   const [says, setSays] = useState("");
@@ -1003,7 +1007,13 @@ function RefreshAct({
   return (
     <span className="pk-rv-try__refresh">
       {says === "" ? null : <span className="pk-rv-try__says">{says}</span>}
-      <Tooltip label="Build the preview with every ready branch">
+      <Tooltip
+        label={
+          scoped
+            ? "Build Pocket with its ready preview branches"
+            : "Build the preview with every ready branch"
+        }
+      >
         <button
           type="button"
           className="pk-bc__act"
@@ -1011,7 +1021,10 @@ function RefreshAct({
           disabled={going}
           onClick={() => {
             setSays("");
-            void attempt(() => refreshPreview(mac.machine), mac.machine).then((refused) => {
+            void attempt(
+              () => refreshPreview(mac.machine, scoped ? "pocket" : undefined),
+              mac.machine,
+            ).then((refused) => {
               if (refused !== null) setSays(refused);
               void readOffers(mac.machine);
             });
@@ -1108,20 +1121,6 @@ function TryRow({
   );
 }
 
-/** What the Operator read in the item and the option it would pick, as native's review sheet draws it. */
-function OperatorNote({ read, pick }: { read: string; pick: string }) {
-  return (
-    <div className="pk-rv__operator" role="group" aria-label="Operator">
-      <span className="pk-rv__operator-head">
-        <Sparkles size={14} aria-hidden="true" />
-        Operator
-      </span>
-      <p>{read}</p>
-      {pick.trim() === "" ? null : <p>{`Would pick: ${pick}`}</p>}
-    </div>
-  );
-}
-
 export function ReviewItem({
   mac,
   item,
@@ -1145,7 +1144,6 @@ export function ReviewItem({
         <JobBar mac={mac} item={item} several={several} />
         {HEADED(item) ? null : <FrameHead item={item} />}
         {item.why === undefined ? null : <p className="pk-rv__why">{item.why}</p>}
-        {item.operator_read === undefined ? null : <OperatorNote {...item.operator_read} />}
         <div className="pk-rv__body">
           <Form {...props} />
         </div>

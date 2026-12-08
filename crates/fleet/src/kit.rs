@@ -9,7 +9,6 @@
 //! whole rule and nothing here restates it, so what is drawn and what is
 //! written are one answer.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::{a_drone_resolves, Actor, KitServer, ManifestReach, ReachesDrones, ServerName};
 use ipc::WireError;
@@ -69,22 +68,13 @@ impl std::fmt::Display for NotInKit {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every server in Kit, with what this Manifest said about each.
     ///
     /// **Empty where the store will not read**, which is what
     /// `Fleet::repository_allowed` answers too: a Kit that cannot be read is a
     /// Drone with the Evidence server alone, never a Drone with everything.
-    pub(crate) async fn kit_here(
+    pub async fn kit_here(
         &self,
         served: &crate::repositories::Served,
     ) -> Vec<(KitServer, Option<ManifestReach>)> {
@@ -308,7 +298,7 @@ where
     }
 
     /// [`NotInKit`] as a 409 with no Job to name.
-    pub(crate) fn kit_refusal(&self, why: NotInKit) -> Refusal {
+    pub fn kit_refusal(&self, why: NotInKit) -> Refusal {
         Refusal::Unacceptable(WireError::raised(
             KIT_REFUSED,
             why.to_string(),

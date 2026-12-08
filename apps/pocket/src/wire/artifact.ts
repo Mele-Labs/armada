@@ -217,6 +217,17 @@ export type PageToHost =
       revision: number;
       vote: string;
       result: VoteResult;
+    }
+  /**
+   * His tick of an `armada-tick` box, `tick` its id. The host saves the page with `checked` set or cleared on that element
+   * alone, as his Edit, and sends the Job nothing. The kit has drawn the box as he left it.
+   */
+  | {
+      kind: "tick";
+      artifact: string;
+      revision: number;
+      tick: string;
+      checked: boolean;
     };
 
 /**
@@ -232,11 +243,12 @@ export type HostToPage =
       kind: "voted";
       cast: VoteCast;
     }
-  /** Fleet's refusal of a press (`action`) or a vote (`vote`), with the error's own `code` and `message`. */
+  /** Fleet's refusal of a press (`action`), a vote (`vote`) or a tick (`tick`), with the error's own `code` and `message`. */
   | {
       kind: "refused";
       action?: string;
       vote?: string;
+      tick?: string;
       code: string;
       message: string;
     };
@@ -282,13 +294,14 @@ export type ArtifactState =
   | "dismissed";
 
 /**
- * What an artifact is for: one sentence from the agent, the links it gave, then the links Fleet knows.
- * On a revision as it was kept, so a record reads the same later. `docs/concepts/artifact.md`, *The For line*.
+ * What an artifact is for: one sentence from the agent, and at most [`MOST_FOR_LINKS`] links to the plan, a pull
+ * request or an issue. On a revision as it was kept, so a record reads the same later. `docs/concepts/artifact.md`,
+ * *The For line*.
  */
 export type ArtifactFor = {
   /** What it is for and what his answer changes. At most [`MOST_FOR_CHARS`] characters. */
   text?: string;
-  /** The agent's own first, then Fleet's. At most [`MOST_FOR_LINKS`] of the agent's. */
+  /** The Job's plan, then its pull requests, then issues. At most [`MOST_FOR_LINKS`]. */
   links: ArtifactLink[];
 };
 
@@ -296,16 +309,16 @@ export type ArtifactFor = {
 export type ArtifactLink = {
   kind: ArtifactLinkKind;
   label: string;
-  /** A plan group's id, a plan task's id, `#<n>`, or an `http(s)` address. */
+  /** `plan`, `#<n>`, or an `http(s)` address. A revision kept before 3 Dec 2026 may hold a plan group's or task's id. */
   target: string;
 };
 
 export type ArtifactLinkKind =
-  /** The plan group of the task the Job has in progress. Fleet's. */
+  /** The Job's plan. Fleet's. Before 3 Dec 2026, the plan group of the task it had in progress. */
   | "plan_step"
-  /** The plan task the Job has in progress. Fleet's. */
+  /** The plan task the Job had in progress, on a revision kept before 3 Dec 2026. Fleet adds none now. */
   | "task"
   /** An open pull request the Job holds. Fleet's. */
   | "pull_request"
-  /** An address the agent gave. */
+  /** A pull request or an issue the agent gave by its address. */
   | "link";

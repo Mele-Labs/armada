@@ -1,0 +1,682 @@
+{
+ "title": "A better way of working in Armada",
+ "kind": "design",
+ "blocks": [
+  {
+   "id": "lead",
+   "type": "prose",
+   "text": "The direction is settled, and the plan was recorded from it. Jobs write documents as **block JSON**. Bridge draws the blocks natively from one component library, and plugins return the same blocks. Jobs that change Armada stop building in their own slots and deliver through **one local train**, which checks each change, patches a dev window live and builds your app once for all of them.",
+   "size": "lead"
+  },
+  {
+   "id": "settled",
+   "type": "callout",
+   "tone": "success",
+   "text": "You approved revision 19 on 4 Dec. Since then one row was added: Stepping, from your pick on the diagram takes. Nothing here asks again."
+  },
+  {
+   "type": "prose",
+   "text": "The look is set by the sketch \"Reference look: four sample documents\", in Armada's own theme."
+  },
+  {
+   "type": "heading",
+   "text": "Decisions",
+   "id": "decisions"
+  },
+  {
+   "type": "prose",
+   "text": "What the quiz settled, by round.",
+   "size": "small"
+  },
+  {
+   "type": "table",
+   "columns": [
+    "Area",
+    "Decision",
+    {
+     "label": "Round",
+     "secondary": true
+    }
+   ],
+   "rows": [
+    [
+     "Documents",
+     "Block JSON, drawn natively. An HTML block stays as the way out",
+     "1"
+    ],
+    [
+     "Layout",
+     "The Job decides the layout: a 12-column grid with spans, nested stacks and surfaces, all sized by token",
+     "After 8"
+    ],
+    [
+     "Reference look",
+     "The sketch \"Reference look: four sample documents\" (design review, incident, weekly status, decision). The renderer is built to match it",
+     "After 8"
+    ],
+    [
+     "Motion",
+     "Bridge's defaults for hover, press, enter and data change, plus a motion token per document or block: none, subtle or lively",
+     "Living 1"
+    ],
+    [
+     "Comments",
+     "Anchored to words or a block; Request change turns a thread into an edit the Job proposes for your Accept",
+     "Living 1"
+    ],
+    [
+     "What changed",
+     "A summary on top, changed blocks marked in place, before and after per block",
+     "Living 1"
+    ],
+    [
+     "Live data",
+     "All three, chosen per block: bound to a feed, refreshed on open, or a snapshot",
+     "Living 1"
+    ],
+    [
+     "Live default",
+     "By kind: graphs and Job or PR cards live, tables on open, the rest snapshots",
+     "Living 2"
+    ],
+    [
+     "Discussion",
+     "On the document, each message echoed as a line in the Job's thread",
+     "Living 2"
+    ],
+    [
+     "Voting",
+     "Pick, rank, and keep or drop. Rank by dragging rows, with arrows for the keyboard, on the phone as on the Mac",
+     "Living 2"
+    ],
+    [
+     "Data tables",
+     "Sort, filter, search, sparklines, paged to about 10,000 rows, CSV export",
+     "Living 2"
+    ],
+    [
+     "After a vote",
+     "Stays as a record: your pick marked, the others folded, the Job's follow-up linked",
+     "Living 3"
+    ],
+    [
+     "Buttons",
+     "Armada's acts, a plugin's acts, and links to places in the app; anything that lands, merges or deletes confirms in place",
+     "Living 3"
+    ],
+    [
+     "Finding",
+     "Contents on every document, ⌘F inside it, and Bridge's search across documents",
+     "Living 3"
+    ],
+    [
+     "Diagram motion",
+     "A step slider",
+     "Living 3"
+    ],
+    [
+     "Diagram press",
+     "A popover with detail and links, and the part's path lit up",
+     "Living 4"
+    ],
+    [
+     "Diagram edits",
+     "Edit directly and mark up; the Job tidies the result",
+     "Living 4"
+    ],
+    [
+     "Templates",
+     "Findings, design review, decision, incident and weekly ship with Armada; a project may add its own",
+     "Living 4"
+    ],
+    [
+     "Sharing",
+     "Export a file you send",
+     "Living 4"
+    ],
+    [
+     "Page header",
+     "Title first, then one quiet line: kind, project, revision, date, live. What changed is one line with Show. Search sits at the top of the contents, and your requests at the top of the notes",
+     "Sample, 3 Dec"
+    ],
+    [
+     "Notes",
+     "A note sits level with its words, joined to them by a line across the gutter. The words, the line and the note share a colour and light together on hover. No heading over the notes. On a phone the note opens under its paragraph",
+     "Sample, 3 Dec"
+    ],
+    [
+     "Table look",
+     "Rows on the page with hairlines between them, small muted header labels, no column lines, stripes or box. A status is a dot and a word that never wraps; numbers right-aligned",
+     "Sample, 3 Dec"
+    ],
+    [
+     "Contents",
+     "Every entry jumps to its section, and a link inside a document to a place in it works",
+     "Sample, 3 Dec"
+    ],
+    [
+     "Phone",
+     "Pocket draws the blocks itself, so votes, buttons and drag ranking work on the phone. Until then a document only reads there, and says so",
+     "Sample, 3 Dec"
+    ],
+    [
+     "Stepping",
+     "A stepped diagram and its controls share one surface: back, play and next, a stage count, and the car switch in a footer under the stage text. Pressing a stage jumps to it",
+     "Sample, 4 Dec"
+    ],
+    [
+     "Card press",
+     "A document card's header and its preview open the same place: its tab while you read it, where its Approve sits while it asks",
+     "Sample, 3 Dec"
+    ],
+    [
+     "Theme",
+     "A document wears Armada's own theme by default, which follows your Mac when set to. A document or project may override single keys",
+     "After 8"
+    ],
+    [
+     "Plugin UI",
+     "A plugin returns blocks, and may use Bridge's own components such as a PR card",
+     "1"
+    ],
+    [
+     "Delivery",
+     "One local train",
+     "1"
+    ],
+    [
+     "App blocks",
+     "A live reference to Fleet's data, with a snapshot for exports",
+     "2"
+    ],
+    [
+     "Presses",
+     "Local state handles what it can, then the plugin answers with blocks",
+     "2, 3"
+    ],
+    [
+     "Local state",
+     "Small expressions",
+     "3"
+    ],
+    [
+     "Hot window",
+     "The train tree runs one hot-patched dev window (#4245)",
+     "3"
+    ],
+    [
+     "Gallery",
+     "A Design place per project, with a page per component",
+     "3"
+    ],
+    [
+     "New components",
+     "The Job makes it, you approve it, it joins the library",
+     "4"
+    ],
+    [
+     "Red build",
+     "Drop that car, rebuild, send its Job the errors",
+     "4"
+    ],
+    [
+     "Same file",
+     "Fleet's write-clash detection, as today",
+     "4"
+    ],
+    [
+     "Build timing",
+     "A couple of minutes after the last new car, at background priority",
+     "4"
+    ],
+    [
+     "Exports",
+     "Markdown and PR or issue bodies, a standalone HTML file, PDF",
+     "5"
+    ],
+    [
+     "Plugin home",
+     "With the project in Armada's own project home, never in the repo, plus your own on your Mac",
+     "5"
+    ],
+    [
+     "Writing",
+     "JSON, sent with one tool as the whole document or as patches by block id",
+     "6, 7"
+    ],
+    [
+     "Car stages",
+     "Check, board, build",
+     "6"
+    ],
+    [
+     "Using the train",
+     "A hook refuses local cargo build and test in Armada slots, every push goes to Check, and skills and briefs say so too",
+     "6"
+    ],
+    [
+     "Tests",
+     "Their own lane: cargo check boards a car, tests gate Keep and landing",
+     "7"
+    ],
+    [
+     "Test choice",
+     "The test map suggests, the Job decides, and a dropped suggestion is noted on the car",
+     "6, 7"
+    ],
+    [
+     "Old documents",
+     "They stay as they are, and new documents are blocks",
+     "7"
+    ],
+    [
+     "Order",
+     "See the look first, then the Check bay, then blocks",
+     "8"
+    ],
+    [
+     "Jobs",
+     "This Job leads, with at most two child Jobs at once",
+     "8"
+    ]
+   ],
+   "id": "decision-table"
+  },
+  {
+   "type": "heading",
+   "text": "Documents as blocks",
+   "id": "documents-as-blocks"
+  },
+  {
+   "type": "prose",
+   "text": "A document is a title, a kind and a list of blocks. Every block has an id, so your note stays on it across revisions, and a Job changes one block without sending the rest."
+  },
+  {
+   "type": "code",
+   "text": "{\"title\": \"What one warm build saves\", \"kind\": \"findings\", \"blocks\": [\n  {\"id\": \"lead\", \"type\": \"prose\", \"text\": \"Building every offered branch **together** ...\"},\n  {\"id\": \"cpu\",  \"type\": \"chart\", \"spec\": {\"mark\": \"bar\"}},\n  {\"id\": \"pr\",   \"type\": \"pr\", \"ref\": {\"pr\": 4245}, \"snapshot\": {\"title\": \"...\", \"state\": \"merged\"}},\n  {\"id\": \"note\", \"type\": \"callout\", \"tone\": \"caution\", \"text\": \"Not measured: ...\"}\n]}",
+   "lang": "json"
+  },
+  {
+   "type": "table",
+   "columns": [
+    "Group",
+    "Blocks",
+    "Exists today as"
+   ],
+   "rows": [
+    [
+     "Text",
+     "prose (inline markdown), heading, callout, quote, code, link card",
+     "HTML on a page"
+    ],
+    [
+     "Data",
+     "table, chart, metrics",
+     "table part, show_graph"
+    ],
+    [
+     "Pictures",
+     "diagram, mock, image",
+     "show_sketch scene, mock node"
+    ],
+    [
+     "Layout",
+     "grid, stack, split, tabs, details",
+     "Nothing"
+    ],
+    [
+     "Asks",
+     "takes, vote, buttons, discussion",
+     "takes and buttons parts, armada-vote, margin threads"
+    ],
+    [
+     "App",
+     "PR card, Job card, check run, diff, commit",
+     "Bridge's own components, by reference"
+    ],
+    [
+     "Way out",
+     "html",
+     "A sealed page, as old documents open"
+    ]
+   ],
+   "id": "block-groups"
+  },
+  {
+   "type": "heading",
+   "text": "The Job decides the layout",
+   "id": "layout"
+  },
+  {
+   "type": "prose",
+   "text": "Bridge owns how a block looks: type, colour, spacing and the component itself. The Job owns where blocks go and how big they are."
+  },
+  {
+   "type": "table",
+   "columns": [
+    "Block",
+    "Takes"
+   ],
+   "rows": [
+    [
+     "grid",
+     "cols up to 12, gap; each child takes span and row_span"
+    ],
+    [
+     "stack",
+     "Children in a column or a row, with gap and align"
+    ],
+    [
+     "split",
+     "A main area and a side rail, side left or right"
+    ],
+    [
+     "tabs, details",
+     "Blocks behind a tab or a fold"
+    ],
+    [
+     "Any block",
+     "surface flat, card, sunken or tint, and tone for a tint's hue"
+    ]
+   ],
+   "id": "layout-blocks"
+  },
+  {
+   "type": "prose",
+   "text": "Sizes and gaps are tokens such as sm, md and lg, never pixels, so a Job can lay a document out any way it likes and still cannot break the look. Layout blocks nest. On a narrow pane or the phone, a grid falls back to one column in the order it was written."
+  },
+  {
+   "type": "grid",
+   "cols": 12,
+   "gap": "md",
+   "blocks": [
+    {
+     "span": 7,
+     "type": "prose",
+     "text": "A phone gets its own layout rules: the contents become a sticky strip of section names, margin notes sit under the words they mark, a diagram's flow turns vertical, a wide table scrolls and hides the columns a block marks as secondary, and the bar for commenting opens below the selected words."
+    },
+    {
+     "span": 5,
+     "type": "code",
+     "text": "{\"type\": \"grid\", \"cols\": 12, \"blocks\": [\n  {\"span\": 8, \"type\": \"chart\", \"spec\": {}},\n  {\"span\": 4, \"type\": \"stack\", \"blocks\": []}\n]}",
+     "lang": "json"
+    }
+   ]
+  },
+  {
+   "type": "heading",
+   "text": "The theme is part of the document",
+   "id": "document-theme"
+  },
+  {
+   "type": "prose",
+   "text": "By default a document wears Armada's own theme: the one you picked in Settings, which already follows your Mac's light or dark appearance when set to. Switch theme and every document switches with it. A document or a project may override single keys. Every value is a token Fleet checks, the same way a theme mod is checked, so an override can change the look and still cannot break a block."
+  },
+  {
+   "type": "code",
+   "text": "{\"theme\": \"app\"}\n{\"theme\": {\"accent\": \"#C96442\", \"display\": \"serif\"}}",
+   "lang": "json"
+  },
+  {
+   "type": "table",
+   "columns": [
+    "Key",
+    "Values"
+   ],
+   "rows": [
+    [
+     "mode",
+     "app (the default), system, dark or light"
+    ],
+    [
+     "neutrals",
+     "Any installed theme, such as nord or rose-pine"
+    ],
+    [
+     "accent",
+     "One colour; tints and chart shades are derived from it"
+    ],
+    [
+     "display, body",
+     "sans, serif or mono"
+    ],
+    [
+     "density",
+     "airy, regular or compact"
+    ],
+    [
+     "radius",
+     "none, sm, md or lg"
+    ],
+    [
+     "dividers",
+     "hairline or none"
+    ]
+   ],
+   "id": "theme-keys"
+  },
+  {
+   "type": "prose",
+   "text": "A block's surface is the background it sits on: the page itself, a card, a sunken well or a tint of a colour. The default is the page, with hairline dividers between blocks. The look follows clean product UI: one sans family, large headings with tight letter-spacing, big light numbers, hairlines in place of boxes, one accent, and generous space."
+  },
+  {
+   "type": "heading",
+   "text": "Writing, at the lowest token cost",
+   "id": "writing"
+  },
+  {
+   "type": "prose",
+   "text": "One tool, `write_document`, takes the whole JSON or patch operations by block id. One call can add many blocks. Fleet answers with block ids and errors only, each error with its exact path, such as `blocks[4].rows[2]`. It never echoes the document back. A block refers to what already exists (a sketch by title, a PR by number, a graph by id) and never copies it. Defaults are left out, and prose is one text field."
+  },
+  {
+   "type": "heading",
+   "text": "App blocks",
+   "id": "app-blocks"
+  },
+  {
+   "type": "prose",
+   "text": "A PR card, Job card or check run holds a reference, and Bridge fills it from Fleet so it stays current. The writer adds a snapshot, which exports and other machines draw when Fleet does not have the item."
+  },
+  {
+   "type": "grid",
+   "cols": 12,
+   "gap": "md",
+   "blocks": [
+    {
+     "span": 6,
+     "type": "pr",
+     "ref": {
+      "pr": 4245
+     },
+     "snapshot": {
+      "title": "Hot-patched dev window",
+      "state": "merged"
+     }
+    },
+    {
+     "span": 6,
+     "type": "pr",
+     "ref": {
+      "pr": 4310
+     },
+     "snapshot": {
+      "title": "Compile the hot feature in CI",
+      "state": "open"
+     }
+    }
+   ]
+  },
+  {
+   "type": "heading",
+   "text": "Exports and old documents",
+   "id": "exports"
+  },
+  {
+   "type": "prose",
+   "text": "Exports come first to Markdown and PR or issue bodies, a standalone HTML file and PDF. A chart or mock becomes an image in Markdown. Existing HTML documents and sketches stay as they are. An old page opens as one html block."
+  },
+  {
+   "type": "heading",
+   "text": "Plugins",
+   "id": "plugins"
+  },
+  {
+   "type": "prose",
+   "text": "A plugin is an MCP server plus a small manifest. Its tools go to Jobs, and its UI is the blocks it returns, so no plugin code runs inside Bridge."
+  },
+  {
+   "type": "code",
+   "text": "[plugin]\nname = \"linear\"\nrun  = [\"linear-mcp\", \"--stdio\"]\n[[block]]\nkind     = \"linear-issue\"\nresolver = \"get_issue\"",
+   "lang": "toml"
+  },
+  {
+   "type": "prose",
+   "text": "A block may declare local state, and inputs, tabs, toggles and filters bind to it. A press on an action sends that state to the plugin, which answers with new blocks or a patch. Plugins live with the project in Armada's own project home on your Mac, never committed."
+  },
+  {
+   "type": "heading",
+   "text": "The component library and the Design place",
+   "id": "design-place"
+  },
+  {
+   "type": "prose",
+   "text": "The library is the native components under `crates/bridge-native/src/parts/`, grown to cover every block and given typed props. Each project gets a Design place beside Features, with a page per component: a live render in every state and theme, props you can change, the features and screens that use it, and its Jobs, PRs and decisions. When a Job needs a component that does not exist, the Job makes it, you approve it on its page, and it joins the library."
+  },
+  {
+   "type": "heading",
+   "text": "The train",
+   "id": "train"
+  },
+  {
+   "type": "prose",
+   "text": "Jobs that change Armada stop compiling in their own slots. One train takes their changes, called cars, through three stages, and tests run in a lane of their own."
+  },
+  {
+   "type": "table",
+   "columns": [
+    "Stage",
+    "Runs",
+    "Red means"
+   ],
+   "rows": [
+    [
+     "Check",
+     "One shared bay: the car on the train head, cargo check on the warm target",
+     "The car goes back to its Job, and nobody else sees it"
+    ],
+    [
+     "Board",
+     "Merge into the train tree. The dev Bridge takes the change within seconds",
+     "A conflict: Fleet's write-clash notice goes to both Jobs"
+    ],
+    [
+     "Test lane",
+     "The tests the Job chose from the map's suggestion, one car at a time",
+     "Keep and landing are blocked for that car"
+    ],
+    [
+     "Build",
+     "One release build of the train head, a couple of minutes after the last car",
+     "The car the errors name is dropped, and the build runs again"
+    ],
+    [
+     "Kept",
+     "Your app swaps onto the build",
+     "You switch the car off, and the next build leaves it out"
+    ]
+   ],
+   "id": "stages"
+  },
+  {
+   "type": "prose",
+   "text": "A hook refuses cargo build and test in Armada slots and names the train. The train applies to Armada only. Other projects keep their own Checks."
+  },
+  {
+   "type": "heading",
+   "text": "Order of work",
+   "id": "order"
+  },
+  {
+   "type": "table",
+   "columns": [
+    {
+     "label": "#",
+     "kind": "number"
+    },
+    "Group",
+    "Ends when",
+    {
+     "label": "State",
+     "kind": "status"
+    }
+   ],
+   "rows": [
+    [
+     "1",
+     "The look: sample documents and the living sample",
+     "You picked the reference look, the header and the notes",
+     {
+      "text": "Done",
+      "tone": "success"
+     }
+    ],
+    [
+     "2",
+     "The Check bay, the hook, and push-to-Check",
+     "A pushed car is checked and bounced or passed",
+     {
+      "text": "Building",
+      "tone": "info"
+     }
+    ],
+    [
+     "3",
+     "Block schema, write_document, and the first six blocks drawn natively, with one real document rewritten",
+     "You open that document in your app",
+     {
+      "text": "Building",
+      "tone": "info"
+     }
+    ],
+    [
+     "4",
+     "Board, build, hot window and Keep",
+     "You keep or switch off a car",
+     "Not started"
+    ],
+    [
+     "5",
+     "The Design place and the rest of the blocks",
+     "You approve a component on its page",
+     "Not started"
+    ],
+    [
+     "6",
+     "Plugins: manifest, block resolvers, local state",
+     "A plugin draws a card in a document",
+     "Not started"
+    ]
+   ],
+   "id": "groups"
+  },
+  {
+   "type": "prose",
+   "text": "Groups 2 and 3 run as two Jobs side by side. Group 3's builds go through the Check bay as soon as it exists."
+  },
+  {
+   "type": "heading",
+   "text": "What was not decided or measured",
+   "id": "open"
+  },
+  {
+   "type": "callout",
+   "tone": "caution",
+   "title": "Not measured",
+   "text": "Wall time from a Job's push to your screen has not been measured end to end, and nor has the time a warm cargo check takes in the Check bay. Whether gpui's hot patching survives every kind of change was not tested."
+  },
+  {
+   "type": "prose",
+   "text": "The expression language for local state has no grammar yet. It is designed in group 6. How plugins move between your Macs or to another person is open."
+  }
+ ]
+}

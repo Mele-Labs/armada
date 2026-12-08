@@ -21,20 +21,18 @@ use gpui::{
     Context, DismissEvent, Entity, ExternalPaths, FocusHandle, Focusable, FontWeight, Image, ImageFormat, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, PathPromptOptions,
     Role, SharedString, Subscription, Task, Window,
 };
-use gpui_component::input::{Backspace, Enter, Escape, IndentInline, InlineToken, InputContent, InputEvent, MoveDown, MoveLeft, MoveRight, MoveUp, Textarea, TextareaState};
+use gpui_component::input::{Backspace, Enter, Escape, IndentInline, InputEvent, MoveDown, MoveLeft, MoveRight, MoveUp, Textarea, TextareaState};
 use ipc::{
     ModelChoices, SendSessionMessage, SendSessionMessageBody, SentFile, SessionMode, SessionRow, SessionTag, SessionUpload,
     SessionVoice, ThreadItem, TuneSession,
 };
-use ipc::operator_talk::TalkToOperator;
-use serde::{Deserialize, Serialize};
 
 use super::head::{drawn, icon_button, tip, Confirm};
 use super::keys;
 use super::format::{format_of, Format};
 use super::offer::{mention_of, Offer};
 use super::quick::Quick;
-use super::tune::{effort_meter, effort_place, trigger_name, TunePicker, Tuned};
+use super::tune::{agent_trigger, effort_meter, effort_place, models_of, InstallAsked, TunePicker, Tuned};
 use super::wire::Done;
 use super::{echoed, JobView, Page, Pending};
 use crate::assets::icon_path;
@@ -42,6 +40,8 @@ use crate::dropdown::{Dropdown, Entry, Picked};
 use crate::labels::labelled;
 use crate::log::Note;
 use crate::look::{token, ActiveLook, Look};
+use crate::job_parts::drafts::{drafts_file, read_drafts_file};
+pub(crate) use crate::job_parts::drafts::{Kept, KeptTag};
 
 /// A text paste this long, at four characters a token and 8000 tokens, becomes a file (`large-paste.ts`).
 pub(crate) const LARGE_PASTE: usize = 8000 * 4;
@@ -49,59 +49,16 @@ pub(crate) const LARGE_PASTE: usize = 8000 * 4;
 /// Where a message is sent; Fleet carries it to the Mac a Job runs on (`crate::pairing::crosses`).
 pub(super) const MESSAGE: &str = "/sessions/message";
 
+/// Where the running turn is cut off for the messages of his queued behind it.
+pub(super) const SEND_NOW: &str = "/sessions/send_now";
+
 // ---- the draft ---------------------------------------------------------------------------------
-
-/// A chip in a draft: its place in the text, and what it names.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct KeptTag {
-    pub start: usize,
-    pub end: usize,
-    pub id: String,
-    pub label: String,
-}
-
-/// What a box held: its words and the chips among them. Files are never kept (`keep.ts`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Kept {
-    pub text: String,
-    #[serde(default)]
-    pub tags: Vec<KeptTag>,
-}
-
-impl Kept {
-    /// The words and chips as the box takes them back.
-    pub(crate) fn content(&self) -> InputContent {
-        let mut content = InputContent::new(self.text.clone());
-        for tag in &self.tags {
-            let Some(shown) = self.text.get(tag.start..tag.end) else { continue };
-            let token = InlineToken::new(tag.id.clone(), shown.to_string()).with_label(tag.label.clone());
-            if let Ok(next) = content.clone().with_token(tag.start..tag.end, token) {
-                content = next;
-            }
-        }
-        content
-    }
-}
-
-fn drafts_file() -> Option<PathBuf> {
-    crate::jobs::deck_file().map(|deck| deck.with_file_name("native-drafts"))
-}
 
 /// The drafts left in Jobs' boxes, by Job id. Kept between runs as Electron keeps each box under
 /// `keep` key `session:<id>`, except on mock data.
 pub(super) struct Drafts {
     by_job: HashMap<String, Kept>,
     remember: bool,
-}
-
-/// The drafts a file holds, none where it is missing or not understood.
-fn read_drafts(path: &std::path::Path) -> HashMap<String, Kept> {
-    std::fs::read(path).ok().and_then(|bytes| ipc::decode::<HashMap<String, Kept>>("drafts", &bytes).ok()).unwrap_or_default()
-}
-
-/// What the live app's file holds now.
-pub(crate) fn read_drafts_file() -> HashMap<String, Kept> {
-    drafts_file().map(|path| read_drafts(&path)).unwrap_or_default()
 }
 
 impl Drafts {
@@ -220,6 +177,8 @@ pub(super) struct JobBox {
     pub mode: Option<SessionMode>,
     pub model: Option<Option<String>>,
     pub effort: Option<Option<String>>,
+    /// The agent CLI picked for the next turn, where it differs from the Job's.
+    pub harness: Option<String>,
 }
 
 /// What the box has read from Fleet that is not about one Job.
@@ -232,6 +191,12 @@ pub(super) struct Catalog {
     /// Each project's features, by project id, as `@` offers them, and the projects asked for.
     pub features: HashMap<String, Vec<super::offer::Featured>>,
     pub features_asked: HashSet<String>,
+    /// The design catalogue's components and patterns, by the repository's id, as `@` offers them, and the repositories asked for.
+    pub design: HashMap<String, Vec<super::offer::Designed>>,
+    pub design_asked: HashSet<String>,
+    /// Each project's live sketches, drafts and pages across its Jobs, newest first, and the projects being read.
+    pub artifacts: HashMap<String, Vec<ipc::ProjectArtifact>>,
+    pub artifacts_asked: HashSet<String>,
     /// The last file search answered, and the query it answered.
     pub files: Option<(String, Vec<String>)>,
     /// The repository's files on mock data, narrowed as Fleet narrows them.
@@ -268,6 +233,8 @@ pub(super) struct Composer {
     pub talk: super::talk::Talk,
     /// The ⌘ key is down, so Send draws its key.
     cmd: bool,
+    /// The send, by its key, that Send now's key made: once Fleet has the words behind the turn, the turn is cut off.
+    cut_after: Option<u64>,
 }
 
 impl Composer {
@@ -289,10 +256,7 @@ impl Composer {
 pub(super) fn build(remember: bool, window: &mut Window, cx: &mut Context<JobView>) -> (Composer, Vec<Subscription>) {
     let input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 8).submit_on_enter(true));
     let mut subs = Vec::new();
-    subs.push(cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
-        this.beside_leave();
-        this.box_event(event, window, cx);
-    }));
+    subs.push(cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| this.box_event(event, window, cx)));
     subs.push(cx.observe_window_bounds(window, |this, window, cx| this.fit_box(window, cx)));
     let composer = Composer {
         input,
@@ -311,6 +275,7 @@ pub(super) fn build(remember: bool, window: &mut Window, cx: &mut Context<JobVie
         thread_drawn: None,
         talk: super::talk::Talk::default(),
         cmd: false,
+        cut_after: None,
     };
     (composer, subs)
 }
@@ -635,6 +600,7 @@ impl JobView {
             kept = self.seed_start(id, kept, cx);
         }
         self.set_box(&kept, window, cx);
+        self.box_asks(window, cx);
         if to.is_some() {
             self.want_models(cx);
             self.want_look(cx);
@@ -758,8 +724,7 @@ impl JobView {
             return self.begin_start(window, cx);
         }
         let kept = self.kept(cx);
-        // The Operator's `/mcp` is a command like any other: it has no Loadout to open.
-        if !self.is_beside(&id) && self.opens_mcp(&id, &kept.text, cx) {
+        if self.opens_mcp(&id, &kept.text, cx) {
             return self.mcp_typed(&id, window, cx);
         }
         // The box answers a question from the sheet's Answer in words: the words go as the panel's box sends them.
@@ -784,7 +749,7 @@ impl JobView {
             self.to_composer(window, cx);
             return;
         }
-        if kept.text.trim().is_empty() && !self.composer.holds(&self.box_files_key(&id)) {
+        if kept.text.trim().is_empty() && !self.composer.holds(&id) {
             // Return in an empty box opens a question asked in pictures, as the band's Look and choose does.
             if self.pictured_front(&id, cx).is_some() {
                 self.open_choose(window, cx);
@@ -821,7 +786,7 @@ impl JobView {
             Some(text) => (Kept { text: text.clone(), tags: Vec::new() }, Vec::new(), Vec::new()),
             None => {
                 let kept = self.kept(cx);
-                let held = self.composer.box_of(&self.box_files_key(&id));
+                let held = self.composer.box_of(&id);
                 (kept, std::mem::take(&mut held.files), std::mem::take(&mut held.drawn))
             }
         };
@@ -843,35 +808,19 @@ impl JobView {
             }
             self.composer.offer = None;
         }
-        // His words to the Operator are a talk (`talk_to_operator`), sent by its page with the card the box names.
-        if self.is_beside(&id) {
-            let about = self.beside.as_ref().and_then(|beside| beside.about.clone());
-            let page = self.pages.entry(id.clone()).or_insert_with(Page::new);
-            page.refused = None;
-            page.pending.push(Pending { key, text: text.clone(), seen, tags: mentions.clone(), body: None, failed: false, about: about.clone() });
-            let talk = TalkToOperator { words: text, about: about.map(|(card, _)| card), attachments: Vec::new(), mentions, project: None, looking_at: None };
-            cx.spawn_in(window, async move |this, cx| {
-                let attachments = cx.background_executor().spawn(async move { encoded_files(files) }).await;
-                let _ = this.update_in(cx, |this, window, cx| this.say_to_operator(key, TalkToOperator { attachments, ..talk }, window, cx));
-            })
-            .detach();
-            self.pin(&id);
-            self.sync(&id, cx);
-            cx.notify();
-            return;
-        }
+        self.claim_told(&id, window, cx);
         let refuse = self.fleet.is_none() && self.mock_refusals > 0;
         let page = self.pages.entry(id.clone()).or_insert_with(Page::new);
         page.refused = None;
         if refuse {
             // Mock data: this one Fleet does not take, so the walk shows Not sent and its Retry.
             self.mock_refusals -= 1;
-            page.pending.push(Pending { key, text, seen, tags: mentions, body: None, failed: true, about: None });
+            page.pending.push(Pending { key, text, seen, tags: mentions, body: None, failed: true });
             self.tell_not_sent(&id, "Fleet did not take it".into(), cx);
         } else {
             match self.fleet.clone() {
                 Some(_) => {
-                    page.pending.push(Pending { key, text: text.clone(), seen, tags: mentions.clone(), body: None, failed: false, about: None });
+                    page.pending.push(Pending { key, text: text.clone(), seen, tags: mentions.clone(), body: None, failed: false });
                     let job = id.clone();
                     let message = SendSessionMessage { session_id: Self::session_id(&id), text: text.clone(), attachments: Vec::new(), mentions, sketches };
                     cx.spawn_in(window, async move |this, cx| {
@@ -881,7 +830,11 @@ impl JobView {
                             .spawn(async move { encoded_files(files).into_iter().chain(drawn.iter().map(crate::sketch_png::upload)).collect::<Vec<_>>() })
                             .await;
                         let _ = this.update_in(cx, |this, window, cx| {
-                            let body = SendSessionMessageBody { message: SendSessionMessage { attachments: uploads, ..message }, aim: None };
+                            // To a first mate, the item in front of its card goes with the words, so Fleet stamps the talk.
+                            let on_screen = this.mate_on_screen(&job, cx);
+                            // What he writes next is for the first mate to sort again; an item he brought back stays only until then.
+                            this.mate.back = None;
+                            let body = SendSessionMessageBody { message: SendSessionMessage { attachments: uploads, ..message }, aim: None, on_screen };
                             let body = ipc::encode(&body);
                             if let (Ok(posted), Some(page)) = (&body, this.pages.get_mut(&job)) {
                                 if let Some(one) = page.pending.iter_mut().find(|one| one.key == key) {
@@ -896,7 +849,7 @@ impl JobView {
                 None => {
                     // A Job on a Mac asleep: the mock keeps the words, as Fleet does, and the Waits for card holds them.
                     let message = SendSessionMessage { session_id: Self::session_id(&id), text: text.clone(), attachments: Vec::new(), mentions: mentions.clone(), sketches: sketches.clone() };
-                    if ipc::encode(&SendSessionMessageBody { message, aim: None }).is_ok_and(|body| self.mock_keep(&id, MESSAGE, &body, cx)) {
+                    if ipc::encode(&SendSessionMessageBody { message, aim: None, on_screen: None }).is_ok_and(|body| self.mock_keep(&id, MESSAGE, &body, cx)) {
                         self.pin(&id);
                         cx.notify();
                         return;
@@ -924,7 +877,7 @@ impl JobView {
         let at = ipc::Instant::carried(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
         if let Some(held) = self.mock.get_mut(id.as_str()) {
             held.items.push(ThreadItem::Row {
-                row: SessionRow::Message { id: format!("sent-{key}"), at, from: SessionVoice::You, text, files, tags, notice: None, queued: false, edited_at: None, aside, sketches },
+                row: SessionRow::Message { id: format!("sent-{key}"), at, from: SessionVoice::You, text, files, tags, notice: None, queued: false, edited_at: None, aside, sketches, talk: None },
             });
             held.version += 1;
             let at = held.items.len() - 1;
@@ -935,19 +888,97 @@ impl JobView {
     /// Posts a held message; a refusal marks it Not sent, where Retry finds it.
     fn send_pending(&mut self, id: &SharedString, key: u64, body: Result<String, ipc::Unencodable>, window: &mut Window, cx: &mut Context<Self>) {
         let job = id.clone();
-        let done: Done = Box::new(move |this, answer, _, cx| match answer {
+        let done: Done = Box::new(move |this, answer, window, cx| match answer {
             // Kept for a Mac asleep (202): the Waits for card holds it now, so the words leave the thread.
             Ok(bytes) if ipc::decode::<ipc::Queued>("Queued", &bytes).is_ok() => {
                 if let Some(page) = this.pages.get_mut(&job) {
                     page.pending.retain(|one| one.key != key);
                 }
+                // A Mac asleep has no turn to cut off.
+                if this.composer.cut_after == Some(key) {
+                    this.composer.cut_after = None;
+                }
                 this.sync(&job, cx);
                 cx.notify();
             }
-            Ok(_) => {}
-            Err(why) => this.not_sent(&job, key, why.into(), cx),
+            // Fleet has the words behind the turn, and Send now's key asked for the turn to go.
+            Ok(_) => {
+                if this.composer.cut_after.take() == Some(key) {
+                    this.send_now(window, cx);
+                }
+            }
+            Err(why) => {
+                if this.composer.cut_after == Some(key) {
+                    this.composer.cut_after = None;
+                }
+                this.not_sent(&job, key, why.into(), cx)
+            }
         });
         self.post(MESSAGE.into(), body, window, cx, done);
+    }
+
+    /// A message of his waits behind the turn the Job is running, which Send now cuts off for it.
+    pub(super) fn queued_behind(&self, id: &str, cx: &App) -> bool {
+        // A queued message is at the tail until the agent reads it, so the last rows are all that is looked at.
+        self.thread(id, cx).is_some_and(|held| {
+            held.items.iter().rev().take(32).any(|item| matches!(item, ThreadItem::Row { row: SessionRow::Message { from: SessionVoice::You, queued: true, .. } }))
+        })
+    }
+
+    /// Send now: the turn the Job is running is cut off, so the messages of his queued behind it go as the next turn. The
+    /// Job's process and its background work go on (`POST /sessions/send_now`).
+    pub(super) fn send_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
+        if self.closed(&id, cx) || self.off_to(&id, SEND_NOW, cx).is_some() {
+            return;
+        }
+        if self.fleet.is_none() {
+            // Mock data: the turn is cut off at once, and the agent has read his words.
+            if let Some(held) = self.mock.get_mut(id.as_str()) {
+                let mut taken = Vec::new();
+                for (at, item) in held.items.iter_mut().enumerate() {
+                    if let ThreadItem::Row { row: SessionRow::Message { from: SessionVoice::You, queued, .. } } = item {
+                        if std::mem::take(queued) {
+                            taken.push(at);
+                        }
+                    }
+                }
+                held.version += 1;
+                for at in taken {
+                    held.mark_dirty(at);
+                }
+            }
+            self.sync(&id, cx);
+            cx.notify();
+            return;
+        }
+        let body = ipc::encode(&ipc::SendNow { session_id: Self::session_id(&id) });
+        let job = id.clone();
+        let done: Done = Box::new(move |this, answer, _, cx| {
+            let Err(why) = answer else { return };
+            let title = this.title_of(&job, cx).unwrap_or_else(|| "the Job".into());
+            this.tell_failed(format!("Send now to {title} not sent"), format!("Send now to {title} not sent. {why}"), cx);
+        });
+        self.post(SEND_NOW.into(), body, window, cx, done);
+    }
+
+    /// Send now's key with the caret in the box: what is in it is sent, and the turn is cut off once Fleet has the words
+    /// behind it. An empty box cuts the turn off for the message already waiting, and does nothing where none waits.
+    fn send_and_cut(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
+        let before = self.composer.next_key;
+        self.send(window, cx);
+        if self.composer.next_key == before {
+            if self.queued_behind(&id, cx) {
+                self.send_now(window, cx);
+            }
+            return;
+        }
+        if self.fleet.is_none() {
+            self.send_now(window, cx);
+        } else {
+            self.composer.cut_after = Some(self.composer.next_key);
+        }
     }
 
     /// Fleet did not take the words: they stay in the thread marked Not sent, with a Retry, and its
@@ -964,24 +995,23 @@ impl JobView {
     }
 
     /// He is told in a toast, as Electron's `askToTell`; the box takes nothing back.
-    fn tell_not_sent(&self, id: &SharedString, why: SharedString, cx: &mut Context<Self>) {
+    fn tell_not_sent(&mut self, id: &SharedString, why: SharedString, cx: &mut Context<Self>) {
         let title = self.title_of(id, cx).unwrap_or_else(|| "the Job".into());
-        let sentence = format!("Message to {title} not sent. {why}");
-        cx.defer(move |cx| crate::toasts::tell(sentence, cx));
+        match self.refused.take() {
+            Some(refusal) => cx.defer(move |cx| crate::toasts::tell_refused(format!("Message to {title} not sent"), refusal, cx)),
+            None => {
+                let sentence = format!("Message to {title} not sent. {why}");
+                cx.defer(move |cx| crate::toasts::tell(sentence, cx));
+            }
+        }
     }
 
     /// Retry: the same message again, as it first went (`outgoing.ts` `retry`).
     pub(super) fn retry(&mut self, id: &SharedString, key: u64, window: &mut Window, cx: &mut Context<Self>) {
-        let talk = self.said_to_operator(key).filter(|_| self.is_beside(id));
         let Some(page) = self.pages.get_mut(id) else { return };
         let Some(at) = page.pending.iter().position(|one| one.key == key && one.failed) else { return };
         page.refused = None;
-        if let Some(talk) = talk {
-            if let Some(one) = self.pages.get_mut(id).and_then(|page| page.pending.get_mut(at)) {
-                one.failed = false;
-            }
-            self.say_to_operator(key, talk, window, cx);
-        } else if self.fleet.is_none() {
+        if self.fleet.is_none() {
             let one = page.pending.remove(at);
             self.mock_sent(id, key, one.text, Vec::new(), one.tags, Vec::new(), None);
         } else {
@@ -997,6 +1027,9 @@ impl JobView {
 
     pub(super) fn on_act(&mut self, act: &crate::keymap::Act, window: &mut Window, cx: &mut Context<Self>) {
         if self.review_act(act, window, cx) {
+            return;
+        }
+        if self.margin_act(act, window, cx) {
             return;
         }
         if act.is("needs_you") {
@@ -1018,6 +1051,10 @@ impl JobView {
             self.open_tools(window, cx);
             return;
         }
+        if (act.is("thread_find_next") || act.is("thread_find_previous")) && self.files_searching(window, cx) {
+            self.files_search_step(if act.is("thread_find_next") { 1 } else { -1 }, cx);
+            return;
+        }
         if (act.is("thread_find_next") || act.is("thread_find_previous")) && self.finding() {
             self.find_step(if act.is("thread_find_next") { 1 } else { -1 }, cx);
             return;
@@ -1030,12 +1067,11 @@ impl JobView {
         let thread_key = [keys::Which::Yes, keys::Which::Change, keys::Which::SendBack, keys::Which::No].into_iter().find(|which| act.is(which.act()));
         if let Some(which) = thread_key {
             self.thread_key(which, window, cx);
-        } else if act.is("send_message") && in_box && self.beside_in() && self.beside_empty(cx) {
-            // ⌘Enter in the Operator's empty box is its page's: Show, where a new card waits in the strip.
-            cx.propagate();
         } else if act.is("send_message") && in_box {
             // ⌘Enter sends from the box too.
             self.send(window, cx);
+        } else if act.is("send_now") && in_box {
+            self.send_and_cut(window, cx);
         } else if act.is("handoff_retry") && self.handoff_band_focused(window, cx) {
             self.retry_handoff(window, cx);
         } else if act.is("handoff_dispatch") && self.handoff_band_focused(window, cx) {
@@ -1080,9 +1116,6 @@ impl JobView {
         } else if key == "escape" && self.reporting.is_some() {
             // Esc puts the report away, as the dialog's Cancel does.
             self.close_report(window, cx);
-            cx.stop_propagation();
-        } else if key == "escape" && self.beside_in() && self.beside_leaves(window, cx) {
-            // Nothing over the Operator's box to put away: Esc gives the keys back to its page.
             cx.stop_propagation();
         } else if key == "escape" {
             // Nothing over the box to put away: Esc gives the keys back to the list.
@@ -1184,9 +1217,17 @@ impl JobView {
         (mode, model, effort)
     }
 
+    /// The agent CLI the next turn runs on: what was just picked, else the record's. `None` is the machine's own.
+    pub(super) fn harness_of(&self, id: &str, cx: &App) -> Option<String> {
+        let held = self.composer.boxes.get(id).and_then(|one| one.harness.clone());
+        held.or_else(|| self.record(id, cx).and_then(|job| job.hosted.as_ref()).and_then(|hosted| hosted.harness.clone()))
+    }
+
     pub(super) fn ask_tune(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         let (mode, model, effort) = self.tuning(&id, cx);
-        let body = ipc::encode(&TuneSession { session_id: Self::session_id(&id), model, effort, mode });
+        // A tune names the harness it keeps: an absent one moves the Job back to the machine's own.
+        let harness = self.harness_of(&id, cx);
+        let body = ipc::encode(&TuneSession { harness, session_id: Self::session_id(&id), model, effort, mode });
         let job = id.clone();
         let done: Done = Box::new(move |this, answer, _, cx| {
             match answer {
@@ -1197,7 +1238,7 @@ impl JobView {
                             cx.background_executor().timer(Duration::from_millis(2500)).await;
                             let _ = this.update(cx, |this, cx| {
                                 if let Some(one) = this.composer.boxes.get_mut(&job) {
-                                    (one.mode, one.model, one.effort) = (None, None, None);
+                                    (one.mode, one.model, one.effort, one.harness) = (None, None, None, None);
                                 }
                                 cx.notify();
                             });
@@ -1207,7 +1248,7 @@ impl JobView {
                 }
                 Err(why) => {
                     if let Some(one) = this.composer.boxes.get_mut(&job) {
-                        (one.mode, one.model, one.effort) = (None, None, None);
+                        (one.mode, one.model, one.effort, one.harness) = (None, None, None, None);
                     }
                     if let Some(page) = this.pages.get_mut(&job) {
                         page.refused = Some(why.into());
@@ -1234,7 +1275,6 @@ impl JobView {
         let back = window.focused(cx);
         let menu = cx.new(|cx| Dropdown::new("Permission mode", entries, at, Anchor::BottomLeft, from_keys, cx));
         let picked = cx.subscribe_in(&menu, window, move |this, _, picked: &Picked, window, cx| {
-            this.beside_leave();
             let Picked::Entry { id: pick, .. } = picked;
             let mode = match *pick {
                 "ask" => SessionMode::Ask,
@@ -1268,24 +1308,36 @@ impl JobView {
         let (_, model, effort) = self.tuning(&id, cx);
         let models = self.composer.catalog.models.as_ref();
         let (offered, default) = (models.map(|models| models.offered.clone()), models.map(|models| models.session.clone()).unwrap_or_default());
+        let runs_on = models.map(|models| models.runs_on.clone()).unwrap_or_default();
+        let harness = self.harness_of(&id, cx);
         let back = window.focused(cx);
-        let picker = cx.new(|cx| TunePicker::new(offered, default, model, effort, at, cx));
-        let side = self.beside_in();
+        let picker = cx.new(|cx| TunePicker::new(offered, default, model, effort, at, cx).with_harnesses(runs_on, harness));
         let tuned = cx.subscribe_in(&picker, window, move |this, _, tuned: &Tuned, window, cx| {
-            this.as_side(side, |this| {
-                if let Some(job) = this.shown.clone() {
-                    let one = this.composer.box_of(&job);
-                    one.model = Some(tuned.model.clone());
-                    one.effort = Some(tuned.effort.clone());
-                    if side {
-                        this.tune_operator(job, window, cx);
-                    } else {
-                        this.ask_tune(job, window, cx);
-                    }
-                }
-            });
+            if let Some(job) = this.shown.clone() {
+                let one = this.composer.box_of(&job);
+                one.model = Some(tuned.model.clone());
+                one.effort = Some(tuned.effort.clone());
+                one.harness = tuned.harness.clone();
+                this.ask_tune(job, window, cx);
+            }
         });
-        self.open_popup(picker, back, vec![tuned], window, cx);
+        let install = cx.subscribe_in(&picker, window, |this, _, asked: &InstallAsked, window, cx| this.open_harness_setup(asked.harness.clone(), window, cx));
+        self.open_popup(picker, back, vec![tuned, install], window, cx);
+    }
+
+    /// The install and sign-in sheet for a harness this Mac has not installed, in place of the menu it was asked from.
+    pub(super) fn open_harness_setup(&mut self, harness: String, window: &mut Window, cx: &mut Context<Self>) {
+        let back = Some(self.composer.input.read(cx).focus_handle(cx));
+        let fleet = self.fleet.clone();
+        let sheet = cx.new(|cx| crate::harness_setup::HarnessSetupSheet::new(harness, fleet, window, cx));
+        // Set up on mock data: the menu finds the harness installed when it opens again.
+        let done = cx.subscribe_in(&sheet, window, |this, _, done: &crate::harness_setup::SetUp, _, cx| {
+            if let Some(one) = this.composer.catalog.models.as_mut().and_then(|models| models.runs_on.iter_mut().find(|one| one.name == done.harness)) {
+                one.installed = true;
+            }
+            cx.notify();
+        });
+        self.open_popup(sheet, back, vec![done], window, cx);
     }
 
     /// Show a menu or picker over the box, give it the keys, and give them back where they were when it shuts.
@@ -1297,13 +1349,10 @@ impl JobView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let side = self.beside_in();
         let dismissed = cx.subscribe_in(&view, window, move |this, _, _: &DismissEvent, window, cx| {
-            this.as_side(side, |this| {
-                this.composer.popup = None;
-                let box_keys = this.composer.input.read(cx).focus_handle(cx);
-                window.focus(back.as_ref().unwrap_or(&box_keys), cx);
-            });
+            this.composer.popup = None;
+            let box_keys = this.composer.input.read(cx).focus_handle(cx);
+            window.focus(back.as_ref().unwrap_or(&box_keys), cx);
             cx.notify();
         });
         subs.push(dismissed);
@@ -1317,7 +1366,9 @@ impl JobView {
         let (_, model, effort) = self.tuning(id, cx);
         let models = self.composer.catalog.models.as_ref();
         let default = models.map(|models| models.session.as_str()).unwrap_or_default();
-        trigger_name(models.map(|models| models.offered.as_slice()), default, model.as_deref(), effort.as_deref()).1.into()
+        let runs_on = models.map_or(&[][..], |models| models.runs_on.as_slice());
+        let harness = self.harness_of(id, cx);
+        agent_trigger(runs_on, harness.as_deref(), (models.map(|models| models.offered.as_slice()), default), model.as_deref(), effort.as_deref()).1.into()
     }
 
     // ---- drawing -------------------------------------------------------------------------
@@ -1364,6 +1415,51 @@ impl JobView {
                 .when_some(off, |button, why| button.tooltip(tip(why))),
             Role::Button,
             said,
+        )
+        .into_any_element()
+    }
+
+    /// Send now, beside Send while a message of his waits behind the turn: a quiet button with the fast-forward glyph, its
+    /// sentence and key in the tooltip. In a narrow box the glyph stands for the words.
+    pub(super) fn send_now_button(&self, narrow: bool, cx: &Context<Self>) -> gpui::AnyElement {
+        let look = cx.look();
+        let off = self.off_shown_to(SEND_NOW, cx);
+        let ring = look.edge(token::FOCUS_RING).map_or(look.color(token::ACCENT), |(_, colour)| colour);
+        let tooltip: SharedString = match &off {
+            Some(why) => why.clone(),
+            None => format!("Cut the turn off so your message goes next ({})", crate::keymap::shown("send_now")).into(),
+        };
+        labelled(
+            div()
+                .id("send-now")
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_2))
+                .h(look.length(token::H_CONTROL_LG))
+                .px(look.length(if narrow { token::SPACE_2 } else { token::SPACE_3 }))
+                .rounded(look.length(token::RADIUS_LG))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_STRONG))
+                .bg(look.color(token::BG_SUNKEN))
+                .text_size(look.length(token::TEXT_SM))
+                .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                .when(off.is_some(), |button| button.text_color(look.color(token::FG_SUBTLE)).cursor_default())
+                .when(off.is_none(), |button| {
+                    button
+                        .text_color(look.color(token::FG_DEFAULT))
+                        .cursor_pointer()
+                        .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                        .focusable()
+                        .tab_stop(true)
+                        .focus_visible(move |style| style.border_color(ring))
+                        .on_click(cx.listener(|this, _, window, cx| this.send_now(window, cx)))
+                })
+                .child(svg().flex_none().path(icon_path("fast-forward")).size(look.length(token::SPACE_3)).text_color(look.color(token::FG_MUTED)))
+                .children((!narrow).then_some("Send now"))
+                .tooltip(tip(tooltip)),
+            Role::Button,
+            "Send now",
         )
         .into_any_element()
     }
@@ -1420,7 +1516,7 @@ impl JobView {
     }
 
     pub(super) fn render_tray(&self, id: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let files = self.box_files_key(&SharedString::from(id.to_string()));
+        let files = SharedString::from(id.to_string());
         if !self.composer.holds(&files) {
             return None;
         }
@@ -1438,7 +1534,7 @@ impl JobView {
         let look = cx.look();
         let refused = self.pages.get(id).and_then(|page| page.refused.clone());
         let kept_empty = self.composer.input.read(cx).value().trim().is_empty();
-        let holds = self.composer.holds(&self.box_files_key(id));
+        let holds = self.composer.holds(id);
         let nothing = kept_empty && !holds;
         let focused = self.composer.input.read(cx).focus_handle(cx).contains_focused(window, cx);
         let (mode, ..) = self.tuning(id, cx);
@@ -1460,8 +1556,11 @@ impl JobView {
         let models = self.composer.catalog.models.as_ref();
         let offered = models.map(|models| models.offered.as_slice());
         let default = models.map(|models| models.session.as_str()).unwrap_or_default();
-        let (shown, tune_said) = trigger_name(offered, default, model.as_deref(), effort.as_deref());
-        let (steps, lit) = effort_place(offered, default, model.as_deref(), effort.as_deref());
+        let runs_on = models.map_or(&[][..], |models| models.runs_on.as_slice());
+        let harness = self.harness_of(id, cx);
+        let (shown, tune_said) = agent_trigger(runs_on, harness.as_deref(), (offered, default), model.as_deref(), effort.as_deref());
+        let (offered, default) = models_of(runs_on, harness.as_deref(), (offered, default));
+        let (steps, lit) = effort_place(offered, &default, model.as_deref(), effort.as_deref());
         let meter = (steps > 0).then(|| effort_meter(look, steps, lit).into_any_element());
         let card = self.held_card(id, cx);
         // A held Job's Send reads Start, and works on an empty box where Fleet gave no first message.
@@ -1470,6 +1569,7 @@ impl JobView {
             None => (nothing, "Send"),
         };
         let off = self.off_here(id, cx);
+        let queued = self.queued_behind(id, cx);
         let send = self.send_button(nothing, said, window, cx);
         let attach = self.attach_button(look, cx);
         // The box, Needs you and the cards share one outer edge: the words' column and the bleed either side.
@@ -1494,7 +1594,7 @@ impl JobView {
             "Permission mode",
         );
         let tune_button = labelled(
-            self.bar_button(look, "tune", None, shown.into(), off.clone().unwrap_or_else(|| "The model and effort the next turn runs on".into()), meter, narrow, off.is_some())
+            self.bar_button(look, "tune", None, shown.into(), off.clone().unwrap_or_else(|| "The agent, model and effort the next turn runs on".into()), meter, narrow, off.is_some())
                 .when(off.is_none(), |button| button.on_click(cx.listener(|this, _, window, cx| this.open_tune(window, cx)))),
             Role::Button,
             tune_said,
@@ -1521,33 +1621,23 @@ impl JobView {
             .py(look.length(token::SPACE_2))
             .border_t(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_SUBTLE));
-        // The Operator's box has its model, files, Stop while it writes, and Send: it has no mode, sketch or side chat of a Job's.
-        let bar = if self.is_beside(id) {
-            bar.child(tune_button)
-                .child(attach)
-                .child(div().flex_none().ml_auto())
-                .children(self.working(id, cx).then(|| self.stop_button(look, cx)))
-                .child(send)
-        } else {
-            bar.child(mode_button)
-                .child(tune_button)
-                .child(self.tools_button(look, cx))
-                .child(attach)
-                .child(self.sketch_button(look, cx))
-                .child(self.side_chat_button(look, cx))
-                .children(self.render_live_pill(id, look.length(if narrow { token::SPACE_1 } else { token::SPACE_2 }), window, cx))
-                .child(div().id("context-figure").flex_none().ml_auto())
-                .child(self.render_talk(look, cx))
-                .child(send)
-        };
+        let bar = bar
+            .child(mode_button)
+            .child(tune_button)
+            .child(self.tools_button(look, cx))
+            .child(attach)
+            .child(self.sketch_button(look, cx))
+            .child(self.side_chat_button(look, cx))
+            .children(self.render_live_pill(id, look.length(if narrow { token::SPACE_1 } else { token::SPACE_2 }), window, cx))
+            .child(div().id("context-figure").flex_none().ml_auto())
+            .child(self.render_talk(look, cx))
+            .children(queued.then(|| self.send_now_button(narrow, cx)))
+            .child(send);
         let popup = self.composer.popup.as_ref().map(|popup| popup.view.clone());
+        let plan_line = self.plan_line(id, cx);
+        let (plan_alone, plan_beside) = if self.todos(id, cx).is_empty() { (plan_line, None) } else { (None, plan_line) };
         let needs = self.render_needs(id, window.viewport_size().height, cx);
         let risen = needs.is_some() && self.needs_up(id, cx);
-        // The Operator's box is outlined in the hue of the Operator his words go to, Bridge's own where Fleet decides whose.
-        let operator_edge = self.is_beside(id).then(|| {
-            let hue = self.beside.as_ref().and_then(|beside| beside.to.as_ref()).map_or_else(|| crate::operator::hue::Hue::own(look), |who| who.hue);
-            if focused { hue.ink } else { hue.edge }
-        });
         div()
             .flex_none()
             .flex()
@@ -1581,8 +1671,10 @@ impl JobView {
                     }))
                     .children(self.render_handoff_band(id, cx))
                     .children(lands_line(id, look, cx))
+                    // The plan's line stands alone over the box, or at the end of the To do strip's head while a To do is open.
+                    .children(plan_alone.map(|line| div().flex().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).child(line)))
                     // Over the box, never over the thread: he can read and type while a To do is open.
-                    .children(self.render_todo_strip(id, cx))
+                    .children(self.render_todo_strip(id, plan_beside, cx))
                     .child(labelled(
                         div()
                             .id("message-box")
@@ -1593,16 +1685,13 @@ impl JobView {
                             .flex_col()
                             .rounded(look.length(token::RADIUS_LG))
                             .border(look.length(token::BORDER_WIDTH))
-                            .border_color(match operator_edge {
-                                Some(edge) if needs.is_none() => edge,
-                                _ => look.color(if needs.is_some() {
-                                    token::STEP_WAITING
-                                } else if focused {
-                                    token::BORDER_DEFAULT
-                                } else {
-                                    token::BORDER_SUBTLE
-                                }),
-                            })
+                            .border_color(look.color(if needs.is_some() {
+                                token::STEP_WAITING
+                            } else if focused {
+                                token::BORDER_DEFAULT
+                            } else {
+                                token::BORDER_SUBTLE
+                            }))
                             // The band is the frame's top edge; a drawn one would cross the panel risen over it.
                             .when(needs.is_some(), |frame| frame.border_t(gpui::px(0.)))
                             .when(risen, |frame| frame.rounded_t(gpui::px(0.)))
@@ -1611,10 +1700,10 @@ impl JobView {
                             .children(needs)
                             .children(self.render_look_row(id, look, cx))
                             .children(self.render_answering(id, look, cx))
-                            .children(self.render_offer(look, cx))
-                            .children(self.about_chip(cx))
                             .children(self.render_quick(id, look, window, cx))
                             .children(self.render_tray(id, look, cx))
+                            // The @ list rises from just above the words, not from the frame's top, which the Needs you card can push far up.
+                            .children(self.render_offer(look, cx).map(|list| div().relative().w_full().h(gpui::px(0.)).child(list)))
                             .child(labelled(words, Role::TextInput, if self.answering_row(id, cx).is_some() { "Answer in words" } else { "Message" }))
                             .child(bar),
                         Role::Group,
@@ -1654,6 +1743,7 @@ fn lands_line(id: &str, look: &Look, cx: &App) -> Option<AnyElement> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::job_parts::drafts::read_drafts;
 
     #[test]
     fn a_pasted_pictures_tile_takes_the_pictures_shape_within_its_bounds() {

@@ -20,6 +20,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/pull_request_patches/:repository/:number",
     },
     Route {
+        operation: "get_pull_request_file_content",
+        method: "GET",
+        path: "/pull_request_file_contents/:repository/:number",
+    },
+    Route {
         operation: "get_pull_request_commit_patches",
         method: "GET",
         path: "/pull_request_commit_patches/:repository/:number/:commit",
@@ -58,6 +63,41 @@ pub(super) const ROUTES: &[Route] = &[
         operation: "get_review_runs",
         method: "GET",
         path: "/review_runs/:repository/:number",
+    },
+    Route {
+        operation: "stop_review_run",
+        method: "POST",
+        path: "/review_stops/:repository",
+    },
+    Route {
+        operation: "waive_check_finding",
+        method: "POST",
+        path: "/review_checks/waive",
+    },
+    Route {
+        operation: "send_back_check_finding",
+        method: "POST",
+        path: "/review_checks/send_back",
+    },
+    Route {
+        operation: "rule_on_dispute",
+        method: "POST",
+        path: "/review_checks/dispute",
+    },
+    Route {
+        operation: "release_check_cap",
+        method: "POST",
+        path: "/review_checks/release_cap",
+    },
+    Route {
+        operation: "run_asked_checks",
+        method: "POST",
+        path: "/review_checks/run_asked",
+    },
+    Route {
+        operation: "skip_asked_checks",
+        method: "POST",
+        path: "/review_checks/skip_asked",
     },
     Route {
         operation: "start_review_search",

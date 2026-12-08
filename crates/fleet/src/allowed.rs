@@ -5,7 +5,6 @@
 //! store, and Kit's in `crate::kit_allowlist` — which `get_repository_allowed_commands` and
 //! the two `remove_*_allowed_command` acts still read and edit.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::AllowedCommand;
 use ipc::WireError;
@@ -39,7 +38,7 @@ impl core::fmt::Display for NotPermitted {
     }
 }
 
-pub(crate) fn chains(arguments: &str) -> bool {
+pub fn chains(arguments: &str) -> bool {
     arguments.contains(['&', '|', ';', '<', '>', '`', '\n', '\r']) || arguments.contains("$(")
 }
 
@@ -99,16 +98,7 @@ fn looks_like_a_subcommand(word: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_' | '.'))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_repository_allowed_commands` — every rule a person always-allowed for this Manifest,
     /// oldest first. **Empty where the store will not read.**
     pub async fn repository_allowed(
@@ -146,7 +136,7 @@ where
     }
 
     /// [`NotPermitted`] as a 409 with no Job to name.
-    pub(crate) fn repository_allow_refusal(&self, why: NotPermitted) -> Refusal {
+    pub fn repository_allow_refusal(&self, why: NotPermitted) -> Refusal {
         Refusal::Unacceptable(WireError::raised(
             NOT_PERMITTED_IN_REPOSITORY,
             why.to_string(),

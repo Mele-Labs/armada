@@ -101,6 +101,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/stop",
     },
     Route {
+        operation: "send_now",
+        method: "POST",
+        path: "/sessions/send_now",
+    },
+    Route {
         operation: "retry_handoff",
         method: "POST",
         path: "/sessions/handoff/retry",
@@ -131,6 +136,16 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/snooze",
     },
     Route {
+        operation: "wait_on_job",
+        method: "POST",
+        path: "/sessions/wait_on",
+    },
+    Route {
+        operation: "clear_wait",
+        method: "POST",
+        path: "/sessions/clear_wait",
+    },
+    Route {
         operation: "prioritise_session",
         method: "POST",
         path: "/sessions/prioritise",
@@ -159,6 +174,56 @@ pub(super) const ROUTES: &[Route] = &[
         operation: "get_job_artifacts",
         method: "GET",
         path: "/sessions/artifacts",
+    },
+    Route {
+        operation: "get_artifact",
+        method: "GET",
+        path: "/sessions/artifact",
+    },
+    Route {
+        operation: "get_project_artifacts",
+        method: "GET",
+        path: "/sessions/project_artifacts",
+    },
+    Route {
+        operation: "get_project_asset",
+        method: "GET",
+        path: "/projects/artifacts/content/*asset",
+    },
+    Route {
+        operation: "search_project_artifacts",
+        method: "GET",
+        path: "/projects/artifacts/search",
+    },
+    Route {
+        operation: "share_project_file_set",
+        method: "POST",
+        path: "/projects/artifacts/share_file_set",
+    },
+    Route {
+        operation: "organise_project_artifact",
+        method: "POST",
+        path: "/projects/artifacts/organise",
+    },
+    Route {
+        operation: "get_project_artifact_tree",
+        method: "GET",
+        path: "/projects/artifacts/tree",
+    },
+    Route {
+        operation: "place_project_artifact",
+        method: "POST",
+        path: "/projects/artifacts/tree/place",
+    },
+    Route {
+        operation: "move_project_artifact",
+        method: "POST",
+        path: "/projects/artifacts/tree/move",
+    },
+    Route {
+        operation: "remove_project_artifact_placement",
+        method: "POST",
+        path: "/projects/artifacts/tree/remove",
     },
     Route {
         operation: "archive_artifact",
@@ -302,6 +367,16 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/waiting/order",
     },
     Route {
+        operation: "later_waiting",
+        method: "POST",
+        path: "/sessions/waiting/later",
+    },
+    Route {
+        operation: "join_talk",
+        method: "POST",
+        path: "/sessions/talk",
+    },
+    Route {
         operation: "order_for_you",
         method: "POST",
         path: "/sessions/for_you/order",
@@ -438,6 +513,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/started",
     },
     Route {
+        operation: "get_job_map",
+        method: "GET",
+        path: "/sessions/job_map",
+    },
+    Route {
         operation: "command_started_sessions",
         method: "POST",
         path: "/sessions/command_started",
@@ -446,6 +526,11 @@ pub(super) const ROUTES: &[Route] = &[
         operation: "change_waiting",
         method: "POST",
         path: "/sessions/change_waiting",
+    },
+    Route {
+        operation: "change_places",
+        method: "POST",
+        path: "/sessions/change_places",
     },
     Route {
         operation: "fork_this_session",

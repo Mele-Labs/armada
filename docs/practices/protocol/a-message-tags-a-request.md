@@ -17,5 +17,5 @@ New: `The person asked for a new request: build it, send it with `send_request`,
 An `id` with a slash that leaves either half empty adds no line; the person's words still say what they meant.
 
 The thread keeps the tag on his row.
-Classic and Pocket read the tag and draw no chip for it, so the row shows the words as typed.
+The Electron Bridge and Pocket read the tag and draw no chip for it, so the row shows the words as typed.
 **The event stream:** untouched.

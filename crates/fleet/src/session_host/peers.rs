@@ -8,7 +8,6 @@
 
 use std::collections::HashMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{SessionId, SessionRow, SessionVoice, ToolMessage};
 
 use super::address_of;
@@ -37,19 +36,10 @@ fn socket_pid(name: &str) -> Option<u32> {
     file.strip_suffix(".sock")?.parse().ok()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Name the Job on each row's other end: the peer of a `SendMessage` row and the voice of a message
     /// a terminal Job received. **A row whose name does not place a Job is left as it is.**
-    pub(crate) async fn peers_named(&self, rows: &mut [SessionRow]) {
+    pub async fn peers_named(&self, rows: &mut [SessionRow]) {
         let mut known: HashMap<String, Option<Peer>> = HashMap::new();
         for row in rows {
             let name = match row {

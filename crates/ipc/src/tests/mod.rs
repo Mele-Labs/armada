@@ -17,6 +17,7 @@ mod bug_reports;
 mod debug_report;
 mod features;
 mod handoffs;
+mod harness_choice;
 mod lifecycles;
 mod piece_saving;
 mod accounts;
@@ -35,15 +36,20 @@ mod commanding;
 mod document;
 /// A draft put to the person: the call, the row open and settled, and the item it waits as.
 mod drafts;
+mod for_links;
 /// The agent's door: a tool call becomes a request on the HTTP surface, and an
 /// answer too large to carry says so.
 mod door;
+/// A text answer over the door's cap, read in parts through the same tool.
+mod door_parts;
 mod job_cli;
 /// What the stream carries, under the names `operations/` declares.
 mod events;
 mod session_wire;
 /// A run item names the Mac its command is for.
 mod waiting_mac;
+/// An item carries the first mate's reading of it.
+mod first_mate_reading;
 mod message_edits;
 mod issue_reading;
 /// A refused body names its whole shape.
@@ -58,6 +64,7 @@ mod asides;
 mod pull_review_lists;
 mod pull_review_memory;
 mod review_runs;
+mod pr_checks;
 mod layout;
 mod key_bindings;
 mod kit_pieces;
@@ -116,6 +123,12 @@ mod bay_history;
 /// Walk notes: absent where empty, so a 23.17 peer sees nothing new.
 mod window_asks;
 mod part_questions;
+mod blocks;
+/// A plugin's card, read and put in its place by what the plugin answered.
+mod plugin_blocks;
+/// A draft's blocks and their Markdown, each read back as the other.
+mod block_markdown;
+mod item_notes;
 mod sketch;
 mod sketch_answers;
 mod document_answers;
@@ -134,12 +147,9 @@ mod workflow_versions;
 mod workflow_migrating;
 /// Where a workflow is kept: the words, and a project's object.
 mod workflow_scope;
-mod operator_scopes;
-mod operator_errors;
-mod operator_talk;
 mod values_merging;
-mod operator_picks;
 mod workflows_off;
 mod autopilot_boxes;
 mod review_calls;
 mod vitals;
+mod done_claims;

@@ -1,5 +1,6 @@
 //! The review tools a rule ran on the Job's pull request when it opened (`SessionRow::PrChecks`): one card a
-//! set. A line for each finding, and at its right what became of it: fixed in a commit, or for the person.
+//! set. A line for each finding, and at its right what became of it: fixed in a commit, or for the person. A blocking
+//! tool wears a Blocking chip, an open blocking finding a dot in the failed hue, and a disputed one the Job's reason.
 
 use std::time::Duration;
 
@@ -18,18 +19,31 @@ fn short(commit: &str) -> &str {
     commit.get(..7).unwrap_or(commit)
 }
 
+/// Whether a finding still holds the merge, where its tool is blocking: nobody fixed or waived it.
+fn holds(one: &PrCheckFinding) -> bool {
+    one.blocking && !matches!(one.mark, FindingMark::Fixed { .. } | FindingMark::Waived { .. })
+}
+
+/// The Blocking chip a blocking tool wears.
+fn blocking_chip(look: &Look) -> gpui::Div {
+    crate::card::press::chip("Blocking", look.color(token::STATUS_COMPLETED_FAILED), look.color(token::STATUS_COMPLETED_FAILED_BG), look)
+}
+
 /// What the chip at a finding's right says, and what its hover says.
 fn mark_said(mark: &FindingMark) -> (String, String) {
     match mark {
         FindingMark::Fixed { commit } => (format!("Fixed \u{b7} {}", short(commit)), format!("Fixed in {commit}")),
         FindingMark::ForOwner => ("For you".into(), "The Job left this one for you".into()),
         FindingMark::Unmarked => ("For you".into(), "The Job has not said what it did with this one".into()),
+        FindingMark::Disputed => ("Disputed".into(), "The Job disputes this one, and you rule on it".into()),
+        FindingMark::Waived { reason } => ("Waived".into(), format!("Waived: {reason}")),
+        FindingMark::SentBack => ("Sent back".into(), "Sent back to the Job".into()),
     }
 }
 
 impl JobView {
     /// The pull request `number` as the panel opens it: the one the Job holds, else one made from the number alone.
-    fn pull_numbered(&self, job: &str, number: u64, cx: &gpui::App) -> Pull {
+    pub(super) fn pull_numbered(&self, job: &str, number: u64, cx: &gpui::App) -> Pull {
         let held = self.record(job, cx).and_then(|record| record.attachments.iter().find_map(|one| pull_of(record, one, None).filter(|pull| pull.number == number)));
         held.unwrap_or_else(|| Pull {
             number,
@@ -77,16 +91,52 @@ impl JobView {
             .when(fixed, |chip| chip.font_family(mono(look)))
             .tooltip(tip(hover))
             .child(SharedString::from(said.clone()));
+        // The dot stands in its own column on every finding, so the words line up whether it holds the merge or not.
+        let dot = div()
+            .id(SharedString::from(format!("pr-check-holds:{}", one.id)))
+            .flex_none()
+            .flex()
+            .items_center()
+            .h(look.length(token::LEADING_SM))
+            .child(div().size(look.length(token::SPACE_2)).rounded_full().when(holds(one), |dot| dot.bg(look.color(token::STATUS_COMPLETED_FAILED))))
+            .when(holds(one), |dot| dot.tooltip(tip("Blocking: holds the merge while it is open")));
+        let disputed = (one.mark == FindingMark::Disputed).then(|| one.why.clone()).flatten().map(|why| {
+            div()
+                .w_full()
+                .mt(look.length(token::SPACE_1))
+                .px(look.length(token::SPACE_2))
+                .py(look.length(token::SPACE_1))
+                .rounded(look.length(token::RADIUS_SM))
+                .bg(look.color(token::BG_SUNKEN))
+                .text_size(look.length(token::TEXT_XS))
+                .line_height(look.length(token::LEADING_SM))
+                .text_color(look.color(token::FG_MUTED))
+                .child(SharedString::from(format!("Job disputes: {why}")))
+        });
+        let words = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(one.text.clone())))
+            .children(disputed);
+        let name = match (holds(one), &one.why) {
+            (true, Some(why)) if one.mark == FindingMark::Disputed => format!("{}, blocking, {said}: {why}", one.text),
+            (false, Some(why)) if one.mark == FindingMark::Disputed => format!("{}, {said}: {why}", one.text),
+            (true, _) => format!("{}, blocking, {said}", one.text),
+            (false, _) => format!("{}, {said}", one.text),
+        };
         labelled(
             div()
                 .id(SharedString::from(format!("pr-check-finding:{}", one.id)))
                 .flex()
                 .items_start()
-                .gap(look.length(token::SPACE_3))
-                .child(div().flex_1().min_w_0().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(one.text.clone())))
+                .gap(look.length(token::SPACE_2))
+                .child(dot)
+                .child(words)
                 .child(div().flex_none().w(look.length(token::SPACE_12) * 2.5).flex().justify_end().child(chip)),
             Role::ListItem,
-            format!("{}, {said}", one.text),
+            name,
         )
         .into_any_element()
     }
@@ -122,12 +172,14 @@ impl JobView {
             .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
             .text_color(look.color(if failed { token::RUN_FAILED } else { token::FG_MUTED }))
             .children(mark)
-            .child(SharedString::from(tool.name.clone()));
-        let name = match tool.state {
+            .child(SharedString::from(tool.name.clone()))
+            .when(tool.blocking, |head| head.child(div().id(SharedString::from(format!("pr-check-blocking:{id}:{}", tool.id))).child(blocking_chip(look)).tooltip(tip("An open finding of this tool holds the merge"))));
+        let state = match tool.state {
             PrCheckToolState::Running => format!("{}, running", tool.name),
             PrCheckToolState::Failed => format!("{}, failed", tool.name),
             PrCheckToolState::Done => tool.name.clone(),
         };
+        let name = if tool.blocking { format!("{state}, blocking") } else { state };
         labelled(
             div()
                 .id(SharedString::from(format!("pr-check-tool:{id}:{}", tool.id)))
@@ -198,5 +250,28 @@ impl JobView {
             said,
         )
         .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn finding(mark: FindingMark, blocking: bool) -> PrCheckFinding {
+        PrCheckFinding { id: "sql-safety-1".into(), text: "Date filter built by string concatenation".into(), place: None, mark, why: None, blocking }
+    }
+
+    #[test]
+    fn an_open_blocking_finding_holds_the_merge_and_a_fixed_or_waived_one_does_not() {
+        assert!(holds(&finding(FindingMark::Disputed, true)));
+        assert!(holds(&finding(FindingMark::SentBack, true)));
+        assert!(!holds(&finding(FindingMark::Fixed { commit: "e81b0d4".into() }, true)));
+        assert!(!holds(&finding(FindingMark::Waived { reason: "typed dates".into() }, true)));
+        assert!(!holds(&finding(FindingMark::Unmarked, false)));
+    }
+
+    #[test]
+    fn a_disputed_finding_is_said_as_disputed() {
+        assert_eq!(mark_said(&FindingMark::Disputed).0, "Disputed");
     }
 }

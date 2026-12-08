@@ -69,7 +69,7 @@ pub use workflow::{
 pub use piece::PieceSource;
 pub use project::{Folder, MalformedFolder, MalformedProject, MalformedStore, Member, Project, ProjectStore, StoreAddress, StoreTeam, WorkerName};
 pub use metric::{MetricCall, MetricCredential, MetricRecipe};
-pub use values::{AgentStarts, Board, BoardBlock, Layer, Look, ReviewMode, Reviews, ReviewsNamed, TrackerNamed, Values, WalkReview, DeliverySetting};
+pub use values::{AgentStarts, Board, FEWEST_JOBS_AT_ONCE, FEWEST_VERSIONS, MOST_JOBS_AT_ONCE, MOST_VERSIONS, SHIPPED_JOBS_AT_ONCE, SHIPPED_VERSIONS, BoardBlock, Layer, Look, Places, ReviewMode, Reviews, ReviewsNamed, TrackerNamed, Values, WalkReview, DeliverySetting};
 pub use kit::{
     a_drone_resolves, KitServer, ManifestReach, ReachesDrones, ServerAddress, ServerName,
 };
@@ -80,7 +80,7 @@ pub use lifecycle::{
     TrackerWords,
     LifecycleEnd, NotALifecycleEnd, Waits,
 };
-pub use retro::{Change, LandsIn, LessonState, Via, Whose};
+pub use retro::{Change, LandsIn, LessonReader, LessonState, Via, Whose};
 pub use test_map::{EdgeGrain, EdgeSource, TestMapEdge};
 pub use studio::{
     CaptureBounds, CaptureElement, CaptureFrame, CaptureServed, CaptureWindow,

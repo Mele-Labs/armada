@@ -18,7 +18,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::BranchInBuild;
 use ipc::BuildSource;
 use store::{AttachmentState, HolderKind, SessionState, Store};
@@ -86,7 +85,7 @@ fn kept_as(standing: &BranchInBuild) -> String {
 }
 
 /// The branches each live Session of `served` stands on, as the slot pool allows, by Session.
-pub(crate) fn branches_held(store: &Store, served: &Served) -> BTreeMap<String, BTreeSet<String>> {
+pub fn branches_held(store: &Store, served: &Served) -> BTreeMap<String, BTreeSet<String>> {
     let manifest = served.manifest().id().as_str();
     let live = |id: &str| store.session(id).ok().flatten().is_some_and(|one| one.state != SessionState::Ended);
     let mut held: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -102,18 +101,9 @@ pub(crate) fn branches_held(store: &Store, served: &Served) -> BTreeMap<String, 
     held
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The build on file, once an interval. Its own gate, beside the pull requests'.
-    pub(crate) async fn builds_told_when_due(self: &Arc<Self>) {
+    pub async fn builds_told_when_due(self: &Arc<Self>) {
         let now = self.now();
         {
             let mut sweep = self.sweeping().lock().await;
@@ -131,7 +121,7 @@ where
     /// Tell each live Session holding a branch a failed preview round named, once per failed commit.
     /// **Not held back by a restart under way**: a round can fail and the script go again while the status
     /// says running, and the Jobs should hear at once. Nothing here fails the turn.
-    pub(crate) async fn broken_builds_told(self: &Arc<Self>) {
+    pub async fn broken_builds_told(self: &Arc<Self>) {
         let support = crate::runtime::support_dir(&self.host().home);
         let broke = broke_in(&support);
         if broke.is_empty() {
@@ -157,11 +147,15 @@ where
             if self.store().lock().await.build_notice_kept(&key, session).unwrap_or(true) {
                 continue;
             }
-            let others = named.iter().filter(|(other, _)| other != &session).map(|(other, theirs)| {
-                let branches: Vec<&str> = theirs.iter().map(|(branch, ..)| branch.as_str()).collect();
-                format!("{} ({})", address_of(other), branches.join(", "))
-            });
-            let text = said_broke(round, mine, &others.collect::<Vec<_>>());
+            // Only a Job it may message is named, so the notice never asks it to write to a paused or unreachable one.
+            let mut others = Vec::new();
+            for (other, theirs) in named.iter().filter(|(other, _)| other != &session) {
+                if self.messageable(session, other).await {
+                    let branches: Vec<&str> = theirs.iter().map(|(branch, ..)| branch.as_str()).collect();
+                    others.push(format!("{} ({})", address_of(other), branches.join(", ")));
+                }
+            }
+            let text = said_broke(round, mine, &others);
             if !matches!(self.told_news_by_fleet(session, &text, ipc::Notice::BuildMoved).await, Ok(true)) {
                 continue;
             }
@@ -174,7 +168,7 @@ where
     /// was raised. **The build is the one this process came from**, as the runtime file names it
     /// (`runtime::kept_build_of`), and not whatever `builds/current` points at: a build kept and not yet swapped
     /// onto is not the one he runs. Fleet tells the Job as a dismissal does, so it does not raise the item again.
-    pub(crate) async fn build_asks_settled(self: &Arc<Self>) {
+    pub async fn build_asks_settled(self: &Arc<Self>) {
         let support = crate::runtime::support_dir(&self.host().home);
         let running = std::env::current_exe().ok().and_then(|exe| crate::runtime::kept_build_of(&exe, &support));
         self.build_asks_settled_on(running).await;
@@ -182,7 +176,7 @@ where
 
     /// [`Self::build_asks_settled`] for the build named: an item raised before it was made goes, one raised on or
     /// after stays. Nothing here fails the turn.
-    pub(crate) async fn build_asks_settled_on(self: &Arc<Self>, running: Option<String>) {
+    pub async fn build_asks_settled_on(self: &Arc<Self>, running: Option<String>) {
         let support = crate::runtime::support_dir(&self.host().home);
         let Some(running) = running.and_then(|name| crate::kept_builds::kept_named(&support.join(crate::kept_builds::BUILDS), &name)) else {
             return;
@@ -209,7 +203,7 @@ where
 
     /// Tell the sessions that care about the build on file, unless this process settled it
     /// already. **Nothing here fails the turn.**
-    pub(crate) async fn builds_told(self: &Arc<Self>) {
+    pub async fn builds_told(self: &Arc<Self>) {
         let support = crate::runtime::support_dir(&self.host().home);
         let (Ok(build), Some(commit)) = (source_in(&support), commit_in(&support)) else {
             return;
@@ -218,6 +212,8 @@ where
             return;
         }
         self.build_kept(&support, build, &commit).await;
+        let name = std::env::current_exe().ok().and_then(|exe| crate::runtime::kept_build_of(&exe, &support)).unwrap_or_else(|| commit.clone());
+        self.ideas_in_build(&commit, &name).await;
         if self.sweeping().lock().await.build_told.as_deref() == Some(commit.as_str()) {
             return;
         }
@@ -254,7 +250,7 @@ where
             if moved.is_empty() {
                 continue;
             }
-            let told = matches!(self.told_news_by_fleet(&session, &said(build, commit, &moved, why), ipc::Notice::BuildMoved).await, Ok(true));
+            let told = matches!(self.told_informing_by_fleet(&session, &said(build, commit, &moved, why), ipc::Notice::BuildMoved).await, Ok(true));
             if !told {
                 everyone = false;
                 continue;

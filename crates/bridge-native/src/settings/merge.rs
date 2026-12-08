@@ -111,6 +111,7 @@ fn key_name(key: &str) -> &'static str {
         "pr_mode" => Key::PrMode.title(),
         "auto_merge" => Key::AutoMerge.title(),
         "review_model" => Key::ReviewModel.title(),
+        "review_harness" => Key::ReviewHarness.title(),
         "look" => "Look",
         "tracker" => Key::Tracker.title(),
         "reviews" => "Reviews",
@@ -133,6 +134,7 @@ fn value_said(key: &str, set: &ValuesSet) -> String {
         "pr_mode" => set.pr_mode.as_ref().map(|mode| word_said(Key::PrMode, mode.as_wire())),
         "auto_merge" => set.auto_merge.as_deref().map(|word| word_said(Key::AutoMerge, word)),
         "review_model" => set.review_model.clone(),
+        "review_harness" => set.review_harness.clone(),
         "look" => set.look.as_ref().map(|look| {
             let parts: Vec<String> = [some(Key::Theme, &look.theme), some(Key::Layout, &look.layout), some(Key::Density, &look.density)].into_iter().flatten().collect();
             parts.join(", ")
@@ -702,6 +704,14 @@ mod tests {
             parent: None,
             issues: Vec::new(),
             pulls: Vec::new(),
+            stage: Default::default(),
+            proposed: None,
+            last_move: None,
+            links: Vec::new(),
+            test: None,
+            folded_into: Vec::new(),
+            page: false,
+            added_by: None,
         }
     }
 

@@ -6,7 +6,8 @@ Since 14 Nov 2026. One kept revision of a Job's page as one HTML answer a client
 **Additive only**: one operation, one route and one refusal code.
 No event kind, no body and no field on an existing type.
 `host_kit`, added on 19 Nov 2026, is an optional query field that is `false` where it is left out.
-Bridge's half is `classic-final:packages/protocol/src/job-artifacts.ts`, written by hand: the query and the messages both ways. Classic does not call it, and native and Pocket host the page later.
+Bridge's half is `classic-final:packages/protocol/src/job-artifacts.ts`, written by hand: the query and the messages both ways.
+The Electron Bridge does not call it, and native and Pocket host the page later.
 
 | Where | Side | Carries |
 | --- | --- | --- |
@@ -60,7 +61,7 @@ Why: on 15 Nov 2026 the owner's votes read as never cast once the Job revised ot
 Every `<` in it is written `<`, so no text in it closes its script.
 
 **The kit's script**, `crates/fleet/src/session_host/page_kit.js`, is the one script that runs without `host_kit`.
-It draws each `<armada-action>` as a labelled button and each `<armada-vote>` as a vote, draws the record, and reaches nothing but the two channels below.
+It draws each `<armada-action>` as a labelled button, each `<armada-vote>` as a vote and each `<armada-tick>` as a checkbox, draws the record, and reaches nothing but the two channels below.
 Its look, `page_kit.css` beside it, is the one the owner approved on 14 Nov 2026.
 The same file opens with the house style, a calm default for every page under its own CSS: `:where()` rules only, so the page's own style and `armada-kit.css` win.
 `docs/concepts/artifact.md`, *A page served sealed*.
@@ -73,9 +74,9 @@ Nothing in one is secret, and the page's origin is opaque.
 | Way | Channel | Reads it |
 | --- | --- | --- |
 | Page to host | `window.webkit.messageHandlers.armada.postMessage(message)`, where the host has that handler | Native: a page in a WKWebView is a top-level page with no parent frame, so `window.parent.postMessage` would only reach the page itself |
-| Page to host | Otherwise `window.parent.postMessage(message, "*")`, target origin `*` | Classic: the page sits in an iframe |
+| Page to host | Otherwise `window.parent.postMessage(message, "*")`, target origin `*` | The Electron Bridge: the page sits in an iframe |
 | Host to page | `window.armadaHost(message)`, called with the same object | Native, with `evaluateJavaScript` |
-| Host to page | A `message` event on the page's window, read only where `event.source` is `window.parent` | Classic's iframe |
+| Host to page | A `message` event on the page's window, read only where `event.source` is `window.parent` | The Electron Bridge's iframe |
 
 The page picks its way to the host once, at load, and both ways in run one handler.
 A message whose `armada` is not `1` is ignored by the page and refused by `ipc`.
@@ -89,9 +90,10 @@ They are not route bodies and have no operation file: the host's call to Fleet i
 | --- | --- | --- | --- |
 | Page to host | `press` | `artifact, revision, action, words?` | The host calls `press_page_action` with the Job's `session_id` and these fields |
 | Page to host | `vote` | `artifact, revision, vote, result`, `result` exactly a `VoteResult` | The host calls `cast_page_vote` with the Job's `session_id` and these fields |
+| Page to host | `tick` | `artifact, revision, tick, checked` | None to Fleet's press or vote routes: the host saves the page as his Edit (`save_artifact_edit`) with `checked` set or cleared on that tag, and sends the Job nothing |
 | Host to page | `pressed` | `press`, the `PagePress` Fleet answered | The row turns green with a 3px success edge and reads `Sent to the Job: <label>`, then `, started Job <8 characters>` or `, answered`. Its buttons stay |
 | Host to page | `voted` | `cast`, the `VoteCast` Fleet answered | The vote shows the result and reads `Sent to the Job` beside Send, or in its own status line where the page has Send picks |
-| Host to page | `refused` | `action?` or `vote?`, `code`, `message`, the refusal's | The row's line, or the vote's, shows `message`, and its button can be pressed again |
+| Host to page | `refused` | `action?`, `vote?` or `tick?`, `code`, `message`, the refusal's | The row's line, or the vote's, shows `message`, and its button can be pressed again. A tick's box goes back as it was, with `message` in its tooltip |
 
 A `message` act opens a words field under its row, sent with Send or ⌘↵, which is `words`.
 A `start` or `answer` act posts at once.

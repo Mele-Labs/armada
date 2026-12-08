@@ -3,6 +3,7 @@
 
 use ipc::CallKind;
 
+use super::shell::unquoted;
 use super::{reaches_outside, read_refused, truncating_redirect, Slot};
 
 /// The segments with each variable the line assigned put back where it is used. `$$` is a
@@ -247,6 +248,13 @@ pub(super) fn segment_only_reads(said: &str) -> bool {
     only_reads(&literal_text(said).replace("\\ ", "\u{0}"))
 }
 
+/// Whether a segment sends output into a file. **A `>` inside quotes is an argument**, such as
+/// grep's pattern `"From<Hsla> for Rgba"`, which asked as a write (armada-su3m).
+fn redirects(said: &str) -> bool {
+    let bare = unquoted(said);
+    truncating_redirect(&bare) || bare.contains(">>")
+}
+
 /// Whether a segment only reads: a program that reads, and no redirect into a file.
 fn only_reads(said: &str) -> bool {
     const READERS: &[&str] = &[
@@ -254,7 +262,7 @@ fn only_reads(said: &str) -> bool {
         "du", "tree", "realpath", "readlink", "diff", "cmp", "command", "which", "type", "jq",
         "strings", "cut", "nl", "shasum", "md5", "xxd", "od", "mdls", "cd", "pushd",
     ];
-    if truncating_redirect(said) || said.contains(">>") {
+    if redirects(said) {
         return false;
     }
     // `F=~/x` alone sets a name, which the segments after it are read with.
@@ -292,7 +300,7 @@ fn writes(said: &str) -> bool {
         "cp", "mv", "install", "ln", "tee", "touch", "rsync", "dd", "truncate", "ditto", "rm", "rmdir",
         "unlink", "shred", "mkdir", "chmod", "chown",
     ];
-    if truncating_redirect(said) || said.contains(">>") {
+    if redirects(said) {
         return true;
     }
     let Some((program, arguments)) = command_of(said) else {
@@ -385,10 +393,17 @@ pub(super) fn changes_only_held(program: &str, arguments: &[&str], slot: Option<
 /// the disks. Every other verb of these programs is as destructive as the program is.
 pub(super) fn queries(program: &str, arguments: &[&str]) -> bool {
     let verbs: &[&str] = match program {
-        "launchctl" => &[
-            "print", "list", "blame", "print-cache", "print-disabled", "help", "version",
-            "managerpid", "manageruid", "managername", "error",
-        ],
+        "launchctl" => {
+            // `limit` prints launchd's limits, of one resource where it is named; values after it set them.
+            let mut words = arguments.iter().filter(|word| !word.starts_with('-'));
+            if words.next() == Some(&"limit") {
+                return words.count() <= 1;
+            }
+            &[
+                "print", "list", "blame", "print-cache", "print-disabled", "help", "version",
+                "managerpid", "manageruid", "managername", "error", "getenv",
+            ]
+        }
         "diskutil" => &["list", "info", "activity"],
         "systemctl" => &[
             "status", "show", "cat", "list-units", "list-unit-files", "is-active", "is-enabled",

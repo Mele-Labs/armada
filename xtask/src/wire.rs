@@ -15,7 +15,7 @@
 //! One TypeScript file per Rust source file, in source order, and `index.ts` re-exporting all of them.
 //! `cargo xtask verify-wire --write` regenerates, and `verify-foundations` fails a stale copy.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -35,23 +35,30 @@ const SOURCE: &str = "crates/ipc/src";
 /// The wire types `apps/pocket/src` imports by name.
 pub const ROOTS: &[&str] = &[
     "AnswerDocument",
+    "AnswerFleetAsk",
     "AnswerItems",
     "AnswerPart",
+    "AnswerQuizRound",
     "AnswerReadyToTry",
     "AnswerSessionAsk",
     "AnswerSketch",
     "AnswerWaiting",
     "ApprovePlan",
     "AskJudge",
+    "JobMap",
     "ArtifactPart",
     "BeginSession",
+    "BlockDocument",
     "CallAnswer",
     "CastPageVote",
+    "ChangePlaces",
     "ChangeWaiting",
     "DeliveryChoice",
     "DismissJudgeNote",
+    "DiscussQuizQuestion",
     "DismissWaiting",
     "DoneWaiting",
+    "FleetAskAnswered",
     "HeldOpenBy",
     "HostToPage",
     "ItemsSettled",
@@ -72,6 +79,7 @@ pub const ROOTS: &[&str] = &[
     "PreviewOffers",
     "QuestionAnswer",
     "ReadyAnswer",
+    "RunningStopped",
     "SendJudgeNote",
     "SendPlanChanges",
     "SendSessionMessage",
@@ -81,6 +89,7 @@ pub const ROOTS: &[&str] = &[
     "StartCondition",
     "StartSessionRun",
     "StartWaitingNow",
+    "StopRunning",
     "ThreadReadyToTry",
     "ToReview",
     "TuneSession",
@@ -88,6 +97,22 @@ pub const ROOTS: &[&str] = &[
     "WaitingItem",
     "WaitingOption",
     "WaitingSource",
+    // A project's first mate, read and set from the phone: its contract, what it did, its errands, the reminders he
+    // asked for, the starts it holds, his notes, and an item put Later.
+    "BringsExamples",
+    "Errands",
+    "FirstMateActs",
+    "FirstMateContract",
+    "FirstMateNotes",
+    "FirstMateReminders",
+    "HeldStarts",
+    "LaterWaiting",
+    "SendSessionMessageBody",
+    "UndoFirstMateAct",
+    // A project's ideas on the phone: the project list the rows are read from, an idea's page, and a new idea.
+    "NewProjectTask",
+    "ProjectPage",
+    "Projects",
 ];
 
 /// Every generated file as `(path from the root, contents)`.
@@ -96,14 +121,16 @@ pub fn outputs(root: &Path) -> Result<Vec<(String, String)>, String> {
     walk(&root.join(SOURCE), &mut files).map_err(|e| format!("cannot read {SOURCE}: {e}"))?;
     files.sort();
     let mut items = Vec::new();
+    let mut uses = BTreeMap::new();
     for path in files {
         let rel = path.strip_prefix(root.join(SOURCE)).unwrap_or(&path).with_extension("");
         let rel = rel.to_string_lossy().replace('\\', "/");
         let text = fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
         let toks = lex::lex(&text).map_err(|why| format!("{rel}: {why}"))?;
         items.extend(parse::items(toks, &rel)?);
+        uses.insert(rel, used(&text));
     }
-    let reg = emit::Registry { items };
+    let reg = emit::Registry { items, uses };
     let closure = reg.closure(ROOTS)?;
     let mut out: Vec<(String, String)> = emit::render(&reg, &closure)?
         .into_iter()
@@ -117,6 +144,21 @@ pub fn outputs(root: &Path) -> Result<Vec<(String, String)>, String> {
     }
     out.push((format!("{DIR}/index.ts"), index));
     Ok(out)
+}
+
+/// A file's single-name `use crate::<module>::<Name>;` lines, as name to the module's file.
+fn used(text: &str) -> BTreeMap<String, String> {
+    let mut names = BTreeMap::new();
+    for line in text.lines() {
+        let Some(path) = line.trim().strip_prefix("use crate::").and_then(|rest| rest.strip_suffix(';')) else { continue };
+        if path.contains('{') {
+            continue;
+        }
+        if let Some((module, name)) = path.rsplit_once("::") {
+            names.insert(name.to_string(), module.replace("::", "/"));
+        }
+    }
+    names
 }
 
 /// Files in the wire directory that no type writes any more.

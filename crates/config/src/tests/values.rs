@@ -43,13 +43,17 @@ fn every_key_reads_and_writes_back() {
         pr_mode: Some(PrMode::Ready),
         auto_merge: Some(AutoMerge::ChecksPass),
         review_model: Some("big-model".into()),
-        look: Look { layout: Some("compact-deck".into()), theme: Some("paper".into()), density: Some("compact".into()), board: None, metrics: Vec::new() },
+        look: Look { layout: Some("compact-deck".into()), theme: Some("paper".into()), density: Some("compact".into()), board: None, places: None, metrics: Vec::new() },
         tracker: Some(TrackerNamed { provider: Some("tickets".into()), keys: [("site".to_string(), "acme".to_string())].into() }),
         reviews: ReviewsNamed { plans: Some(ReviewMode::ReviewAndApprove), pull_requests: Some(ReviewMode::Review), walks: Some(WalkReview::Review) },
         agent_starts: Some(AgentStarts::AskMe),
+        jobs_at_once: Some(3),
+        preview: Some(true),
+        versions: Some(4),
         delivery: Some(DeliverySetting::KeepLocal),
         workflows_off: vec!["bug".into(), "chore".into()],
         review_on_new_pr: vec!["security".into(), "style".into()],
+        review_harness: Some("another-agent".into()),
     };
     let project = parse_project(Path::new("shop.yml"), &project_with("")).expect("a Project").with_values(all.clone());
     let written = project_text(&project).expect("text");
@@ -148,13 +152,17 @@ fn saying(mode: PrMode, merge: AutoMerge, word: &str) -> Values {
         pr_mode: Some(mode),
         auto_merge: Some(merge),
         review_model: Some(format!("model-{word}")),
-        look: Look { layout: Some(format!("layout-{word}")), theme: Some(format!("theme-{word}")), density: Some("compact".into()), board: None, metrics: Vec::new() },
+        look: Look { layout: Some(format!("layout-{word}")), theme: Some(format!("theme-{word}")), density: Some("compact".into()), board: None, places: None, metrics: Vec::new() },
         tracker: None,
         reviews: ReviewsNamed::default(),
         agent_starts: None,
+        jobs_at_once: None,
+        preview: None,
+        versions: None,
         delivery: None,
         workflows_off: Vec::new(),
         review_on_new_pr: Vec::new(),
+        review_harness: None,
     }
 }
 
@@ -368,6 +376,96 @@ fn a_projects_review_on_new_pr_reads_and_kit_refuses_the_key() {
     assert!(refused("values:\n  review_on_new_pr: security\n").contains("values.review_on_new_pr"), "a list, not a word");
     let said = parse_kit_values(Path::new("values.yml"), "version: 1\nvalues:\n  review_on_new_pr: [security]\n").expect_err("refused").to_string();
     assert!(said.contains("values.review_on_new_pr"), "{said}");
+}
+
+#[test]
+fn jobs_at_once_reads_from_a_project_and_from_kit_and_the_nearest_wins_over_the_shipped_two() {
+    assert_eq!(values_of("values:\n  jobs_at_once: 4\n").jobs_at_once, Some(4));
+    assert_eq!(values_of("values:\n  pr_mode: draft\n").jobs_at_once, None, "a block that does not name it sets nothing");
+    let kit = parse_kit_values(Path::new("values.yml"), "version: 1\nvalues:\n  jobs_at_once: 3\n").expect("Kit sets it too");
+    assert_eq!(kit.jobs_at_once, Some(3));
+
+    let shipped = resolve(&layers(&[]));
+    assert_eq!((shipped.jobs_at_once.value, shipped.jobs_at_once.from), (Some(2), Layer::Default));
+    let project = Values { jobs_at_once: Some(5), ..Values::default() };
+    let both = resolve(&layers(&[(Layer::Kit, kit.clone()), (Layer::Project, project)]));
+    assert_eq!((both.jobs_at_once.value, both.jobs_at_once.from), (Some(5), Layer::Project));
+    let kit_only = resolve(&layers(&[(Layer::Kit, kit)]));
+    assert_eq!((kit_only.jobs_at_once.value, kit_only.jobs_at_once.from), (Some(3), Layer::Kit));
+}
+
+#[test]
+fn jobs_at_once_outside_one_to_eight_or_not_a_number_is_refused_with_its_key() {
+    for bad in ["0", "9", "-1", "many", "[2]"] {
+        let said = refused(&format!("values:\n  jobs_at_once: {bad}\n"));
+        assert!(said.contains("values.jobs_at_once"), "{bad}: {said}");
+    }
+}
+
+#[test]
+fn preview_and_versions_read_write_back_and_resolve_project_over_kit_over_the_shipped_word() {
+    let project = values_of("values:\n  preview: true\n  versions: 3\n");
+    assert_eq!((project.preview, project.versions), (Some(true), Some(3)));
+    let none = values_of("values:\n  pr_mode: draft\n");
+    assert_eq!((none.preview, none.versions), (None, None), "a block that does not name them sets nothing");
+    let kit = parse_kit_values(Path::new("values.yml"), "version: 1\nvalues:\n  preview: false\n  versions: 2\n").expect("Kit sets them too");
+    assert_eq!((kit.preview, kit.versions), (Some(false), Some(2)));
+
+    let written = project_text(&parse_project(Path::new("shop.yml"), &project_with("")).expect("a Project").with_values(project.clone())).expect("text");
+    assert_eq!(parse_project(Path::new("shop.yml"), &written).expect("what was written reads").values(), &project);
+    let kit_text = kit_values_text(&kit).expect("Kit's text");
+    assert_eq!(parse_kit_values(Path::new("values.yml"), &kit_text).expect("reads back"), kit);
+
+    let shipped = resolve(&layers(&[]));
+    assert_eq!((shipped.preview.value, shipped.preview.from), (Some(false), Layer::Default));
+    assert_eq!((shipped.versions.value, shipped.versions.from), (Some(1), Layer::Default));
+    let both = resolve(&layers(&[(Layer::Kit, kit.clone()), (Layer::Project, project)]));
+    assert_eq!((both.preview.value, both.preview.from), (Some(true), Layer::Project));
+    assert_eq!((both.versions.value, both.versions.from), (Some(3), Layer::Project));
+    let kit_only = resolve(&layers(&[(Layer::Kit, kit)]));
+    assert_eq!((kit_only.preview.value, kit_only.preview.from), (Some(false), Layer::Kit));
+    assert_eq!((kit_only.versions.value, kit_only.versions.from), (Some(2), Layer::Kit));
+}
+
+#[test]
+fn versions_outside_one_to_six_and_a_preview_that_is_not_true_or_false_are_refused_with_their_key() {
+    for bad in ["0", "7", "9", "-1", "many", "[2]"] {
+        let said = refused(&format!("values:\n  versions: {bad}\n"));
+        assert!(said.contains("values.versions"), "{bad}: {said}");
+    }
+    for bad in ["sometimes", "1", "[true]"] {
+        let said = refused(&format!("values:\n  preview: {bad}\n"));
+        assert!(said.contains("values.preview"), "{bad}: {said}");
+    }
+}
+
+#[test]
+fn a_projects_places_are_written_and_read_back_with_an_id_the_build_does_not_know_and_an_empty_order_is_kept() {
+    use core_model::Places;
+    let round = |places: Places| {
+        let values = Values { look: Look { places: Some(places), ..Look::default() }, ..Values::default() };
+        let project = parse_project(Path::new("shop.yml"), &project_with("")).expect("a Project").with_values(values);
+        let written = project_text(&project).expect("text");
+        parse_project(Path::new("shop.yml"), &written).expect("what was written reads").values().look.places.clone()
+    };
+    let places = Places { order: vec!["needs".into(), "jobs".into(), "later-place".into(), "walks".into()], first: Some("needs".into()) };
+    assert_eq!(round(places.clone()), Some(places), "every id as written, in order, and the first page");
+    let unfirst = Places { order: vec!["jobs".into()], first: None };
+    assert_eq!(round(unfirst.clone()), Some(unfirst), "no first page is none");
+    assert_eq!(round(Places::default()), Some(Places::default()), "a window with no place is kept, not none");
+
+    let read = values_of("values:\n  look:\n    places: { order: [needs, jobs, walks], first: needs }\n").look.places;
+    assert_eq!(read, Some(Places { order: vec!["needs".into(), "jobs".into(), "walks".into()], first: Some("needs".into()) }));
+    assert_eq!(values_of("values:\n  look:\n    places: { order: [] }\n").look.places, Some(Places::default()), "an empty list is not a refusal");
+    assert_eq!(values_of("values:\n  look:\n    density: roomy\n").look.places, None, "one that wrote none has none");
+}
+
+#[test]
+fn a_place_with_an_empty_id_or_a_key_the_window_has_no_word_for_is_refused_with_its_key() {
+    let said = refused("values:\n  look:\n    places: { order: [needs, ''], first: '' }\n");
+    assert!(said.contains("values.look.places.order[1]") && said.contains("values.look.places.first"), "{said}");
+    let said = refused("values:\n  look:\n    places: { order: [needs], hidden: [jobs] }\n");
+    assert!(said.contains("values.look.places.hidden"), "{said}");
 }
 
 #[test]

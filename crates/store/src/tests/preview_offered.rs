@@ -41,6 +41,20 @@ fn a_check_lands_only_on_the_tip_it_was_made_at_and_offers_list_oldest_first() {
 }
 
 #[test]
+fn an_offer_read_at_its_old_tip_goes_only_while_it_still_holds_that_tip() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    store.keep_preview_offered("s1", B, "t1", "one line", None, &[], "2026-11-13T09:00:00Z").expect("kept");
+    // The sweep read t1; the Job offered again at t2 before the sweep took t1 away.
+    store.keep_preview_offered("s1", B, "t2", "one line", None, &[], "2026-11-13T09:01:00Z").expect("re-offered");
+
+    assert!(!store.remove_preview_offered_at("s1", B, "t1").expect("reads"), "the re-offer at t2 is not the one read");
+    assert_eq!(store.preview_offered_of("s1", B).expect("reads").expect("still offered").tip, "t2");
+    assert!(store.remove_preview_offered_at("s1", B, "t2").expect("reads"));
+    assert!(store.preview_offered_of("s1", B).expect("reads").is_none());
+}
+
+#[test]
 fn only_the_newest_skipped_refresh_is_kept_and_it_survives_a_reopen() {
     let dir = TempDir::new();
     let mut store = open(&dir);
@@ -55,7 +69,7 @@ fn only_the_newest_skipped_refresh_is_kept_and_it_survives_a_reopen() {
 }
 
 fn step(say: &str, act: Option<&str>) -> KeptStep {
-    KeptStep { say: say.to_string(), act: act.map(str::to_string) }
+    KeptStep { say: say.to_string(), act: act.map(str::to_string), ..Default::default() }
 }
 
 #[test]
@@ -96,4 +110,26 @@ fn a_note_is_looked_at_for_its_tip_alone_with_its_latest_verdict_and_a_re_offer_
     store.keep_preview_offered("s1", B, "t2", "second", Some("two"), &[], "2026-11-13T11:00:00Z").expect("a new tip");
     assert_eq!(store.build_note_of(B, "t2").expect("reads").expect("a note").looked_at, None, "a new tip is a new note");
     assert!(store.build_note_of(B, "t1").expect("reads").expect("the old tip's note").looked_at.is_some());
+}
+
+#[test]
+fn a_step_keeps_the_one_thing_it_does_and_a_card_keeps_the_features_it_serves() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    let steps = [
+        KeptStep { say: "Seed the data".into(), run: Some("pnpm seed:declined".into()), ..Default::default() },
+        KeptStep { say: "Start the app".into(), server: Some("web".into()), ..Default::default() },
+        KeptStep { say: "Send the call".into(), request: Some("Orders / Create".into()), ..Default::default() },
+        KeptStep { say: "Look at the page".into(), open: Some("http://localhost:3000/orders".into()), ..Default::default() },
+        step("Press Projects", Some("open_projects")),
+    ];
+    store.keep_preview_offered("s1", B, "t1", "one line", Some("The orders page"), &steps, "2026-11-13T09:00:00Z").expect("kept");
+    let card = crate::KeptCard { features: vec!["orders".into(), "billing".into()], ..Default::default() };
+    assert!(store.keep_build_note_card(B, "t1", &card).expect("kept"));
+
+    let offer = store.preview_offered_of("s1", B).expect("reads").expect("an offer");
+    assert_eq!(offer.steps, steps, "the offer keeps each step's one thing");
+    let note = store.build_note_of(B, "t1").expect("reads").expect("a note");
+    assert_eq!(note.steps, steps, "and so does its note");
+    assert_eq!(note.card.features, ["orders", "billing"]);
 }

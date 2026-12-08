@@ -8,7 +8,8 @@
 use api::Refusal;
 use ipc::{
     BuildSource, NeedsYou, NeedsYouAct, NeedsYouDismiss as Dismiss, NeedsYouGlyph, NeedsYouGlyphKind as Kind, NeedsYouRow,
-    NeedsYouSection, NeedsYouSectionKind as Section, WaitingActKind, WaitingItem, WaitingSource, DOCUMENT_ITEM_PREFIX,
+    NeedsYouSection, NeedsYouSectionKind as Section, StartedAsk, StartedFrom, WaitingActKind, WaitingItem, WaitingSource,
+    DOCUMENT_ITEM_PREFIX,
 };
 
 use super::drafting::DRAFT_PREFIX;
@@ -60,11 +61,13 @@ const fn rule(place: Place, dismiss: Dismiss) -> Rule {
 /// | `done` | done | plain |
 /// | `slot_choice`, `delivery`, `task_done`, `held_child`, `gate`, `goal_met` | questions | none: Fleet refuses it |
 /// | `words_address`, `fleet_call`, `watch_not_ours`, `browser_ask` | questions | plain |
+/// | `quiz` | questions | none: Fleet refuses it; its round is answered by `answer_quiz_round` |
 /// | `preview_offer` | by act | skip; Fleet no longer raises it |
-/// | `rule_act`, `operator_suggestion` | questions | skip |
-/// | `operator_undone` | by act: a question | plain; nothing is told the agent |
+/// | `rule_act` | questions | skip |
 /// | `job_conflict`, `clash_order` | questions | none: Fleet refuses it |
 /// | `job_held` | questions | plain: the Job is told it was dismissed with no answer |
+/// | `fleet_ask` | questions | none: a choice puts it away; only ever To review's `fleet` |
+/// | `check_leftovers` | questions | none: Fleet refuses it; its card waives, sends back or rules |
 fn rule_of(source: WaitingSource) -> Rule {
     use Place::{ByAct, Done, Questions, Review, Walks};
     match source {
@@ -86,27 +89,31 @@ fn rule_of(source: WaitingSource) -> Rule {
         WaitingSource::Delivery => rule(Questions, Dismiss::None),
         WaitingSource::WordsAddress => rule(Questions, Dismiss::Plain),
         WaitingSource::FleetCall => rule(Questions, Dismiss::Plain),
+        WaitingSource::Quiz => rule(Questions, Dismiss::Plain),
         WaitingSource::TaskDone => rule(Questions, Dismiss::None),
         WaitingSource::WatchNotOurs => rule(Questions, Dismiss::Plain),
         WaitingSource::HeldChild => rule(Questions, Dismiss::None),
         WaitingSource::PreviewOffer => rule(ByAct, Dismiss::Skip),
         WaitingSource::RuleAct => rule(Questions, Dismiss::Skip),
-        WaitingSource::OperatorSuggestion => rule(Questions, Dismiss::Skip),
         WaitingSource::BrowserAsk => rule(Questions, Dismiss::Plain),
-        WaitingSource::OperatorUndone => rule(ByAct, Dismiss::Plain),
         WaitingSource::Gate => rule(Questions, Dismiss::None),
         WaitingSource::JobConflict => rule(Questions, Dismiss::None),
         WaitingSource::ClashOrder => rule(Questions, Dismiss::None),
         WaitingSource::JobHeld => rule(Questions, Dismiss::Plain),
         WaitingSource::ReadyToTry => rule(Review, Dismiss::Plain),
         WaitingSource::GoalMet => rule(Questions, Dismiss::None),
-        WaitingSource::SecretCommands => rule(Questions, Dismiss::Skip),
+        WaitingSource::SecretCommands | WaitingSource::UatCommand | WaitingSource::UatWrite => rule(Questions, Dismiss::Skip),
+        WaitingSource::AccountSignIn => rule(Questions, Dismiss::Skip),
+        WaitingSource::FleetAsk => rule(Questions, Dismiss::None),
+        WaitingSource::CheckLeftovers => rule(Questions, Dismiss::None),
+        WaitingSource::CheckAsk => rule(Questions, Dismiss::None),
+        WaitingSource::Component => rule(Review, Dismiss::Plain),
     }
 }
 
 /// Why `dismiss_waiting` refuses an item of `source`: it is answered, not dismissed. **The one place that
 /// says so**: `dismiss_waited` reads it, and the table above is held to it.
-pub(crate) fn refused_dismissal(source: WaitingSource) -> Option<&'static str> {
+pub fn refused_dismissal(source: WaitingSource) -> Option<&'static str> {
     match source {
         WaitingSource::Delivery => Some("how the work is delivered is answered, not dismissed"),
         WaitingSource::SlotChoice => Some("whether a job waits for a slot or has one added is answered, not dismissed"),
@@ -116,6 +123,8 @@ pub(crate) fn refused_dismissal(source: WaitingSource) -> Option<&'static str> {
         WaitingSource::Gate => Some("a gate is approved or its group skipped, not dismissed"),
         WaitingSource::JobConflict => Some("a conflict is answered by telling a Job to change or holding both, not dismissed"),
         WaitingSource::ClashOrder => Some("which Job lands first is answered by choosing one, not dismissed"),
+        WaitingSource::CheckLeftovers => Some("what the review tools left is waived or sent back on its card, not dismissed"),
+        WaitingSource::CheckAsk => Some("review checks waiting for the owner's OK are run or skipped on their ask, not dismissed"),
         _ => None,
     }
 }
@@ -146,9 +155,9 @@ fn restart_of(command: &str) -> Option<(&'static str, BuildSource, bool)> {
 }
 
 /// Whether words go as an answer besides the choices. Fleet refuses them on a slot call and a page's ask has
-/// no use for them, nor does what the Operator would do.
+/// no use for them.
 fn takes_words(source: WaitingSource) -> bool {
-    !matches!(source, WaitingSource::SlotChoice | WaitingSource::BrowserAsk | WaitingSource::OperatorSuggestion | WaitingSource::Handoff | WaitingSource::JobConflict | WaitingSource::ClashOrder | WaitingSource::JobHeld)
+    !matches!(source, WaitingSource::SlotChoice | WaitingSource::BrowserAsk | WaitingSource::Handoff | WaitingSource::JobConflict | WaitingSource::ClashOrder | WaitingSource::JobHeld | WaitingSource::FleetAsk | WaitingSource::CheckLeftovers | WaitingSource::CheckAsk)
 }
 
 /// What pressing the item does. **An agent's item that asks nothing and runs nothing is something he does**, so
@@ -165,10 +174,8 @@ fn act_of(item: &WaitingItem, job: &str) -> NeedsYouAct {
 /// Whether an agent's item is a thing for him to do: no choices, no answer asked, and no walk, command, restart
 /// or pull request to press. A procedure with its command is a command; one with none is for him to follow.
 fn is_to_do(item: &WaitingItem, act: &NeedsYouAct) -> bool {
-    let answers = item.act.as_ref().is_some_and(|act| act.kind == WaitingActKind::Answer);
     item.source == WaitingSource::Agent
-        && item.options.is_empty()
-        && !answers
+        && !ipc::asks_him(item)
         && !matches!(
             act,
             NeedsYouAct::Walk { .. }
@@ -217,6 +224,10 @@ fn pressed(item: &WaitingItem, job: &str) -> NeedsYouAct {
             None => NeedsYouAct::Run { command: act.target.clone() },
         },
         WaitingActKind::QueueStuck => NeedsYouAct::QueueStuck { root: act.target.clone() },
+        WaitingActKind::Component => {
+            let (project, name) = act.target.split_once('/').unwrap_or(("", &act.target));
+            NeedsYouAct::OpenComponent { project: project.to_string(), name: name.to_string() }
+        }
         WaitingActKind::Message if act.target != job => NeedsYouAct::OpenJob { id: act.target.clone() },
         WaitingActKind::Message => NeedsYouAct::Message,
     }
@@ -227,16 +238,16 @@ fn glyph(kind: Kind, said: &str) -> NeedsYouGlyph {
 }
 
 /// The mark a row carries and what its tooltip names it. A page he reads has its own; the rest are read as
-/// Bridge reads a row: the Operator's, a sentence read from a reply, a question, a linked Job, a reply, then
+/// Bridge reads a row: a sentence read from a reply, a question, a linked Job, a reply, then
 /// by what pressing does.
 fn glyph_of(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
     match item.source {
         WaitingSource::Plan => return glyph(Kind::Plan, "Plan"),
         WaitingSource::Sketch => return glyph(Kind::Sketch, "Sketch"),
+        WaitingSource::Component => return glyph(Kind::Sketch, "Component"),
         WaitingSource::Draft => return glyph(Kind::Draft, "Draft"),
         WaitingSource::Document => return glyph(Kind::Document, "Document"),
         WaitingSource::Done => return glyph(Kind::Done, "Done"),
-        WaitingSource::OperatorSuggestion => return glyph(Kind::Operator, "What the Operator would do"),
         WaitingSource::ReadyToTry => return glyph(Kind::Message, "Ready to try"),
         _ => {}
     }
@@ -292,11 +303,19 @@ const ORDER: [(Section, &str); 8] = [
 ];
 
 /// The Job's Needs you from its `waiting_for`. **Every item is one row of exactly one section.**
-pub(crate) fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
-    let rows: Vec<(Section, NeedsYouRow)> = items
-        .iter()
-        .map(|item| {
-            let act = act_of(item, job);
+pub fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
+    needs_you_joined(job, items, Vec::new())
+}
+
+/// The Job's Needs you with the asks of the Jobs below it, `started`, in the starter's queue after its own: each a row
+/// marked with the Job that asks it, read as that Job reads it.
+pub fn needs_you_joined(job: &str, items: &[WaitingItem], started: Vec<StartedAsk>) -> NeedsYou {
+    let own = items.iter().map(|item| (job, item, None));
+    let below = started.iter().map(|one| (one.from.session_id.as_str(), &one.item, Some(&one.from)));
+    let rows: Vec<(Section, NeedsYouRow)> = own
+        .chain(below)
+        .map(|(asks, item, from)| {
+            let act = act_of(item, asks);
             let row = NeedsYouRow {
                 id: item.id.clone(),
                 source: item.source,
@@ -305,6 +324,7 @@ pub(crate) fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
                 glyph: glyph_of(item, &act),
                 dismiss: dismissal_of(item, &act),
                 on: item.act.as_ref().and_then(|act| act.on.clone()),
+                from: from.cloned(),
                 act,
             };
             (section_of(item, &row.act), row)
@@ -322,7 +342,7 @@ pub(crate) fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
         rows.iter().filter(|(section, _)| listed(*section)).map(|(_, row)| glyph(row.glyph.kind, &row.text)).collect();
     if review_in_band {
         let mut pages: Vec<&NeedsYouRow> = rows.iter().filter(|(section, _)| *section == Section::ToReview).map(|(_, row)| row).collect();
-        pages.sort_by(|a, b| a.since.as_str().cmp(b.since.as_str()));
+        pages.sort_by(|a, b| (a.from.is_some(), a.since.as_str()).cmp(&(b.from.is_some(), b.since.as_str())));
         glyphs.extend(pages.into_iter().map(|row| row.glyph.clone()));
     }
     let fold = to_try || rows.iter().any(|(section, _)| listed(*section));
@@ -330,37 +350,86 @@ pub(crate) fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
         .iter()
         .filter_map(|(kind, label)| {
             let mut mine: Vec<NeedsYouRow> = rows.iter().filter(|(section, _)| section == kind).map(|(_, row)| row.clone()).collect();
+            // Oldest first, and a Job's own before those of the Jobs below it.
             if *kind == Section::ToReview {
-                mine.sort_by(|a, b| a.since.as_str().cmp(b.since.as_str()));
+                mine.sort_by(|a, b| (a.from.is_some(), a.since.as_str()).cmp(&(b.from.is_some(), b.since.as_str())));
             }
             (!mine.is_empty()).then(|| NeedsYouSection { kind: *kind, label: (*label).into(), rows: mine })
         })
         .collect();
-    NeedsYou { session_id: ipc::SessionId::carried(job), sections, fold, review_in_band, glyphs }
+    NeedsYou { session_id: ipc::SessionId::carried(job), sections, fold, review_in_band, glyphs, started }
 }
 
-impl<H, V, W> crate::daemon::Fleet<H, V, W>
-where
-    H: adapter_traits::AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: adapter_traits::Vcs + adapter_traits::Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: adapter_traits::WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+/// What of `asked`, one Job's open asks, joins the queue of the Job above it. Its done is the Job's own to end, not an
+/// ask, and its start card is left out where `held` already names the Job, as the press that opens it.
+fn joins(asked: &WaitingItem, job: &str, held: &[String]) -> bool {
+    match asked.source {
+        WaitingSource::Done => false,
+        WaitingSource::FirstMessage => !held.iter().any(|one| one == job),
+        _ => true,
+    }
+}
+
+/// The Jobs a `held_child` item of `items` names: each waits on its start card, which that item opens.
+fn held_named(items: &[WaitingItem]) -> impl Iterator<Item = String> + '_ {
+    items
+        .iter()
+        .filter(|one| one.source == WaitingSource::HeldChild)
+        .filter_map(|one| one.act.as_ref().map(|act| act.target.clone()))
+}
+
+/// The open asks of `below`, each Job's in its own order, as they join the queue whose own asks are `own`: placed after
+/// them, with Fleet's why.
+pub fn started_asks(own: &[WaitingItem], below: Vec<(StartedFrom, Vec<WaitingItem>)>) -> Vec<StartedAsk> {
+    let mut held: Vec<String> = held_named(own).collect();
+    for (_, items) in &below {
+        held.extend(held_named(items));
+    }
+    let after = own.iter().map(|one| one.order).max().unwrap_or(0);
+    let mut started = Vec::new();
+    for (from, items) in below {
+        for mut item in items.into_iter().filter(|one| joins(one, from.session_id.as_str(), &held)) {
+            item.why = super::needs_first::WHY_STARTED.to_string();
+            started.push(StartedAsk { from: from.clone(), item });
+        }
+    }
+    for (at, one) in started.iter_mut().enumerate() {
+        one.item.order = after.saturating_add(u32::try_from(at + 1).unwrap_or(u32::MAX));
+    }
+    started
+}
+
+impl crate::daemon::Fleet {
+    /// The open asks of every live Job below `id`, in the order `list_started_sessions` reads the tree, each with the Job
+    /// that asks it. **Nothing a Job holds for the one above it is here**: `with_parent` is not his.
+    async fn below_asking(&self, id: &str) -> Result<Vec<(StartedFrom, Vec<WaitingItem>)>, Refusal> {
+        let tree = self.started_tree(id).await?;
+        let store = self.store().lock().await;
+        let mut below = Vec::new();
+        for (child, _) in tree {
+            let Some(session) = store.session(&child).map_err(|why| self.ledger_fault(why))? else { continue };
+            if session.state != store::SessionState::Live {
+                continue;
+            }
+            let record = self.ledger_row(&store, &session)?;
+            let from = StartedFrom { session_id: record.id.clone(), title: record.title.clone().unwrap_or_else(|| child.clone()) };
+            below.push((from, record.waiting_for));
+        }
+        Ok(below)
+    }
+
     /// `get_needs_you`: the Job's `waiting_for` as the sections the band draws.
-    pub(crate) async fn needs_you_read(
+    pub async fn needs_you_read(
         &self,
         caller: Option<api::Caller>,
         named: Option<ipc::SessionId>,
     ) -> Result<NeedsYou, Refusal> {
         let id = self.waiting_session(caller, named.as_ref())?;
-        let own = {
+        let (own, live) = {
             let store = self.store().lock().await;
             match store.session(&id).map_err(|why| self.ledger_fault(why))? {
-                Some(session) => Some(self.ledger_row(&store, &session)?.waiting_for),
-                None => None,
+                Some(session) => (Some(self.ledger_row(&store, &session)?.waiting_for), session.state == store::SessionState::Live),
+                None => (None, false),
             }
         };
         // A Job his other Mac shares is read off the row held from it, as it last said it.
@@ -374,6 +443,8 @@ where
                 .map(|one| one.waiting_for)
                 .ok_or_else(|| self.hosted_refusal(super::waiting::SESSION_WAITING_UNNAMED, "a job Fleet knows"))?,
         };
-        Ok(needs_you_of(&id, &waiting))
+        // **What the Jobs below it ask joins its queue**, after its own, while it is live (the owner, 1 Dec 2026).
+        let started = if live { started_asks(&waiting, self.below_asking(&id).await?) } else { Vec::new() };
+        Ok(needs_you_joined(&id, &waiting, started))
     }
 }

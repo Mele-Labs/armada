@@ -7,7 +7,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{HostedSessions, Refusal, Sessions, StoredFile};
 use ipc::{
     AnswerSessionAsk, CloseSession, GateAnswer, HostedFacts, ManifestId,
@@ -24,20 +23,26 @@ use super::uploads::ATTACHMENT_REFUSED;
 use crate::daemon::Fleet;
 use crate::repositories::Served;
 
+internal! {
 mod ask_answered;
 mod batching;
 mod conditions;
+mod informing;
+mod limit_holding;
+mod pace_holding;
 mod living;
 mod sending;
 mod starting;
+mod switching;
 mod telling;
+}
 
-pub(crate) use batching::NoticeBatches;
-pub(crate) use starting::SideStart;
-pub(crate) use telling::Told;
+pub use batching::NoticeBatches;
+pub use starting::SideStart;
+pub use telling::Told;
 
 /// A session id that names nothing. A 422.
-pub(crate) const NO_SUCH_SESSION: &str = "fleet.no_such_session";
+pub const NO_SUCH_SESSION: &str = "fleet.no_such_session";
 /// A message or a tune to a session that was closed. A 409.
 const SESSION_CLOSED: &str = "fleet.session_closed";
 /// The ledger rows that say a session holds a slot in the pool.
@@ -45,13 +50,13 @@ pub(super) const SLOT_KINDS: [&str; 2] = ["slot", "branch"];
 /// A command that is not one slash command, or a session that is not a terminal one. A 422.
 pub(super) const SESSION_COMMAND_REFUSED: &str = "fleet.session_command_refused";
 /// A message with neither words nor a file. A 422.
-pub(crate) const MESSAGE_EMPTY: &str = "fleet.session_message_empty";
+pub const MESSAGE_EMPTY: &str = "fleet.session_message_empty";
 /// A reattached session the keeper called busy, and that then says nothing for
 /// this long, missed its turn's end: it goes to Idle.
 const REATTACH_QUIET: Duration = Duration::from_secs(120);
 
 /// The agent's process would not start. A 500.
-pub(crate) const SESSION_UNSTARTED: &str = "fleet.session_unstarted";
+pub const SESSION_UNSTARTED: &str = "fleet.session_unstarted";
 /// An answer naming no ask that is waiting. A 409.
 const SESSION_ASK_NOT_WAITING: &str = "fleet.session_ask_not_waiting";
 
@@ -63,10 +68,10 @@ const SESSION_ANSWER_NOT_A_FOLDER: &str = "fleet.session_answer_not_a_folder";
 const SESSION_ANSWER_NOT_ITS_KIND: &str = "fleet.session_answer_not_its_kind";
 /// How Fleet signs a word it sends a session: a named voice beside the sessions that write to
 /// one, so no new kind of row reaches Bridge.
-pub(crate) const FLEET_NAME: &str = "Fleet";
+pub const FLEET_NAME: &str = "Fleet";
 
 /// How a run ended, as a hosted thread keeps it in a `ran` row.
-pub(crate) struct RunEnd {
+pub struct RunEnd {
     pub command: String,
     /// `None` where the run was stopped or a signal ended it.
     pub code: Option<i32>,
@@ -97,18 +102,18 @@ impl Written {
 /// What Fleet marks a hosted session as at its start. **No `start_session` call can**: the mark is
 /// Fleet's to give.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Marked {
+pub enum Marked {
     Plain,
     /// A Mod Job, started by `start_mod_session`.
     Mod,
     /// A Mod Job where Armada's own repository is not served: it runs in the mods folder, with no
     /// Manifest, and so never leases a slot or cuts a branch.
     ModsFolder,
-    /// The Operator's own session: no repository, no slot and no Manifest, in a folder of its own.
+    /// A project's own session: no repository, no slot and no Manifest, in a folder of its own.
     Operator,
 }
 
-pub(crate) fn mode_text(mode: SessionMode) -> &'static str {
+pub fn mode_text(mode: SessionMode) -> &'static str {
     match mode {
         SessionMode::Ask => "ask",
         SessionMode::Auto => "auto",
@@ -117,7 +122,7 @@ pub(crate) fn mode_text(mode: SessionMode) -> &'static str {
     }
 }
 
-pub(crate) fn mode_of(text: &str) -> SessionMode {
+pub fn mode_of(text: &str) -> SessionMode {
     match text {
         "ask" => SessionMode::Ask,
         "accept_edits" => SessionMode::AcceptEdits,
@@ -151,23 +156,14 @@ fn subagent_read(thread: adapters::terminal_thread::Subagent, parent: Option<(St
     }
 }
 
-impl<H, V, W> HostedSessions for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl HostedSessions for Fleet {
     async fn start_session(&self, mut start: StartSession) -> Result<SessionRecord, Refusal> {
         // Read only through `start_session_reading`, which holds the Fleet a task needs.
         start.request = None;
         if let Some(from) = start.fork.take() {
             return self.start_forked(start, from).await;
         }
-        let start = self.start_in_its_only_project(start);
+        let start = self.start_in_its_only_project(start).await;
         self.started_hosted(start, Marked::Plain).await
     }
 
@@ -208,7 +204,7 @@ where
         sent: SendSessionMessage,
     ) -> Result<SessionRecord, Refusal> {
         let terminal = self.terminal_session(sent.session_id.as_str()).await?;
-        self.mod_message_sent(terminal, sent, None).await
+        self.mod_message_sent(terminal, sent, None, None).await
     }
 
     /// The route a client's message takes: the person writing to the Job is him in it.
@@ -219,7 +215,24 @@ where
     ) -> Result<SessionRecord, Refusal> {
         let terminal = self.terminal_session(sent.session_id.as_str()).await?;
         self.visit_kept(sent.session_id.as_str()).await;
-        self.mod_message_sent(terminal, sent, aim).await
+        self.mod_message_sent(terminal, sent, aim, None).await
+    }
+
+    /// The route a client's message takes with the item on his screen: one line naming it goes ahead of his words.
+    async fn send_session_message_on_screen(
+        self: Arc<Self>,
+        sent: SendSessionMessage,
+        aim: Option<ipc::ModAim>,
+        on_screen: Option<String>,
+    ) -> Result<SessionRecord, Refusal> {
+        let terminal = self.terminal_session(sent.session_id.as_str()).await?;
+        self.visit_kept(sent.session_id.as_str()).await;
+        let ahead = self.on_screen_line(sent.session_id.as_str(), on_screen.as_deref()).await;
+        let (lead, words) = (sent.session_id.as_str().to_string(), sent.text.clone());
+        let record = Arc::clone(&self).mod_message_sent(terminal, sent, aim, ahead).await?;
+        // His words to a lead reach its first mate too, so a clash with what he told it comes back to him.
+        self.lead_words_told(&lead, &words).await;
+        Ok(record)
     }
 
     async fn edit_session_message(self: Arc<Self>, edit: ipc::EditSessionMessage) -> Result<SessionRecord, Refusal> {
@@ -264,49 +277,13 @@ where
 
     async fn move_in_line(self: Arc<Self>, moved: ipc::MoveInLine) -> Result<SessionRecord, Refusal> {
         let place = match moved.place {
-            ipc::LinePlace::Ahead { session_id } => crate::operator::Place::Ahead(session_id.as_str().to_string()),
-            ipc::LinePlace::Behind { session_id } => crate::operator::Place::Behind(session_id.as_str().to_string()),
-            ipc::LinePlace::Last => crate::operator::Place::Last,
+            ipc::LinePlace::Ahead { session_id } => super::line_keeping::Place::Ahead(session_id.as_str().to_string()),
+            ipc::LinePlace::Behind { session_id } => super::line_keeping::Place::Behind(session_id.as_str().to_string()),
+            ipc::LinePlace::Last => super::line_keeping::Place::Last,
         };
         let id = moved.session_id.as_str();
         self.line_corrected(id, place).await?;
         self.published_hosted(id).await
-    }
-
-    async fn talk_to_operator(self: Arc<Self>, talk: ipc::operator_talk::TalkToOperator) -> Result<ipc::operator_talk::OperatorSaid, Refusal> {
-        self.operator_talked(talk).await
-    }
-
-    async fn operator_talk(self: Arc<Self>) -> Result<ipc::operator_talk::OperatorTalk, Refusal> {
-        self.operator_talk_wire().await
-    }
-
-    async fn operator_in_front(self: Arc<Self>) -> Result<ipc::operator_page::OperatorInFront, Refusal> {
-        Ok(ipc::operator_page::OperatorInFront { rewriting: self.operator_in_front_now().await })
-    }
-
-    async fn operator_page(self: Arc<Self>) -> Result<ipc::operator_page::OperatorPage, Refusal> {
-        self.operator_page_wire().await
-    }
-
-    async fn operator_answer(self: Arc<Self>, press: ipc::operator_page::OperatorAnswerPress) -> Result<ipc::operator_page::OperatorAnswered, Refusal> {
-        self.operator_answered(press).await
-    }
-
-    async fn operator_turn_order(self: Arc<Self>, order: ipc::operator_page::OperatorTurnOrder) -> Result<ipc::operator_page::OperatorPage, Refusal> {
-        self.operator_turn_ordered(order).await
-    }
-
-    async fn operator_later(self: Arc<Self>, later: ipc::operator_page::OperatorLater) -> Result<ipc::operator_page::OperatorPage, Refusal> {
-        self.operator_turn_later(later).await
-    }
-
-    async fn report_bridge_error(self: Arc<Self>, error: ipc::operator_errors::ReportBridgeError) -> Result<ipc::operator_errors::BridgeErrorTaken, Refusal> {
-        Ok(self.bridge_error_taken(error).await)
-    }
-
-    async fn confirm_operator_order(self: Arc<Self>, confirm: ipc::operator_talk::ConfirmOperatorOrder) -> Result<ipc::operator_talk::OperatorOrders, Refusal> {
-        self.operator_order_confirmed(confirm.form).await
     }
 
     async fn list_parked_ideas(self: Arc<Self>) -> Result<ipc::ParkedIdeas, Refusal> {
@@ -315,14 +292,6 @@ where
 
     async fn remove_parked_idea(self: Arc<Self>, remove: ipc::RemoveParkedIdea) -> Result<ipc::ParkedIdeas, Refusal> {
         self.parked_idea_removed(&remove.id).await
-    }
-
-    async fn operator_orders(self: Arc<Self>) -> Result<ipc::operator_talk::OperatorOrders, Refusal> {
-        Ok(self.operator_orders_wire().await)
-    }
-
-    async fn remove_operator_order(self: Arc<Self>, remove: ipc::operator_talk::RemoveOperatorOrder) -> Result<ipc::operator_talk::OperatorOrders, Refusal> {
-        self.operator_order_removed(remove.id).await
     }
 
     async fn dismiss_waiting(
@@ -345,6 +314,18 @@ where
         convert: ipc::ConvertDraftToDocument,
     ) -> Result<ipc::DraftDocument, Refusal> {
         self.draft_made_a_document(convert).await
+    }
+
+    async fn send_quiz_round(self: Arc<Self>, caller: Option<api::Caller>, send: ipc::SendQuizRound) -> Result<ipc::QuizRoundSent, Refusal> {
+        self.quiz_round_sent(caller, send).await
+    }
+
+    async fn answer_quiz_round(self: Arc<Self>, said: ipc::AnswerQuizRound) -> Result<SessionRecord, Refusal> {
+        self.quiz_round_answered(said).await
+    }
+
+    async fn discuss_quiz_question(self: Arc<Self>, said: ipc::DiscussQuizQuestion) -> Result<SessionRecord, Refusal> {
+        self.quiz_question_discussed(said).await
     }
 
     async fn reopen_waiting(
@@ -374,10 +355,12 @@ where
 
     async fn get_plan_usage(&self) -> Result<ipc::PlanUsage, Refusal> {
         let held = self.hosts().plan_usage();
-        if !held.windows.is_empty() {
-            return Ok(held);
+        if held.windows.is_empty() {
+            self.plan_usage_restored().await;
         }
-        Ok(self.plan_usage_restored().await)
+        // Judged now, since time passing moves it and a restored reading was kept without one.
+        self.pace_judged();
+        Ok(self.hosts().plan_usage())
     }
 
     async fn get_model_downshift(&self) -> Result<ipc::ModelDownshiftState, Refusal> {
@@ -417,6 +400,7 @@ where
         if session.state == store::SessionState::Ended {
             return Err(self.closed(&id));
         }
+        hosting.harness = self.harness_checked(tuned.harness)?;
         let model = tuned.model.filter(|model| !model.trim().is_empty());
         let effort = tuned.effort.filter(|effort| !effort.trim().is_empty());
         let (model_changed, effort_changed) = (hosting.model != model, hosting.effort != effort);
@@ -436,7 +420,7 @@ where
                 self.person_changed(&mut store, &id, ipc::ProposedField::Effort);
             }
         }
-        self.restarts_on_what_it_names(&id);
+        self.restarts_on_what_it_names(&id).await;
         self.published_hosted(&id).await
     }
 
@@ -506,6 +490,10 @@ where
         self.published_hosted(&id).await
     }
 
+    async fn send_now(&self, asked: ipc::SendNow) -> Result<SessionRecord, Refusal> {
+        self.sent_now(asked).await
+    }
+
     async fn view_session(&self, asked: ipc::ViewSession) -> Result<SessionRecord, Refusal> {
         self.session_viewed(asked).await
     }
@@ -519,11 +507,23 @@ where
     }
 
     async fn pause_session(&self, asked: ipc::PauseSession) -> Result<SessionRecord, Refusal> {
+        // The first mate's pause waits for the Job's turn to end, and is kept as its own.
+        if self.first_mate_asking().is_some() {
+            return self.first_mate_paused(asked).await;
+        }
         self.session_paused(asked).await
     }
 
     async fn snooze_session(self: Arc<Self>, asked: ipc::SnoozeSession) -> Result<SessionRecord, Refusal> {
         self.session_snoozed(asked).await
+    }
+
+    async fn wait_on_job(self: Arc<Self>, caller: Option<api::Caller>, asked: ipc::WaitOnJob) -> Result<SessionRecord, Refusal> {
+        self.job_wait_set(caller, asked).await
+    }
+
+    async fn clear_wait(self: Arc<Self>, caller: Option<api::Caller>, asked: ipc::ClearWait) -> Result<SessionRecord, Refusal> {
+        self.job_wait_cleared(caller, asked).await
     }
 
     async fn prioritise_session(&self, asked: ipc::PrioritiseSession) -> Result<SessionRecord, Refusal> {
@@ -554,7 +554,41 @@ where
         }
         // A failure here leaves the mocks as they were; `job_artifacts` says what is wrong with the Job.
         self.old_mocks_styled(id.as_str()).await.ok();
-        self.job_artifacts(id.as_str()).await
+        let mut artifacts = self.job_artifacts(id.as_str()).await?;
+        self.render_project_artifact_images(id.as_str(), &mut artifacts).await;
+        Ok(artifacts)
+    }
+
+    async fn get_artifact(&self, caller: Option<api::Caller>, asked: ipc::GetArtifact) -> Result<ipc::ArtifactRead, Refusal> {
+        self.artifact_read_across(caller, asked).await
+    }
+
+    async fn get_project_artifacts(&self, project: String) -> Result<Vec<ipc::ProjectArtifact>, Refusal> {
+        self.project_artifacts(&project).await
+    }
+
+    async fn search_project_artifacts(
+        &self, caller: Option<api::Caller>, query: ipc::SearchProjectArtifacts,
+    ) -> Result<Vec<ipc::ProjectArtifactHit>, Refusal> {
+        self.search_artifacts_in_project(caller, query).await
+    }
+
+    async fn get_project_asset(
+        &self, caller: Option<api::Caller>, asset: ipc::ProjectAssetPath,
+    ) -> Result<(String, Vec<u8>), Refusal> {
+        self.project_asset_bytes(caller, asset).await
+    }
+
+    async fn share_project_file_set(
+        &self, caller: Option<api::Caller>, share: ipc::ShareProjectFileSet,
+    ) -> Result<ipc::ProjectArtifactLink, Refusal> {
+        self.share_artifact_files(caller, share).await
+    }
+
+    async fn organise_project_artifact(
+        &self, caller: Option<api::Caller>, command: ipc::OrganiseProjectArtifact,
+    ) -> Result<ipc::ProjectArtifactTree, Refusal> {
+        self.organise_artifact_in_project(caller, command).await
     }
 
     async fn archive_artifact(
@@ -644,6 +678,10 @@ where
     }
 
     async fn resume_session(self: Arc<Self>, asked: ipc::ResumeSession) -> Result<SessionRecord, Refusal> {
+        // The first mate lifts only a pause it made.
+        if self.first_mate_asking().is_some() {
+            return self.first_mate_resumed(asked).await;
+        }
         self.session_resumed(asked).await
     }
 
@@ -696,6 +734,14 @@ where
 
     async fn order_waiting(self: Arc<Self>, order: ipc::OrderWaiting) -> Result<SessionRecord, Refusal> {
         self.waiting_ordered(order).await
+    }
+
+    async fn later_waiting(self: Arc<Self>, later: ipc::LaterWaiting) -> Result<SessionRecord, Refusal> {
+        self.waiting_put_off(later).await
+    }
+
+    async fn join_talk(self: Arc<Self>, join: ipc::JoinTalk) -> Result<SessionRecord, Refusal> {
+        self.talk_joined(join).await
     }
 
     async fn order_for_you(self: Arc<Self>, order: ipc::OrderForYou) -> Result<ipc::ForYou, Refusal> {
@@ -836,6 +882,23 @@ where
 
     async fn get_repository_file(&self, id: SessionId, path: String) -> Result<ipc::RepositoryFile, Refusal> {
         self.repository_file_served(id, path).await
+    }
+
+    async fn read_file(
+        &self,
+        manifest_id: Option<ipc::ManifestId>,
+        session_id: Option<SessionId>,
+        path: String,
+    ) -> Result<ipc::FileRead, Refusal> {
+        self.file_read(manifest_id, session_id, path).await
+    }
+
+    async fn save_file(self: Arc<Self>, save: ipc::SaveFile) -> Result<ipc::FileSaved, Refusal> {
+        self.file_saved(save).await
+    }
+
+    async fn start_job_with_edit(self: Arc<Self>, start: ipc::StartJobWithEdit) -> Result<ipc::JobWithEdit, Refusal> {
+        self.job_started_with_edit(start).await
     }
 
     async fn get_session_branch_patch(&self, id: SessionId) -> Result<ipc::SessionBranchPatch, Refusal> {

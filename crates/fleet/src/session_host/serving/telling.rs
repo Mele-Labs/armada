@@ -4,11 +4,12 @@ use super::*;
 
 /// What became of a notice Fleet was to send a Session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Told {
+pub enum Told {
     /// The Session was told, and a `call` rule raised it on the Job's Needs you list as well.
     Sent,
-    /// A Fleet rule said not to send it now: `quiet`, or `batch`, which sends it later. Nothing was
-    /// written to the thread, and the caller has nothing to ask again.
+    /// A Fleet rule said not to send it now: `quiet`, or `batch`, which sends it later. Or the Job is
+    /// out of usage, and it is held until the Job is back. Or the session is a project's first mate, which hears no
+    /// word for a Job. Nothing was written to the thread, and the caller has nothing to ask again.
     Withheld,
     /// Nobody to tell, or the person muted the notice. A caller asks again at its next reading.
     Unheard,
@@ -16,13 +17,13 @@ pub(crate) enum Told {
 
 impl Told {
     /// Handled, so the caller marks it done and does not ask again.
-    pub(crate) fn settled(self) -> bool {
+    pub fn settled(self) -> bool {
         self != Told::Unheard
     }
 
     /// The Session has the words now: a caller that waits on its answer, or keeps that it was told,
     /// does so on this alone.
-    pub(crate) fn sent(self) -> bool {
+    pub fn sent(self) -> bool {
         self == Told::Sent
     }
 }
@@ -34,25 +35,16 @@ enum Verdict {
     Tell,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) fn hosted_refusal(&self, code: &'static str, why: &str) -> Refusal {
+impl Fleet {
+    pub fn hosted_refusal(&self, code: &'static str, why: &str) -> Refusal {
         Refusal::Unacceptable(WireError::raised(code, why, self.run_id()))
     }
 
-    pub(crate) fn hosted_fault(&self, code: &'static str, why: &str) -> Refusal {
+    pub fn hosted_fault(&self, code: &'static str, why: &str) -> Refusal {
         Refusal::Fault(WireError::raised(code, why, self.run_id()))
     }
 
-    pub(crate) fn closed(&self, id: &str) -> Refusal {
+    pub fn closed(&self, id: &str) -> Refusal {
         Refusal::IllegalMove(WireError::raised(
             SESSION_CLOSED,
             format!("job {id} was closed, and a closed job takes nothing more"),
@@ -71,14 +63,14 @@ where
 
     /// The ledger's row for `id` where a person runs it in a terminal and Fleet
     /// hosts nothing of it.
-    pub(crate) async fn terminal_session(&self, id: &str) -> Result<Option<KeptSession>, Refusal> {
+    pub async fn terminal_session(&self, id: &str) -> Result<Option<KeptSession>, Refusal> {
         let store = self.store().lock().await;
         let found = store.session(id).map_err(|why| self.ledger_fault(why))?;
         let hosted = store.hosting(id).map_err(|why| self.ledger_fault(why))?;
         Ok(found.filter(|one| one.origin == "terminal" && hosted.is_none()))
     }
 
-    pub(crate) async fn session_and_hosting(
+    pub async fn session_and_hosting(
         &self,
         id: &str,
     ) -> Result<(KeptSession, KeptHosting), Refusal> {
@@ -98,7 +90,7 @@ where
 
     /// Where Setup's session runs, which has no Manifest and so no slot: the
     /// root it was started in. `None` for any other session.
-    pub(crate) async fn unset_up_directory(
+    pub async fn unset_up_directory(
         &self,
         id: &str,
         hosting: &KeptHosting,
@@ -112,7 +104,7 @@ where
 
     /// Where a session's process runs: the slot once it has leased one, the
     /// repository's root before.
-    pub(crate) fn directory_of(served: &Served, hosting: &KeptHosting) -> String {
+    pub fn directory_of(served: &Served, hosting: &KeptHosting) -> String {
         match hosting.lease_slot {
             Some(slot) => adapter_traits::slot_path(served.root(), slot),
             None => served.root().to_string(),
@@ -146,7 +138,7 @@ where
     /// **`Ok(true)` is settled**, which is told or something the person's Fleet rule says to do
     /// instead (see [`Told`]). **The thread's row carries `notice`,** which every caller names, so a
     /// notice with no kind cannot be written.
-    pub(crate) async fn told_by_fleet(
+    pub async fn told_by_fleet(
         self: &Arc<Self>,
         session: &str,
         text: &str,
@@ -157,7 +149,7 @@ where
 
     /// [`Self::told_by_fleet`] answering what happened, for a caller that does more than mark the
     /// notice done: one that waits for the agent's answer, or keeps that it was told.
-    pub(crate) async fn noticed_by_fleet(
+    pub async fn noticed_by_fleet(
         self: &Arc<Self>,
         session: &str,
         text: &str,
@@ -166,12 +158,32 @@ where
         self.noticed(session, text, false, notice).await
     }
 
-    /// **The one check for every word**, so no notice is sent past it: a Job waiting for a slot, the person's mute, then
+    /// [`Self::noticed_by_fleet`] for a word that asks the agent nothing of its work, such as what got in its way:
+    /// the turn it starts leaves `all_done` standing, as [`Self::told_news_by_fleet`]'s does.
+    pub async fn noticed_news_by_fleet(
+        self: &Arc<Self>,
+        session: &str,
+        text: &str,
+        notice: ipc::Notice,
+    ) -> Result<Told, Refusal> {
+        self.noticed(session, text, true, notice).await
+    }
+
+    /// **The one check for every word**, so no notice is sent past it: a project's first mate, a Job waiting for a slot, a word switched off for every Job, the person's mute, then
     /// the Fleet mods' rule (the Job's own, else the repository's, else everywhere's, of those whose
     /// pattern finds words in this notice) with the first of its conditions that holds, then the
-    /// notice as it has always been sent.
-    async fn noticed(self: &Arc<Self>, session: &str, text: &str, news: bool, notice: ipc::Notice) -> Result<Told, Refusal> {
+    /// notice as it has always been sent, or held while the Job is out of usage or the week is ahead of its pace.
+    pub(super) async fn noticed(self: &Arc<Self>, session: &str, text: &str, news: bool, notice: ipc::Notice) -> Result<Told, Refusal> {
+        self.noticed_as(session, text, news, false, notice).await
+    }
+
+    /// [`Self::noticed`], where `informs` says the word asks nothing of the Job, so an idle one is not woken for it: see [`Self::told_informing_by_fleet`].
+    pub(super) async fn noticed_as(self: &Arc<Self>, session: &str, text: &str, news: bool, informs: bool, notice: ipc::Notice) -> Result<Told, Refusal> {
         let sent = |told: bool| if told { Told::Sent } else { Told::Unheard };
+        // A project's first mate waits on its own events, so a word for a Job is settled unsent and never asked again.
+        if !notice.heard_by_a_first_mate() && self.is_a_first_mate(session).await {
+            return Ok(Told::Withheld);
+        }
         // A Job on a workflow that carries no code has no branch, slot or pull request, so a word
         // about one is not its to hear, and it is settled rather than asked again later.
         if notice.about_code_delivery() && self.job_carries_no_code(session).await {
@@ -181,11 +193,27 @@ where
         if self.hosts().slot_queue().waits(session) {
             return Ok(Told::Unheard);
         }
+        // A word switched off in Settings is held as a mute holds it, so switching it on resumes it.
+        if self.notice_switched_off(notice) {
+            return Ok(Told::Unheard);
+        }
         match self.verdict_on(session, text, notice).await {
             Verdict::Muted => Ok(Told::Unheard),
             Verdict::Does(ipc::Does::Quiet) => Ok(Told::Withheld),
             Verdict::Does(ipc::Does::Batch) => {
                 self.batch_held(session, text, news, notice);
+                Ok(Told::Withheld)
+            }
+            // After the rules, so a muted or quiet notice is not held to be told later.
+            Verdict::Does(ipc::Does::Call | ipc::Does::Tell) | Verdict::Tell
+                if self.limit_holds(session, notice).await =>
+            {
+                self.held_for_limit(session, text, news, notice).await;
+                Ok(Told::Withheld)
+            }
+            // While the week is ahead of its pace, Fleet's own word waits for the lowest Jobs.
+            Verdict::Does(ipc::Does::Call | ipc::Does::Tell) | Verdict::Tell if self.pace_holds(session, notice).await => {
+                self.held_for_pace(session, text, news, notice).await;
                 Ok(Told::Withheld)
             }
             Verdict::Does(ipc::Does::Call) => {
@@ -195,10 +223,16 @@ where
                 }
                 Ok(sent(told))
             }
+            Verdict::Does(ipc::Does::Tell) | Verdict::Tell if informs && self.informing_held(session, text, notice).await? => Ok(Told::Sent),
             Verdict::Does(ipc::Does::Tell) | Verdict::Tell => {
                 self.fleet_word(session, text, news, Some(Written::Noticed(notice))).await.map(sent)
             }
         }
+    }
+
+    /// Whether `session` is a project's first mate, as its hosting row says. A store that cannot say reads as a Job.
+    async fn is_a_first_mate(&self, session: &str) -> bool {
+        self.store().lock().await.hosting(session).ok().flatten().is_some_and(|hosting| hosting.operator)
     }
 
     /// What the person has said to do with `notice` for `session`. **A mute is not a rule**: it
@@ -224,7 +258,7 @@ where
 
     /// [`Self::told_by_fleet`] where a hosted thread keeps `row` in place of Fleet's message, so what the
     /// person did is drawn once, as itself.
-    pub(crate) async fn told_by_fleet_as(
+    pub async fn told_by_fleet_as(
         self: &Arc<Self>,
         session: &str,
         text: &str,
@@ -235,51 +269,79 @@ where
 
     /// Fleet's word to a Job the person has just resumed, kept from no mute or rule: it is the answer
     /// to his own press, and a Job that missed it would not carry on.
-    pub(crate) async fn told_of_a_resume(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
+    pub async fn told_of_a_resume(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
         self.fleet_word(session, text, false, None).await
     }
 
     /// Fleet's word to a Job a repair put right: carry on. Kept from no mute or rule, since Fleet
     /// started the repair itself and a Job that missed the word would stay where it stopped.
-    pub(crate) async fn told_of_a_repair(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
+    pub async fn told_of_a_repair(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
         self.fleet_word(session, text, false, None).await
     }
 
-    /// Fleet's word to the Operator of what the person just did on a card of his. Kept from no mute or rule,
-    /// since it answers his own press and the Operator can only act on it by being told.
-    pub(crate) async fn told_of_his_act(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
+    /// Fleet's word to a Job of what the person just did on something of his. Kept from no mute or rule,
+    /// since it answers his own press and the Job can only act on it by being told.
+    pub async fn told_of_his_act(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
+        self.fleet_word(session, text, false, None).await
+    }
+
+    /// Fleet's word to a Job that a Job it started has an item open for the person, which its agent may answer
+    /// or leave. Kept from no mute or rule, since it is the only way the parent learns of the ask. **Fleet's message
+    /// to the agent and no `linked` row**: the item stays on the child's own row, and the person is shown nothing of it
+    /// through the parent.
+    pub async fn told_of_a_linked_ask(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
+        self.fleet_word(session, text, false, None).await
+    }
+
+    /// Fleet's word to a project's first mate by the clock: a reminder it set, its retro, or that it is past its daily cap;
+    /// and a start a Job of its project asked for.
+    /// Kept from no mute or rule, since the first mate asked for the time or it is Fleet's own, and it can act on it only by
+    /// being told. `Ok(false)` for a first mate that is paused or ended.
+    pub async fn told_the_first_mate(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
+        self.fleet_word(session, text, false, None).await
+    }
+
+    /// Fleet's word to a Job whose start went to its project's first mate: what the first mate did with it, or that it
+    /// started by itself. News that asks nothing, kept from no mute or rule, since it is the only way the Job learns it.
+    pub async fn told_of_its_start(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
+        self.fleet_word(session, text, true, None).await
+    }
+
+    /// Fleet's word to a Job whose subagent or command the person asked stopped from its row. Kept
+    /// from no mute or rule, since it answers his own press, and sent mid-turn as any word is.
+    pub async fn told_to_stop_one(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
         self.fleet_word(session, text, false, None).await
     }
 
     /// Fleet's word to a Job whose draft the person turned into a Document. Kept from no mute or rule,
     /// since it answers his own press and the Job's next revision depends on it. **A paused Job's is kept
     /// for its Resume** and `Ok(false)` until then; an ended Job is told nothing.
-    pub(crate) async fn told_of_a_conversion(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
+    pub async fn told_of_a_conversion(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
         self.fleet_word_kept_for_resume(session, text).await
     }
 
     /// Fleet's word to a Job whose process the person restarted from its tools band: news that asks
     /// nothing, kept from no mute or rule since it answers his own press. `Ok(false)` for a paused Job.
-    pub(crate) async fn told_of_a_mend(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
+    pub async fn told_of_a_mend(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
         self.fleet_word(session, text, true, None).await
     }
 
     /// `/compact` to a Job waiting on the owner, as the harness's own command. News that asks nothing,
     /// kept from no mute or rule since the switch is the owner's. `Ok(false)` for a paused or ended Job.
-    pub(crate) async fn told_to_compact(self: &Arc<Self>, session: &str) -> Result<bool, Refusal> {
+    pub async fn told_to_compact(self: &Arc<Self>, session: &str) -> Result<bool, Refusal> {
         self.fleet_word(session, super::super::compacting::COMPACT, true, None).await
     }
 
     /// Fleet's word to a Job whose process it started again after the process ended in a turn.
     /// News that asks nothing. `Ok(false)` for a paused or ended Job.
-    pub(crate) async fn told_of_a_death(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
+    pub async fn told_of_a_death(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
         self.fleet_word(session, text, true, None).await
     }
 
     /// [`Self::told_by_fleet`] for a run that ended. **A hosted thread keeps a `ran` row** in place
     /// of Fleet's message, and the agent is sent the same words; a terminal Session's thread is
     /// not Fleet's to write, so it holds the words as it holds any other.
-    pub(crate) async fn told_of_a_run(
+    pub async fn told_of_a_run(
         self: &Arc<Self>,
         session: &str,
         text: &str,
@@ -291,7 +353,7 @@ where
     /// [`Self::told_by_fleet`] for news that asks the agent for nothing: a pull request merged, a
     /// build moved. **The turn it starts leaves the agent's `all_done` standing**, since the agent
     /// has no work to find in it and would not call `all_done` again.
-    pub(crate) async fn told_news_by_fleet(
+    pub async fn told_news_by_fleet(
         self: &Arc<Self>,
         session: &str,
         text: &str,
@@ -301,7 +363,7 @@ where
     }
 
     /// [`Self::told_news_by_fleet`] where a hosted thread keeps `row` in place of Fleet's message.
-    pub(crate) async fn told_news_by_fleet_as(
+    pub async fn told_news_by_fleet_as(
         self: &Arc<Self>,
         session: &str,
         text: &str,
@@ -312,7 +374,7 @@ where
 
     /// The first message of a Session that waited on another, written to its thread as the voice of the
     /// Session it waited on and started as a turn.
-    pub(crate) async fn first_message_from(
+    pub async fn first_message_from(
         self: &Arc<Self>,
         session: &str,
         from: SessionVoice,
@@ -324,7 +386,7 @@ where
     /// [`Self::first_message_from`] for the brief a waiting Session is sent when its wait is met. **It is
     /// the person's brief in the waited Job's voice**, so the Session's first artifacts follow it as they
     /// follow a message of his.
-    pub(crate) async fn waited_brief_from(
+    pub async fn waited_brief_from(
         self: &Arc<Self>,
         session: &str,
         from: SessionVoice,
@@ -334,7 +396,7 @@ where
     }
 
     /// A message in `from`'s voice with what it carries, files and tags kept as a Job's message keeps them.
-    pub(crate) async fn message_from(self: &Arc<Self>, sent: SendSessionMessage, from: SessionVoice) -> Result<(), Refusal> {
+    pub async fn message_from(self: &Arc<Self>, sent: SendSessionMessage, from: SessionVoice) -> Result<(), Refusal> {
         Arc::clone(self).send_hosted_written(sent, Written::Message(from), None, None, false).await.map(|_| ())
     }
 

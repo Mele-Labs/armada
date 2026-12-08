@@ -53,6 +53,9 @@ pub enum Verb {
     /// Hold one Job terminal's shell so it outlives a Fleet restart. Started by Fleet, with
     /// `fleet::terminal_keeping::run`'s arguments.
     TerminalKeep { args: Vec<String> },
+    /// Run a Codex Job's turns, one `codex exec` each, as its keeper's agent. Started by the keeper,
+    /// with `adapters::run_turns`'s arguments.
+    CodexTurns { args: Vec<String> },
     /// The pool of warm worktrees — `docs/concepts/fleet.md`, *Worktree slots*.
     Worktree(WorktreeAct),
     /// The test map's laps for one Check, measured here and written to a file.
@@ -112,6 +115,10 @@ const VERBS: &[(&str, &str)] = &[
         "hold a hosted job's agent across a Fleet restart — Fleet runs it",
     ),
     (
+        CODEX_TURNS,
+        "run a Codex job's turns under its keeper — Fleet runs it",
+    ),
+    (
         TERMINAL_KEEP,
         "hold a job terminal's shell across a Fleet restart — Fleet runs it",
     ),
@@ -141,7 +148,7 @@ const VERBS: &[(&str, &str)] = &[
     ),
     (
         DISK,
-        "drop build output now, as Fleet's pass does under limits.diskReclaimFloorGib, with no Fleet",
+        "remove dead object files and drop build output now, as Fleet's pass does under limits.diskReclaimFloorGib, with no Fleet",
     ),
     (
         WATCH_LINE,
@@ -164,6 +171,8 @@ pub const COVERS: &str = "covers";
 pub const CHANGED: &str = "--changed";
 /// The verb Fleet starts for each hosted session.
 pub const SESSION_KEEP: &str = "session-keep";
+/// The verb a Codex Job's keeper runs in place of the agent.
+pub const CODEX_TURNS: &str = adapters::CODEX_TURNS;
 /// The verb Fleet starts for each Job terminal.
 pub const TERMINAL_KEEP: &str = fleet::terminal_keeping::VERB;
 /// The worktree pool.
@@ -250,6 +259,9 @@ pub fn read<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, Misread> {
             Some(Verb::Mcp)
         }
         SESSION_KEEP => Some(Verb::SessionKeep {
+            args: rest.to_vec(),
+        }),
+        CODEX_TURNS => Some(Verb::CodexTurns {
             args: rest.to_vec(),
         }),
         TERMINAL_KEEP => Some(Verb::TerminalKeep {

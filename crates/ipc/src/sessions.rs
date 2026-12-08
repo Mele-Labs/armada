@@ -595,6 +595,9 @@ pub enum WaitingActKind {
     /// Fleet's own: the merge queue of the repository whose root is `target` is stuck, and the row offers what main's
     /// merge card offers for it. `waiting_for` refuses it from an agent.
     QueueStuck,
+    /// Fleet's own: a component a Job proposed, whose page in the Design place the press opens. `target` is
+    /// `<project>/<name>`, the project by its id. `waiting_for` refuses it from an agent.
+    Component,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -697,8 +700,13 @@ pub struct AskInWindow {
 pub struct ProposeDraft {
     /// One short line naming what it is and where it goes.
     pub title: String,
-    /// The draft, in markdown.
+    /// The draft, in markdown. One of this and `blocks`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
+    /// The draft as blocks, each a type with a Markdown form: prose, heading, list, code, table, callout or quote. One of
+    /// this and `text`. Fleet keeps them for Bridge to draw, and their Markdown is the draft's text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocks: Option<Vec<crate::blocks::RawJson>>,
     /// The text it replaces, where there is one. Where it is the body of a pull request the Job
     /// holds, whitespace aside, Fleet links the draft to that pull request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -728,6 +736,17 @@ pub struct ProposeDraft {
 pub struct WithdrawDraft {
     /// The id `propose_draft`'s receipt gave, `draft:<row id>`. The bare row id reads the same.
     pub draft: String,
+    /// Which session withdraws it. **Read only where the connection places no hosted session**, as `ShowWindow`'s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
+}
+
+/// `withdraw_quiz`: a session takes back a round of a quiz it opened with `quiz`, so it leaves the person's Needs you
+/// list. `crates/ipc/operations/withdraw_quiz.toml`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WithdrawQuiz {
+    /// The round's id, as `quiz` answered it. The item's `quiz:<round>` reads the same.
+    pub round: String,
     /// Which session withdraws it. **Read only where the connection places no hosted session**, as `ShowWindow`'s.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionId>,
@@ -823,7 +842,9 @@ pub enum WaitingSource {
     /// sentence that asks. A reply that only reports is `SessionStanding::Replied` and no item.
     Replied,
     /// Fleet: `done_since` stands. Derived on every read, never kept: id `done:<done_since>`, text
-    /// `Done`. The agent's `all_done` states it; nothing the person sees depends on that call alone.
+    /// `Done`, two options, `Yes` (choice 0) and `No` (choice 1), and `done` carrying the goal, what is still open
+    /// and the claim's retro. `Yes` ends the Job, once no pull request of it is open where one is. `No`, or words
+    /// alone, sends the words to the Job as his message. The agent's `all_done` states it.
     Done,
     /// Fleet: the plan the agent recorded is not approved yet. Derived on every read: id
     /// `plan:<version>`. It is settled by `approve_plan` or `send_plan_changes`.
@@ -858,6 +879,10 @@ pub enum WaitingSource {
     /// Session was told, a `message` act that opens the Session. Dismissing it settles it and tells the
     /// agent nothing.
     FleetCall,
+    /// Fleet: a round of a quiz the Job sent with `quiz` is not answered. Derived on every read from the store,
+    /// never kept: id `quiz:<round>`, text `Quiz: <title>, round <n>`, and `quiz` the round as the person answers
+    /// it. Settled by `answer_quiz_round`; answering it with `answer_waiting` is refused.
+    Quiz,
     /// Fleet: the Job finished, by `all_done` or by its pull request merging, with written project tasks
     /// it was started with, and whether they are done is not said. Derived on every read from the
     /// tasks, never kept in the Job's list: id `task_done:<project>`, one per project, text `Mark <title>
@@ -890,13 +915,6 @@ pub enum WaitingSource {
     /// to carry out and `Skip` records it skipped; **neither sends the agent a word**. Dismissing it
     /// is Skip. Listed only while the Job is live.
     RuleAct,
-    /// Fleet: a role of the Operator's stands at Suggest, so what it would do waits on one press.
-    /// Derived on every read from the kept suggestion: id `suggestion:<n>`, text what it would do and
-    /// why, an `answer` act whose `target` is the id, and exactly two options, `Do it` (choice 0),
-    /// which does what Decide would have, and `Skip` (choice 1), labels only. **Neither sends the agent a
-    /// word of its own**: `Do it` tells a Job only what the act tells it. Dismissing it is Skip.
-    /// Listed only while the Job is live.
-    OperatorSuggestion,
     /// Fleet: a page in the Job's browser asks the owner for something, and Bridge told Fleet with
     /// `raise_browser_ask`. Held in memory, never kept: id `browser_ask:<ask_id>`, `ask_id` being
     /// Bridge's tab id, text and options as Bridge sent them, an `answer` act whose `target` is the
@@ -911,32 +929,24 @@ pub enum WaitingSource {
     /// own id, and exactly two options, `Approve` (choice 0) and `Skip this group` (choice 1), each with
     /// a description of what it does. Listed while a hold stands, nothing in the Job
     /// runs, and the first open gate is one the person can close: an approval of any kind, or Checks no
-    /// run has begun. A merge is never his: the agent is refused `all_done` instead. `Approve` on a `plan_approved`
+    /// run has begun. A merge is never his. Only a hold kept before the done card asked him lists one. `Approve` on a `plan_approved`
     /// gate approves the plan; on any other it closes the gate by his word. `Skip this group` closes it
     /// as skipped. Neither sends the agent a word of its own, since the close tells it. Words alone go
     /// to the agent as a message. Gone when the gate closes or the hold clears. Dismissing it is refused.
     Gate,
-    /// Fleet: the person took back a ruling the Operator made by following something he said (an old `operator_undo_ruling`),
-    /// so the question is his. Derived on every read from the kept ruling, never kept in the Job's list: id
-    /// `undone:<n>`, `<n>` being the ruling's row, text the question, the options the question had, and an `answer`
-    /// act whose `target` is the id. Answering it is answering an agent's item: the agent is sent `Re: <question>`
-    /// and his choice, and the item goes. Dismissing it drops it. The Operator's own review never answers it.
-    /// Listed only while the Job is live. Since 13 Nov 2026.
-    OperatorUndone,
     /// Fleet: a Job sent a `raise_conflict` and nothing answered it. Derived on every read from the kept ask, never
     /// kept in the Job's list: id `conflict:<a>:<b>`, the two addresses sorted, text what breaks if both land, an
     /// `answer` act whose `target` is the id, and exactly three options, `Tell <sender> to change` (choice 0),
     /// `Tell <other>` (choice 1) and `Hold both` (choice 2). The Job that raised it holds the item. A Job it names
-    /// is told his answer, and **no forge is written to**. Dismissing it is refused. While the Operator is on, the
-    /// item waits until the Operator raises it. Since 14 Nov 2026.
+    /// is told his answer, and **no forge is written to**. Dismissing it is refused. Since 14 Nov 2026.
     JobConflict,
     /// Fleet: a Job sent an `ask_held` that Fleet could not answer from what it keeps. Derived on every read from
     /// the kept ask: id `held:<repository>:<pull or branch>`, text `Should "<title>" (#N) land? Asked by <Job>`
     /// (`Should #N land? ...` where no title was kept, `Should <branch> land? ...` for a branch), an
     /// `answer` act whose `target` is the id, and exactly two options, `Land it` (choice 0) and `Hold it`
     /// (choice 1). The Job that asked is told his answer. Dismissing it settles it with no answer and the Job is sent
-    /// `held? #N: He dismissed it with no answer.`; the Job may take it back with `withdraw_held`. While the Operator
-    /// is on, the item waits until the Operator raises it. Since 14 Nov 2026; dismissable and in words since 16 Nov 2026.
+    /// `held? #N: He dismissed it with no answer.`; the Job may take it back with `withdraw_held`. Since 14 Nov 2026;
+    /// dismissable and in words since 16 Nov 2026.
     JobHeld,
     /// Fleet: one or more Ready to try cards in the Job's thread are open. One item for the Job, derived on every
     /// read off its build notes, never kept: id and `artifact` `try:<session_id>`, text `Ready to try`, since the
@@ -946,8 +956,7 @@ pub enum WaitingSource {
     /// Listed only while the Job is live. Since 15 Nov 2026, one per Job since 16 Nov 2026.
     ReadyToTry,
     /// Fleet: a Job sent a `raise_conflict` naming files, so the two Jobs did not agree which lands first. Derived on
-    /// every read from the kept clash while it waits, never kept in the Job's list, and **raised whether the Operator
-    /// is on or off**: id `clash:<a>:<b>`, the two addresses sorted, text `Which lands first, "<sender>" or
+    /// every read from the kept clash while it waits, never kept in the Job's list: id `clash:<a>:<b>`, the two addresses sorted, text `Which lands first, "<sender>" or
     /// "<other>"?`, an `answer` act whose `target` is the id, and exactly two options, the sender's title (choice 0)
     /// and the other's (choice 1), each with a description of who waits. **It stands in place of the conflict's
     /// `job_conflict` item**, before his choice and after it, so one ask is one item. His choice is kept as the clash's order,
@@ -969,6 +978,50 @@ pub enum WaitingSource {
     /// changes; `Refuse` asks again at the next send. Dismissing it is Refuse. Listed only while the Job
     /// is live. Since 30 Nov 2026.
     SecretCommands,
+    /// Fleet: the newest session Job of a UAT round asked to run one of its environment's allowed commands. Kept in the
+    /// store, never the agent's: id `uat_command:<n>`, text `Run <name> against <environment>?`, an `answer` act whose
+    /// `target` is the id, and exactly two options, `Allow` (choice 0), whose description shows the command, and
+    /// `Refuse` (choice 1). `Allow` runs it once in his login shell, logs the change on the round and tells the agent
+    /// what it printed; `Refuse` runs nothing and tells the agent. Each run asks again. Dismissing it is Refuse. Listed
+    /// only while the Job is live. Since 30 Nov 2026.
+    UatCommand,
+    /// Fleet: the newest session Job of a UAT round sent its round's environment a request that writes (not `GET`,
+    /// `HEAD` or `OPTIONS`) that he has not allowed for this session. Kept in the store, never the agent's: id
+    /// `uat_write:<n>`, text `Send <METHOD> <address as written> to <environment> during this session?`, an `answer`
+    /// act whose `target` is the id, and exactly two options, `Allow` (choice 0) and `Refuse` (choice 1). `Allow` lets
+    /// that request through for the rest of the session; `Refuse` sends nothing and the next send asks again. The
+    /// agent is told either answer. Dismissing it is Refuse. Listed only while the Job is live. Since 30 Nov 2026.
+    UatWrite,
+    /// Fleet: an agent asked Fleet to sign a test account in whose Requests environment names no way for
+    /// Fleet to, so the person signs it in once in its own browser profile, which Fleet opened in the
+    /// Job's browser. Kept in the store, never the agent's: id `account_sign_in:<n>`, text `Sign
+    /// <account> in on <environment>?`, an `answer` act whose `target` is the id, and exactly two
+    /// options, `Signed in` (choice 0) and `Skip` (choice 1). The agent is told either answer; only that
+    /// account's cases wait meanwhile. Dismissing it is Skip. Listed only while the Job is live. Since
+    /// 30 Nov 2026.
+    AccountSignIn,
+    /// Fleet asks itself, of a repository and in no Job's list: a red main nobody is on, a short disk, a new pull
+    /// request. Only ever the row of a `FleetAsk` in `list_to_review`'s `fleet`, answered with `answer_fleet_ask`.
+    /// Since 1 Dec 2026.
+    FleetAsk,
+    /// Fleet: the Job's fix round on what its review tools found left something on one of its pull requests.
+    /// Kept in the store and replaced as it changes, never the agent's: id `check_leftovers:<repository>#<number>`,
+    /// text `#<number> <title>: <n> left after the Job's fix round`, a `message` act that opens the Job, and
+    /// `check_leftovers` the card. Answered on the card with `waive_check_finding`, `send_back_check_finding` and
+    /// `rule_on_dispute`, never with `answer_waiting`, and gone once nothing is left. Dismissing it is refused.
+    /// Listed only while the Job is live. Since 2 Dec 2026.
+    CheckLeftovers,
+    /// Fleet: review checks set to Ask me matched a moment on one of the Job's pull requests and wait for the owner's
+    /// OK before any runs. One a pull request, kept in the store and never the agent's: id
+    /// `check_ask:<repository>#<number>`, text `Run <names> on #<number> <title>?`, a `message` act that opens the Job,
+    /// and `check_ask` the ask. Answered with `run_asked_checks` and `skip_asked_checks`, never with `answer_waiting`.
+    /// Dismissing it is refused. A blocking check waiting holds the merge. Listed only while the Job is live. Since 3 Dec 2026.
+    CheckAsk,
+    /// Fleet: a component the Job proposed with `propose_component` waits on his Approve. Kept in the store, derived on
+    /// every read: id `component:<project>/<name>`, text `Approve the <name> component?`, a `message` act that opens the
+    /// Job. Answered with `answer_component` on the component's page, never with `answer_waiting`; dismissing it hides it
+    /// until the Job proposes it again. Since 5 Dec 2026.
+    Component,
 }
 
 /// What a Session is doing, read from what happened and never from what the agent said. One answer,
@@ -1097,25 +1150,34 @@ pub struct WaitingItem {
     /// or a person holds every slot, and the call then reads as two choices and no rows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holders: Vec<crate::slot_choice::SlotHolder>,
-    /// On a `slot_choice` item only: when Fleet began making the slot *Add a slot* asked for. While it
-    /// is present the Job's call stays on the list for the person to see the wait, and asks for nothing.
+    /// On a `slot_choice` item, when Fleet began making the slot *Add a slot* asked for; on a `walk` item,
+    /// when the build of a native walk still building began. While it is present the item stays on the
+    /// list for the person to see the wait, and asks for nothing (`acts_now`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub creating_since: Option<Instant>,
     /// On a `slot_choice` item only: why the last slot Fleet tried to make was not made. Gone the next
     /// time *Add a slot* is answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub create_refused: Option<String>,
-    /// On a question or a card, where the Answer role stands at Suggest: what the Operator read and
-    /// the option it would pick. His press on that option is the one press. Absent otherwise.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub operator_read: Option<OperatorRead>,
     /// The id of one of the Job's artifacts this item is about, for a client to name and open: an agent's item's
     /// from `WaitingInput::artifact`, and a sketch's, a draft's or a page's own. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<String>,
+    /// An agent's item only: the first mate's one-line read of it, from `WaitingInput::read`. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<String>,
+    /// An agent's item only: the Jobs it is about, from `WaitingInput::about_jobs`. Absent where it names none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub about_jobs: Vec<SessionId>,
+    /// An agent's item only: the feature catalog area it is in, from `WaitingInput::area`. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
     /// On a `goal_met` item only: the sub project's goal and what landed. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal_met: Option<crate::GoalMet>,
+    /// On a `done` item only: the goal, what is still open and where the claim's retro stands. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<crate::DoneClaim>,
     /// Its place among the Job's open asks, 1 first: the Job's own order from `order_waiting`, else Fleet's
     /// fallback. 0 on a list that is not a Job's open asks, such as the closed ones. `docs/concepts/session/waiting-on-the-person.md`.
     #[serde(default, skip_serializing_if = "is_unplaced")]
@@ -1123,19 +1185,40 @@ pub struct WaitingItem {
     /// Why it stands where it does, one plain sentence: the Job's own, else Fleet's. Empty where `order` is 0.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub why: String,
+    /// On a `quiz` item only: the round to draw. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quiz: Option<crate::QuizView>,
+    /// On a `check_leftovers` item only: what the review tools left on the pull request. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_leftovers: Option<crate::CheckLeftovers>,
+    /// On a `check_ask` item only: the Ask me checks waiting on the pull request. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_ask: Option<crate::CheckAsk>,
+    /// The project's first mate's reading of this ask, from `read_item`, beside the Job's own `read`, `about_jobs` and
+    /// `area`, which it never changes. Present only while the item is open. Absent where the first mate gave none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_mate: Option<FirstMateReading>,
+}
+
+/// A first mate's reading of one of its Jobs' open asks (`read_item`). The Job's `waiting_for` keeps it on an item whose
+/// id stays, and it goes when the item closes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateReading {
+    /// Its one-line read of the ask. Absent where it gave none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<String>,
+    /// The Jobs the ask is about. Absent where it names none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub about_jobs: Vec<SessionId>,
+    /// The feature catalog area it judged the ask in. Absent where it named none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
+    /// When it attached the reading, RFC 3339.
+    pub at: String,
 }
 
 fn is_unplaced(order: &u32) -> bool {
     *order == 0
-}
-
-/// What the Operator made of a question it would answer.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct OperatorRead {
-    /// Why, in the call's words.
-    pub read: String,
-    /// The option it would pick, in its words.
-    pub pick: String,
 }
 
 /// One item as the agent states it. Fleet stamps `since` and `source`.
@@ -1158,6 +1241,15 @@ pub struct WaitingInput {
     /// holds, refuses an unknown one, and keeps the id, so Bridge names the artifact and opens it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<String>,
+    /// For the first mate: its one-line read of the item. Fleet trims it, and a blank one is none. Any Job may pass it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<String>,
+    /// For the first mate: the Jobs the item is about. Fleet refuses one it does not know.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub about_jobs: Vec<SessionId>,
+    /// For the first mate: the feature catalog area the item is in, its own judgement. Fleet trims it and maps nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
 }
 
 /// `waiting_for`: the agent sets the whole list of what it needs from the person. An empty list clears it.
@@ -1179,6 +1271,10 @@ pub struct AllDone {
     /// mark as `SessionRecord.done_summary`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
+    /// One short line the done card ends on, a fact from the work said with some character. Fleet refuses one that
+    /// breaks its rules, by name, and keeps it as `SessionRecord.done_sign_off`. Owner, 3 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_off: Option<String>,
 }
 
 /// `finish_up`: the agent is finished with its slots, branches and servers, and asks Fleet to give
@@ -1226,8 +1322,7 @@ pub enum LaterHow {
     Filed,
     /// It will not be done: `reason` says why.
     Dropped,
-    /// It goes to the Operator, which links it to an open issue or files one. Refused while the
-    /// Operator is off.
+    /// Refused: nothing takes a Later item over, so the Job settles it itself. Kept so an old body still reads.
     Handed,
 }
 
@@ -1466,10 +1561,35 @@ pub enum RunningKind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RunningWork {
     pub kind: RunningKind,
+    /// The agent's own id for it: the subagent's agent id or the background task's id. What
+    /// `stop_running` names.
+    pub id: String,
+    /// The process running a background command, where Fleet found the one writing the task's
+    /// output. Absent for a subagent, and where none was found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pid: Option<u32>,
     /// What it is: the subagent's description or the task's own title, else its target.
     pub what: String,
     /// When it began.
     pub since: Instant,
+}
+
+/// `stop_running`: stop one subagent or background task of a Job's `running`, by its `id`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StopRunning {
+    pub session_id: SessionId,
+    /// A `RunningWork.id` of the Job's record.
+    pub id: String,
+}
+
+/// What `stop_running` did.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "how", rename_all = "snake_case")]
+pub enum RunningStopped {
+    /// Fleet ended the command's process, and what it started: `TERM`, then `KILL` after two seconds.
+    Ended { pid: u32, command: String },
+    /// Fleet asked the Job's agent to stop it, as only the agent can stop a subagent.
+    Asked {},
 }
 
 /// What a hosted session's agent lacks of Armada's own, and the CLI version that lacked it. **Never
@@ -1564,6 +1684,20 @@ pub struct SessionRecord {
     /// agent's first. Empty for an ended session.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting_for: Vec<WaitingItem>,
+    /// What the Job asks that waits on the Job that started it first, and not on the person: a question, a lapsed
+    /// question or a plan to approve, while that Job is live and not paused, in no turn the person's own message
+    /// began, and not passed up to him. **Never in `waiting_for`**, so no Needs you, count or sound reaches him; the
+    /// Job above answers it, approves it or passes it up with `command_started_sessions`. Since 1 Dec 2026.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with_parent: Vec<WaitingItem>,
+    /// What a Job in a project whose first mate runs holds for that first mate first, and not for the person: what a
+    /// started Job holds for its parent, and the walks, drafts, sketches, documents, previews and done claims it
+    /// raises, while it is no older than the hold, not passed up to the person and not raised in reply to his words.
+    /// **Never in `waiting_for`**, so no Needs you, count or sound reaches him; the first mate answers it, approves
+    /// it or passes it up with `command_started_sessions`, and an item it drops for the hold comes to the person
+    /// by itself. Since 2 Dec 2026.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with_first_mate: Vec<WaitingItem>,
     /// When the agent said, through `all_done`, that it has nothing left to work on. Cleared by the
     /// person's next message, by a non-empty `waiting_for`, and by a hosted turn starting again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1571,6 +1705,9 @@ pub struct SessionRecord {
     /// What the agent said the Job achieved, given with `all_done`. Stands and clears with `done_since`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub done_summary: Option<String>,
+    /// The line the agent signed off with, given with `all_done`. Stands and clears with `done_since`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done_sign_off: Option<String>,
     /// A hosted Job's running summary of what it has done, one or two sentences a small model
     /// rewrites when a turn ends and when a call goes to the person. Absent until one is written,
     /// and for a Job run in a terminal.
@@ -1586,6 +1723,11 @@ pub struct SessionRecord {
     /// and the session ending. Absent on a session that is not held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held_until: Option<Instant>,
+    /// The week is ahead of pace and Fleet is holding the notices it would start this Job's turns
+    /// with. Cleared when they are told. Absent on a Job that has none held, and on every Job while the
+    /// week is on pace. `docs/concepts/machine.md`, *Fleet paces the week*.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace_held: Option<crate::PaceHeld>,
     /// The person snoozed this Job until this instant. The snooze paused it, and what it raised stays
     /// on it with no push, card, banner or sound until then, when it is resumed. Cleared when the time comes and by
     /// `snooze_session` with no `until`; kept through ending, pausing and a repair. Absent on a Job
@@ -1677,6 +1819,19 @@ pub struct SessionRecord {
     /// waited. `docs/concepts/session.md`, *A Session that waits on another*.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits: Option<crate::session_waits::SessionWait>,
+    /// The waits after the first, for a Job that waits on several Jobs: it starts when `waits` and each of
+    /// these hold. Empty for a Job that waits on one. Since 30 Nov 2026.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also_waits: Vec<crate::session_waits::SessionWait>,
+    /// A live Job's wait on another Job: it pauses when its turn ends and is resumed when the condition holds.
+    /// Absent on a Job with no such wait. Since 1 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_wait: Option<crate::live_waits::LiveWait>,
+    /// A Job another Job started, with no wait, that no place was free for: it begins by itself when one frees below
+    /// the Job that started it, and holds no slot and no process until then. Absent once it has begun, and on a Job that
+    /// never queued. Since 30 Nov 2026.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub queued_for_place: bool,
     /// The follow-ups the agent said it keeps for itself, each open until it is settled, oldest first.
     /// `all_done` is refused while any is open.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1787,6 +1942,13 @@ pub struct SessionRecord {
     /// writes to none and for one that has ended. Since 27 Nov 2026.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<SessionFeature>,
+}
+
+impl SessionRecord {
+    /// Every wait it holds before it starts: the first, then the others.
+    pub fn all_waits(&self) -> impl Iterator<Item = &crate::session_waits::SessionWait> {
+        self.waits.iter().chain(self.also_waits.iter())
+    }
 }
 
 /// A feature a Job writes to, with enough of its library to draw its heading and its area's.

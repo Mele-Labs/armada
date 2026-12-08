@@ -80,6 +80,32 @@ pub fn claimed_listener_port<P: PortProbe>(
     Ok(base)
 }
 
+/// How many times a claimed port may be lost between its probe and its bind
+/// before a start gives up.
+const BIND_TRIES: u32 = 3;
+
+/// Fleet's listener, bound at a port [`claimed_listener_port`] claimed for it.
+///
+/// **The probe lets go of the port it checks**, so another process can take it
+/// before this bind does (armada-1065). A bind that finds the port taken
+/// claims again: the probe now sees it held, so the next claim names another.
+pub fn bound_listener<P: PortProbe>(
+    store: &mut Store,
+    range: PortRange,
+    probe: &P,
+    now: Timestamp,
+) -> std::io::Result<std::net::TcpListener> {
+    let mut tries = 1;
+    loop {
+        let port = claimed_listener_port(store, range, probe, now.clone())
+            .map_err(|refused| std::io::Error::other(refused.to_string()))?;
+        match std::net::TcpListener::bind(crate::runtime::listener_address(port)) {
+            Err(taken) if taken.kind() == std::io::ErrorKind::AddrInUse && tries < BIND_TRIES => tries += 1,
+            bound => return bound,
+        }
+    }
+}
+
 /// The port an existing claim names, where the probe says it is still free.
 ///
 /// `None` where there is no claim, and `None` where the port it names is held
@@ -101,20 +127,10 @@ fn reusable<P: PortProbe>(store: &mut Store, probe: &P) -> Result<Option<u16>, P
     Ok(None)
 }
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Give Fleet's own listener port back.
     ///
     /// **Called once, at shutdown, after teardown** — the same moment and from

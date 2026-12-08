@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ids::Instant, SessionId};
+use crate::{ids::Instant, ManifestId, SessionId};
 
 /// A group of Jobs the owner named. Fleet keeps only what he picked; the Jobs list adds the live Jobs that write to one of
 /// `features` itself, from `list_features`.
@@ -28,6 +28,9 @@ pub struct SubProject {
     /// When his Agree on the Goal met? card folded it away. Absent on an open one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at: Option<Instant>,
+    /// The date he aims to release it, `YYYY-MM-DD`. Absent where he set none. **A sub project's page is kept by its id.**
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
 }
 
 /// `list_sub_projects`: the sub projects Fleet keeps, oldest first.
@@ -59,10 +62,32 @@ pub struct TurnIntoOrchestrator {
     pub goal: String,
 }
 
+/// `start_lead`: the project's first mate makes a goal a lead, a sub project with no Jobs yet and the orchestrator Job that
+/// plans it and starts them. The project is the path's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartLead {
+    /// His words. The lead is titled with them.
+    pub goal: String,
+    /// The sub project's name. Absent is the goal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The repository the lead works in. Absent is the project's first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest_id: Option<ManifestId>,
+}
+
 /// `ungroup_sub_project`: drop a sub project. Its Jobs are untouched.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UngroupSubProject {
     pub id: String,
+}
+
+/// `set_sub_project_release`: the date to release the sub project, `YYYY-MM-DD`, or absent to clear it. A date that is not one
+/// is refused with `fleet.release_not_a_date`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetSubProjectRelease {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
 }
 
 /// On a `goal_met` waiting item only: what the card shows beside its question.

@@ -16,6 +16,7 @@ mod notes;
 pub(crate) mod mock_page;
 pub(crate) mod mock_view;
 mod route;
+mod score;
 mod screen;
 mod settle;
 mod start;
@@ -35,6 +36,7 @@ use lyon::tessellation::{LineCap, LineJoin};
 
 use crate::look::{token, Look};
 pub(crate) use notes::{bounds_of, fit_of, nodes, part_at, Mark, Marks, Part};
+pub(crate) use score::{named_at, Score};
 use arrows::Pattern;
 use geometry::{Pt, Rect};
 use route::Seg;
@@ -78,6 +80,9 @@ pub(crate) enum Fit {
     Reading,
     /// Filling the reading column: no air or inset round the canvas, and drawn larger than its own size where the column is wider.
     Column,
+    /// As `Column`, and a mock too is drawn up to twice its own size to fill its width: a take compared beside others in the
+    /// Needs you card, where a mock at its own size would leave its text small in a wide tile.
+    Fill,
 }
 
 impl Fit {
@@ -85,7 +90,7 @@ impl Fit {
         match self {
             Fit::Preview => 0.04,
             Fit::Reading => 0.1,
-            Fit::Column => 0.,
+            Fit::Column | Fit::Fill => 0.,
         }
     }
 
@@ -95,7 +100,7 @@ impl Fit {
         match self {
             Fit::Preview | Fit::Reading => 1.,
             Fit::Column if scene.nodes.iter().any(|node| node.kind == SceneKind::Mock) => 1.,
-            Fit::Column => 2.,
+            Fit::Column | Fit::Fill => 2.,
         }
     }
 
@@ -106,7 +111,7 @@ impl Fit {
     /// Room kept clear on every side inside the box, in window pixels: `--space-4`, so nothing touches the frame.
     fn inset(self) -> f32 {
         match self {
-            Fit::Preview | Fit::Column => 0.,
+            Fit::Preview | Fit::Column | Fit::Fill => 0.,
             Fit::Reading => 16.,
         }
     }
@@ -261,9 +266,20 @@ pub(crate) fn view_changes(key: SharedString, scene: Rc<Scene>, changes: Option<
 /// As [`view_changes`], with the notes' numbers standing on the parts they are about and the parts picked ringed. A reading
 /// view keeps where it put each part (`part_at`, `nodes`, `bounds_of`), which a press and the keys ask for.
 pub(crate) fn view_marked(key: SharedString, scene: Rc<Scene>, changes: Option<Rc<Changes>>, fit: Fit, clock: Clock, lens: Lens, marks: Rc<Marks>) -> impl IntoElement {
+    view_all(key, scene, changes, fit, clock, lens, marks, None)
+}
+
+/// The scene with a score vote's marks on the named parts of its mock's page (`score`). Where it was put (`named_at`) is kept
+/// for a press.
+pub(crate) fn view_scored(key: SharedString, scene: Rc<Scene>, fit: Fit, lens: Lens, score: Rc<Score>) -> impl IntoElement {
+    view_all(key, scene, None, fit, Clock::default(), lens, Rc::default(), Some(score))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn view_all(key: SharedString, scene: Rc<Scene>, changes: Option<Rc<Changes>>, fit: Fit, clock: Clock, lens: Lens, marks: Rc<Marks>, score: Option<Rc<Score>>) -> impl IntoElement {
     let held = scene.clone();
     canvas(
-        move |bounds, window, cx| prepare(&key, &held, changes, fit, clock, lens, marks, bounds, window, cx),
+        move |bounds, window, cx| prepare(&key, &held, changes, fit, clock, lens, marks, score, bounds, window, cx),
         move |bounds, mut prepared, window, cx| paint(&scene, &mut prepared, fit, clock, bounds, window, cx),
     )
     .size_full()
@@ -881,6 +897,7 @@ struct Prepared {
     /// Where each part stands, for the notes' numbers, which stand on them.
     placed: Vec<notes::Placed>,
     marks: Rc<Marks>,
+    score: Option<Rc<Score>>,
 }
 
 /// Every node and, inside a mock, every element of its page, where it stands in scene units. Only a reading view holds them.
@@ -914,10 +931,10 @@ fn lit<'a>(scene: &'a Scene, now: Option<&Playing>) -> HashSet<&'a str> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn prepare(key: &SharedString, scene: &Scene, changes: Option<Rc<Changes>>, fit: Fit, clock: Clock, lens: Lens, marks: Rc<Marks>, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> Prepared {
+fn prepare(key: &SharedString, scene: &Scene, changes: Option<Rc<Changes>>, fit: Fit, clock: Clock, lens: Lens, marks: Rc<Marks>, score: Option<Rc<Score>>, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> Prepared {
     let look = cx.global::<Look>().clone();
     let laid = laid(key, scene, &look, window, cx);
-    let canvas = if fit == Fit::Column { laid.held } else { laid.bounds };
+    let canvas = if matches!(fit, Fit::Column | Fit::Fill) { laid.held } else { laid.bounds };
     let most = fit.most_zoom(scene);
     let view = View::fit(bounds, canvas, fit, most, lens);
     keep_canvas(key, canvas, window);
@@ -950,13 +967,14 @@ fn prepare(key: &SharedString, scene: &Scene, changes: Option<Rc<Changes>>, fit:
             sheets.push(Some((sheet, alpha)));
         }
     });
-    let placed = if fit == Fit::Reading { placed_of(scene, &laid, &sources, dark, cx) } else { Vec::new() };
+    // A score's marks stand on the elements of a mock's page, so a drawing that carries one places them too.
+    let placed = if fit == Fit::Reading || score.is_some() { placed_of(scene, &laid, &sources, dark, cx) } else { Vec::new() };
     // A column drawing is kept too, with nothing placed: the review panel zooms one in place and reads its fit from here.
     if fit != Fit::Preview {
         let base = View::base(bounds, canvas, fit, most);
         notes::keep(key, notes::Probe { view, placed: placed.clone(), fit: size(canvas.w * base, canvas.h * base), base });
     }
-    Prepared { laid, view, changes, now, sheets, mocks, placed, marks }
+    Prepared { laid, view, changes, now, sheets, mocks, placed, marks, score }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -983,7 +1001,7 @@ fn paint(scene: &Scene, prepared: &mut Prepared, fit: Fit, clock: Clock, bounds:
     let lit = lit(scene, now.as_ref());
     window.with_content_mask(Some(ContentMask { bounds }), |window| {
         // A drawing that fills its tile has no ground of its own: the tile's surface is its background.
-        if fit != Fit::Column {
+        if !matches!(fit, Fit::Column | Fit::Fill) {
             paint_canvas(&ink, laid.bounds, window);
         }
         for (node, rect) in scene.nodes.iter().zip(&laid.rects).filter(|(node, _)| ground(node)) {
@@ -1060,6 +1078,9 @@ fn paint(scene: &Scene, prepared: &mut Prepared, fit: Fit, clock: Clock, bounds:
             paint_ink(&ink, &stroke.points.iter().map(|p| Pt { x: p.x as f32, y: p.y as f32 }).collect::<Vec<_>>(), window);
         }
         notes::paint(&ink, &prepared.placed, &prepared.marks, window, cx);
+        if let Some(score) = prepared.score.as_deref() {
+            score::paint(&ink, &prepared.placed, score, bounds, window, cx);
+        }
         // A reading view names each part as Electron's does, its change first, so a walk can ring one.
         if fit == Fit::Reading {
             for (index, (node, rect)) in scene.nodes.iter().zip(&laid.rects).enumerate() {

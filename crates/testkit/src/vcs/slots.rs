@@ -91,6 +91,8 @@ pub(super) struct FakeSlots {
     /// What every release answers, where a case's Jobs end holding work.
     keep_every: Mutex<Option<String>>,
     released: Mutex<Vec<(u32, String)>>,
+    /// The trim each release's or park's pool carried, in order.
+    release_trims: Mutex<Vec<Option<adapter_traits::SlotTrim>>>,
     /// Holders whose process has ended, so a slot they hold may be parked
     /// for the session that stood in it.
     gone: Mutex<std::collections::BTreeSet<String>>,
@@ -211,6 +213,7 @@ impl FakeSlots {
         slot: u32,
         job: &str,
     ) -> Result<SlotParked, SlotParkRefused> {
+        self.release_trims.lock().expect("not poisoned").push(pool.trim());
         let gate = self.park_gate.lock().expect("not poisoned").clone();
         if let Some(gate) = gate {
             gate.pass();
@@ -350,6 +353,7 @@ impl FakeSlots {
     }
 
     pub(super) fn release(&self, pool: &SlotPool, slot: u32, job: &str) -> Result<(), SlotKept> {
+        self.release_trims.lock().expect("not poisoned").push(pool.trim());
         if let Some(why) = self.keep_next.lock().expect("not poisoned").take() {
             return Err(SlotKept(why));
         }
@@ -759,6 +763,11 @@ impl FakeVcs {
     /// Every slot given back, and by which Job, in order.
     pub fn released_slots(&self) -> Vec<(u32, String)> {
         self.slots.released()
+    }
+
+    /// The build trim each release's or park's pool carried, in order: `None` where Fleet gave none.
+    pub fn release_trims(&self) -> Vec<Option<adapter_traits::SlotTrim>> {
+        self.slots.release_trims.lock().expect("not poisoned").clone()
     }
 
     /// Leave slot `slot` at `root` stranded, holding `work`, with `diff` as

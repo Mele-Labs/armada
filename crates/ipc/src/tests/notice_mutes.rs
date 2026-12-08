@@ -33,6 +33,7 @@ fn a_message_row_carries_its_notice_and_an_older_row_reads_without_one() {
         edited_at: None,
         aside: None,
         sketches: Vec::new(),
+        talk: None,
     };
     let plain = encode(&row(None)).unwrap();
     assert!(!plain.contains("notice"), "{plain}");
@@ -57,6 +58,7 @@ fn a_message_row_carries_its_sketches_and_an_older_row_reads_without_them() {
         edited_at: None,
         aside: None,
         sketches,
+        talk: None,
     };
     let plain = encode(&row(Vec::new())).unwrap();
     assert!(!plain.contains("sketches"), "{plain}");
@@ -78,8 +80,10 @@ fn every_notice_carries_the_word_it_is_spelt_as_on_the_wire() {
         LimitWake, SignInWake, PlanApproved, AutoLandRefused, RetroNote, ReplyClaim, ContextHandoff, WalkFailed,
         WorkflowChanged, DeliveryAsked, DeliveryChosen, WatchSaw, Taught, DocumentSketch, TaskMarked,
         LifecycleRule, LifecyclesClear, Operator, StartedJobEnded, GateClosed, GateHold, Claims, WireChanged, BuildsHeld,
-        RedStreak, ReviewChecks, SecretCommands,
+        RedStreak, ReviewChecks, SecretCommands, AccountSignIn, UatAsks, CheckBay, StandingRule,
     ] {
         assert_eq!(encode(&notice).unwrap(), format!("\"{}\"", notice.word()));
+        assert_eq!(Notice::of_word(notice.word()), Some(notice), "read back from its word");
     }
+    assert_eq!(Notice::of_word("no_such_notice"), None);
 }

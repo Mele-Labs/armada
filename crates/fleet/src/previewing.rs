@@ -12,7 +12,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::preview_check::{self, Broke, Compiler, Verdict, CONFLICTS};
 use api::Refusal;
 use ipc::{
@@ -36,21 +35,21 @@ use crate::repositories::Served;
 const OFFERED: &str = "preview-offered";
 
 /// What every offer is merged onto and measured against.
-pub(crate) const MAIN: &str = "origin/main";
+pub const MAIN: &str = "origin/main";
 
-const CHECKING: &str = "checking";
-const READY: &str = "ready";
+pub(crate) const CHECKING: &str = "checking";
+pub(crate) const READY: &str = "ready";
 const FAILED: &str = "failed";
 
 /// The check's single flight and what Fleet last said of the offers. In memory: the offers are in the store.
-pub(crate) struct Previewing {
+pub struct Previewing {
     running: AtomicBool,
     again: AtomicBool,
     compiler: Mutex<Arc<dyn Compiler>>,
     /// The answer last published, so only a change goes out.
     sent: Mutex<Option<PreviewOffers>>,
     /// The notes last published, so only a change goes out.
-    pub(crate) notes_sent: Mutex<Option<ipc::BuildNotes>>,
+    pub notes_sent: Mutex<Option<ipc::BuildNotes>>,
     /// The main commit the last check ran against, so a move of main asks for another.
     main_seen: Mutex<Option<String>>,
     /// What the merges of the last build commit read said it holds, so git is asked once per build.
@@ -58,7 +57,13 @@ pub(crate) struct Previewing {
     /// Whether each tip asked about is under the last build commit, so git is asked once per build and tip.
     reached: Mutex<(String, BTreeMap<String, bool>)>,
     /// What this Mac holds across checks of the offers of its other Macs: `preview_macs`.
-    pub(crate) macs: crate::preview_macs::Macs,
+    pub macs: crate::preview_macs::Macs,
+    /// Where each step of a card that runs in the Job's slot stands, from the press of Try it.
+    pub(crate) tries: crate::try_running::Tries,
+    /// When the train is next built: `crate::train`.
+    pub train: crate::train::Train,
+    /// The cars waiting for the train's test lane: `crate::train_lane`.
+    pub lane: crate::train_lane::Lane,
 }
 
 impl Default for Previewing {
@@ -73,25 +78,27 @@ impl Default for Previewing {
             walked: Mutex::new(None),
             reached: Mutex::new((String::new(), BTreeMap::new())),
             macs: crate::preview_macs::Macs::default(),
+            tries: crate::try_running::Tries::default(),
+            train: crate::train::Train::default(),
+            lane: crate::train_lane::Lane::default(),
         }
     }
 }
 
 impl Previewing {
     /// What compiles, from here on. A test plants one; Fleet runs the shipped tools.
-    #[cfg(test)]
-    pub(crate) fn compiling_with(&self, compiler: Arc<dyn Compiler>) {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn compiling_with(&self, compiler: Arc<dyn Compiler>) {
         *self.compiler.lock().expect("not poisoned") = compiler;
     }
 
-    /// No check is running or owed.
-    #[cfg(test)]
-    pub(crate) fn idle(&self) -> bool {
+    /// No check is running or owed. The train builds only then.
+    pub fn idle(&self) -> bool {
         !self.running.load(Ordering::SeqCst) && !self.again.load(Ordering::SeqCst)
     }
 
     /// Whether the answer last published named a Mac left out.
-    pub(crate) fn sent_left_out(&self) -> bool {
+    pub fn sent_left_out(&self) -> bool {
         self.sent.lock().expect("not poisoned").as_ref().is_some_and(|sent| !sent.left_out.is_empty())
     }
 
@@ -101,7 +108,7 @@ impl Previewing {
 }
 
 /// Told with a ready offer: a reply that says it waits on the card is read as a new ask, and lists the Job under Needs you.
-pub(crate) const CARD_ASKS: &str = "The Ready to try card asks him itself, so end your turn without saying you wait for his Looks good, his try or the preview.";
+pub const CARD_ASKS: &str = "The Ready to try card asks him itself, so end your turn without saying you wait for his Looks good, his try or the preview.";
 
 /// What the Job is told of an offer, once a (tip, state).
 fn told_text(offer: &KeptPreviewOffered) -> Option<String> {
@@ -121,6 +128,23 @@ fn told_key(offer: &KeptPreviewOffered) -> String {
     format!("{} {}", offer.tip, offer.state)
 }
 
+/// Whether a Job of `manifest` tries in its own slot where the preview is the repository `preview` names, if any.
+fn in_slot_of(preview: Option<&str>, manifest: Option<&str>) -> bool {
+    preview.is_none_or(|preview| manifest != Some(preview))
+}
+
+/// The ref a Job's tip is measured against in the checkout `root` of the repository `served`: **the repository's own
+/// base**, the Manifest's `base:` else `main`, as the clash checks read it. The remote's copy is read where this
+/// checkout has one, since the local branch may be behind it, and the local branch where it has none.
+pub(crate) fn base_ref_of(root: &std::path::Path, served: &Served) -> String {
+    let base = crate::clashing::base_of(served);
+    let remote = format!("origin/{base}");
+    match preview_check::commit_of(root, &remote) {
+        Some(_) => remote,
+        None => base,
+    }
+}
+
 fn state_of(word: &str) -> PreviewState {
     match word {
         READY => PreviewState::Ready,
@@ -138,26 +162,33 @@ fn refresh_id(ready: &[(&str, &str)]) -> String {
     format!("{:x}", hash.finalize()).chars().take(16).collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The checkout the preview is built from, the repository it is served as, where `scripts/preview` is.
-    pub(crate) fn preview_place(&self) -> Option<(PathBuf, Served)> {
+    pub fn preview_place(&self) -> Option<(PathBuf, Served)> {
         let checkout = self.build_checkout()?;
         let root = checkout.to_string_lossy().into_owned();
         let served = self.repositories().served().into_iter().find(|one| one.root() == root)?;
         checkout.join("scripts/preview").is_file().then_some((checkout, served))
     }
 
+    /// Whether a Job of the repository `manifest` names tries in its own slot: **it is not the one whose preview
+    /// this Fleet builds**, so there is no preview to merge its branch into and no Refresh to press.
+    pub(crate) fn runs_in_slot(&self, manifest: Option<&str>) -> bool {
+        in_slot_of(self.preview_place().as_ref().map(|(_, served)| served.manifest().id().as_str()), manifest)
+    }
+
+    /// The offers on the preview list, which are the offers of the Jobs that try in the preview. An offer whose Job
+    /// Fleet does not know is on it, so the sweep drops it.
+    pub(crate) fn preview_listed(&self, store: &store::Store) -> Vec<KeptPreviewOffered> {
+        let preview = self.preview_place();
+        let preview = preview.as_ref().map(|(_, served)| served.manifest().id().as_str());
+        let mut offers = store.preview_offered_all().unwrap_or_default();
+        offers.retain(|offer| !store.session(&offer.session_id).ok().flatten().is_some_and(|row| in_slot_of(preview, row.manifest_id.as_deref())));
+        offers
+    }
+
     /// Ask for a check. **One runs at a time**: asked while one runs, it runs once more after it.
-    pub(crate) fn preview_check_wanted(self: &Arc<Self>) {
+    pub fn preview_check_wanted(self: &Arc<Self>) {
         let held = self.previewing();
         held.again.store(true, Ordering::SeqCst);
         if held.running.swap(true, Ordering::SeqCst) {
@@ -185,7 +216,7 @@ where
         let Some((checkout, _)) = self.preview_place() else {
             return;
         };
-        let offers = self.store().lock().await.preview_offered_all().unwrap_or_default();
+        let offers = self.preview_listed(&*self.store().lock().await);
         let partners = self.partners_read().await;
         if offers.is_empty() && partners.offers.is_empty() {
             self.partner_verdicts_kept(Vec::new());
@@ -226,6 +257,7 @@ where
         let at = self.now().as_str().to_string();
         let mut ready = Vec::new();
         let mut theirs = Vec::new();
+        let mut moved = BTreeSet::new();
         {
             let mut store = self.store().lock().await;
             for (entry, verdict) in order.into_iter().zip(verdicts) {
@@ -244,10 +276,15 @@ where
                     theirs.push((entry, state, why, files));
                     continue;
                 };
-                let _ = match &verdict {
-                    Verdict::Ready => store.keep_preview_checked(session, &entry.branch, &entry.tip, READY, None, &[], &at),
-                    Verdict::Failed(broke) => store.keep_preview_checked(session, &entry.branch, &entry.tip, FAILED, Some(&broke.why), &broke.files, &at),
+                let was = store.preview_offered_of(session, &entry.branch).ok().flatten().map(|offer| offer.state);
+                let (state, written) = match &verdict {
+                    Verdict::Ready => (READY, store.keep_preview_checked(session, &entry.branch, &entry.tip, READY, None, &[], &at)),
+                    Verdict::Failed(broke) => (FAILED, store.keep_preview_checked(session, &entry.branch, &entry.tip, FAILED, Some(&broke.why), &broke.files, &at)),
                 };
+                // Its Ready to try item stands only while the offer is Ready, so a change of state goes out on the Job's list.
+                if matches!(written, Ok(true)) && was.as_deref() != Some(state) {
+                    moved.insert(session.to_string());
+                }
                 if verdict == Verdict::Ready {
                     ready.push((entry.branch, entry.tip));
                 }
@@ -255,6 +292,9 @@ where
         }
         *self.previewing().main_seen.lock().expect("not poisoned") = seen;
         self.partner_verdicts_kept(theirs);
+        for session in &moved {
+            let _ = self.published_hosted(session).await;
+        }
         self.preview_pushed(&checkout, ready).await;
         self.preview_moved().await;
         self.preview_offers_told().await;
@@ -263,7 +303,7 @@ where
 
     /// Tell each Job what its offer's check found, once a (tip, state).
     async fn preview_offers_told(self: &Arc<Self>) {
-        let offers = self.store().lock().await.preview_offered_all().unwrap_or_default();
+        let offers = self.preview_listed(&*self.store().lock().await);
         for offer in offers {
             let Some(text) = told_text(&offer) else {
                 continue;
@@ -278,30 +318,53 @@ where
     }
 
     /// Drop the offers that are over: tip on main, Job ended, or a branch that moved since it was offered.
-    /// **Only a moved branch is told.** Whether any went.
+    /// **Only a moved branch is told.** An offer of a Job that tries in its own slot is read in that slot, the
+    /// rest in the preview's checkout. Whether any went.
     async fn preview_offers_swept(self: &Arc<Self>) -> bool {
-        let Some((checkout, _)) = self.preview_place() else {
-            return false;
-        };
+        let place = self.preview_place();
+        let preview = place.as_ref().map(|(_, served)| served.manifest().id().as_str().to_string());
         let offers = self.store().lock().await.preview_offered_all().unwrap_or_default();
+        let train = self.train_on();
         let mut went = false;
         for offer in offers {
-            let live = self.store().lock().await.session(&offer.session_id).ok().flatten().is_some_and(|one| one.state != SessionState::Ended);
-            let (root, branch, tip) = (checkout.clone(), offer.branch.clone(), offer.tip.clone());
-            let (now, merged) = tokio::task::spawn_blocking(move || {
+            let row = self.store().lock().await.session(&offer.session_id).ok().flatten();
+            let live = row.as_ref().is_some_and(|one| one.state != SessionState::Ended);
+            let in_slot = row.as_ref().is_some_and(|one| in_slot_of(preview.as_deref(), one.manifest_id.as_deref()));
+            let root = match (&place, &row) {
+                (_, Some(_)) if in_slot => PathBuf::from(self.job_dir(&offer.session_id).await.unwrap_or_default()),
+                (Some((checkout, _)), _) => checkout.clone(),
+                _ => PathBuf::new(),
+            };
+            let (branch, tip) = (offer.branch.clone(), offer.tip.clone());
+            // A Job that tries in its own slot is measured against its own repository's base; the preview's is `main`.
+            let own = row.as_ref().filter(|_| in_slot).and_then(|one| one.manifest_id.as_deref()).and_then(|manifest| self.served_named(Some(&ipc::ManifestId::carried(manifest))).ok());
+            let (now, merged, only_takes_in_main) = tokio::task::spawn_blocking(move || {
                 let now = adapters::branch_tip(&root.to_string_lossy(), &branch);
-                (now, adapters::onto_base::is_ancestor(&root, &tip, MAIN))
+                let base = own.as_ref().map_or_else(|| MAIN.to_string(), |served| base_ref_of(&root, served));
+                let merged = adapters::onto_base::is_ancestor(&root, &tip, &base);
+                // **A branch that only took main in is the branch he looked at**, however it got to its new tip.
+                let takes_in = !merged && now.as_ref().is_some_and(|now| *now != tip && adapters::onto_base::only_takes_in_base(&root, &tip, now, &base));
+                (now, merged, takes_in)
             })
             .await
             .unwrap_or_default();
             let gone = now.is_none();
             let moved_to = now.filter(|now| *now != offer.tip);
+            if live && only_takes_in_main {
+                continue;
+            }
             if live && !merged && !gone && moved_to.is_none() {
                 continue;
             }
-            let removed = self.store().lock().await.remove_preview_offered(&offer.session_id, &offer.branch).unwrap_or(false);
+            // **On the train, a moved branch stays at the commit the bay last passed** until the bay passes the new one.
+            if live && !merged && !gone && !in_slot && train {
+                continue;
+            }
+            // **Only the offer the tip was read for goes.** A Job that offered again while it was read holds the branch
+            // at its new tip, so that offer stays and nothing is told.
+            let removed = self.store().lock().await.remove_preview_offered_at(&offer.session_id, &offer.branch, &offer.tip).unwrap_or(false);
             went |= removed;
-            if let (true, false, Some(now)) = (live, merged, moved_to) {
+            if let (true, true, false, Some(now)) = (removed, live, merged, moved_to) {
                 let text = format!(
                     "{} moved to {} since you offered it, so it is off the preview list. Offer it again with offer_preview.",
                     offer.branch,
@@ -317,17 +380,21 @@ where
     }
 
     /// The sweep's part: drop what is over, and ask for a check where main moved or one never finished.
-    pub(crate) async fn previews_watched(self: &Arc<Self>) {
+    pub async fn previews_watched(self: &Arc<Self>) {
         let went = self.preview_offers_swept().await;
         // A card whose offer is no longer on the list has nothing to try, so Fleet withdraws it and no Job need.
         let at = self.now().as_str().to_string();
-        let _ = self.store().lock().await.keep_build_notes_withdrawn_without_offer(&at);
+        let withdrawn = self.store().lock().await.keep_build_notes_withdrawn_without_offer(&at).unwrap_or_default();
+        for session in withdrawn {
+            self.ready_cards_moved(&session).await;
+        }
         // Before the early returns: a build holds notes whether or not an offer is left, and a Job ending is seen here.
         self.build_notes_moved().await;
+        self.train_watched().await;
         let Some((checkout, _)) = self.preview_place() else {
             return;
         };
-        let offers = self.store().lock().await.preview_offered_all().unwrap_or_default();
+        let offers = self.preview_listed(&*self.store().lock().await);
         let partners = self.partners_read().await;
         let shifted = self.partners_moved(&partners);
         if offers.is_empty() && partners.offers.is_empty() && !shifted {
@@ -348,7 +415,7 @@ where
     }
 
     /// The offers and the Refresh row as Bridge draws them.
-    pub(crate) async fn preview_offers_read(&self) -> PreviewOffers {
+    pub async fn preview_offers_read(&self) -> PreviewOffers {
         let partners = self.partners_read().await;
         self.preview_offers_read_with(&partners).await
     }
@@ -360,7 +427,7 @@ where
         let held: Vec<&str> = carried.iter().filter(|one| one.held).map(|one| one.branch.as_str()).collect();
         let titles = self.titles_of_last(self.build_checkout().as_deref(), &held).await;
         let store = self.store().lock().await;
-        let kept = store.preview_offered_all().unwrap_or_default();
+        let kept = self.preview_listed(&store);
         let mut rows: Vec<PreviewOfferRow> = kept
             .iter()
             .map(|one| PreviewOfferRow {
@@ -397,13 +464,21 @@ where
             .collect();
         let id = refresh_id(&ready);
         let skipped = store.preview_refresh_skipped().ok().flatten().is_some_and(|skipped| skipped == id);
+        drop(store);
         let refresh = (!new.is_empty() && !skipped).then_some(PreviewRefresh { id, branches: new, keeps });
-        let restarting = restarting_in(&crate::runtime::support_dir(&self.host().home), SystemTime::now());
-        PreviewOffers { offers: rows, refresh, left_out: partners.left_out.clone(), restarting }
+        let support = crate::runtime::support_dir(&self.host().home);
+        let restarting = restarting_in(&support, SystemTime::now());
+        let app_installed = crate::preview_apps::TARGETS.into_iter().filter_map(|app| {
+            let tips = crate::preview_apps::installed(&support, app);
+            (!tips.is_empty()).then(|| (app.to_owned(), tips.into_iter().collect()))
+        }).collect();
+        let routed = crate::preview_apps::branches(self.build_checkout(), &rows).await;
+        PreviewOffers { offers: rows, app_branches: routed.apps, fleet_branches: routed.fleet, mac_view_only: routed.mac_view_only,
+            app_installed, refresh, left_out: partners.left_out.clone(), restarting }
     }
 
     /// `skip_preview_refresh`: keep the id skipped, so the row is hidden until the ready set changes.
-    pub(crate) async fn preview_refresh_skipped_now(&self, asked: SkipPreviewRefresh) -> Result<PreviewRefreshSkipped, Refusal> {
+    pub async fn preview_refresh_skipped_now(&self, asked: SkipPreviewRefresh) -> Result<PreviewRefreshSkipped, Refusal> {
         let at = self.now().as_str().to_string();
         self.store().lock().await.keep_preview_refresh_skipped(&asked.id, &at).map_err(|why| self.ledger_fault(why))?;
         self.preview_moved().await;
@@ -412,7 +487,7 @@ where
 
     /// Whether the running preview `build` holds `branch` at `tip`: it merged it, or `tip` is already under its
     /// commit, as where the branch landed on the main the build was cut from. `None` is no preview, which holds nothing.
-    pub(crate) fn build_holds(&self, build: Option<&(String, BTreeMap<String, String>)>, branch: &str, tip: &str) -> bool {
+    pub fn build_holds(&self, build: Option<&(String, BTreeMap<String, String>)>, branch: &str, tip: &str) -> bool {
         let Some((commit, tips)) = build else { return false };
         tips.get(branch).is_some_and(|held| held == tip) || self.tip_under_build(commit, tip)
     }
@@ -434,7 +509,7 @@ where
 
     /// The running build's commit and what it holds, where the build is the preview. `None` off it, and while
     /// a restart is under way.
-    pub(crate) fn preview_build(&self) -> Option<(String, BTreeMap<String, String>)> {
+    pub fn preview_build(&self) -> Option<(String, BTreeMap<String, String>)> {
         let support = crate::runtime::support_dir(&self.host().home);
         if restarting_in(&support, SystemTime::now()) || !matches!(source_in(&support), Ok(BuildSource::Preview)) {
             return None;
@@ -446,7 +521,7 @@ where
 
     /// What the preview build at `commit` holds: its own merges, where it has any, else `preview-held`.
     /// The merges are read from git once per build commit.
-    pub(crate) fn preview_held(&self, support: &std::path::Path, commit: &str) -> Option<Held> {
+    pub fn preview_held(&self, support: &std::path::Path, commit: &str) -> Option<Held> {
         let mut walked = self.previewing().walked.lock().expect("not poisoned");
         if walked.as_ref().map(|(seen, _)| seen.as_str()) != Some(commit) {
             let root = self.build_checkout().map(|checkout| checkout.to_string_lossy().into_owned());
@@ -457,14 +532,14 @@ where
 
     /// The set of offers moved: write what `scripts/preview` reads and publish the answer, each only where
     /// it differs from what was last written or sent.
-    pub(crate) async fn preview_moved(&self) {
+    pub async fn preview_moved(&self) {
         let partners = self.partners_read().await;
         self.preview_moved_with(&partners).await;
     }
 
     /// `preview_moved` where the offers held from other Macs are already read.
     async fn preview_moved_with(&self, partners: &Partners) {
-        let kept = self.store().lock().await.preview_offered_all().unwrap_or_default();
+        let kept = self.preview_listed(&*self.store().lock().await);
         let offers = file_of(&kept, partners);
         let offered: BTreeSet<String> = offers.lines().filter_map(|line| line.split('\t').next()).map(str::to_string).collect();
         let wanted = carried_lines(&self.preview_carried().await, &offered) + &offers;
@@ -473,6 +548,32 @@ where
             let _ = written_atomically(&path, &wanted);
         }
         let now = self.preview_offers_read_with(partners).await;
+        let withdrawn = self.store().lock().await.preview_withdrawn_all().unwrap_or_default();
+        let support = crate::runtime::support_dir(&self.host().home);
+        for app in crate::preview_apps::TARGETS {
+            let branches = now.app_branches.get(app);
+            let incoming: Vec<_> = wanted.lines().filter(|line| {
+                let Some((branch, _)) = line.split_once('\t') else { return false };
+                branches.is_some_and(|branches| branches.iter().any(|one| one == branch))
+            }).collect();
+            let mut scoped = String::new();
+            for (branch, tip) in crate::preview_apps::installed(&support, app) {
+                let replaced = incoming.iter().any(|line| line.split_once('\t').is_some_and(|(one, _)| one == branch));
+                if !replaced && !withdrawn.iter().any(|(one, old)| one == &branch && old == &tip) {
+                    let needs_fleet = now.app_installed.get("fleet").is_some_and(|tips| tips.get(&branch) == Some(&tip));
+                    scoped.push_str(&format!("{branch}\t{tip}\t\t\t{needs_fleet}\n"));
+                }
+            }
+            for line in incoming {
+                let branch = line.split('\t').next().unwrap_or_default();
+                let needs_fleet = now.fleet_branches.iter().any(|one| one == branch);
+                scoped.push_str(&format!("{line}\t{needs_fleet}\n"));
+            }
+            let path = path.with_file_name(format!("{OFFERED}-{app}"));
+            if std::fs::read_to_string(&path).ok().as_deref() != Some(scoped.as_str()) {
+                let _ = written_atomically(&path, &scoped);
+            }
+        }
         let changed = {
             let mut sent = self.previewing().sent.lock().expect("not poisoned");
             let changed = sent.as_ref() != Some(&now);

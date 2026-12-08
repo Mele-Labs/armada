@@ -1,5 +1,5 @@
 //! The API Client among a Job's panes: its entity for each tab of the kind, the Job's own requests it lists from the thread, and the
-//! Open on a thread row that starts one. `crate::api_client` works out and draws what the tab shows; this holds its place.
+//! Open on a thread row that starts one. `crate::job_view::api_client` works out and draws what the tab shows; this holds its place.
 //!
 //! Each tab's entity is held app-wide by Job view and tab, as the Tokens tab's is, so what was typed and the answer stay while
 //! another tab is in front and the Job view carries no field of them.
@@ -11,7 +11,7 @@ use ipc::{SessionRow, ThreadItem};
 
 use super::pane_tree::{self as tree, Tab};
 use super::JobView;
-use crate::api_client::{ApiClient, Recorded, SentLine, Start, KIND};
+use crate::job_view::api_client::{ApiClient, Recorded, SentLine, Start, KIND};
 
 /// Each Job view's API Client tabs, by Job and then by tab id.
 #[derive(Default)]

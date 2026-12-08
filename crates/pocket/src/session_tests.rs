@@ -181,7 +181,7 @@ async fn fake_fleet_with(seen: Seen, start_status: u16, message_status: u16, row
             "/sessions/dispatch",
             post(move |body: String| async move {
                 dispatched.lock().unwrap().push(("/sessions/dispatch".into(), body));
-                (StatusCode::OK, r#"{"operator":"d1"}"#)
+                (StatusCode::OK, r#"{"parked":"d1"}"#)
             }),
         )
         .route(
@@ -503,10 +503,10 @@ async fn dispatch_refuses_what_it_does_not_know_and_passes_fleets_refusal() {
 }
 
 #[tokio::test]
-async fn an_operator_dispatch_reaches_fleet_as_a_dispatch_with_its_kind_and_no_mac_on_this_mac() {
+async fn a_phone_dispatch_reaches_fleet_as_a_dispatch_with_its_kind_and_no_mac_on_this_mac() {
     let (app, seen) = rig().await;
     let (status, body) = send(&app, Method::POST, "/api/sessions/dispatch", r#"{"text":"Fix the thing","repository":"notes","kind":"bug"}"#).await;
-    assert_eq!((status, body.as_str()), (StatusCode::OK, r#"{"operator":"d1"}"#));
+    assert_eq!((status, body.as_str()), (StatusCode::OK, r#"{"parked":"d1"}"#));
     let seen = seen.lock().unwrap();
     assert_eq!(seen.len(), 1, "{seen:?}");
     let (path, sent) = &seen[0];
@@ -517,7 +517,7 @@ async fn an_operator_dispatch_reaches_fleet_as_a_dispatch_with_its_kind_and_no_m
 }
 
 #[tokio::test]
-async fn an_operator_dispatch_names_only_a_mac_this_one_knows_and_takes_nothing_else() {
+async fn a_phone_dispatch_names_only_a_mac_this_one_knows_and_takes_nothing_else() {
     let (app, seen) = rig().await;
     let (status, _) = send(&app, Method::POST, "/api/sessions/dispatch", r#"{"text":"x","repository":"notes","mac":"nobody"}"#).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -958,7 +958,7 @@ async fn a_phone_reaches_a_jobs_artifacts_thread_file_and_to_review_through_the_
 
     let json = "application/json";
     let ok = r#"{"ok":true}"#;
-    let table: [(Method, &str, &str, StatusCode, &str, &str); 18] = [
+    let table: [(Method, &str, &str, StatusCode, &str, &str); 17] = [
         (Method::GET, "/api/sessions/artifacts?session_id=s1", "", StatusCode::OK, json, ok),
         (Method::GET, "/api/sessions/artifacts/page?session_id=s1&artifact=a1&revision=3", "", StatusCode::OK, "text/html; charset=utf-8", "<p>page</p>"),
         (Method::POST, "/api/sessions/artifacts/part/answer", r#"{"session_id":"s1","part":"p1"}"#, StatusCode::OK, json, ok),
@@ -976,7 +976,6 @@ async fn a_phone_reaches_a_jobs_artifacts_thread_file_and_to_review_through_the_
         (Method::GET, "/api/sessions/to_review?project=p1", "", StatusCode::OK, json, ok),
         (Method::POST, "/api/sessions/items/answer", r#"{"items":[{"session_id":"s1","item":"i1","how":"approve"}]}"#, StatusCode::OK, json, ok),
         (Method::POST, "/api/sessions/waiting/done", r#"{"session_id":"s1","item_id":"i1"}"#, StatusCode::OK, json, ok),
-        (Method::POST, "/api/operator/page/answer", r#"{"id":"turn:3","answer":"yes","option":"Both"}"#, StatusCode::OK, json, ok),
     ];
     for (method, path, body, status, kind, answer) in table {
         let before = calls.lock().unwrap().len();
@@ -992,4 +991,40 @@ async fn a_phone_reaches_a_jobs_artifacts_thread_file_and_to_review_through_the_
         assert_eq!(refused.0, StatusCode::NOT_FOUND, "{other} {path}");
         assert_eq!(calls.lock().unwrap().len(), before + 1, "{other} {path} reached Fleet");
     }
+}
+
+#[test]
+fn the_first_mate_is_marked_with_its_project_and_a_lead_carries_its_plan_as_phases() {
+    let mate = row_with(r#","operator":true,"hosted":{"turn":{"state":"idle"},"mode":"auto","running":true,"project":"p1"}"#, &[]);
+    assert!(mate.contains(r#""first_mate":true"#) && mate.contains(r#""project_id":"p1""#), "{mate}");
+    let job = row_with("", &[]);
+    assert!(!job.contains("first_mate") && !job.contains("lead"), "{job}");
+
+    let task = |text: &str, state: &str| format!(r#"{{"id":"{text}","text":"{text}","state":"{state}"}}"#);
+    let group = |title: &str, tasks: &[String], closed: bool| {
+        let gate = if closed { r#","gate_closed":{"at":"2026-12-03T10:00:00Z","fact":"Pull request #1 merged"}"# } else { "" };
+        format!(r#"{{"id":"{title}","title":"{title}","agent":"general-purpose","paths":[],"tasks":[{}]{gate}}}"#, tasks.join(","))
+    };
+    let groups = [
+        group("Sync model", &[task("Model", "done")], false),
+        group("Offline queue", &[task("Queue store", "working"), task("Queue limits", "open")], false),
+        group("Push relay", &[task("Relay", "open")], true),
+        group("Polish", &[task("Copy", "failed")], false),
+    ];
+    let plan = format!(r#","plan":{{"version":1,"recorded_at":"2026-12-03T09:00:00Z","approved":true,"scope":[],"groups":[{}]}}"#, groups.join(","));
+    let planned = ipc::decode::<ipc::SessionRecord>("a job", record("j1", "bridge", "live", &plan).as_bytes()).unwrap();
+    let lead = ipc::encode(&crate::phone_sessions::PhoneLead::of("Pocket sync", &planned)).unwrap();
+    assert_eq!(
+        lead,
+        concat!(
+            r#"{"goal":"Pocket sync","phases":["#,
+            r#"{"title":"Sync model","state":"landed","tasks":[{"title":"Model","state":"landed"}]},"#,
+            r#"{"title":"Offline queue","state":"building","tasks":[{"title":"Queue store","state":"building"},{"title":"Queue limits","state":"next"}]},"#,
+            r#"{"title":"Push relay","state":"landed","tasks":[{"title":"Relay","state":"next"}]},"#,
+            r#"{"title":"Polish","state":"next","tasks":[{"title":"Copy","state":"next"}]}]}"#
+        )
+    );
+    // A lead with no plan yet has no phases, which the row reads as Planning.
+    let bare = ipc::decode::<ipc::SessionRecord>("a job", record("j2", "bridge", "live", "").as_bytes()).unwrap();
+    assert_eq!(ipc::encode(&crate::phone_sessions::PhoneLead::of("Goal", &bare)).unwrap(), r#"{"goal":"Goal","phases":[]}"#);
 }

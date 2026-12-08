@@ -41,11 +41,15 @@ impl Sessions for FakeDaemon {
             tools_missing: None,
             running: Vec::new(),
             waiting_for: Vec::new(),
+            with_parent: Vec::new(),
+            with_first_mate: Vec::new(),
             done_since: None,
             done_summary: None,
+            done_sign_off: None,
             so_far: None,
             standing: None,
             held_until: None,
+            pace_held: None,
             snoozed_until: None,
             prioritised: false,
             context_breakdown: None,
@@ -69,6 +73,9 @@ impl Sessions for FakeDaemon {
             closed: Vec::new(),
             answers: Vec::new(),
             waits: None,
+            also_waits: Vec::new(),
+            queued_for_place: false,
+            live_wait: None,
             later: Vec::new(),
             held_open_by: Vec::new(),
             slot_wait: None,
@@ -284,6 +291,33 @@ impl Sessions for FakeDaemon {
         Ok(ipc::BrowserRequestAnswered { request_id: answer.request_id, session_id: ipc::SessionId::carried("s1") })
     }
 
+    async fn sign_in_account(
+        &self,
+        _caller: Option<crate::Caller>,
+        asked: ipc::AccountSignIn,
+    ) -> Result<ipc::AccountSignInAnswer, Refusal> {
+        Ok(ipc::AccountSignInAnswer {
+            profile: format!("acme--shop/{}/{}", asked.environment, asked.account),
+            environment: asked.environment,
+            account: asked.account,
+            standing: ipc::AccountSignInStanding::SignedIn,
+            said: String::from("Signed in."),
+            page: None,
+        })
+    }
+
+    async fn take_browser_secret(&self, _asked: ipc::TakeBrowserSecret) -> Result<ipc::BrowserSecret, Refusal> {
+        Ok(ipc::BrowserSecret { value: String::from("a value") })
+    }
+
+    async fn get_sign_ins(
+        &self,
+        _caller: Option<crate::Caller>,
+        _asked: ipc::GetAccountSignIns,
+    ) -> Result<ipc::AccountSignIns, Refusal> {
+        Ok(ipc::AccountSignIns::default())
+    }
+
     async fn raise_browser_ask(&self, ask: ipc::RaiseBrowserAsk) -> Result<ipc::BrowserAskNoted, Refusal> {
         Ok(ipc::BrowserAskNoted { session_id: ask.session_id, ask_id: ask.ask_id })
     }
@@ -351,6 +385,7 @@ impl Sessions for FakeDaemon {
             title: start.title,
             fork: false,
             held: true,
+            to_first_mate: None,
         })
     }
 
@@ -358,6 +393,42 @@ impl Sessions for FakeDaemon {
     async fn list_started_sessions(&self, caller: Option<crate::Caller>) -> Result<ipc::StartedSessions, Refusal> {
         self.started_placed(caller.as_ref())?;
         Ok(ipc::StartedSessions { jobs: vec![self.started_child("01KID").await] })
+    }
+
+    /// Below "01PARENT": "01KID", the unshared Job, a grandchild and a plan group under that one, and waits between
+    /// them. Below the unshared Job, the grandchild. Below any other, nothing.
+    async fn get_job_map(&self, session_id: ipc::SessionId) -> Result<ipc::JobMap, Refusal> {
+        use super::THE_UNSHARED_JOB;
+        let node = |id: &str, job: bool, parent: &ipc::SessionId| ipc::JobMapNode {
+            id: id.into(),
+            session_id: job.then(|| ipc::SessionId::carried(id)),
+            group: (!job).then(|| "g1".to_string()),
+            parent: parent.clone(),
+            title: format!("{id}'s title"),
+            band: ipc::JobMapBand::Now,
+            state: ipc::JobMapState::Working,
+            order: None,
+            track: None,
+            activity: None,
+            ask: None,
+            pull: None,
+        };
+        let edge = |from: &str, to: &str| ipc::JobMapEdge { from: ipc::SessionId::carried(from), to: to.into(), condition: ipc::StartCondition::Ends, part: None, met: false, held_on_you: false };
+        let unshared = ipc::SessionId::carried(THE_UNSHARED_JOB);
+        let (nodes, edges) = match session_id.as_str() {
+            "01PARENT" => (
+                vec![
+                    node("01KID", true, &session_id),
+                    node(THE_UNSHARED_JOB, true, &session_id),
+                    node("01GRANDKID", true, &unshared),
+                    node("plan:01UNSHARED:g1", false, &unshared),
+                ],
+                vec![edge("01PARENT", "01KID"), edge("01KID", THE_UNSHARED_JOB), edge(THE_UNSHARED_JOB, "01GRANDKID")],
+            ),
+            THE_UNSHARED_JOB => (vec![node("01GRANDKID", true, &unshared)], Vec::new()),
+            _ => (Vec::new(), Vec::new()),
+        };
+        Ok(ipc::JobMap { session_id, places: 2, nodes, edges })
     }
 
     /// Done for every Job but one named "01OTHERS", which the caller did not start.
@@ -372,13 +443,21 @@ impl Sessions for FakeDaemon {
             answers.push(match command.session_id.as_str() {
                 "01OTHERS" => Err(Refusal::Unacceptable(ipc::WireError::raised(
                     "fleet.started_not_yours",
-                    "job 01OTHERS was not started by this job, so it is not yours to end",
+                    "job 01OTHERS is not below this job, so it is not yours to end",
                     crate::tests::shapes::run_id(),
                 ))),
                 id => Ok(self.started_child(id).await),
             });
         }
         Ok(answers)
+    }
+
+    async fn change_places(
+        self: Arc<Self>,
+        _caller: Option<crate::Caller>,
+        change: ipc::ChangePlaces,
+    ) -> Result<ipc::PlacesChanged, Refusal> {
+        Ok(ipc::PlacesChanged { session_id: change.session_id.unwrap_or_else(|| ipc::SessionId::carried("parent")), places: change.places })
     }
 
     async fn change_waiting(
@@ -412,6 +491,7 @@ impl Sessions for FakeDaemon {
             title: fork.title,
             fork: true,
             held: true,
+            to_first_mate: None,
         })
     }
 
@@ -518,6 +598,10 @@ impl Sessions for FakeDaemon {
         .await
     }
 
+    async fn write_document(&self, _caller: Option<crate::Caller>, write: ipc::WriteDocument) -> Result<ipc::DocumentWritten, Refusal> {
+        Ok(ipc::DocumentWritten { path: format!("/r/.armada/documents/{}.json", write.name), revision: 1, ids: vec![String::from("b1")] })
+    }
+
     async fn show_sketch(
         &self,
         _caller: Option<crate::Caller>,
@@ -606,6 +690,27 @@ impl Sessions for FakeDaemon {
         Ok(ipc::DesignCatalogue::default())
     }
 
+    async fn get_design_library(&self, _project: String) -> Result<ipc::DesignLibrary, Refusal> {
+        Ok(ipc::DesignLibrary::default())
+    }
+
+    /// Places no Job: Fleet's tests read what proposing does.
+    async fn propose_component(&self, _caller: Option<crate::Caller>, _proposed: ipc::ProposeComponent) -> Result<SessionRecord, Refusal> {
+        Err(Refusal::Unacceptable(ipc::WireError::raised(
+            "fleet.component_unplaced",
+            "a component is proposed by a Job, and this call names none",
+            crate::tests::shapes::run_id(),
+        )))
+    }
+
+    async fn answer_component(self: Arc<Self>, answer: ipc::AnswerComponent) -> Result<(), Refusal> {
+        Err(Refusal::Unacceptable(ipc::WireError::raised(
+            "fleet.component_not_proposed",
+            format!("no component {} waits on an answer in this project", answer.name),
+            crate::tests::shapes::run_id(),
+        )))
+    }
+
     async fn get_kept_styles(&self, hash: String) -> Result<ipc::KeptStyles, Refusal> {
         Err(Refusal::NotFound(ipc::WireError::raised(
             "fleet.no_such_kept_styles",
@@ -687,6 +792,19 @@ impl Sessions for FakeDaemon {
         .await
     }
 
+    async fn withdraw_quiz(
+        &self,
+        _caller: Option<crate::Caller>,
+        withdraw: ipc::WithdrawQuiz,
+    ) -> Result<SessionRecord, Refusal> {
+        self.report_session(SessionReport {
+            harness: String::new(),
+            session_id: withdraw.session_id.unwrap_or_else(|| ipc::SessionId::carried("session")),
+            fact: ipc::SessionFact::TurnCompleted { said: None },
+        })
+        .await
+    }
+
     async fn window_closed(&self, closed: ipc::WindowClosed) -> Result<SessionRecord, Refusal> {
         self.report_session(SessionReport {
             harness: String::new(),
@@ -753,7 +871,11 @@ impl Sessions for FakeDaemon {
         Ok(ipc::NoteClaimed { note_id: claim.note_id, session_id: ipc::SessionId::carried("s-1"), title: "A Job".to_string(), given: false })
     }
 
-    async fn mark_check_finding(&self, _caller: Option<crate::Caller>, mark: ipc::MarkCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
+    async fn ready_for_checks(self: Arc<Self>, _caller: Option<crate::Caller>, _ready: ipc::ReadyForChecks) -> Result<ipc::ChecksStarted, Refusal> {
+        Ok(ipc::ChecksStarted { number: 12, head: Some("9a8b7c6".into()), tools: vec!["risks".into()], refused: Vec::new() })
+    }
+
+    async fn mark_check_finding(self: Arc<Self>, _caller: Option<crate::Caller>, mark: ipc::MarkCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
         let mark_of = match mark.fixed {
             Some(commit) => ipc::FindingMark::Fixed { commit },
             None => ipc::FindingMark::ForOwner,
@@ -796,38 +918,6 @@ impl Sessions for FakeDaemon {
         _conflict: ipc::RaiseConflict,
     ) -> Result<ipc::ConflictRaised, Refusal> {
         Ok(ipc::ConflictRaised { id: String::from("conflict:s-a:s-b"), folded: false })
-    }
-
-    async fn raise_card(self: std::sync::Arc<Self>, _caller: Option<crate::Caller>, _card: ipc::RaiseCard) -> Result<ipc::CardRaised, Refusal> {
-        Ok(ipc::CardRaised { card: String::from("turn:1") })
-    }
-
-    async fn revise_card(self: std::sync::Arc<Self>, _caller: Option<crate::Caller>, revise: ipc::ReviseCard) -> Result<ipc::CardRevised, Refusal> {
-        Ok(ipc::CardRevised { card: revise.card })
-    }
-
-    async fn settle_card(self: std::sync::Arc<Self>, _caller: Option<crate::Caller>, settle: ipc::SettleCard) -> Result<ipc::OperatorCardSettled, Refusal> {
-        Ok(ipc::OperatorCardSettled { card: settle.card })
-    }
-
-    async fn report_card(self: std::sync::Arc<Self>, _caller: Option<crate::Caller>, report: ipc::ReportCard) -> Result<ipc::CardRevised, Refusal> {
-        Ok(ipc::CardRevised { card: report.card })
-    }
-
-    async fn list_operator_acts(&self) -> Result<ipc::OperatorActsList, Refusal> {
-        Ok(ipc::OperatorActsList::default())
-    }
-
-    async fn set_operator_acts(&self, _set: ipc::SetOperatorActs) -> Result<ipc::OperatorActsList, Refusal> {
-        Ok(ipc::OperatorActsList::default())
-    }
-
-    async fn list_operator_settings(&self) -> Result<ipc::OperatorSettingsList, Refusal> {
-        Ok(ipc::OperatorSettingsList::default())
-    }
-
-    async fn set_operator_settings(self: std::sync::Arc<Self>, _set: ipc::SetOperatorSettings) -> Result<ipc::OperatorSettingsList, Refusal> {
-        Ok(ipc::OperatorSettingsList::default())
     }
 
     async fn ask_held(
@@ -888,6 +978,7 @@ impl Sessions for FakeDaemon {
             at: ipc::Instant::carried("2026-10-29T09:00:00Z"),
             kept: None,
             fixed: None,
+            settled: None,
         })
     }
 
@@ -953,11 +1044,16 @@ impl Sessions for FakeDaemon {
             fold: false,
             review_in_band: false,
             glyphs: Vec::new(),
+            started: Vec::new(),
         })
     }
 
     async fn list_to_review(&self, project: Option<String>) -> Result<ipc::ToReview, Refusal> {
-        Ok(ipc::ToReview { project, groups: Vec::new() })
+        Ok(ipc::ToReview { project, groups: Vec::new(), fleet: Vec::new() })
+    }
+
+    async fn answer_fleet_ask(self: std::sync::Arc<Self>, _said: ipc::AnswerFleetAsk) -> Result<ipc::FleetAskAnswered, Refusal> {
+        Ok(ipc::FleetAskAnswered::default())
     }
 
     async fn all_done(
@@ -1034,6 +1130,10 @@ impl Sessions for FakeDaemon {
         stop: ipc::StopProcess,
     ) -> Result<ipc::ProcessStopped, Refusal> {
         Ok(ipc::ProcessStopped { pid: stop.pid.unwrap_or(0), command: String::new() })
+    }
+
+    async fn stop_running(self: std::sync::Arc<Self>, _stop: ipc::StopRunning) -> Result<ipc::RunningStopped, Refusal> {
+        Ok(ipc::RunningStopped::Asked {})
     }
 
     async fn get_session_usage(

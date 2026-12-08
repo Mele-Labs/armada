@@ -217,7 +217,7 @@ impl Store {
         self.sends.push(cx.spawn(async move |this, cx| {
             let _ = match sent.await {
                 Ok(_) => this.update(cx, |this, cx| this.read(job, cx)),
-                Err(why) => this.update(cx, |_, cx| told(why.said, cx)),
+                Err(why) => this.update(cx, |_, cx| refused(why, cx)),
             };
         }));
     }
@@ -228,6 +228,13 @@ fn told(said: String, cx: &mut App) {
     #[cfg(test)]
     cx.default_global::<Told>().0.push(said.clone());
     cx.defer(move |cx| crate::toasts::tell(said, cx));
+}
+
+/// A kind Fleet did not take: the failure toast where Fleet refused the call, else its words.
+fn refused(why: Refused, cx: &mut App) {
+    #[cfg(test)]
+    cx.default_global::<Told>().0.push(why.said.clone());
+    cx.defer(move |cx| why.tell("The message's kind was not changed", cx));
 }
 
 /// The Jobs whose two answers were asked for, in order, for a test of what makes them read again.

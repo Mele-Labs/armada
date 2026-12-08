@@ -8,9 +8,9 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use config::settings::{self as keys, Key};
-use ipc::{Event, ModelChoices, ModelsRead, OfferedModel};
+use adapters::{HarnessModel, HostedHarness};
+use ipc::{Event, HarnessChoice, ModelChoices, ModelsRead, OfferedModel};
 
 use crate::daemon::Fleet;
 
@@ -23,14 +23,21 @@ pub trait ModelReader: Send + Sync + 'static {
 
 /// The last answer, and who gives the next.
 #[derive(Default)]
-pub(crate) struct ModelsHeld {
+pub struct ModelsHeld {
     reader: OnceLock<Arc<dyn ModelReader>>,
     answer: Mutex<Option<Result<Vec<OfferedModel>, String>>>,
+    /// What Codex last listed, and the Codex it was asked of. **Held because `models_now` is read
+    /// on every settings read and asking starts a process.**
+    codex: Mutex<Option<(String, Result<Vec<HarnessModel>, String>)>>,
     /// One ask at a time, so a press of fresh during the start's ask waits and reads the same answer.
     asking: tokio::sync::Mutex<()>,
 }
 
 impl ModelsHeld {
+    fn codex(&self) -> std::sync::MutexGuard<'_, Option<(String, Result<Vec<HarnessModel>, String>)>> {
+        self.codex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     fn answer(&self) -> std::sync::MutexGuard<'_, Option<Result<Vec<OfferedModel>, String>>> {
         self.answer.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -39,17 +46,9 @@ impl ModelsHeld {
 /// Why nothing has been read, said when nothing has asked or nothing can.
 const NOT_ASKED: &str = "The agent has not been asked for its models yet.";
 const NO_READER: &str = "Nothing here can ask the agent for its models.";
+const CODEX_NOT_ASKED: &str = "Codex has not been asked for its models yet.";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What asks the harness, handed in by the composition root once Fleet is built.
     pub fn reading_models_with(&self, reader: Arc<dyn ModelReader>) {
         let _ = self.models_held().reader.set(reader);
@@ -75,14 +74,37 @@ where
             self.machine_settings().offering(&names);
         }
         let changed = held.answer().replace(answer.clone()) != Some(answer);
-        if changed {
+        let codex_changed = self.codex_models_asked().await;
+        if changed || codex_changed {
             self.publish(Event::SettingsChanged(self.machine_settings().listed()));
         }
     }
 
+    /// Ask Codex for the models its account offers and hold them, where it is installed. **Blocks
+    /// only this task.** Answers whether what is held changed, for the caller to say on the stream.
+    pub(crate) async fn codex_models_asked(&self) -> bool {
+        self.codex_probed();
+        let Some(codex) = self.hosts().processes().codex_path() else { return false };
+        let asked_of = codex.clone();
+        let asked = tokio::task::spawn_blocking(move || adapters::ask_codex_models(&asked_of))
+            .await
+            .unwrap_or_else(|_| Err(String::from("The question to Codex was cut short.")));
+        let was = self.models_held().codex().replace((codex, asked.clone()));
+        was.map(|(_, answer)| answer) != Some(asked)
+    }
+
+    /// Codex's models as last asked, or the built-in names with why not: [`adapters::codex_models`]
+    /// over what [`Self::codex_models_asked`] holds, so nothing here starts a process.
+    pub(crate) fn codex_models_held(&self, codex: Option<&str>) -> (Vec<HarnessModel>, Option<String>) {
+        adapters::codex_models(codex, |at| match &*self.models_held().codex() {
+            Some((asked_of, answer)) if asked_of == at => answer.clone(),
+            _ => Err(CODEX_NOT_ASKED.to_string()),
+        })
+    }
+
     /// The models as served: the rows with their switches, the ones switched on, and whether
     /// the harness was read. `default` and `session` are the settings' as they stand.
-    pub(crate) fn models_now(&self) -> ModelChoices {
+    pub fn models_now(&self) -> ModelChoices {
         let now = self.machine_settings().now();
         let on = now.models();
         let (rows, read) = match self.models_held().answer().clone() {
@@ -112,7 +134,45 @@ where
                 models.push(named.clone());
             }
         }
-        ModelChoices { models, default, session, offered: rows, read, ..self.models().clone() }
+        let runs_on = self.harnesses_now(&rows, &read);
+        ModelChoices { models, default, session, offered: rows, read, runs_on, ..self.models().clone() }
+    }
+
+    /// Every harness a Job may run on, each with the models it takes: the agent CLI's as
+    /// `offered` has them, and Codex's as its proxy listed them or [`adapters::codex_models`] reads them.
+    fn harnesses_now(&self, offered: &[OfferedModel], read: &ModelsRead) -> Vec<HarnessChoice> {
+        self.codex_probed();
+        let processes = self.hosts().processes();
+        let default = processes.default_harness();
+        HostedHarness::ALL
+            .into_iter()
+            .map(|harness| {
+                let (models, read) = match harness {
+                    HostedHarness::AgentCli => (offered.to_vec(), read.clone()),
+                    HostedHarness::Codex => {
+                        let codex = processes.codex_path().filter(|_| processes.installed(harness));
+                        // Signed in through a proxy, the models are the ones it listed: `crate::harness_setup`.
+                        let (models, why) = match self.harness_setup().proxy_models() {
+                            Some(listed) if codex.is_some() => (listed.into_iter().map(|name| HarnessModel { name, display: String::new(), version: String::new(), description: String::new(), efforts: Vec::new() }).collect(), None),
+                            _ => self.codex_models_held(codex.as_deref()),
+                        };
+                        let models = models
+                            .into_iter()
+                            .map(|model| OfferedModel {
+                                name: model.name,
+                                display: model.display,
+                                version: model.version,
+                                description: model.description,
+                                efforts: model.efforts,
+                                on: true,
+                            })
+                            .collect();
+                        (models, why.map_or(ModelsRead::Read, |why| ModelsRead::NotRead { why }))
+                    }
+                };
+                HarnessChoice { name: harness.name().to_string(), installed: processes.installed(harness), default: harness == default, models, read }
+            })
+            .collect()
     }
 
     /// The built-in names, bare, each switched on or off by the roster in force.
@@ -148,7 +208,7 @@ where
 
 /// The models the proposer may pick: `held` kept to the ones `allowed` names. A narrowing that
 /// leaves nothing is no narrowing, so the proposer is never left with no model to name.
-pub(crate) fn proposer_choices(held: Vec<String>, allowed: &[String]) -> Vec<String> {
+pub fn proposer_choices(held: Vec<String>, allowed: &[String]) -> Vec<String> {
     let narrowed: Vec<String> = held.iter().filter(|name| allowed.contains(name)).cloned().collect();
     if narrowed.is_empty() { held } else { narrowed }
 }

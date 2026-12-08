@@ -13,6 +13,8 @@
 mod aa;
 mod acts;
 mod artifacts_tab;
+mod side_card;
+mod side_list;
 mod ask_card;
 mod ask_line;
 mod first_card;
@@ -29,16 +31,23 @@ mod choose;
 mod claim_waits;
 mod moving;
 mod slot_wait;
-pub(crate) use moving::{moving_said, name_of};
 mod cards;
 pub(crate) mod composer;
 mod deck;
+mod deck_quiz;
+mod quiz_focus;
 mod delivery_line;
 mod draft_doc;
 mod dock;
+mod explain;
 mod stuck_row;
 mod needs_card;
+mod leftovers_card;
+mod check_ask_card;
 mod done;
+mod goal_card;
+mod retro_pane;
+mod retro_worked;
 mod now;
 mod open;
 mod deferred;
@@ -70,14 +79,17 @@ mod pinned;
 mod thread_rail;
 mod place;
 mod plan;
+mod plan_brief;
 mod plan_edit;
 mod plan_marks;
 mod plan_sketches;
+pub(crate) mod plan_small;
+mod plan_track;
 mod pop;
 mod quick;
 mod ready_card;
-mod on_page;
 mod todo_strip;
+mod one_ask;
 mod ready_compact;
 mod teach;
 mod pr_checks;
@@ -88,41 +100,50 @@ mod prototype_tab;
 mod row_tabs;
 mod web_pages;
 mod page_tab;
+mod page_ticks;
 mod parts_card;
 mod parts_fold;
+mod typing;
 mod parts_reader;
 mod live_pill;
 mod page_graphs;
 mod page_sketches;
+mod blocks;
+pub(crate) use blocks::{miniature, rank};
 mod reader;
+mod margin;
 mod reader_draw;
 mod reader_edit;
 mod reader_page;
 mod reader_page_edit;
 mod reader_share;
+mod reader_talk;
 mod web_walk;
 pub(crate) mod rows;
 mod row_views;
 mod judge_tab;
 mod lanes;
+mod mate_card;
+mod mate_talk;
 mod lanes_copy;
 mod ledger;
 mod mods_made;
 mod mod_panel;
+mod doors;
 #[cfg(test)]
-mod operator_harness;
+mod test_stage;
 mod report;
 pub(crate) mod sketch_pad;
 mod sketch_card;
 mod sketch_notes;
 mod sketch_read;
-mod subagent_read;
+pub(crate) mod subagent_read;
 mod zoom;
 mod zoomer;
 mod panes;
 mod panel_tab;
 mod pane_store;
-pub(crate) mod pane_tree;
+pub(crate) use crate::pane_tree;
 mod panes_place;
 mod place_drag;
 mod place_draw;
@@ -131,16 +152,22 @@ pub(crate) mod pulls;
 mod issues;
 mod system;
 mod bays;
-mod beside;
 mod column_bands;
 pub(crate) mod column_strip;
 mod children_tab;
+mod job_map;
+mod job_map_draw;
 mod now_acts;
 mod pr_files;
+mod pr_hues;
+mod pr_search;
 mod pr_notes;
 mod pr_panel;
 mod pr_review;
+mod pr_reviewers;
+mod pr_thread;
 mod pr_tools;
+mod pr_whole;
 mod report_brief;
 mod side;
 mod step_tabs;
@@ -152,35 +179,31 @@ mod spoken;
 mod start_card;
 mod workflow;
 mod tabs;
+mod terminal_tabs;
 mod view_tabs;
-// The Job browser's files sit beside the Job view's, as a child of it, so they read its panes and send its messages.
-#[path = "../job_browser/mod.rs"]
+// The Job browser is a child of the Job view, so it reads its panes and sends its messages.
 mod job_browser;
 mod loadout_tab;
 mod feature_tab;
 mod tokens_tab;
 mod graph_card;
+pub(crate) mod api_client;
 mod api_client_tab;
 pub use listening::scene as listen_scene;
 pub use view_tabs::{offer_tab, on_job_shown, JobShown, TabAct, TabOffer, TabOffers, ViewPane, ViewTab};
 pub use judge_cards::{ask_judge_choice, ask_judge_tab, choose_to_judge};
 pub use mods_made::OpenMod;
-pub use review::{open_over, walk_scene, OperatorRead};
-pub use on_page::{ready_key_on_page, ready_on_page};
-pub use beside::{DrawRaised, Leave, OperatorPane, Say, UNSTARTED};
-pub use on_page::{operator_answered, operator_focus, operator_has_keys, operator_list, operator_tag, operator_thread_on_page, operator_to_last_reply, operator_untag, operator_words};
-#[cfg(test)]
-pub use on_page::{operator_drawn_for, operator_who, operator_tagged, operator_unechoed, posted_to_mock, sent_to_job};
-#[cfg(test)]
-pub use on_page::ready_sent_on_page;
-pub use mod_panel::{ModPanel, ModPanelAsked, OpenJobFrom};
-pub use teach::notice_name;
+pub use review::{open_over, walk_scene};
+pub(crate) use column_bands::{band_hidden, show_band};
+pub(crate) use quick::quick_on_in_all_jobs;
 mod runs;
 pub(crate) mod talk;
 mod tool_icons;
-mod tune;
+mod agent_mark;
+pub(crate) mod tune;
 pub(crate) mod wire;
 mod waits_for;
+mod walk_card;
 mod walks_tab;
 mod workflow_card;
 
@@ -209,6 +232,23 @@ pub fn keep_arrangements(cx: &mut App) {
     }
 }
 
+/// A walk's Jobs kept with layouts of their own, as an earlier run left them: in the `plan-tab` walk two Jobs on their Plan
+/// tab, and one kept with Spine, Done and Open, which the Plan tab took in, beside Workflow and Deferred. Held in memory.
+pub fn keep_walk_arrangements(scenario: &str, cx: &mut App) {
+    if scenario != "plan-tab" {
+        return;
+    }
+    let kept = |column: &[&str]| {
+        let mut arrangement = pane_tree::build(&pane_tree::Shape::split(pane_tree::Dir::Row, 0.62, pane_tree::Shape::pane(&["thread"]), pane_tree::Shape::pane(column)), Some(column[0]), &[]);
+        // Placed already, so Story, Artifacts and the bands' moves leave it as kept.
+        arrangement.offered.extend(["story", "story_column", "artifacts", "made", "bands", "children"].map(String::from));
+        arrangement
+    };
+    pane_store::write(&pane_store::job_key("plan-tab-1"), &kept(&["plan", "artifacts", "pulls"]), cx);
+    pane_store::write(&pane_store::job_key("plan-tab-2"), &kept(&["plan", "artifacts", "pulls"]), cx);
+    pane_store::write(&pane_store::job_key("plan-tab-3"), &kept(&["spine", "done", "open", "workflow", "deferred"]), cx);
+}
+
 /// The thread's own keys, which the registry does not carry: Electron lets the browser scroll a
 /// focused scroller on these (`SessionThread.tsx`, A1.5).
 pub fn bind(cx: &mut App) {
@@ -224,6 +264,18 @@ pub fn bind(cx: &mut App) {
     web_walk::bind(cx);
     story::init(cx);
     job_browser::bind(cx);
+    terminal_tabs::init(cx);
+    hand_in(cx);
+}
+
+/// The Job view's doors, for the screens below it (`crate::screens`).
+pub(crate) fn hand_in(cx: &mut App) {
+    doors::hand_in(cx);
+}
+
+/// A Job's terminals follow Fleet's news of its shells: one opened gets its tab, one brought forward comes to the front.
+pub fn follow_shells(fleet: &Entity<FleetConnection>, cx: &mut App) {
+    terminal_tabs::follow(fleet, cx);
 }
 
 /// What a page draws after the thread's items: what stands over the whole thread, the person's
@@ -239,8 +291,8 @@ pub(crate) enum Extra {
     Live,
     Pending(usize),
     Working,
-    /// The card of the subagents and background tasks running now.
-    Subagents,
+    /// What runs past a turn that has ended: a card holding the "In the background" section alone.
+    Background,
     /// The agent's last word: what it made and the two ways on (`DoneBody`).
     End,
     /// Where a moved Job went, at the foot of its thread (`movedRowsOf`'s tail).
@@ -259,17 +311,12 @@ pub(crate) enum Extra {
     SlotWait,
     /// A card of what Listen said, by its id, and whether it could not be spoken: the card is taller then.
     Spoken(u64, bool),
-    /// The Job's one compact card of builds to try, pinned at the thread's end while any build is open or put off (`ready_compact`).
-    Ready,
+    /// The viewer card of a native walk waiting on him, by its address, and what it draws so a change measures it again (`walk_card`).
+    Walk(String, String),
     /// The card of one revision of an artifact that holds parts, at the foot of the thread: the artifact's id and the revision (`parts_card`).
     Parts(String, u32),
     /// What he sent from the sheet on an ask no card of the thread stands for, by its key (`ask_line::answer_key`).
     Answer(String),
-    /// The Job's first open ask in Fleet's order, by its card's key (`first_key`): the one ask that stands as a card, under a bar of the steps
-    /// it leads (`first_card`).
-    First(String),
-    /// A card the Operator raised in the talk, by id, drawn whole by its page (`beside`).
-    Raised(String),
 }
 
 /// The person's words, drawn in the thread the moment they are sent and until Fleet's own row for
@@ -287,8 +334,6 @@ pub(crate) struct Pending {
     body: Option<String>,
     /// Fleet did not take it: it stays in the thread marked Not sent, with a Retry.
     failed: bool,
-    /// The card his words to the Operator are about, by id and title, for the About row over them.
-    about: Option<(String, SharedString)>,
 }
 
 /// Whether Fleet's row `row` reads `words` now, so the edit drawn over it can go.
@@ -321,6 +366,8 @@ struct Page {
     version: Option<u64>,
     /// The folds the person opened, by item id.
     opened: HashSet<String>,
+    /// Whether the "In the background" section stands open; folded until he opens it.
+    background_open: bool,
     pending: Vec<Pending>,
     /// Fleet's reason for the last send it refused.
     refused: Option<SharedString>,
@@ -342,7 +389,7 @@ struct Page {
     /// The whole Job's Judge pane, while it is open.
     judge: Option<judge_tab::JudgePane>,
     /// What Fleet last said of each build to try, and where its item stands, so the thread measures again where one changed.
-    ready: Vec<(usize, String, ipc::ReadyState)>,
+    ready: Vec<ready_compact::Signed>,
     /// His bubble open for new words.
     editing: Option<edit::Editing>,
     /// New words saved on his messages, by row id, drawn until Fleet's row reads them.
@@ -358,7 +405,7 @@ impl Page {
         let list = ListState::new(0, ListAlignment::Top, gpui::px(600.));
         // The thread opens at its newest row and stays there until the person scrolls up.
         list.set_follow_mode(FollowMode::Tail);
-        Page { list, items: 0, lead: 0, before: 0, earlier_version: None, count: 0, extras: Vec::new(), anchors: Vec::new(), answered: Vec::new(), asks: Vec::new(), version: None, opened: HashSet::new(), pending: Vec::new(), refused: None, cards: acts::CardState::default(), dock: dock::DockState::default(), bands: bands::BandState::default(), keys: Rc::default(), arrived: 0..0, review: review::ReviewState::default(), plan_edit: plan_edit::EditState::default(), side: side::SideState::default(), judge: None, ready: Vec::new(), editing: None, edits: HashMap::new(), made: None, made_pages: HashSet::new() }
+        Page { list, items: 0, lead: 0, before: 0, earlier_version: None, count: 0, extras: Vec::new(), anchors: Vec::new(), answered: Vec::new(), asks: Vec::new(), version: None, opened: HashSet::new(), background_open: false, pending: Vec::new(), refused: None, cards: acts::CardState::default(), dock: dock::DockState::default(), bands: bands::BandState::default(), keys: Rc::default(), arrived: 0..0, review: review::ReviewState::default(), plan_edit: plan_edit::EditState::default(), side: side::SideState::default(), judge: None, ready: Vec::new(), editing: None, edits: HashMap::new(), made: None, made_pages: HashSet::new() }
     }
 
     /// The list element of this Job's item `at`. An item of the earlier Job above is drawn with an
@@ -416,28 +463,16 @@ fn extras_of(head: &ThreadHead, items: &[ThreadItem], pending: &[Pending], worki
     if refreshing {
         extras.push(Extra::Refreshing);
     }
-    let running = items.iter().any(|item| matches!(item, ThreadItem::Subagent { subagent, .. } if subagent.state == ipc::ToolSubagentState::Running));
     let ends_in_calls = matches!(items.last(), Some(ThreadItem::Calls { .. }));
-    if working && !running && (!ends_in_calls || head.asked.is_some()) {
+    if working && (!ends_in_calls || head.asked.is_some()) {
         extras.push(Extra::Working);
-    }
-    if running {
-        extras.push(Extra::Subagents);
     }
     extras
 }
 
-/// How many of the person's own messages read exactly `text`. Fleet echoes his words to the Operator under the card's tag.
+/// How many of the person's own messages read exactly `text`.
 fn echoed(items: &[ThreadItem], text: &str) -> usize {
-    items
-        .iter()
-        .filter(|item| matches!(item, ThreadItem::Row { row: SessionRow::Message { from: SessionVoice::You, text: said, .. } } if crate::operator::talk::tag_of(said).map_or(said.as_str(), |(.., words)| words).trim() == text))
-        .count()
-}
-
-/// The Job kept open at the last run, for the list to open once Fleet lists it.
-pub(crate) fn place_kept_open() -> Option<String> {
-    place::Kept::read().open
+    items.iter().filter(|item| matches!(item, ThreadItem::Row { row: SessionRow::Message { from: SessionVoice::You, text: said, .. } } if said.trim() == text)).count()
 }
 
 /// What a walk's reopen builds the next screen from: where the Job view stands now.
@@ -446,11 +481,6 @@ pub(crate) fn hand_over_place(cx: &mut App) {
         let kept = view.update(cx, |view, cx| view.place_now(cx));
         cx.set_global(place::Reopened(kept));
     }
-}
-
-/// The Job a walk's reopen left open, for the screen it builds to open again.
-pub(crate) fn reopened_job(cx: &App) -> Option<String> {
-    place::reopened(cx).and_then(|kept| kept.open)
 }
 
 /// Tell Fleet a Job's view is on screen or off it (`view_session`).
@@ -467,13 +497,21 @@ pub struct JobView {
     mock: HashMap<String, HeldThread>,
     /// What the mock's Needs you says for each Job, as Fleet's view would: grouped from the record.
     mock_needs: HashMap<String, ipc::NeedsYou>,
+    /// Acts on a row a Job below raised, waiting for that Job's Needs you to be held, and the one watch of Fleet that runs them.
+    owner_acts: Vec<dock::OwnerAct>,
+    owner_wait: Option<Subscription>,
     /// The sends the mock keeps for a Mac asleep, as Fleet's `GET /queued` would answer.
     mock_queued: ipc::QueuedList,
+    /// What the Artifacts, Pull requests and Issues lists keep for each Job: chip, sort, folds and cursor, and their Find boxes.
+    lists: side_list::Lists,
     /// Every answer to a Ready to try card the mock Fleet took, oldest first.
     mock_ready: Vec<ipc::AnswerReadyToTry>,
     /// Every act the mock Fleet was posted, as its path and body, oldest first, for a test to read.
     #[cfg(test)]
     mock_posted: Vec<(String, String)>,
+    /// Posts whose body holds the first of a pair are refused by the mock Fleet with the second, for a test of a refusal.
+    #[cfg(test)]
+    mock_refusing: Vec<(String, String)>,
     /// How many more sends the mock refuses, so a walk can show a message Fleet did not take.
     mock_refusals: usize,
     /// The workflow changes of a mock scenario, by id, as Fleet's `workflow_changes` holds them live.
@@ -508,8 +546,15 @@ pub struct JobView {
     pane: Option<gpui::Pixels>,
     /// The height of the shown thread's list when it was last drawn: a pinned sketch is cut to it.
     pane_height: Option<gpui::Pixels>,
+    /// The window's height when it was last drawn: what a picture in the Needs you card is sized from, which the card's own
+    /// height cannot move, unlike the thread's.
+    window_height: gpui::Pixels,
+    /// Which Jobs' maps are open under the header, and a mock scenario's maps.
+    job_maps_state: job_map::MapState,
     /// How wide each sketch drawn inside a plan was last drawn, by its key: its drawing is sized to it.
     plan_columns: HashMap<String, gpui::Pixels>,
+    /// The For lines pressed open to their whole sentence, by their element id (`band_card::for_line`).
+    for_open: HashSet<String>,
     /// The list's pick count last acted on: a new pick puts the keys in the box (his word, 10 Nov).
     picked: u64,
     /// Each Job's panes as an arrangement, the pane zoomed over the Job, and the steps back.
@@ -522,6 +567,8 @@ pub struct JobView {
     side_chats: HashMap<String, Entity<side_chat::SideChat>>,
     /// The tabs beside each Job's thread: a draft, a document or a walk.
     row_tabs: HashMap<SharedString, row_tabs::RowTabs>,
+    /// The documents written as blocks open in a tab or the review sheet, each drawn natively (`blocks`).
+    block_pages: blocks::Held,
     /// Each Job's Job browser pages, and the acts running on them.
     browsers: job_browser::Browsers,
     /// The body of the tab beside the thread in front, which takes the keys when it opens.
@@ -537,16 +584,19 @@ pub struct JobView {
     pop: Option<pop::Pop>,
     /// The find bar over the thread, while it is open.
     find: Option<find::Find>,
-    /// Hide Open group pressed here, with Fleet's setting then: it stands until Fleet's says otherwise.
-    open_group_set: Option<(bool, bool)>,
     /// The Needs you panel, so its keys work once focus is in it.
     dock_focus: FocusHandle,
+    /// The dim over the rest of the window while he works in a quiz round (`quiz_focus.rs`).
+    quiz_focus: quiz_focus::QuizFocus,
     /// The options of a question asked in pictures, open over the thread (`choose.rs`).
     choose_focus: FocusHandle,
     /// A thread scroll key ran in the frame now drawing: a row it carries out of the list keeps the keys nearby.
     scroll_keys: bool,
     /// The code Fleet refused the last answered act with (`WireError.code`), read by the `done` that answers it.
     refused_code: Option<String>,
+    /// The call Fleet refused, held only while the `done` or `failed` that answers it runs, for its failure toast
+    /// (`tell_failed`).
+    refused: Option<crate::refusal::Refusal>,
     /// What each web page's last Open that did not draw it came to: a walk's tab, and the live page in Now.
     pages_open: web_pages::PagesOpen,
     /// The dialog a thread key opens to ask which card it goes to.
@@ -583,12 +633,15 @@ pub struct JobView {
     sketch_reading: Option<sketch_read::Reading>,
     /// The zoom of the drawing the review panel's detail holds in place, and the scene key it draws under.
     detail_zoom: Option<reader_sheet::DetailZoom>,
+    /// Each Job's asks as the card last drew them while its list and thread head agreed, which it keeps drawing while one has
+    /// come and the other not (`one_ask::Agreed`).
+    agreed: RefCell<HashMap<String, one_ask::Agreed>>,
     /// Where the keys were when a press asked to read an artifact, before anything it does moved them: the panel gives them back.
     review_from: Option<FocusHandle>,
-    /// What the Operator read of an item the panel was opened for, by the item's key: drawn above its notes, never an answer.
-    operator_reads: HashMap<String, review::OperatorRead>,
     /// His notes on a sketch's parts, held until he sends them, by the sketch they are on (`sketch:<job>:<card>`).
     sketch_notes: HashMap<String, Vec<sketch_notes::Held>>,
+    /// The box he is typing in, which nothing Fleet sends moves him out of (`typing.rs`).
+    typing: Option<typing::Typing>,
     /// The last subagent threads read, newest last.
     subagents_read: Vec<(String, subagent_read::SubagentRead)>,
     /// The subagents a press on a thread's row opened as tabs, by `{job}/{subagent}`, for those the Job's ledger does not hold.
@@ -615,8 +668,8 @@ pub struct JobView {
     drawn: Rc<std::cell::Cell<u64>>,
     /// The thread's rows as views of their own, so a pulse draws its row and not the thread (`row_views`).
     rows: row_views::Rows,
-    /// The Operator's session, drawn beside the Job on screen on the Operator's page.
-    beside: Option<beside::Beside>,
+    /// The row he chose on a first mate's ask, and its field (`mate_card`).
+    mate: mate_card::MateCard,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -644,6 +697,10 @@ impl JobView {
             runs::start_mock_clock(threads);
         }
         let remember = list.read(cx).remembers();
+        if remember {
+            let me = cx.entity().downgrade();
+            column_bands::keeping(me, cx);
+        }
         let (mut composer, mut subscriptions) = composer::build(remember, window, cx);
         if let Some(models) = crate::mock::models() {
             composer.catalog.models = Some(models);
@@ -656,20 +713,7 @@ impl JobView {
             composer.catalog.scripts = catalogue.talk;
         }
         // Told it changed, the view draws its rows whole next; a frame that only moves a pulse takes them from the cache.
-        subscriptions.push(cx.observe_self(|this, cx| {
-            this.rows.changed();
-            this.beside_changed(cx);
-        }));
-        // A key where the Operator's thread or box holds the keys is answered with its parts in place.
-        let keyed = cx.weak_entity();
-        subscriptions.push(cx.intercept_keystrokes(move |_, window, cx| {
-            if keyed.update(cx, |this, cx| this.beside_keys(window, cx)).unwrap_or(false) {
-                let keyed = keyed.clone();
-                cx.defer(move |cx| {
-                    keyed.update(cx, |this, _| this.beside_leave()).ok();
-                });
-            }
-        }));
+        subscriptions.push(cx.observe_self(|this, _| this.rows.changed()));
         // Each draws this view again: it is drawn from a cache (`JobsScreen::render`).
         subscriptions.push(cx.observe_in(&list, window, |this, _, window, cx| {
             this.followed(window, cx);
@@ -691,6 +735,7 @@ impl JobView {
         if let Some(fleet) = &fleet {
             subscriptions.push(cx.observe_in(fleet, window, |this, _, window, cx| {
                 this.synced(cx);
+                this.places_settled(cx);
                 this.review_sync(window, cx);
                 this.questions_replied(window, cx);
                 cx.notify();
@@ -762,16 +807,24 @@ impl JobView {
             .into_iter()
             .map(|(id, thread)| (id, HeldThread::from_read(thread, 1)))
             .collect();
+        let (mate, mate_sends) = mate_card::MateCard::new(window, cx);
+        subscriptions.push(mate_sends);
         JobView {
             list,
             fleet,
             mock,
+            mate,
             mock_needs: HashMap::new(),
+            lists: Default::default(),
             mock_queued: if mock_on { crate::mock::queued() } else { Default::default() },
             mock_ready: Vec::new(),
             #[cfg(test)]
             mock_posted: Vec::new(),
+            #[cfg(test)]
+            mock_refusing: Vec::new(),
             mock_refusals: crate::mock::refusals(),
+            owner_acts: Vec::new(),
+            owner_wait: None,
             mock_changes,
             shown: None,
             compact_refused: HashMap::new(),
@@ -790,13 +843,17 @@ impl JobView {
             switched: None,
             pane: None,
             pane_height: None,
+            window_height: gpui::px(0.),
+            job_maps_state: job_map::MapState { open: if mock_on { job_map::fixture::open() } else { Default::default() }, mock: if mock_on { job_map::fixture::maps() } else { Vec::new() }, places: Default::default() },
             plan_columns: HashMap::new(),
+            for_open: HashSet::new(),
             picked: 0,
             arranged: panes_place::Arranged::default(),
             tabs_menu: None,
             view_tabs: Default::default(),
             side_chats: HashMap::new(),
             row_tabs: HashMap::new(),
+            block_pages: Default::default(),
             browsers: Default::default(),
             row_focus: cx.focus_handle(),
             sheet: std::cell::Cell::new(gpui::Size::default()),
@@ -804,11 +861,12 @@ impl JobView {
             place: place::Place::begin(remember, cx),
             focus: cx.focus_handle(),
             pop: None,
-            open_group_set: None,
             dock_focus: cx.focus_handle(),
+            quiz_focus: Default::default(),
             choose_focus: cx.focus_handle(),
             scroll_keys: false,
             refused_code: None,
+            refused: None,
             pages_open: Default::default(),
             confirm: None,
             bar: bar::Bar::new(),
@@ -829,15 +887,16 @@ impl JobView {
             pictures: pictures::Pictures::default(),
             sketch_reading: None,
             detail_zoom: None,
+            agreed: RefCell::new(HashMap::new()),
             review_from: None,
-            operator_reads: HashMap::new(),
             sketch_notes: HashMap::new(),
+            typing: None,
             subagents_read: Vec::new(),
             subagents_opened: HashMap::new(),
             forks_read: HashMap::new(),
             subagent_tab_polls: HashMap::new(),
             panes: panes::Panes::default(),
-            spine: spine::Spine::new(remember, cx),
+            spine: spine::Spine::new(cx),
             mock_reading: HashSet::new(),
             listen,
             heard: crate::listen::Seen::default(),
@@ -846,7 +905,6 @@ impl JobView {
             linked: Default::default(),
             drawn: Rc::default(),
             rows: Default::default(),
-            beside: None,
             _subscriptions: subscriptions,
         }
     }
@@ -936,11 +994,9 @@ impl JobView {
         })
     }
 
-    /// The Job's message box is not drawn once it has ended or gone quiet (`session.dead`). The Operator's on its page always
-    /// is: words sent with no session running start one.
+    /// The Job's message box is not drawn once it has ended or gone quiet (`session.dead`).
     fn closed(&self, id: &str, cx: &App) -> bool {
-        !self.is_beside(id)
-            && self.record(id, cx).is_none_or(|job| {
+        self.record(id, cx).is_none_or(|job| {
             job.state == SessionState::Ended || job.mark.is_some_and(|mark| matches!(mark.state, JobState::Ended | JobState::Quiet))
         })
     }
@@ -952,7 +1008,6 @@ impl JobView {
 
     /// The list opened another Job, or the same Job's record moved.
     fn followed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.beside_leave();
         self.linked.get_mut().values_mut().for_each(rows::Linked::stale);
         self.listen_sync(cx);
         let (opened, picks) = {
@@ -1063,7 +1118,6 @@ impl JobView {
 
     /// Fleet or the list moved: draw the pages again where they changed.
     fn synced(&mut self, cx: &mut Context<Self>) {
-        self.beside_leave();
         self.linked.get_mut().values_mut().for_each(rows::Linked::stale);
         self.listen_sync(cx);
         let ids: Vec<SharedString> = self.pages.keys().cloned().collect();
@@ -1092,9 +1146,13 @@ impl JobView {
     /// changed and from no earlier, so a tail does not cost a thread's worth of layout.
     fn sync(&mut self, id: &SharedString, cx: &mut Context<Self>) {
         self.want_needs(id, cx);
+        self.want_older_build(id, cx);
+        self.want_started_builds(id, cx);
         self.want_looks(id, cx);
+        self.want_retro(id, cx);
         self.want_watches(id, cx);
         self.want_graphs(id, cx);
+        self.want_job_map(id, cx);
         let dirty = self.fleet.as_ref().and_then(|fleet| fleet.update(cx, |fleet, _| fleet.take_dirty(id)));
         let added = self.fleet.as_ref().map_or(0, |fleet| fleet.update(cx, |fleet, _| fleet.take_prepended(id)));
         let working = self.working(id, cx);
@@ -1145,17 +1203,10 @@ impl JobView {
             .unwrap_or_default();
         let (answered, loose_tail) = parts_fold::place(&held.items, &loose);
         cards.extend(loose_tail.into_iter().map(|(key, _)| Extra::Answer(key)));
-        // Of all he is asked, only the first in Fleet's order stands as a card; the next takes its place once it is answered.
-        let first = self.first_ask(id, cx);
-        if let Some(first) = &first {
-            cards.push(Extra::First(first_card::first_key(first)));
-        }
-        // The waiting plan and the pinned sketch stand over the thread only once they no longer ask: while the plan is first the
-        // first card is its one place, else its card is a line (`plan_card`), and the sketch's own card in the thread is.
-        let first_is_plan = first.as_ref().is_some_and(|first| first.kind == review::Kind::Plan);
+        // The thread pins no ask: the Needs you card over the box is the one place a Job asks (`one_ask.rs`). A waiting plan's
+        // card is a line while it asks (`plan_card`), and the pinned sketch stands only once it no longer asks.
         let pin = held.head.sketch.as_ref().map(|one| one.sketch.clone());
         extras.retain(|extra| match extra {
-            Extra::Plan(state) => !(first_is_plan && *state == PlanCardState::Waiting),
             Extra::Sketch(_) => pin.as_deref().is_none_or(|ledger| self.open_ask_of(id, ledger, cx).is_none()),
             _ => true,
         });
@@ -1167,24 +1218,16 @@ impl JobView {
             .filter(|item| self.dock_of(id).is_none_or(|dock| !dock.hidden.contains(item)))
             .chain(self.record(id, cx).into_iter().flat_map(|record| record.answers.iter().map(ask_line::answer_key)))
             .collect();
-        // The builds still to try are one compact card at the thread's end, so pressing one never takes him up into the history.
-        if ready_compact::asks(&held.items) && !first.as_ref().is_some_and(|first| first.kind == review::Kind::Build) {
-            cards.push(Extra::Ready);
+        // Words the Judge is reading stand at the thread's end as the card their reading will be. The builds still to try draw no card of their own: the Needs you card holds them.
+        cards.extend(self.judging_words(id, cx));
+        // A native walk that waits on him is one viewer card after them, and its row in Needs you stands for it.
+        cards.extend(walk_card::cards(&held.items));
+        // What runs past a turn that is not working has no line to stand under, so it is a card of its own.
+        if !working && !self.behind(id, cx).is_empty() {
+            extras.push(Extra::Background);
         }
-        // Words the Judge is reading stand at the thread's end as the card their reading will be, ahead of the builds.
-        let reading = cards.iter().position(|card| matches!(card, Extra::Ready)).unwrap_or(cards.len());
-        cards.splice(reading..reading, self.judging_words(id, cx));
-        // A background task Fleet lists is a row of the running card, so the card stands while one runs.
-        if !extras.iter().any(|extra| matches!(extra, Extra::Subagents)) && self.background_tasks(id, cx).next().is_some() {
-            extras.push(Extra::Subagents);
-        }
-        let stands = extras.iter().position(|extra| matches!(extra, Extra::Live | Extra::Pending(_) | Extra::Refreshing | Extra::Working | Extra::Subagents)).unwrap_or(extras.len());
+        let stands = extras.iter().position(|extra| matches!(extra, Extra::Live | Extra::Pending(_) | Extra::Refreshing | Extra::Working | Extra::Background)).unwrap_or(extras.len());
         extras.splice(stands..stands, cards);
-        // The cards the Operator raised in the talk stand after his words and before what it is doing now.
-        if let Some(beside) = self.beside.as_ref().filter(|beside| beside.id == *id) {
-            let working = extras.iter().position(|extra| matches!(extra, Extra::Live | Extra::Refreshing | Extra::Working | Extra::Subagents)).unwrap_or(extras.len());
-            extras.splice(working..working, beside.raised.iter().cloned().map(Extra::Raised));
-        }
         // The pin is keyed by the sketch's ledger id, which a revision drawn against an earlier title keeps while its title changes.
         let pinned = held.head.sketch.as_ref().map(|one| one.sketch.as_str());
         extras.retain(|extra| !(matches!(extra, Extra::Sketch(_)) && pinned.is_some_and(|ledger| self.is_part(id, ledger))));
@@ -1199,9 +1242,8 @@ impl JobView {
         if self.record(id, cx).is_some_and(|job| !job.claim_waits.is_empty()) {
             extras.push(Extra::ClaimWaits);
         }
-        // What he sent that waits for the Job's Mac is the newest thing he did, so it stands after the Job's own cards. The
-        // Operator never runs on another Mac.
-        if !self.is_beside(id) && !self.sends_waiting(id, cx).is_empty() {
+        // What he sent that waits for the Job's Mac is the newest thing he did, so it stands after the Job's own cards.
+        if !self.sends_waiting(id, cx).is_empty() {
             extras.push(Extra::WaitsFor);
         }
         // A wait for a slot asks him nothing, and stands with the Job's other waits.
@@ -1214,10 +1256,6 @@ impl JobView {
         }
         // What was said is the newest thing in the thread, so it stands last and the thread follows it.
         extras.extend(self.listen.read(cx).cards_of(id).map(|card| Extra::Spoken(card.id, card.failed())));
-        // The Operator's asks and its waits are the page's own cards, so its talk does not draw them again.
-        if self.is_beside(id) {
-            extras.retain(|extra| !matches!(extra, Extra::First(_) | Extra::Answer(_) | Extra::Waiting | Extra::End | Extra::ClaimWaits | Extra::SlotWait | Extra::Moving | Extra::Ready));
-        }
         // Where a build changed, its item measures again: it draws a line when settled and nothing while it is listed on the card.
         let ready = ready_compact::signature(&held.items);
         let page = self.pages.get_mut(id).expect("the page was just read");
@@ -1238,7 +1276,10 @@ impl JobView {
         // Items put in front, of this Job or the one above it, leave the person where they were reading. So
         // does a row drawn again under the top: gpui's splice puts the top at the range's start otherwise.
         let shift = (lead + before + added) as isize - (page.lead + page.before) as isize;
-        // A thread that follows its tail needs no top kept: putting one back would stop it following.
+        // A thread that follows its tail needs no top kept: putting one back would stop it following. While he types in one of
+        // its boxes it stops following, so the box stays where he is (`typing.rs`).
+        self.hold_thread(id);
+        let page = self.pages.get_mut(id).expect("the page was just read");
         let top = (page.version.is_some() && !page.list.is_following_tail()).then(|| page.list.logical_scroll_top());
         page.list.splice(from_list..page.count, total - from_list);
         if let Some(top) = top.filter(|top| shift != 0 || added_earlier > 0 || top.item_ix >= from_list) {
@@ -1286,7 +1327,9 @@ impl JobView {
             })
             .detach();
         }
-        self.arrive(id, cx);
+        // Older items read in are not a new ask: a fold he made holds through them.
+        self.arrive(id, added > 0 || added_earlier > 0, cx);
+        self.note_arrivals(id, cx);
         self.open_made(id, cx);
         self.find_thread_changed(id, cx);
     }
@@ -1440,7 +1483,6 @@ impl JobView {
 impl Render for JobView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.drawn.set(self.drawn.get() + 1);
-        self.beside_leave();
         self.rows.begin(&self.shown);
         let Some(id) = self.shown.clone() else {
             return div().size_full().into_any_element();
@@ -1466,6 +1508,7 @@ impl Render for JobView {
             cx.notify();
         }
         self.tend_kept(window, cx);
+        self.tend_typing(window, cx);
         self.sync_walk_tabs(&id, cx);
         self.sync_web_walks(&id, window, cx);
         self.sync_page_tabs(&id, window, cx);
@@ -1492,6 +1535,7 @@ impl Render for JobView {
             self.pages.values().for_each(|page| page.list.remeasure());
             window.request_animation_frame();
         }
+        self.window_height = window.viewport_size().height;
         // A pinned sketch is cut to the thread's height, so a change of it measures the thread again.
         // The region's own height, not the list's: the call chip's room is padding inside the region, and a room that shrank
         // with the chip would cut the pin again, measure the list, and so show or hide the chip, every frame.
@@ -1552,10 +1596,12 @@ impl Render for JobView {
             let origin = self.render_origin(&id, window, cx);
             let find = self.render_find(&id, cx);
             let dock = (!self.closed(&id, cx)).then(|| self.render_dock(&id, window, cx));
+            let jobs_below = self.render_map_pin(&id, cx);
             div()
                 .size_full()
                 .flex()
                 .flex_col()
+                .children(jobs_below)
                 .children(origin)
                 .children(find)
                 .child(div().relative().flex_1().min_h_0().child(body).children(self.render_scrim(&id, cx)).children(self.render_foot(&id, cx)).children(self.render_choose(&id, cx)).children(self.render_thread_rail(&id, cx)))
@@ -1569,13 +1615,14 @@ impl Render for JobView {
         popups.extend(self.pop.as_ref().map(|pop| pop.menu.clone().into_any_element()));
         popups.extend(self.render_confirm(window, cx).map(IntoElement::into_any_element));
         popups.extend(self.render_editor(window, cx).map(IntoElement::into_any_element));
-        popups.extend(self.render_teach(false, cx).map(IntoElement::into_any_element));
+        popups.extend(self.render_teach(cx).map(IntoElement::into_any_element));
         popups.extend(self.render_review(&id, window, cx).map(IntoElement::into_any_element));
         popups.extend(self.render_report(window, cx).map(IntoElement::into_any_element));
         popups.extend(self.render_judge_sheet(&id, window, cx));
         popups.extend(self.render_sketch());
         popups.extend(self.render_picture(window, cx).map(IntoElement::into_any_element));
         popups.extend(self.render_sketch_reading(window, cx).map(IntoElement::into_any_element));
+        popups.extend(self.review_tuner());
         let panes = self.render_panes(&id, thread_body, popups, window, cx);
         // The time from the press that opened the Job to this frame's paint, once per switch.
         let timing = self.switched.take();
@@ -1617,7 +1664,7 @@ mod tests {
     fn what_stands_over_the_thread_is_drawn_after_its_items_in_electrons_order() {
         let head = format!(r#"{{{TRAIL},"plan":{{"id":"plan:v2","version":2,"state":"waiting"}}}}"#);
         let (head, items) = thread(&you("a", "hi"), &head);
-        let pending = [Pending { key: 1, text: "x".into(), seen: 0, tags: Vec::new(), body: None, failed: false, about: None }];
+        let pending = [Pending { key: 1, text: "x".into(), seen: 0, tags: Vec::new(), body: None, failed: false }];
         let extras = extras_of(&head, &items, &pending, true, false, false);
         assert_eq!(extras, [Extra::Plan(PlanCardState::Waiting), Extra::Pending(0), Extra::Working]);
     }
@@ -1630,7 +1677,7 @@ mod tests {
         let extras = extras_of(&head, &items, &[], true, false, false);
         assert_eq!(extras, [Extra::Plan(PlanCardState::Waiting), Extra::Live]);
         // His unsent words are newer than the run, so they stand after it.
-        let pending = [Pending { key: 1, text: "x".into(), seen: 0, tags: Vec::new(), body: None, failed: false, about: None }];
+        let pending = [Pending { key: 1, text: "x".into(), seen: 0, tags: Vec::new(), body: None, failed: false }];
         assert_eq!(extras_of(&head, &items, &pending, true, false, false), [Extra::Plan(PlanCardState::Waiting), Extra::Live, Extra::Pending(0)]);
         // A run that is over, a plan put aside and a thread ending on his words keep the run where it was.
         assert_eq!(extras_of(&head, &items, &[], false, false, false), [Extra::Plan(PlanCardState::Waiting)]);
@@ -1672,8 +1719,3 @@ mod tests {
         assert!(!edit_read(&items, "c", "first try"), "a row not in the thread reads nothing");
     }
 }
-
-/// The thread's age of a time, which the Operator's page flips to as the thread does.
-pub(crate) use rows::age;
-pub(crate) use page_tab::page_in_front;
-pub(crate) use bar::plain_of;

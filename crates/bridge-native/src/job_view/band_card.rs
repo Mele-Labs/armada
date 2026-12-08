@@ -12,7 +12,7 @@ use super::acts::{refusal, Answer, Mode};
 use super::artifacts_tab::{Picture, PictureKey};
 use super::cards::{quote, settled_of, Said};
 use super::rows::{mono, tip};
-use super::sketch_card::{act, link_chip, mixed, Kind};
+use super::sketch_card::{act, mixed, Kind};
 use super::{JobView, Page};
 use crate::assets::icon_path;
 use crate::labels::labelled;
@@ -200,19 +200,68 @@ pub(super) struct Head<'a> {
     pub named: Option<&'a str>,
 }
 
-/// The For line as one sentence: its words, then each link's label.
-fn for_tip(line: &ArtifactFor) -> String {
-    let text = line.text.as_deref().map(str::trim).filter(|text| !text.is_empty());
-    let links: Vec<&str> = line.links.iter().map(|link| link.label.as_str()).collect();
-    match (text, links.is_empty()) {
-        (Some(text), true) => format!("For: {text}"),
-        (Some(text), false) => format!("For: {text} ({})", links.join(", ")),
-        (None, _) => format!("For: {}", links.join(", ")),
+/// The For line's sentence, trimmed. A line of links alone has none, and draws nothing: its links are the reader's.
+pub(super) fn for_sentence(line: Option<&ArtifactFor>) -> Option<&str> {
+    line.and_then(|line| line.text.as_deref()).map(str::trim).filter(|text| !text.is_empty())
+}
+
+/// What the For line's tooltip and VoiceOver read: the whole sentence.
+fn for_tip(text: &str) -> String {
+    format!("For: {text}")
+}
+
+/// The For line: `For:` and the sentence on one line, cut with an ellipsis, or wrapped whole once pressed. A press again
+/// folds it. `id` is the element's and the key its fold is kept under.
+pub(super) fn for_line(look: &Look, id: String, text: &str, open: bool, cx: &Context<JobView>) -> AnyElement {
+    let said = for_tip(text);
+    let key = id.clone();
+    labelled(
+        div()
+            .id(SharedString::from(id))
+            .flex()
+            .min_w_0()
+            .gap(look.length(token::SPACE_1))
+            .text_size(look.length(token::TEXT_XS))
+            .line_height(look.length(token::LEADING_XS))
+            .text_color(look.color(token::FG_MUTED))
+            .cursor_pointer()
+            .when(!open, |line| line.tooltip(tip(said.clone())))
+            .child(div().flex_none().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child("For:"))
+            .child(div().flex_1().min_w_0().when(!open, |words| words.truncate()).child(SharedString::from(text.to_string())))
+            // The line sits inside a card a press opens: this press is the line's alone.
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.fold_for(&key, cx);
+            })),
+        Role::Button,
+        said,
+    )
+    .into_any_element()
+}
+
+impl JobView {
+    /// Whether the For line kept under `key` is unfolded.
+    pub(super) fn for_unfolded(&self, key: &str) -> bool {
+        self.for_open.contains(key)
+    }
+
+    /// Unfold the For line kept under `key`, or fold it again. Its card changes height, so the thread measures it again.
+    fn fold_for(&mut self, key: &str, cx: &mut Context<Self>) {
+        if !self.for_open.remove(key) {
+            self.for_open.insert(key.to_string());
+        }
+        self.pages.values().for_each(|page| page.list.remeasure());
+        cx.notify();
     }
 }
 
+/// The element id, and the fold key, of a card band's For line.
+pub(super) fn band_for_id(key: &str) -> String {
+    format!("band-for:{key}")
+}
+
 /// The header band: the kind's tile, the title, the revision and where it stands, and under them what it is for.
-pub(super) fn band(look: &Look, head: Head) -> AnyElement {
+pub(super) fn band(look: &Look, head: Head, open: bool, cx: &Context<JobView>) -> AnyElement {
     let ink = head.stand.ink();
     let top = div()
         .flex()
@@ -236,24 +285,7 @@ pub(super) fn band(look: &Look, head: Head) -> AnyElement {
         .children(head.revision.map(|(number, said)| revision_chip(look, format!("revision-tag:{}", head.key), number, said)))
         .children(head.yours.map(|said| yours_pill(look, format!("yours:{}", head.key), said)))
         .child(state_chip(look, format!("state:{}", head.key), head.stand, head.words, head.named));
-    let line = head.for_line.filter(|line| line.text.as_deref().is_some_and(|text| !text.trim().is_empty()) || !line.links.is_empty());
-    // One line, cut with an ellipsis where it runs on: the full sentence and the links are its tooltip.
-    let under = line.map(|line| {
-        let full = for_tip(line);
-        div()
-            .id(SharedString::from(format!("band-for:{}", head.key)))
-            .flex()
-            .items_center()
-            .min_w_0()
-            .gap(look.length(token::SPACE_2))
-            .text_size(look.length(token::TEXT_XS))
-            .line_height(look.length(token::LEADING_XS))
-            .text_color(look.color(token::FG_MUTED))
-            .tooltip(tip(full))
-            .child(div().flex_none().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child("For:"))
-            .children(line.text.clone().map(|text| div().flex_1().min_w_0().truncate().child(SharedString::from(text))))
-            .children(line.links.iter().map(|link| link_chip(look, link)))
-    });
+    let under = for_sentence(head.for_line).map(|text| for_line(look, band_for_id(head.key), text, open, cx));
     div()
         .flex()
         .flex_col()
@@ -364,18 +396,16 @@ pub(super) enum Act {
     Dismiss,
     Archive,
     Open,
-    Edit,
     /// Land it without trying it, on a Ready to try card.
     Skip,
 }
 
-/// The act a key names on a card with nothing open in it. A and C answer and E edits only while it asks; D dismisses
-/// while it asks and archives where it does not; Enter opens.
-pub(super) fn key_act(key: &str, asking: bool, editable: bool, openable: bool) -> Option<Act> {
+/// The act a key names on a card with nothing open in it. A and C answer only while it asks; D dismisses while it asks
+/// and archives where it does not; Enter opens. A draft's words are edited where its page is read, so no key edits here.
+pub(super) fn key_act(key: &str, asking: bool, openable: bool) -> Option<Act> {
     match key {
         "a" if asking => Some(Act::Approve),
         "c" if asking => Some(Act::Ask),
-        "e" if asking && editable => Some(Act::Edit),
         "d" => Some(if asking { Act::Dismiss } else { Act::Archive }),
         "enter" if openable => Some(Act::Open),
         _ => None,
@@ -394,7 +424,6 @@ pub(super) struct Foot {
     /// Archive is offered where it does not ask, unless it is folded away already.
     pub archivable: bool,
     pub openable: bool,
-    pub editable: bool,
     /// Whether this footer's note box takes ⌘↵ itself; a card with a commit of its own says no.
     pub commit: bool,
     /// The route Fleet carries the answer on, for the row to dim where it does not run.
@@ -486,7 +515,6 @@ impl JobView {
         } else {
             row
         };
-        let edit = (foot.asking && foot.editable).then(|| ghost(look, foot, "edit", "Edit", "E", "Change its words before you answer", Act::Edit, cx));
         let away = if foot.asking {
             Some(ghost(look, foot, "dismiss", "Dismiss", "D", "Put it away with no answer", Act::Dismiss, cx))
         } else if foot.archivable {
@@ -495,14 +523,21 @@ impl JobView {
             None
         };
         let open = foot.openable.then(|| ghost(look, foot, "open", "Open", "\u{21b5}", "Read it on its own", Act::Open, cx));
-        let row = row.child(group().flex_shrink_1().flex_wrap().min_w_0().ml_auto().justify_end().children(extras).children(edit).children(away).children(open));
+        let row = row.child(group().flex_shrink_1().flex_wrap().min_w_0().ml_auto().justify_end().children(extras).children(away).children(open));
         column.child(super::acts::gated(row.id(SharedString::from(format!("answers:{key}"))), self.off_shown_to(foot.route, cx))).into_any_element()
     }
 
     /// What should change: the note, with Cancel and Send under it.
     pub(super) fn band_note(&self, foot: &Foot, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
+        self.note_under(foot, false, page, look, cx)
+    }
+
+    /// The same note. `lead` puts Send first at the left, as every row of the Needs you card stands.
+    pub(super) fn note_under(&self, foot: &Foot, lead: bool, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = foot.key.as_str();
-        let blank = self.typed_in(key, Mode::Note, cx).trim().is_empty();
+        // A draft's notes on its words go back with no words of their own.
+        let noted = self.shown.as_ref().is_some_and(|job| !self.draft_item_notes(job, key.strip_prefix("review:").unwrap_or(key)).is_empty());
+        let blank = self.typed_in(key, Mode::Note, cx).trim().is_empty() && !noted;
         if foot.commit {
             let run = foot.run.clone();
             // `⌘Enter` in the box sends it back, as Send does.
@@ -532,6 +567,19 @@ impl JobView {
             .size_full()
         });
         let (esc, cancel, send) = (foot.run.clone(), foot.run.clone(), foot.run.clone());
+        let cancel = labelled(
+            act(look, format!("cancel:{key}"), "Cancel", Kind::Ghost, "Esc", true).tooltip(tip("Keep it as it is")).on_click(cx.listener(move |this, _, window, cx| cancel(this, Act::Cancel, window, cx))),
+            Role::Button,
+            "Cancel",
+        );
+        let send = labelled(
+            act(look, format!("send-back:{key}"), "Send", Kind::Primary, "\u{2318}\u{21b5}", !blank)
+                .when(!blank, |button| button.tooltip(tip("Send it back with this note")).on_click(cx.listener(move |this, _, window, cx| send(this, Act::Send, window, cx)))),
+            Role::Button,
+            "Send",
+        );
+        let buttons = div().flex().items_center().gap(look.length(token::SPACE_2));
+        let buttons = if lead { buttons.child(send).child(cancel) } else { buttons.justify_end().child(cancel).child(send) };
         div()
             .relative()
             .flex()
@@ -554,27 +602,7 @@ impl JobView {
                     .child("What should change?"),
             )
             .children(self.box_of(key, Mode::Note, "What should change?", look, cx))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap(look.length(token::SPACE_2))
-                    .child(labelled(
-                        act(look, format!("cancel:{key}"), "Cancel", Kind::Ghost, "Esc", true)
-                            .tooltip(tip("Keep it as it is"))
-                            .on_click(cx.listener(move |this, _, window, cx| cancel(this, Act::Cancel, window, cx))),
-                        Role::Button,
-                        "Cancel",
-                    ))
-                    .child(labelled(
-                        act(look, format!("send-back:{key}"), "Send", Kind::Primary, "\u{2318}\u{21b5}", !blank).when(!blank, |button| {
-                            button.tooltip(tip("Send it back with this note")).on_click(cx.listener(move |this, _, window, cx| send(this, Act::Send, window, cx)))
-                        }),
-                        Role::Button,
-                        "Send",
-                    )),
-            )
+            .child(buttons)
             .into_any_element()
     }
 
@@ -687,7 +715,7 @@ impl JobView {
                     return;
                 }
                 let key = if event.keystroke.key == "space" { "enter" } else { event.keystroke.key.as_str() };
-                if let Some(act) = key_act(key, false, false, openable) {
+                if let Some(act) = key_act(key, false, openable) {
                     cx.stop_propagation();
                     keys(this, act, window, cx);
                 }
@@ -719,18 +747,27 @@ impl JobView {
         let head = band(
             look,
             Head { key: &key, title: &card.title, form: ArtifactForm::Page, stand, words: kept.and_then(|one| one.words.as_deref()), revision, yours, for_line: card.for_line.as_ref(), named: None },
+            self.for_unfolded(&band_for_id(&key)),
+            cx,
         );
         // The first screen: the page's own picture where one has come, shapes while it comes, nothing where it was refused.
         let width = self.first_screen_width(look);
         let want = PictureKey { job: job.to_string(), page: card.page.clone(), revision: card.revision, width, dark: look.tone() == crate::look::Tone::Dark };
-        let screen = (!here).then(|| match self.picture_of(&want) {
+        // A document written as blocks has no web page to take a picture of: its kind and first words stand for it.
+        // A document written as blocks draws a card of its own, its miniature in place of a picture.
+        let blocks = ipc::blocks::is_block_document(&card.page) && !here;
+        let screen = if blocks {
+            None
+        } else {
+            (!here).then(|| match self.picture_of(&want) {
             Some(Picture::Ready(image, height)) => {
                 let (image, height) = (image.clone(), *height);
                 Some(well(look, height > f32::from(most(look)) - f32::from(look.length(token::SPACE_3)) * 2., gpui::img(image).w(px(width as f32)).h(px(height)).rounded(look.length(token::RADIUS_SM)).into_any_element()))
             }
             Some(Picture::Failed) => None,
             _ => Some(self.asking_picture(&want, well(look, true, shapes(look)), cx)),
-        });
+            })
+        };
         let (name, page_name, id) = (card.title.clone(), card.page.clone(), key.clone());
         let run: Do = {
             let (id, page_name) = (id.clone(), page_name.clone());
@@ -757,11 +794,11 @@ impl JobView {
                     }
                     Act::Archive => this.archive_card(ix, &id, &page_name, window, cx),
                     Act::Open => this.open_document(&page_name, window, cx),
-                    Act::Edit | Act::Skip => {}
+                    Act::Skip => {}
                 }
             })
         };
-        let foot = Foot { ix, key: key.clone(), asking, archivable: !archived, openable: !here, editable: false, commit: true, route: "/sessions/document/answer", run: run.clone() };
+        let foot = Foot { ix, key: key.clone(), asking, archivable: !archived, openable: !here, commit: true, route: "/sessions/document/answer", run: run.clone() };
         let words = settled.as_ref().and_then(|(said, words)| (*said == Said::SentBack).then_some(words.as_deref()).flatten());
         // A card with a verdict is one line, in the thread and in the page's own tab alike.
         if matches!(stand, Stand::Approved | Stand::SentBack | Stand::Withdrawn | Stand::Dismissed) {
@@ -769,16 +806,18 @@ impl JobView {
         }
         // The Judge's press stands in the footer and what it found under it. A page's notes stand at the card's foot: the
         // card draws the page's first screen, and the reader draws its blocks.
-        let judge = self.judge_on_card(ix, &key, ipc::JudgeArtifact { kind: ipc::JudgeKind::Doc, id: card.page.clone(), title: card.title.clone() }, page, look, cx);
+        let judge = (!blocks || asking).then(|| self.judge_on_card(ix, &key, ipc::JudgeArtifact { kind: ipc::JudgeKind::Doc, id: card.page.clone(), title: card.title.clone() }, page, look, cx)).flatten();
         let (judge_press, judge_notes) = judge.map_or((None, None), |judge| (Some(judge.press), judge.notes));
         // The band and the screen are one press that opens the page.
         let open = run.clone();
+        let open_mini = run.clone();
         let press = div()
             .id(SharedString::from(format!("page-press:{key}")))
             .flex()
             .flex_col()
             .when(!here, |press| press.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| open(this, Act::Open, window, cx))))
-            .child(head)
+            .when(!blocks, |press| press.child(head))
+            .when(blocks, |press| press.child(self.blocks_card(&job, &card.page, &key, &card.title, card.revision, stand, kept.and_then(|one| one.words.as_deref()), open_mini, look, cx)))
             .children(screen.flatten());
         let spot = page.keys.spot(&format!("card:{key}"), cx);
         let keys = run;
@@ -794,14 +833,15 @@ impl JobView {
                 if noting {
                     return;
                 }
-                if let Some(act) = key_act(event.keystroke.key.as_str(), asking, false, !here) {
+                if let Some(act) = key_act(event.keystroke.key.as_str(), asking, !here) {
                     cx.stop_propagation();
                     keys(this, act, window, cx);
                 }
             }))
             .child(press)
             .children(words.map(|words| div().px(look.length(token::SPACE_4)).pb(look.length(token::SPACE_3)).child(quote(look, words))))
-            .child(foot_box(look).child(self.band_footer(&foot, judge_press.into_iter().collect(), page, look, cx)))
+            .when(!blocks || asking, |card| card.child(foot_box(look).child(self.band_footer(&foot, judge_press.into_iter().collect(), page, look, cx))))
+            .when(blocks && !asking, |card| card.child(self.blocks_card_foot(&foot, look, cx)))
             .children(judge_notes.map(|notes| div().px(look.length(token::SPACE_4)).pb(look.length(token::SPACE_3)).child(notes)));
         labelled(frame, Role::Article, format!("Document: {name}, Revision {}", card.revision)).into_any_element()
     }
@@ -838,14 +878,14 @@ mod tests {
 
     #[test]
     fn a_key_answers_only_while_the_card_asks_and_d_archives_where_it_does_not() {
-        assert_eq!(key_act("a", true, false, true), Some(Act::Approve));
-        assert_eq!(key_act("c", true, false, true), Some(Act::Ask));
-        assert_eq!(key_act("d", true, false, true), Some(Act::Dismiss));
-        assert_eq!(key_act("a", false, false, true), None);
-        assert_eq!(key_act("c", false, false, true), None);
-        assert_eq!(key_act("d", false, false, true), Some(Act::Archive));
-        assert_eq!(key_act("enter", false, false, true), Some(Act::Open));
-        assert_eq!(key_act("enter", true, false, false), None, "a card in its own tab has nothing to open");
+        assert_eq!(key_act("a", true, true), Some(Act::Approve));
+        assert_eq!(key_act("c", true, true), Some(Act::Ask));
+        assert_eq!(key_act("d", true, true), Some(Act::Dismiss));
+        assert_eq!(key_act("a", false, true), None);
+        assert_eq!(key_act("c", false, true), None);
+        assert_eq!(key_act("d", false, true), Some(Act::Archive));
+        assert_eq!(key_act("enter", false, true), Some(Act::Open));
+        assert_eq!(key_act("enter", true, false), None, "a card in its own tab has nothing to open");
     }
 
     #[test]
@@ -853,26 +893,61 @@ mod tests {
         use super::super::acts::SHEET;
         for asking in [true, false] {
             assert!(openable(0) && openable(7), "a card in the thread opens its page");
-            assert_eq!(key_act("enter", asking, false, openable(3)), Some(Act::Open), "Enter opens it, asking or not");
+            assert_eq!(key_act("enter", asking, openable(3)), Some(Act::Open), "Enter opens it, asking or not");
             assert!(!openable(SHEET), "the page is open already in its own tab");
-            assert_eq!(key_act("enter", asking, false, openable(SHEET)), None);
+            assert_eq!(key_act("enter", asking, openable(SHEET)), None);
         }
     }
 
     #[test]
-    fn the_for_lines_tooltip_holds_its_whole_sentence_and_its_links() {
+    fn the_for_lines_tooltip_holds_its_whole_sentence_and_no_links() {
         use ipc::{ArtifactLink, ArtifactLinkKind};
         let link = |label: &str| ArtifactLink { kind: ArtifactLinkKind::Link, label: label.into(), target: "https://example.com".into() };
-        let line = ArtifactFor { text: Some(" The whole sentence ".into()), links: vec![link("#12"), link("Step 2")] };
-        assert_eq!(for_tip(&line), "For: The whole sentence (#12, Step 2)");
-        assert_eq!(for_tip(&ArtifactFor { text: None, links: vec![link("#12")] }), "For: #12");
+        let line = ArtifactFor { text: Some(" The whole sentence ".into()), links: vec![link("#12"), link("Plan")] };
+        assert_eq!(for_sentence(Some(&line)).map(for_tip).as_deref(), Some("For: The whole sentence"));
+        assert_eq!(for_sentence(Some(&ArtifactFor { text: None, links: vec![link("#12")] })), None, "a line of links alone draws nothing");
+        assert_eq!(for_sentence(Some(&ArtifactFor { text: Some("  ".into()), links: Vec::new() })), None);
+    }
+
+    #[gpui::test]
+    fn a_press_on_the_for_line_unfolds_its_whole_sentence_and_a_press_again_folds_it(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, redraw, rooted_job};
+        use crate::mock_parts::{ID, JOB};
+        use ipc::{ArtifactLink, ArtifactLinkKind};
+        let (view, cx) = rooted_job(cx, "artifact-parts", JOB, gpui::size(px(1100.), px(900.)), |_| {});
+        let text = "Picks the step bar the Jobs list draws, and the words under it, and the pull request text that ships it. ".repeat(4);
+        let text = text.trim().to_string();
+        view.update(cx, |view, cx| {
+            let one = view.artifact_mut(JOB, ID).expect("the artifact is held");
+            one.for_line = Some(ArtifactFor { text: Some(text.clone()), links: vec![ArtifactLink { kind: ArtifactLinkKind::PullRequest, label: "#41".into(), target: "#41".into() }] });
+            // Read whole in its own tab once it asks nothing: while it asks, the review sheet holds it, under the sheet's own head.
+            one.parts.iter_mut().for_each(|part| part.asks = false);
+            view.parts_changed(ID, cx);
+        });
+        view.update_in(cx, |view, window, cx| view.open_artifact_reader(ID, window, cx));
+        redraw(cx);
+        let name = format!("For: {text}");
+        let line = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().drawn(window.window_handle().window_id()).iter().rev().find(|one| one.role == Role::Button && one.name == name).map(|one| one.bounds))
+                .expect("the For line is drawn as a button")
+        };
+        assert!(!drawn(cx, Role::Label, "#41"), "the line carries no link");
+        let folded = line(cx);
+        cx.simulate_click(folded.center(), gpui::Modifiers::none());
+        redraw(cx);
+        assert!(view.read_with(cx, |view, _| view.for_unfolded(&band_for_id(ID))));
+        let open = line(cx);
+        assert!(open.size.height > folded.size.height * 1.5, "the whole sentence wraps to more lines: {folded:?} {open:?}");
+        cx.simulate_click(open.center(), gpui::Modifiers::none());
+        redraw(cx);
+        assert!(!view.read_with(cx, |view, _| view.for_unfolded(&band_for_id(ID))));
+        assert_eq!(line(cx).size.height, folded.size.height, "folded to one line again");
     }
 
     #[test]
-    fn edit_has_its_key_only_where_the_card_can_be_edited_and_asks() {
-        assert_eq!(key_act("e", true, true, true), Some(Act::Edit));
-        assert_eq!(key_act("e", true, false, true), None);
-        assert_eq!(key_act("e", false, true, true), None);
+    fn e_edits_no_card() {
+        assert_eq!(key_act("e", true, true), None, "a draft's words are edited where Open shows its page");
+        assert_eq!(key_act("e", false, true), None);
     }
 
     #[test]

@@ -1,10 +1,10 @@
-//! By state, a Ready Job stands where the running preview has its build, and an idle Job something else keeps open is
-//! Waiting on, each row saying why.
+//! A Ready Job with a build offered stands on the Preview card, its row saying where the running preview has its build, and
+//! an idle Job something else keeps open is Waiting on, its row saying why.
 
 use super::*;
 
 /// mock-02 Ready to try with no item of its own, mock-09 idle with a stale line: the two the tests move.
-fn two() -> Vec<SessionRecord> {
+pub(super) fn two() -> Vec<SessionRecord> {
     let mut all: Vec<SessionRecord> = crate::mock::jobs("jobs-many").expect("the fixture decodes").into_iter().filter(|job| ["mock-02", "mock-09"].contains(&job.id.as_str())).collect();
     for job in &mut all {
         job.attachments.retain(|one| !["started_by", "pr", "replaced_by"].contains(&one.kind.as_str()));
@@ -23,7 +23,7 @@ fn two() -> Vec<SessionRecord> {
 }
 
 /// Fleet's offers, oldest first: each `(job, state, in_build, why)`.
-fn offers(rows: &[(&str, &str, bool, Option<&str>)]) -> ipc::PreviewOffers {
+pub(super) fn offers(rows: &[(&str, &str, bool, Option<&str>)]) -> ipc::PreviewOffers {
     let rows: Vec<String> = rows
         .iter()
         .enumerate()
@@ -36,7 +36,7 @@ fn offers(rows: &[(&str, &str, bool, Option<&str>)]) -> ipc::PreviewOffers {
 }
 
 fn by_state(all: &[SessionRecord], offers: Option<&ipc::PreviewOffers>) -> Vec<Line> {
-    lines_led(all, &[], Scope::Active, "", &[], &Names::default(), None, &[], Group::State, false, &leads::Leads::default(), &built::Builds::of(offers))
+    lines_led(all, &[], Scope::Active, "", &[], &Names::default(), None, None, &[], Group::State, false, &leads::Leads::default(), &built::Builds::of(offers))
 }
 
 /// The group `job` stands under, and its row's second line.
@@ -52,17 +52,26 @@ fn placed(lines: &[Line], job: &str) -> (String, String) {
     panic!("{job} is not listed")
 }
 
+/// The card a Job's row stands on, and where its build stands against the running preview, as the row's chip says it.
+fn on_card(lines: &[Line], job: &str) -> Option<(CardKind, Option<(built::Built, String)>)> {
+    lines.iter().find_map(|line| match line {
+        Line::Job(row) if row.id.as_ref() == job => row.pin.as_ref().map(|pin| (pin.kind, pin.built.clone().map(|(built, building)| (built.clone(), built.chip_said(building))))),
+        _ => None,
+    })
+}
+
 #[test]
-fn a_ready_job_stands_by_where_the_running_preview_has_its_build_and_its_row_says_so() {
+fn a_ready_job_stands_on_the_preview_card_where_the_running_preview_has_its_build_and_its_chip_says_so() {
     let all = two();
-    for (state, in_build, why, group, now) in [
-        ("ready", true, None, "In your preview", "In your preview: waits on your Looks good"),
-        ("ready", false, None, "Not in your preview yet", "Not in your preview yet: Refresh preview brings it in"),
-        ("checking", false, None, "Not in your preview yet", "Checking that the build will work"),
-        ("failed", false, Some("E0308 in jobs.rs"), "Not in your preview yet", "Off the preview list: E0308 in jobs.rs"),
+    for (state, in_build, why, built, said) in [
+        ("ready", true, None, built::Built::In, "In your preview: waits on your Looks good"),
+        ("ready", false, None, built::Built::NotIn, "Not in your preview yet: Refresh preview brings it in"),
+        ("checking", false, None, built::Built::Checking, "Checking that the build will work"),
+        ("failed", false, Some("E0308 in jobs.rs"), built::Built::Off(Some("E0308 in jobs.rs".into())), "Off the preview list: E0308 in jobs.rs"),
     ] {
         let lines = by_state(&all, Some(&offers(&[("mock-02", state, in_build, why)])));
-        assert_eq!(placed(&lines, "mock-02"), (group.to_string(), now.to_string()), "{state} in_build={in_build}");
+        assert_eq!(on_card(&lines, "mock-02"), Some((CardKind::Preview, Some((built, said.to_string())))), "{state} in_build={in_build}");
+        assert_eq!(placed(&lines, "mock-02").0, "", "it stands under no group, only on the card");
     }
 }
 
@@ -78,7 +87,7 @@ fn a_ready_job_that_offered_no_build_reads_as_it_always_has() {
 #[test]
 fn a_jobs_newest_offer_decides_where_it_stands() {
     let lines = by_state(&two(), Some(&offers(&[("mock-02", "ready", true, None), ("mock-02", "checking", false, None)])));
-    assert_eq!(placed(&lines, "mock-02"), ("Not in your preview yet".to_string(), "Checking that the build will work".to_string()));
+    assert_eq!(on_card(&lines, "mock-02"), Some((CardKind::Preview, Some((built::Built::Checking, "Checking that the build will work".to_string())))));
 }
 
 #[test]
@@ -109,7 +118,7 @@ fn a_job_with_work_still_running_says_that_work_though_something_keeps_it_open()
     let idle = all.iter_mut().find(|job| job.id.as_str() == "mock-09").expect("mock-09");
     idle.held_open_by = vec![ipc::HeldOpenBy::Watch { name: "compile on main".into() }];
     idle.mark = Some(JobMark { state: JobState::Held, lamp: JobLamp::Done, group: JobGroup::Done });
-    idle.running = vec![ipc::RunningWork { kind: ipc::RunningKind::BackgroundTask, what: "cargo build".into(), since: ipc::Instant::carried("2026-11-27T10:00:00Z") }];
+    idle.running = vec![ipc::RunningWork { kind: ipc::RunningKind::BackgroundTask, id: "t1".into(), pid: None, what: "cargo build".into(), since: ipc::Instant::carried("2026-11-27T10:00:00Z") }];
     let (group, now) = placed(&by_state(&all, None), "mock-09");
     assert_ne!(group, "Waiting on", "work going is not waiting");
     assert_eq!(now, "cargo build");

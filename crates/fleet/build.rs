@@ -1,13 +1,13 @@
 //! Lists the test modules, so adding one is adding a file, and compiles in the built-in mods.
 //!
-//! `src/tests/mod.rs` was one line a module, and two branches that each added a
+//! A list of test modules was one line a module, and two branches that each added a
 //! test conflicted on it eleven times in three weeks. A pull request is merged by the
 //! forge, which ignores `.gitattributes`, so a union merge could not be what kept
-//! them apart. Every `src/tests/*.rs` is a module now, declared by
-//! `src/tests/mods.inc`, which this writes and git ignores. A module `mod.rs`
-//! declares itself (the few that are `pub(crate)`) is left to it.
+//! them apart. Every `tests/<program>/*.rs` is a module of that program now, declared
+//! by `tests/<program>/mods.inc`, which this writes and git ignores. A module
+//! `main.rs` declares itself is left to it.
 //!
-//! The list is written beside `mod.rs` rather than into `OUT_DIR`, because a
+//! The list is written beside `main.rs` rather than into `OUT_DIR`, because a
 //! `mod x;` in an included file is looked for beside the included file: an
 //! `OUT_DIR` copy would need an absolute path, which a target directory carried
 //! to another worktree keeps pointing at the old tree.
@@ -17,15 +17,28 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     built_in_mods();
-    println!("cargo:rerun-if-changed=src/tests");
-    let dir = Path::new("src/tests");
-    let declared = fs::read_to_string(dir.join("mod.rs")).unwrap_or_default();
+    println!("cargo:rerun-if-changed=tests");
+    let mut programs: Vec<PathBuf> = fs::read_dir("tests")
+        .expect("tests")
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|dir| dir.join("main.rs").is_file())
+        .collect();
+    programs.sort();
+    for dir in programs {
+        list_modules(&dir);
+    }
+}
+
+/// Every `*.rs` beside a test program's `main.rs`, into its `mods.inc`.
+fn list_modules(dir: &Path) {
+    let declared = fs::read_to_string(dir.join("main.rs")).unwrap_or_default();
     let mut names: Vec<String> = fs::read_dir(dir)
-        .expect("src/tests")
+        .expect("a test program's folder")
         .filter_map(|entry| entry.ok())
         .filter_map(|entry| entry.file_name().into_string().ok())
         .filter_map(|file| file.strip_suffix(".rs").map(str::to_string))
-        .filter(|name| name != "mod")
+        .filter(|name| name != "main")
         .filter(|name| !declared.contains(&format!("mod {name};")))
         .collect();
     names.sort();
@@ -34,14 +47,25 @@ fn main() {
     // Only when it changed: a write moves the directory's mtime, which would
     // rerun this on the next build.
     if fs::read_to_string(&file).ok().as_deref() != Some(list.as_str()) {
-        fs::write(&file, list).expect("src/tests is writable");
+        fs::write(&file, list).expect("tests is writable");
     }
 }
 
 /// Where the built-in mods are, relative to this crate.
 const BUILT_IN: &str = "../../packages/mods";
 /// The files a mod can hold, of `crate::mods`' names. Anything else in a folder is not compiled in.
-const MOD_FILES: [&str; 5] = ["mod.toml", "theme.css", "layout.json", "tracker.toml", "instrument.js"];
+const MOD_FILES: [&str; 10] = [
+    "mod.toml",
+    "theme.css",
+    "layout.json",
+    "tracker.toml",
+    "instrument.js",
+    "words.toml",
+    "fleet.toml",
+    "tweak.css",
+    "commands.toml",
+    "tab.js",
+];
 
 /// Every folder under `packages/mods/`, its files as bytes, into `$OUT_DIR/built_in_mods.rs` for
 /// `crate::mods::built_in`. **Written as literals, never as paths**, so a target directory carried

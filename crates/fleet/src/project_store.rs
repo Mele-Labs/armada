@@ -19,7 +19,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, CloudflareError, Delivery, Secret, StoreError, Vcs, WorkProduct};
+use adapter_traits::{CloudflareError, Secret, StoreError};
 use api::Refusal;
 use config::settings as keys;
 use core_model::{MalformedStore, ProjectStore, StoreAddress, StoreTeam};
@@ -45,7 +45,7 @@ const NO_LOGIN: &str = "No login is picked for this store.";
 const LOGIN_NOT_HERE: &str = "This Mac is not signed in as the login picked for this store.";
 
 /// A project's store as the wire carries it.
-pub(crate) fn store_on_the_wire(store: &ProjectStore) -> ipc::ProjectStore {
+pub fn store_on_the_wire(store: &ProjectStore) -> ipc::ProjectStore {
     ipc::ProjectStore {
         address: store.address.as_str().to_string(),
         team: store.team.as_ref().map(ToString::to_string),
@@ -58,7 +58,7 @@ pub(crate) fn store_on_the_wire(store: &ProjectStore) -> ipc::ProjectStore {
 
 /// Where a profile keeps its key and device id for the store at `address`: a folder of its own under
 /// the profile's, named for the address, so one profile enrolled with two stores keeps two devices.
-pub(crate) fn store_directory(profile: &Path, address: &StoreAddress) -> PathBuf {
+pub fn store_directory(profile: &Path, address: &StoreAddress) -> PathBuf {
     let digest = Sha256::digest(address.as_str().as_bytes());
     let name: String = digest.iter().take(8).map(|byte| format!("{byte:02x}")).collect();
     profile.join("stores").join(name)
@@ -124,7 +124,7 @@ fn state_read(reaching: &dyn Reaching, signing: &SigningIn, roots: &[String], st
 
 /// The store a repository calls, and as whom.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct StoreCalled {
+pub struct StoreCalled {
     pub address: StoreAddress,
     /// The login the projects naming it picked, where they agree on one.
     pub login: Option<u64>,
@@ -134,7 +134,7 @@ pub(crate) struct StoreCalled {
 
 /// What the projects holding one repository say of its store.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum StoreOf {
+pub enum StoreOf {
     /// No project holds it, or none that does names a store.
     None,
     /// The store, and the login the projects naming it picked. `None` where none picked one, or two
@@ -145,7 +145,7 @@ pub(crate) enum StoreOf {
 }
 
 /// The store of the repository `manifest` from the projects in `projects`.
-pub(crate) fn store_of<'p>(projects: impl Iterator<Item = &'p core_model::Project>, manifest: &core_model::ManifestId) -> StoreOf {
+pub fn store_of<'p>(projects: impl Iterator<Item = &'p core_model::Project>, manifest: &core_model::ManifestId) -> StoreOf {
     let mut found: Option<&StoreAddress> = None;
     let mut logins: Vec<u64> = Vec::new();
     for project in projects.filter(|project| project.holds(manifest)) {
@@ -165,16 +165,7 @@ pub(crate) fn store_of<'p>(projects: impl Iterator<Item = &'p core_model::Projec
     found.map_or(StoreOf::None, |address| StoreOf::One(address.clone(), login))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What the projects holding the repository at `root` **as Fleet holds them now** say of its store: this Mac's
     /// own, and the copies of his other Macs' that list it. Whether a copy names the store the answer is.
     async fn store_of_held(&self, root: &str) -> (Option<core_model::ManifestId>, StoreOf, bool) {
@@ -195,7 +186,7 @@ where
     /// The login this Mac's own projects holding the repository at `root` picked for the store it calls, for
     /// [`SigningIn::profile_for`]. Not said on the log: [`Self::store_of_root`] says it for every call. **Copies are
     /// not read**: it is asked with the store locked (`feature_library::handoff`), and a copy's read takes that lock.
-    pub(crate) fn project_login_of_root(&self, root: &str) -> Option<u64> {
+    pub fn project_login_of_root(&self, root: &str) -> Option<u64> {
         let manifest = core_model::ManifestId::carried(core_model::Ulid::carried(self.manifest_id_at(root)?));
         match store_of(self.projects_held().running(), &manifest) {
             StoreOf::One(_, login) => login,
@@ -206,7 +197,7 @@ where
     /// The store the repository at `root` calls and the login its projects picked for it, from the
     /// projects that hold it **as Fleet holds them now**, copies of his other Macs' projects included.
     /// `None` makes no call.
-    pub(crate) async fn store_of_root(&self, root: &str) -> Option<StoreCalled> {
+    pub async fn store_of_root(&self, root: &str) -> Option<StoreCalled> {
         let (manifest, of, from_copy) = self.store_of_held(root).await;
         match of {
             StoreOf::One(address, login) => Some(StoreCalled { address, login, from_copy }),
@@ -226,7 +217,7 @@ where
     /// login the copy carries and each login a repository at `roots` overrides it with. Nothing is written to any
     /// project file, since the file is the holder's. **Nothing is asked of the store** where this Mac is not signed
     /// in as the login, or every profile it would join as is enrolled already.
-    pub(crate) async fn copy_store_joined(&self, roots: Vec<String>, address: &StoreAddress, login: Option<u64>) -> Result<(), Refusal> {
+    pub async fn copy_store_joined(&self, roots: Vec<String>, address: &StoreAddress, login: Option<u64>) -> Result<(), Refusal> {
         let signing = self.signing_in().clone();
         let (pending_roots, at) = (roots.clone(), address.clone());
         let pending = tokio::task::spawn_blocking(move || {
@@ -241,26 +232,37 @@ where
         self.store_joined(roots, address, login).await
     }
 
-    /// Every store the projects here name that this Mac joined, in project order, each once. Reads files only.
+    /// Every store the projects here name that this Mac joined, its own projects' first and then the copies' of
+    /// another Mac's, in project order, each once. Blocking: it reads files, and the copies on a connection of its
+    /// own, since the Gateway asks on a path that cannot wait on the store's lock.
     pub fn stores_joined_here(&self) -> Vec<JoinedStore> {
         let held = self.projects_held();
+        let own = held.running().filter_map(core_model::Project::store).map(|store| (store.address.clone(), store.team.is_some()));
+        let copies = self.copy_stores_read().into_iter().filter_map(|store| Some((StoreAddress::new(&store.address).ok()?, store.team.is_some())));
         let mut joined: Vec<JoinedStore> = Vec::new();
-        for store in held.running().filter_map(core_model::Project::store) {
-            if joined.iter().any(|one| one.address == store.address.as_str()) {
+        for (address, team) in own.chain(copies) {
+            if joined.iter().any(|one| one.address == address.as_str()) {
                 continue;
             }
-            if let Some(directory) = self.signing_in().joined_directory(&store.address) {
-                joined.push(JoinedStore { address: store.address.as_str().to_string(), team: store.team.is_some(), directory });
+            if let Some(directory) = self.signing_in().joined_directory(&address) {
+                joined.push(JoinedStore { address: address.as_str().to_string(), team, directory });
             }
         }
         joined
+    }
+
+    /// The store each copy of another Mac's project names, as held. None where the store cannot be read.
+    fn copy_stores_read(&self) -> Vec<ipc::ProjectStore> {
+        let Ok(reading) = store::Store::open_reading(Path::new(self.store().path())) else { return Vec::new() };
+        let held = reading.held_from_macs(store::FromMac::Projects).unwrap_or_default();
+        held.iter().filter_map(|one| ipc::decode::<ipc::Project>("a project from another Mac", one.body.as_bytes()).ok()?.store).collect()
     }
 
     /// **A store written before a project picked a login takes the one profile here that enrolled at it.** Each
     /// project of this Mac's in `projects` that names a store and no login, and whose store exactly one profile
     /// enrolled at, is written with that profile as its login, in the place its file is kept. None or several
     /// enrolled leaves it. A copy of another Mac's is never in `projects`, so is never written. Whether any was.
-    pub(crate) async fn store_logins_carried(&self, projects: &config::Projects) -> bool {
+    pub async fn store_logins_carried(&self, projects: &config::Projects) -> bool {
         let mut written = false;
         for project in projects.running() {
             let Some(store) = project.store().filter(|store| store.account_id.is_none()) else { continue };
@@ -281,7 +283,7 @@ where
 
     /// Name `store` as project `project`'s, or none, in its file, and answer the projects as every
     /// write does. **Nothing is called here**: a join or a deploy reaches the store first.
-    pub(crate) async fn project_store_written(&self, project: &str, store: Option<ProjectStore>) -> Result<ipc::Projects, Refusal> {
+    pub async fn project_store_written(&self, project: &str, store: Option<ProjectStore>) -> Result<ipc::Projects, Refusal> {
         self.store_not_held(project).await?;
         let held = self.project_read(project)?;
         let named = held.clone().with_store(store);
@@ -292,13 +294,13 @@ where
     }
 
     /// The roots of the served repositories project `project` holds, in served order.
-    pub(crate) fn project_roots(&self, project: &core_model::Project) -> Vec<String> {
+    pub fn project_roots(&self, project: &core_model::Project) -> Vec<String> {
         let served = self.repositories().served();
         served.iter().filter(|one| project.holds(one.manifest().id())).map(|one| one.root().to_string()).collect()
     }
 
     /// Everything the store setting of `project` shows, a copy of another Mac's included.
-    pub(crate) async fn project_store_state(&self, project: &str) -> Result<ipc::ProjectStoreState, Refusal> {
+    pub async fn project_store_state(&self, project: &str) -> Result<ipc::ProjectStoreState, Refusal> {
         let held = self.project_held(project).await?;
         let roots = self.project_roots(&held);
         let reaching = Arc::clone(self.reaching());
@@ -332,7 +334,7 @@ where
 
     /// Join the store `set` names as the login it picks, or the one the project picked, and name both as
     /// `project`'s, or name none. **Nothing is written unless the join worked.**
-    pub(crate) async fn project_store_set(&self, project: &str, set: ipc::SetProjectStore) -> Result<ipc::ProjectStoreState, Refusal> {
+    pub async fn project_store_set(&self, project: &str, set: ipc::SetProjectStore) -> Result<ipc::ProjectStoreState, Refusal> {
         self.store_not_held(project).await?;
         let held = self.project_read(project)?;
         let named = match set.store {
@@ -356,7 +358,7 @@ where
 
     /// Put `project`'s store up on his Cloudflare account, name it in the project's file, and join this
     /// Mac to it. **Nothing is changed where Cloudflare refuses every sign-in.**
-    pub(crate) async fn project_store_deployed(&self, project: &str, deploy: ipc::DeployProjectStore) -> Result<ipc::StoreDeployed, Refusal> {
+    pub async fn project_store_deployed(&self, project: &str, deploy: ipc::DeployProjectStore) -> Result<ipc::StoreDeployed, Refusal> {
         self.store_not_held(project).await?;
         let held = self.project_read(project)?;
         let team = deploy.team.as_deref().map(StoreTeam::new).transpose().map_err(|why| self.store_malformed(&why))?;

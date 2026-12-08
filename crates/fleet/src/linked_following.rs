@@ -1,7 +1,10 @@
 //! What Fleet does when a Session another Session's agent started leaves its start card, ends, or has
-//! a pull request merged: it tells the one that started it. **A Session that needs the owner is not told**: that
-//! call is on the child's own row, and a second voice in the parent's thread contradicts it.
-//! `docs/concepts/session.md`, *Linked Sessions*.
+//! a pull request merged: it tells the one that started it. **So is each question or approval the child asks its parent
+//! first** (`SessionRecord::with_parent`), to the parent's agent only and once for each item, worded to answer it with
+//! `command_started_sessions` or pass it up to the person. **The item stays the child's own**: no `linked` row is
+//! written for it, and passed up it waits on him on the child's row, never through the parent.
+//! `docs/concepts/session.md`, *Linked Sessions*. **What a project's first mate holds first is told here too**, to the first
+//! mate, whoever started the Job (`project_session::channel`).
 //!
 //! **The parent is told in two places at once.** Its agent is sent a message that wakes it, and its
 //! thread keeps a `linked` row where it happened, which Bridge draws as the press that opens the
@@ -18,12 +21,14 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
-use ipc::{Event, LinkedEvent, SessionLink, SessionRecord, SessionRow};
+use ipc::{Event, LinkedEvent, SessionLink, SessionRecord, SessionRow, WaitingItem};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use crate::daemon::Fleet;
+
+/// The event an item a Job passed up to the person is kept under, keyed by the item's id: it stays his.
+pub const PASSED_UP: &str = "passed_up";
 
 /// The parent of a Session, from its `started_by` row, and the group it was handed.
 fn followed_by(record: &SessionRecord) -> Option<(String, Option<String>)> {
@@ -37,22 +42,25 @@ fn linked_said(title: &str, child: &str, group: Option<&str>, what: &str) -> Str
     format!("Linked Job \"{title}\" ({child}) {what}.{group}")
 }
 
+/// What the parent's agent is sent of an item held for it: what the child asks, and the three ways to settle it.
+fn ask_said(title: &str, child: &str, item: &WaitingItem) -> String {
+    format!(
+        "Linked Job \"{title}\" ({child}) asks you first: \"{}\" (item {}). The person does not see it. \
+         If your brief or the plan settles it, answer it with command_started_jobs, act `answer`, or `approve` for an approval or a plan, \
+         naming this Job and this item. If it is truly the person's to decide, act `pass_up`: the same item waits on him on that Job's row. \
+         Do not write to the person about it.",
+        item.text.trim(),
+        item.id,
+    )
+}
+
 /// Start telling parents about the Sessions they follow. Production starts it beside the rail's, and a
 /// test starts it itself.
-pub fn keep_the_linked<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_linked(fleet: Arc<Fleet>) -> JoinHandle<()> {
     let (tell, mut heard) = mpsc::unbounded_channel::<SessionRecord>();
     fleet.events().tap(move |event| {
         if let Event::SessionChanged(record) = event {
-            if followed_by(record).is_some() {
+            if followed_by(record).is_some() || !record.with_first_mate.is_empty() {
                 let _ = tell.send(record.clone());
             }
         }
@@ -65,17 +73,10 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     async fn linked_moved(self: &Arc<Self>, record: SessionRecord) {
+        // What a project's first mate holds is told to it whether or not another Job started this one.
+        self.first_mate_told(&record).await;
         let Some((parent, group)) = followed_by(&record) else { return };
         let child = record.id.as_str().to_string();
         let title = record.title.clone().unwrap_or_else(|| child.clone());
@@ -90,6 +91,15 @@ where
                 None => self.linked_told(&parent, &child, &title, LinkedEvent::Done, said("ended"), None).await,
             }
         }
+        // What the child asks its parent first is told to the parent's agent once for each item: it answers what its brief
+        // settles and passes the rest up to the person, on the child's own row.
+        if record.state != ipc::SessionState::Ended {
+            for item in &record.with_parent {
+                if self.linked_once(&child, "asked", &item.id).await {
+                    let _ = self.told_of_a_linked_ask(&parent, &ask_said(&title, &child, item)).await;
+                }
+            }
+        }
         for pull in record.attachments.iter().filter(|one| one.kind == "pr" && crate::after_following::merged(one)) {
             if self.linked_once(&child, "merged", &pull.target).await {
                 self.linked_told(&parent, &child, &title, LinkedEvent::Merged, said(&format!("had its pull request #{} merged", pull.target)), None).await;
@@ -99,7 +109,7 @@ where
 
     /// A Job left its start card: its parent is told once, off the begin itself rather than the event
     /// tap, and published so its `held_child` item goes.
-    pub(crate) async fn linked_started(self: &Arc<Self>, record: &SessionRecord) {
+    pub async fn linked_started(self: &Arc<Self>, record: &SessionRecord) {
         let Some((parent, group)) = followed_by(record) else { return };
         let child = record.id.as_str().to_string();
         let title = record.title.clone().unwrap_or_else(|| child.clone());

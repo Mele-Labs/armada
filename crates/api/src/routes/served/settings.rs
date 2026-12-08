@@ -41,6 +41,12 @@ pub(super) const ROUTES: &[Route] = &[
         method: "POST",
         path: "/limits/change",
     },
+    // The Vitals page's Cleanup: build output dropped now, whatever the free space.
+    Route {
+        operation: "clean_disk",
+        method: "POST",
+        path: "/disk/cleanup",
+    },
     // A person's Bridge preferences, `/limits`' shape one section over.
     Route {
         operation: "get_preferences",
@@ -85,6 +91,22 @@ pub(super) const ROUTES: &[Route] = &[
         operation: "set_up_mac",
         method: "POST",
         path: "/phone/setup",
+    },
+    // A harness Fleet installs and signs in on his press: Codex, beside the agent CLI.
+    Route {
+        operation: "get_harness_setup",
+        method: "GET",
+        path: "/harness/setup",
+    },
+    Route {
+        operation: "install_harness",
+        method: "POST",
+        path: "/harness/install",
+    },
+    Route {
+        operation: "sign_in_harness",
+        method: "POST",
+        path: "/harness/sign_in",
     },
     // Who this machine is signed in as. `get_accounts` is read by whoever draws the
     // title bar menu; the three acts are a person's.

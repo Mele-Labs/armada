@@ -8,11 +8,17 @@ import { Refused, call, getJson, refusal } from "./client";
 import { loadLists, onChange, useFleet, type Mac } from "./fleet";
 import type { Machine } from "./machines";
 import type {
+  AnswerFleetAsk,
   AnswerItems,
+  AnswerQuizRound,
   AnswerWaiting,
+  DiscussQuizQuestion,
   DismissWaiting,
   DoneWaiting,
+  FleetAsk,
+  FleetAskAnswered,
   ItemsSettled,
+  SessionId,
   ToReview,
   ToReviewHead,
   ToReviewItem,
@@ -22,6 +28,14 @@ import type {
 export type Entry = {
   mac: Mac;
   item: ToReviewItem;
+};
+
+/** One of Fleet's own asks, with the Mac whose Fleet listed it. */
+export type FleetEntry = {
+  mac: Mac;
+  ask: FleetAsk;
+  /** The Job a pick of it started, which the row offers to open. */
+  started?: SessionId;
 };
 
 /** A heading and its items, from every Mac that listed one under it. */
@@ -89,6 +103,31 @@ export function mergedOf(
     .map(({ group }) => group);
 }
 
+/** Every Mac's asks of Fleet's own as one list, oldest first, the first Mac's before the next's where two began together. */
+export function fleetOf(
+  reads: readonly {
+    mac: Mac;
+    list: ToReview;
+  }[],
+): FleetEntry[] {
+  return reads
+    .flatMap(({ mac, list }) =>
+      (list.fleet ?? []).map((ask) => ({
+        mac,
+        ask,
+      })),
+    )
+    .map((entry, at) => ({
+      entry,
+      at,
+    }))
+    .sort(
+      (a, b) =>
+        Date.parse(a.entry.ask.row.since) - Date.parse(b.entry.ask.row.since) || a.at - b.at,
+    )
+    .map(({ entry }) => entry);
+}
+
 /** Each Mac's list as last read, or why it could not be. */
 type Read = {
   list?: ToReview;
@@ -111,6 +150,13 @@ const goneKey = (origin: string, job: string, item: string) => `${origin} ${job}
 const isGone = (origin: string, item: ToReviewItem) =>
   gone.has(goneKey(origin, item.job.id, item.row.id)) ||
   gone.has(goneKey(origin, item.job.id, "*"));
+/** The `job` of a key that holds one of Fleet's own asks, which belongs to no Job. */
+const FLEET = "fleet_ask";
+/**
+ * Asks answered with a Job started, kept drawn after Fleet stops listing them so the row can offer to open that Job.
+ * `<origin> fleet_ask <id>`.
+ */
+let started: ReadonlyMap<string, FleetEntry> = new Map();
 /** Takes item `item` of Job `job` off Mac `origin`'s list, or `*` for every item of the Job, until a read drops it. */
 export const settle = (origin: string, job: string, item: string) => {
   gone = new Set(gone).add(goneKey(origin, job, item));
@@ -125,11 +171,13 @@ const set = (origin: string, read: Read) => {
   const list = read.list;
   if (list !== undefined) {
     const listed = list.groups.flatMap((group) => group.items);
+    const asked = (list.fleet ?? []).map((ask) => goneKey(origin, FLEET, ask.row.id));
     gone = new Set(
       [
         ...gone,
       ].filter((key) => {
         if (!key.startsWith(`${origin} `)) return true;
+        if (asked.includes(key)) return true;
         return listed.some(
           (item) =>
             key === goneKey(origin, item.job.id, item.row.id) ||
@@ -158,6 +206,8 @@ export async function readList(machine: Machine): Promise<void> {
 
 export type ToReviewRead = {
   groups: Group[];
+  /** What Fleet asks itself, in no group: oldest first, with each pick that started a Job still drawn. */
+  fleet: FleetEntry[];
   /** More than one Mac is paired, so each item names its Mac. */
   several: boolean;
   /** Every paired Mac's list has been read once, or refused. */
@@ -174,6 +224,7 @@ export function useToReview(): ToReviewRead {
   const fleet = useFleet();
   const seen = useSyncExternalStore(watching, () => reads);
   const hidden = useSyncExternalStore(watching, () => gone);
+  const opened = useSyncExternalStore(watching, () => started);
   const paired = fleet.macs.filter((mac) => mac.paired);
   const origins = paired.map((mac) => mac.machine.origin).join(" ");
   useEffect(() => {
@@ -218,8 +269,25 @@ export function useToReview(): ToReviewRead {
           },
         ];
   });
+  const asked = fleetOf(
+    listed.map(({ mac, list }) => ({
+      mac,
+      list: {
+        ...list,
+        fleet: (list.fleet ?? []).filter(
+          (ask) => !gone.has(goneKey(mac.machine.origin, FLEET, ask.row.id)),
+        ),
+      },
+    })),
+  );
   return {
     groups: mergedOf(listed),
+    fleet: [
+      ...asked,
+      ...[
+        ...opened.values(),
+      ].filter((one) => paired.some((mac) => mac.machine.origin === one.mac.machine.origin)),
+    ].sort((a, b) => Date.parse(a.ask.row.since) - Date.parse(b.ask.row.since)),
     several: fleet.macs.length > 1,
     loaded: fleet.loaded && paired.every((mac) => seen[mac.machine.origin] !== undefined),
     troubled: paired.flatMap((mac) => {
@@ -235,16 +303,6 @@ export function useToReview(): ToReviewRead {
     }),
   };
 }
-
-/**
- * `operator_answer` as an Operator's card takes it: the card's `turn:<n>` id, `yes`, and the label of the option he chose.
- * Not in Pocket's generated wire, which lists only the operations a phone's To review names.
- */
-export type OperatorAnswerPress = {
-  id: string;
-  answer: "yes";
-  option: string;
-};
 
 /** The answers an item takes here, each posted to its Mac and followed by a read of that Mac's list. */
 export function answersOn(machine: Machine) {
@@ -276,21 +334,62 @@ export function answersOn(machine: Machine) {
       after();
       if (refused?.kind === "refused") throw new Refused(409, refused.message);
     },
-    /** A card names no Job in its body, so the Operator's session, which lists it, is passed beside it. */
-    operatorAnswer: async (body: OperatorAnswerPress, operator: string) => {
-      await call(machine, "/api/operator/page/answer", {
+    answerWaiting: send("/api/sessions/waiting/answer") as (body: AnswerWaiting) => Promise<void>,
+    /** A quiz round answered: its item, `quiz:<round>`, leaves the list at once. */
+    answerQuizRound: async (body: AnswerQuizRound) => {
+      await call(machine, "/api/sessions/quiz/answer", {
         method: "POST",
         body,
       });
-      settle(machine.origin, operator, body.id);
+      settle(machine.origin, body.session_id, `quiz:${body.round}`);
       after();
     },
-    answerWaiting: send("/api/sessions/waiting/answer") as (body: AnswerWaiting) => Promise<void>,
+    /** His words on one question: the item stays, and its talk is read again by whoever draws it. */
+    discussQuizQuestion: async (body: DiscussQuizQuestion) => {
+      await call(machine, "/api/sessions/quiz/discuss", {
+        method: "POST",
+        body,
+      });
+    },
     doneWaiting: send("/api/sessions/waiting/done") as (body: DoneWaiting) => Promise<void>,
     dismissWaiting: send("/api/sessions/waiting/dismiss") as (
       body: DismissWaiting,
     ) => Promise<void>,
+    /**
+     * Pick one of Fleet's own asks. The row leaves the list at once; where the pick started a Job it stays, with that
+     * Job to open, until `leave` is called. A refusal is thrown with Fleet's own sentence.
+     */
+    answerFleetAsk: async (entry: FleetEntry, choice: number): Promise<FleetAskAnswered> => {
+      const body: AnswerFleetAsk = {
+        id: entry.ask.row.id,
+        choice,
+      };
+      const answered = (await (
+        await call(machine, "/api/sessions/fleet_asks/answer", {
+          method: "POST",
+          body,
+        })
+      ).json()) as FleetAskAnswered;
+      const key = goneKey(machine.origin, FLEET, body.id);
+      gone = new Set(gone).add(key);
+      if (answered.started !== undefined)
+        started = new Map(started).set(key, {
+          ...entry,
+          started: answered.started,
+        });
+      watchers.forEach((watch) => watch());
+      after();
+      return answered;
+    },
     /** End a Job that is done, as the Jobs list's End job does. */
     close: send("/api/sessions/close") as (body: { session_id: string }) => Promise<void>,
   };
 }
+
+/** Stops drawing an ask whose pick started a Job, once the Job has been opened. */
+export const leave = (origin: string, id: string) => {
+  const next = new Map(started);
+  next.delete(goneKey(origin, FLEET, id));
+  started = next;
+  watchers.forEach((watch) => watch());
+};

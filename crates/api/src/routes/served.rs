@@ -162,6 +162,16 @@ const ROUTES: &[Route] = &[
         path: "/sessions/ready_to_try/answer",
     },
     Route {
+        operation: "try_ready_to_try",
+        method: "POST",
+        path: "/sessions/ready_to_try/try",
+    },
+    Route {
+        operation: "switch_off_car",
+        method: "POST",
+        path: "/fleet/build/train/switch_off",
+    },
+    Route {
         operation: "pick_fleet_build_job",
         method: "POST",
         path: "/fleet/build/pick",
@@ -248,6 +258,11 @@ const ROUTES: &[Route] = &[
         operation: "stop_process",
         method: "POST",
         path: "/sessions/stop_process",
+    },
+    Route {
+        operation: "stop_running",
+        method: "POST",
+        path: "/sessions/stop_running",
     },
     Route {
         operation: "get_usage_summary",
@@ -432,6 +447,21 @@ const ROUTES: &[Route] = &[
         path: "/sessions/browser/answer",
     },
     Route {
+        operation: "sign_in",
+        method: "POST",
+        path: "/sessions/browser/sign_in",
+    },
+    Route {
+        operation: "take_browser_secret",
+        method: "POST",
+        path: "/sessions/browser/secret",
+    },
+    Route {
+        operation: "get_sign_ins",
+        method: "GET",
+        path: "/sessions/browser/sign_ins",
+    },
+    Route {
         operation: "raise_browser_ask",
         method: "POST",
         path: "/sessions/browser/ask",
@@ -465,6 +495,11 @@ const ROUTES: &[Route] = &[
         operation: "withdraw_document",
         method: "POST",
         path: "/sessions/withdraw_document",
+    },
+    Route {
+        operation: "write_document",
+        method: "POST",
+        path: "/sessions/documents/write",
     },
     Route {
         operation: "comment_margin",
@@ -535,6 +570,21 @@ const ROUTES: &[Route] = &[
         operation: "get_kept_styles",
         method: "GET",
         path: "/sessions/kept_styles",
+    },
+    Route {
+        operation: "get_design_library",
+        method: "GET",
+        path: "/sessions/design_library",
+    },
+    Route {
+        operation: "propose_component",
+        method: "POST",
+        path: "/sessions/component",
+    },
+    Route {
+        operation: "answer_component",
+        method: "POST",
+        path: "/sessions/component/answer",
     },
     Route {
         operation: "show_file",
@@ -610,6 +660,11 @@ const ROUTES: &[Route] = &[
         operation: "withdraw_draft",
         method: "POST",
         path: "/sessions/withdraw_draft",
+    },
+    Route {
+        operation: "withdraw_quiz",
+        method: "POST",
+        path: "/sessions/withdraw_quiz",
     },
     Route {
         operation: "handoff_brief",
@@ -772,6 +827,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/check_findings",
     },
     Route {
+        operation: "ready_for_checks",
+        method: "POST",
+        path: "/sessions/checks_ready",
+    },
+    Route {
         operation: "answer_waiting",
         method: "POST",
         path: "/sessions/waiting/answer",
@@ -790,101 +850,6 @@ const ROUTES: &[Route] = &[
         operation: "move_in_line",
         method: "POST",
         path: "/sessions/line/move",
-    },
-    Route {
-        operation: "talk_to_operator",
-        method: "POST",
-        path: "/operator/talk",
-    },
-    Route {
-        operation: "operator_talk",
-        method: "GET",
-        path: "/operator/talk",
-    },
-    Route {
-        operation: "operator_in_front",
-        method: "POST",
-        path: "/operator/front",
-    },
-    Route {
-        operation: "operator_page",
-        method: "GET",
-        path: "/operator/page",
-    },
-    Route {
-        operation: "operator_answer",
-        method: "POST",
-        path: "/operator/page/answer",
-    },
-    Route {
-        operation: "operator_turn_order",
-        method: "POST",
-        path: "/operator/page/order",
-    },
-    Route {
-        operation: "operator_later",
-        method: "POST",
-        path: "/operator/page/later",
-    },
-    Route {
-        operation: "raise_card",
-        method: "POST",
-        path: "/operator/cards",
-    },
-    Route {
-        operation: "revise_card",
-        method: "POST",
-        path: "/operator/cards/revise",
-    },
-    Route {
-        operation: "settle_card",
-        method: "POST",
-        path: "/operator/cards/settle",
-    },
-    Route {
-        operation: "report_card",
-        method: "POST",
-        path: "/operator/cards/report",
-    },
-    Route {
-        operation: "list_operator_acts",
-        method: "GET",
-        path: "/operator/acts",
-    },
-    Route {
-        operation: "set_operator_acts",
-        method: "POST",
-        path: "/operator/acts",
-    },
-    Route {
-        operation: "list_operator_settings",
-        method: "GET",
-        path: "/operator/settings",
-    },
-    Route {
-        operation: "set_operator_settings",
-        method: "POST",
-        path: "/operator/settings",
-    },
-    Route {
-        operation: "report_bridge_error",
-        method: "POST",
-        path: "/operator/errors",
-    },
-    Route {
-        operation: "confirm_operator_order",
-        method: "POST",
-        path: "/operator/orders",
-    },
-    Route {
-        operation: "operator_orders",
-        method: "GET",
-        path: "/operator/orders",
-    },
-    Route {
-        operation: "remove_operator_order",
-        method: "POST",
-        path: "/operator/orders/remove",
     },
     Route {
         operation: "dismiss_waiting",
@@ -907,6 +872,21 @@ const ROUTES: &[Route] = &[
         path: "/sessions/draft/document",
     },
     Route {
+        operation: "quiz",
+        method: "POST",
+        path: "/sessions/quiz",
+    },
+    Route {
+        operation: "answer_quiz_round",
+        method: "POST",
+        path: "/sessions/quiz/answer",
+    },
+    Route {
+        operation: "discuss_quiz_question",
+        method: "POST",
+        path: "/sessions/quiz/discuss",
+    },
+    Route {
         operation: "reopen_waiting",
         method: "POST",
         path: "/sessions/waiting/reopen",
@@ -925,6 +905,11 @@ const ROUTES: &[Route] = &[
         operation: "list_to_review",
         method: "GET",
         path: "/sessions/to_review",
+    },
+    Route {
+        operation: "answer_fleet_ask",
+        method: "POST",
+        path: "/sessions/fleet_asks/answer",
     },
     Route {
         operation: "done_waiting",

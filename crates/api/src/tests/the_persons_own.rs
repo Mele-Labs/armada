@@ -77,6 +77,23 @@ async fn a_job_still_reads_the_settings() {
     assert_eq!(status, StatusCode::OK);
 }
 
+/// Putting an ask off for later is his say on what he sees first: a Job's call is refused before the handler, and
+/// Bridge's reaches it.
+#[tokio::test]
+async fn a_job_cannot_put_an_ask_off_for_later_and_bridge_can() {
+    let app = wired();
+    let body = ipc::encode(&ipc::LaterWaiting { session_id: ipc::SessionId::carried("s-1"), id: "merge".into() }).expect("encodes");
+    let (status, refused) = call(&app, "POST", "/sessions/waiting/later", JOB, &body).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let refused: WireError = ipc::decode("a refusal", &refused).expect("decodes");
+    assert_eq!(refused.code, A_JOBS_CALL);
+    assert_eq!(refused.message, "`later_waiting` is refused to a Job: only the person puts an ask off for later, from Bridge");
+
+    let (status, answered) = call(&app, "POST", "/sessions/waiting/later", BRIDGE, &body).await;
+    let answered: WireError = ipc::decode("the fake's refusal", &answered).expect("decodes");
+    assert_eq!(answered.code, "fake.no_hosted_sessions", "{status}: Bridge's call reaches the handler");
+}
+
 #[tokio::test]
 async fn a_job_cannot_change_the_slot_pool() {
     let app = wired();
@@ -178,4 +195,59 @@ fn every_act_the_person_keeps_is_a_route_fleet_serves() {
         assert_ne!(route.method, "GET", "`{operation}` is a write");
         assert_eq!(the_persons(route.method, route.path).map(|(name, _)| name), Some(*operation));
     }
+}
+
+/// **Undoing an act of the first mate is the person's**: a call from inside a Job is refused, so neither a Job nor the
+/// first mate's own shell undoes a record that is about it. The same call from outside any Job is answered.
+#[tokio::test]
+async fn a_jobs_undo_of_an_act_of_the_first_mate_is_refused_and_the_persons_is_answered() {
+    let app = wired();
+    let uri = "/projects/project/alpha/first_mate/acts/a1/undo";
+
+    let (status, body) = call(&app, "POST", uri, JOB, "{}").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let refused: WireError = ipc::decode("a refusal", &body).expect("decodes");
+    assert_eq!(refused.code, A_JOBS_CALL);
+    assert!(refused.message.starts_with("`undo_first_mate_act` is refused to a Job"), "{}", refused.message);
+
+    let (status, _) = call(&app, "POST", uri, BRIDGE, "{}").await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+/// **The examples the first mate writes do not open its contract.** A save of the contract with nights in it is still
+/// refused to a Job, and the route the examples are written on is not the person's own, so it is no way round.
+#[tokio::test]
+async fn writing_brings_examples_does_not_open_the_contract_to_a_job() {
+    let app = wired();
+    let contract = "/projects/project/alpha/first_mate";
+    let examples = "/projects/project/alpha/first_mate/brings_examples";
+
+    let (status, body) = call(&app, "POST", contract, JOB, r#"{"nights":{"pause_at":{"at":"22:00"}}}"#).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let refused: WireError = ipc::decode("a refusal", &body).expect("decodes");
+    assert!(refused.message.starts_with("`save_first_mate` is refused to a Job"), "{}", refused.message);
+
+    // The table is read by a route's template, as the layer reads the matched path.
+    assert_eq!(the_persons("POST", "/projects/project/:project/first_mate").map(|(name, _)| name), Some("save_first_mate"));
+    assert_eq!(the_persons("POST", "/projects/project/:project/first_mate/brings_examples"), None, "the examples are not the person's own");
+    let (status, _) = call(&app, "POST", examples, JOB, r#"{"line":"ui","would_bring":"a new screen","would_not":"a rename"}"#).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(&app, "POST", contract, JOB, r#"{"nights":"keep_running"}"#).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "still refused after the examples were written");
+}
+
+/// **What the train carries is his**: a Job's call to switch a car off is refused before the handler, and Bridge's
+/// reaches it.
+#[tokio::test]
+async fn a_job_cannot_switch_a_car_off_the_train_and_bridge_can() {
+    let app = wired();
+    let body = ipc::encode(&ipc::SwitchOffCar { branch: "armada/one".into() }).expect("encodes");
+    let (status, refused) = call(&app, "POST", "/fleet/build/train/switch_off", JOB, &body).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let refused: WireError = ipc::decode("a refusal", &refused).expect("decodes");
+    assert_eq!(refused.code, A_JOBS_CALL);
+    assert_eq!(refused.message, "`switch_off_car` is refused to a Job: only the person switches a car off the train, from Bridge");
+
+    let (status, _) = call(&app, "POST", "/fleet/build/train/switch_off", BRIDGE, &body).await;
+    assert_eq!(status, StatusCode::OK);
 }

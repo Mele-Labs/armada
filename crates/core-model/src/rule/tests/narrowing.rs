@@ -1,7 +1,7 @@
 //! What narrows a review tool, and the rule that runs none until a file says so.
 
 use super::*;
-use crate::rule::{Act, ActKind, AutonomyDefaults, Engine, JobEvent, JobFacts, Narrowing, Occurrence, RanOnce, ReviewToolPick, When};
+use crate::rule::{Act, ActKind, AutonomyDefaults, Engine, JobEvent, JobFacts, Narrowing, Occurrence, RanOnce, ReviewToolPick, ReviewTrigger, When};
 
 fn narrowing(workflows: &[&str], paths: &[&str], features: &[&str]) -> Narrowing {
     let all = |said: &[&str]| said.iter().map(|one| words(one)).collect();
@@ -34,10 +34,9 @@ fn a_list_left_empty_does_not_narrow() {
 }
 
 #[test]
-fn globs_match_the_way_a_path_reads() {
+fn paths_read_as_a_gitignore_reads_them() {
     let matches = |glob: &str, path: &str| narrowing(&[], &[glob], &[]).admits(None, &[path], &[]);
     assert!(matches("src/billing/**", "src/billing/a/b.rs"));
-    assert!(matches("src/billing/**", "src/billing/"));
     assert!(!matches("src/billing/**", "src/billingx/a.rs"));
     assert!(matches("**/*.rs", "a.rs"), "`**/` matches no directory");
     assert!(matches("**/*.rs", "a/b/c.rs"));
@@ -46,7 +45,9 @@ fn globs_match_the_way_a_path_reads() {
     assert!(!matches("crates/*/Cargo.toml", "crates/ipc/src/Cargo.toml"));
     assert!(matches("Cargo.lock", "Cargo.lock"));
     assert!(!matches("Cargo.lock", "xCargo.lock"));
-    assert!(!matches("*.md", "docs/a.md"));
+    assert!(matches("*.md", "docs/a.md"), "a line with no slash matches at any depth");
+    assert!(matches("db/migrations/", "db/migrations/0042.sql"), "a directory picks what is under it");
+    assert!(!narrowing(&[], &["db/migrations/", "!db/migrations/README.md"], &[]).admits(None, &["db/migrations/README.md"], &[]));
 }
 
 #[test]
@@ -66,7 +67,7 @@ fn a_rule_that_does_not_run_review_tools_plans_none_when_a_pull_request_opens() 
 
 #[test]
 fn a_rule_that_runs_review_tools_plans_the_act_and_it_acts() {
-    let run = Act::RunReviewTools { tools: vec![ReviewToolPick { id: words("risks"), only: Narrowing::default() }] };
+    let run = Act::RunReviewTools { tools: vec![ReviewToolPick::new(words("risks"), Narrowing::default())], cap_cents: None };
     let rules = [rule(parts("review", When::Job(JobEvent::PullRequestOpened), vec![run]))];
     let defaults = AutonomyDefaults::new();
     let planned = Engine::new(&rules, &defaults).plan(
@@ -79,4 +80,14 @@ fn a_rule_that_runs_review_tools_plans_the_act_and_it_acts() {
     assert_eq!(planned[0].act().kind(), ActKind::RunReviewTools);
     assert_eq!(ActKind::RunReviewTools.as_wire(), "run_review_tools");
     assert_eq!(ActKind::from_wire("run_review_tools"), Some(ActKind::RunReviewTools));
+}
+
+#[test]
+fn a_pick_that_says_nothing_more_runs_when_opened_and_advises() {
+    let pick = ReviewToolPick::new(words("risks"), Narrowing::default());
+    assert_eq!((pick.on, pick.blocking), (vec![ReviewTrigger::Opened], false));
+    for one in ReviewTrigger::ALL {
+        assert_eq!(ReviewTrigger::from_wire(one.as_wire()), Some(one));
+    }
+    assert_eq!(ReviewTrigger::from_wire("merged"), None);
 }

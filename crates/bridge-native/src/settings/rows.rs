@@ -30,6 +30,7 @@ pub fn purpose_of(entry: &Entry) -> &'static str {
         "kit:prompts" => "What agents are told before a step's own brief.",
         "kit:harness" => "The agent program Fleet runs, and where it is found.",
         "fleet:limits" => "How much of this Mac Fleet takes",
+        "fleet:tuning" => "Values no other page shows",
         "fleet:timeouts" => "How long Fleet waits before it gives up.",
         "fleet:retention" => "How long Fleet keeps what it records.",
         "fleet:plan" => "When Fleet steps down on the weekly plan.",
@@ -37,6 +38,7 @@ pub fn purpose_of(entry: &Entry) -> &'static str {
         "fleet:machine" => "This Mac's name.",
         "fleet:features" => "Switches for what Armada does, and the folders Jobs reach.",
         "bridge:spacing" => "How much room Bridge leaves around things.",
+        "bridge:code" => "How code in a diff reads.",
         "bridge:time" => "How every stamp Bridge draws is written.",
         "bridge:motion" => "How fast Bridge moves.",
         "bridge:editor" => "Where code opens.",
@@ -266,6 +268,9 @@ pub fn unit_in_words(unit: &str) -> &str {
 impl SettingsOverlay {
     /// How wide the page is drawn: the overlay's box, less its padding, the sidebar, and a mod's panel where one is open.
     pub(super) fn page_width(&self, look: &Look, window: &Window, cx: &App) -> Pixels {
+        if let Some(wide) = self.pane_wide {
+            return wide;
+        }
         let room = crate::room::of(window, cx);
         let boxed = room.size.width * 0.9;
         let gap = look.length(token::GAP_PANEL);

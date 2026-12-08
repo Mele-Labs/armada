@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, DroneEvent, Speaker, Vcs, WorkProduct};
+use adapter_traits::{DroneEvent, Speaker};
 use ipc::{SessionRow, SessionTurn, SessionVoice, SessionVoiceNamed};
 
 use super::message_reach::{refused_to, Carrier, Side, Unreachable};
@@ -23,25 +23,16 @@ use crate::timeline::{Doer, FileAct, Seen};
 
 /// How long after a turn ends a line Fleet wrote may take to begin the next one. A process takes a
 /// queued line at once, so a longer wait is a line it folded into the turn that just ended.
-const NEXT_TURN_WITHIN: std::time::Duration = if cfg!(test) {
+const NEXT_TURN_WITHIN: std::time::Duration = if cfg!(any(test, feature = "test-support")) {
     std::time::Duration::from_millis(300)
 } else {
     std::time::Duration::from_secs(10)
 };
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// One thing a process said. `generation` is the process's own: what a
     /// process let go says afterwards is not the session's.
-    pub(crate) async fn heard(self: &Arc<Self>, id: &str, generation: u64, said: Heard) {
+    pub async fn heard(self: &Arc<Self>, id: &str, generation: u64, said: Heard) {
         let runtime = self.hosts().of(id);
         if runtime.state().generation != generation {
             return;
@@ -58,6 +49,7 @@ where
                         gone.end();
                     }
                     state.queued = 0;
+                    state.restart_after_turn = false;
                     let working = matches!(state.turn, SessionTurn::Working { .. });
                     // A move that waited on agents is still owed between turns, and now waits on nothing.
                     if working {
@@ -67,7 +59,7 @@ where
                     // Lines it never took are not lost with it: once.
                     let lost = match state.retried {
                         true => Vec::new(),
-                        false => std::mem::take(&mut state.unstarted),
+                        false => state.unstarted.take(),
                     };
                     state.unstarted.clear();
                     state.retried = !lost.is_empty();
@@ -181,7 +173,7 @@ where
 
     /// Start a replacement for a process that was gone before it took these
     /// lines, which resumes the conversation, and write them to it.
-    pub(crate) async fn send_again(
+    pub async fn send_again(
         self: &Arc<Self>,
         id: &str,
         runtime: &Arc<Runtime>,
@@ -274,6 +266,8 @@ where
         match event {
             DroneEvent::Started { model, harness, .. } => {
                 self.init_kept(id, &harness).await;
+                // Before a mend reads them: what was written before the turn before this one is read by now.
+                runtime.state().unstarted.turn_began();
                 // A process mended on this line has not started the turn: it is sent again to the next.
                 if self.tools_healed(id, runtime, &harness).await {
                     return;
@@ -303,11 +297,10 @@ where
                     state.carded = false;
                     state.resolved_model = (!model.is_empty()).then_some(model);
                     state.last_active = std::time::Instant::now();
+                    let counted = state.queued > 0;
+                    state.unstarted.began_with_a_line(counted);
                     if state.queued > 0 {
                         state.queued -= 1;
-                        if !state.unstarted.is_empty() {
-                            state.unstarted.remove(0);
-                        }
                         state.retried = false;
                         state.turn = SessionTurn::Working { woken_by: None };
                     } else {
@@ -338,6 +331,8 @@ where
                     self.said_seen(id, &text);
                     self.links_seen(id, &text, LinkedBy::Agent).await;
                 }
+                // A first mate's reply joins the talk it named last with `join_talk`; the harness's words join none.
+                let talk = (by == Speaker::Drone).then(|| runtime.state().talk.clone()).flatten();
                 self.row_put(
                     id,
                     SessionRow::Message {
@@ -352,6 +347,7 @@ where
                         edited_at: None,
                         aside: None,
                         sketches: Vec::new(),
+                        talk,
                     },
                 )
                 .await;
@@ -407,16 +403,24 @@ where
                     self.page_written(id, path).await;
                 }
                 // The CLI hands the person's held words over with the round of results that frees the turn.
-                let read = runtime.state().call_rows.answered(&call);
-                for row in read {
-                    self.row_put(id, row).await;
+                let (read, reads_now) = {
+                    let mut state = runtime.state();
+                    let takes_words = !state.words_wait_for_turn_end;
+                    (state.call_rows.answered(&call, takes_words), state.call_rows.reads_now(takes_words))
+                };
+                for row in &read {
+                    self.row_put(id, row.clone()).await;
+                }
+                if reads_now {
+                    self.forgotten_words_read(id, &read).await;
                 }
             }
             DroneEvent::Ended { cost_micros, .. } => {
                 let read = runtime.state().call_rows.read();
-                for row in read {
-                    self.row_put(id, row).await;
+                for row in &read {
+                    self.row_put(id, row.clone()).await;
                 }
+                self.forgotten_words_read(id, &read).await;
                 self.turn_ended(id, runtime, cost_micros).await;
             }
             // The harness's words for it were shown as a row; this signs the Fleet out.
@@ -424,7 +428,7 @@ where
             // turn is over and the next one, a wake or his word, starts on the sign-in as it is then.
             DroneEvent::SignedOut => {
                 self.signed_out_heard(runtime);
-                self.restarts_on_what_it_names(id);
+                self.restarts_on_what_it_names(id).await;
             }
             _ => {}
         }
@@ -435,11 +439,13 @@ where
         let now = self.now().as_str().to_string();
         let mut named = (None, None);
         let mut cwd = None;
+        let mut on_codex = false;
         {
             let mut store = self.store().lock().await;
             if let Ok(Some(mut session)) = store.session(id) {
                 named = (session.title.clone(), session.manifest_id.clone());
                 cwd = Some(session.cwd.clone());
+                on_codex = adapters::HostedHarness::named(&session.harness) == Some(adapters::HostedHarness::Codex);
                 session.last_turn_at = Some(now.clone());
                 session.last_seen_at = now.clone();
                 let before = session.figures.cost_micros.unwrap_or(0);
@@ -472,6 +478,11 @@ where
             let (fleet, id, runtime) = (Arc::clone(self), id.to_string(), Arc::clone(runtime));
             tokio::spawn(async move { fleet.runs_learnt(&id, &runtime).await });
         }
+        // Codex says its windows and the Job's context only in the rollout the turn wrote.
+        if on_codex {
+            let (fleet, id) = (Arc::clone(self), id.to_string());
+            tokio::spawn(async move { fleet.codex_turn_read(&id).await });
+        }
         // A page changed by anything but Write or Edit is heard nowhere else, so it is read where the turn ends.
         if let Some(cwd) = cwd {
             let (fleet, id) = (Arc::clone(self), id.to_string());
@@ -491,7 +502,7 @@ where
         if moving.is_none() {
             self.session_turn(id, named, began.as_deref(), &now);
             // A walk built from a commit the Job has moved past is built again, with no one asking.
-            Box::pin(self.walk_builds_moved(id)).await;
+            Box::pin(self.walk_builds_moved(id, true, began.as_deref())).await;
         }
         if let Some(moving) = moving {
             self.moved_into(id, moving).await;
@@ -499,10 +510,11 @@ where
         }
         let late = {
             let mut state = runtime.state();
-            state.restart_after_turn = false;
             state.reattached_busy = false;
-            // A move about to be made or waiting on agents starts on what the Job names itself.
-            if restart && state.moving.is_none() {
+            // A move about to be made or waiting on agents starts on what the Job names itself, and a
+            // restart owed waits for the agents the turn left working, as the move does.
+            state.restart_after_turn = restart && working && state.moving.is_none();
+            if restart && !working && state.moving.is_none() {
                 Self::let_go(&mut state);
             }
             state.turn = if state.queued > 0 {
@@ -527,6 +539,12 @@ where
                 self.carried_to_mac_apart(id, mac);
                 return;
             }
+        }
+        // A wait on another Job pauses the Job here, where its turn is over and nothing it started runs on.
+        if !working && runtime.state().queued == 0 {
+            self.live_wait_due_apart(id);
+            // So does a pause the first mate asked for.
+            self.first_mate_pause_due_apart(id);
         }
         let _ = self.published_hosted(id).await;
         if runtime.state().queued > 0 {
@@ -572,7 +590,7 @@ where
         let runtime = self.hosts().of(id);
         let unstarted = {
             let mut state = runtime.state();
-            let unstarted = std::mem::take(&mut state.unstarted);
+            let unstarted = state.unstarted.take();
             Self::let_go(&mut state);
             unstarted
         };
@@ -654,8 +672,8 @@ where
         if target == from {
             return;
         }
-        // An ended Job is not started for it, for where the mod's hooks are skipped and nothing refused it before it was sent.
-        if let Ok(Some(why)) = self.unreachable(to).await {
+        // An ended or paused Job is not written to, for where the mod's hooks are skipped and nothing refused it before it was sent.
+        if let Ok(Some(why)) = self.unmessageable(to).await {
             self.fleet_note(from, refused_to(to, why)).await;
             return;
         }
@@ -704,7 +722,7 @@ where
     }
 
     /// `message_from_mac`: Job `from` on Mac `mac` wrote to Job `to` of this Mac, which the share filter let through.
-    pub(crate) async fn message_from_mac_delivered(self: &Arc<Self>, mac: String, message: ipc::JobMessage) -> Result<(), api::Refusal> {
+    pub async fn message_from_mac_delivered(self: &Arc<Self>, mac: String, message: ipc::JobMessage) -> Result<(), api::Refusal> {
         let to = message.to.as_str();
         let hosting = {
             let store = self.store().lock().await;
@@ -718,10 +736,14 @@ where
             return Err(not_found());
         };
         let address = address_of(to);
-        match self.unreachable(&address).await? {
+        match self.unmessageable(&address).await? {
             Some(Unreachable::Ended) => {
                 let said = refused_to(&address, Unreachable::Ended);
                 return Err(api::Refusal::IllegalMove(ipc::WireError::raised(MESSAGE_JOB_ENDED, said, self.run_id())));
+            }
+            Some(Unreachable::Paused) => {
+                let said = refused_to(&address, Unreachable::Paused);
+                return Err(api::Refusal::IllegalMove(ipc::WireError::raised(MESSAGE_JOB_PAUSED, said, self.run_id())));
             }
             Some(Unreachable::Unknown) => return Err(not_found()),
             None => {}
@@ -768,6 +790,7 @@ where
                 edited_at: None,
                 aside: None,
                 sketches: Vec::new(),
+                talk: None,
             },
         )
         .await;
@@ -811,9 +834,11 @@ where
 
 /// A Job message from another Mac whose holder refused it: that Job has ended. A 409.
 const MESSAGE_JOB_ENDED: &str = "fleet.message_job_ended";
+/// A Job's message from his other Mac to a Job the person paused here.
+const MESSAGE_JOB_PAUSED: &str = "fleet.message_job_paused";
 
 /// What the agent reads of another Job's message.
-pub(crate) fn from_job(from: &str, title: &str, message: &str) -> String {
+pub fn from_job(from: &str, title: &str, message: &str) -> String {
     format!("A message from job \"{title}\" (address {}): {message}", address_of(from))
 }
 

@@ -38,6 +38,11 @@ pub struct StartSession {
     pub manifest_id: ManifestId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// The agent CLI the Job runs on, by a name [`ModelChoices::runs_on`](crate::ModelChoices::runs_on)
+    /// gives. Absent is the machine's own, `harness.agent`. Refused where it names none, or
+    /// one this machine has not installed. Since 5 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
     /// Absent is the machine's own default, as Dispatch's `Auto`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
@@ -148,6 +153,14 @@ pub enum TagKind {
     /// A feature of a project's catalog. `id` is `<project id>/<slug>`, as `get_feature_brief` takes the two,
     /// `title` its title. An `id` with a slash that leaves either half empty adds nothing to the line.
     Feature,
+    /// A component or a pattern of the design catalogue (`get_design_catalogue`). `id` is `component/<name>` or
+    /// `pattern/<name>`, `title` its name, and `url` a component's `file` from the repository's root. An `id` that is
+    /// neither, or leaves the name empty, adds nothing to the line.
+    Design,
+    /// A sketch, draft or page of a Job in the messaged Job's project. `id` is `<job id>/<artifact id>`, split at the
+    /// first slash since a page's id is a path, `title` its title. Fleet reads its kind and its Job's title. An `id`
+    /// with no slash, or either half empty, adds nothing to the line.
+    Artifact,
 }
 
 /// Something a message names: another session, a pull request, an issue, a reported bug, a
@@ -159,7 +172,7 @@ pub struct SessionTag {
     /// A session's id, a pull request's or an issue's number, or a branch's name.
     pub id: String,
     pub title: String,
-    /// The forge's address for an issue or a pull request.
+    /// The forge's address for an issue or a pull request, or a design component's file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 }
@@ -216,6 +229,10 @@ pub struct SendSessionMessageBody {
     /// The kind of mod he is aiming for, `source` for a change to Armada's code. Read with his first message only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aim: Option<ModAim>,
+    /// The item of the Job's waiting list on his screen as he sent, by its id. Fleet puts one line naming it ahead of
+    /// the words the agent reads, and the thread keeps his words alone. An id not on the list now adds nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_screen: Option<String>,
 }
 
 /// `edit_session_message`: new words for a message the person sent. **Only his own**, in a Job Fleet hosts.
@@ -255,6 +272,11 @@ pub struct AnswerSessionAsk {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TuneSession {
     pub session_id: SessionId,
+    /// The agent CLI the Job runs on from its next turn, as [`StartSession::harness`]. **A
+    /// different one switches the Job**: its process ends and the next turn starts fresh on
+    /// this one, told what the Job has done so far. Since 5 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -335,6 +357,12 @@ pub struct StopSession {
     pub session_id: SessionId,
 }
 
+/// `send_now`: cut the running turn off so his messages queued behind it go as the next turn. Since 5 Dec 2026.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SendNow {
+    pub session_id: SessionId,
+}
+
 /// `retry_handoff`: run again the hand off that failed on this Job. The person's press is the consent.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RetryHandoff {
@@ -363,6 +391,17 @@ pub struct SnoozeSession {
 pub struct PrioritiseSession {
     pub session_id: SessionId,
 }
+
+/// `join_talk`: the talk a project's first mate's next replies join, said before it answers a message from his box.
+/// `item` is an item id of its own waiting list; absent or blank is the plain conversation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JoinTalk {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+}
+
+/// `fleet.talk_item_unknown`: a talk named by an item that is not on the first mate's waiting list now.
+pub const TALK_ITEM_UNKNOWN: &str = "fleet.talk_item_unknown";
 
 /// `set_session_auto_land`: turn Auto land on or off for a Session. On, Fleet enables auto-merge on
 /// each open pull request the Session holds and on each that attaches later; off, it disables it
@@ -483,6 +522,10 @@ pub struct HostedFacts {
     /// What the agent is held on, while it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked: Option<CallInFlight>,
+    /// The agent CLI the Job was given, by its name in `runs_on`; absent is the machine's own.
+    /// **A tune sends it back as it is** unless the person picked another. Since 5 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     /// The model the CLI resolved for the running process, as its `init` line names it:
@@ -528,6 +571,11 @@ pub struct HostedFacts {
     /// started before they were kept, and on one with no repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub values: Option<crate::ResolvedValues>,
+    /// On a project's first mate: the talk its replies join now (`join_talk`), an item id of its own waiting list, or the
+    /// empty string for the plain conversation, while which Bridge sets the item on screen aside. Absent before it joined
+    /// any, and on every other Job.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub talk: Option<String>,
 }
 
 /// Why a Job's process would not start.
@@ -723,6 +771,49 @@ pub struct WalkBuild {
     /// Why it failed, for the Job: the build's last lines, or the walk the build does not play.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// A picture of each step, taken by playing the walk headless once the build is Ready, so his
+    /// card shows the walk before he opens it. **Paths on this Mac, never the pictures**: nothing
+    /// here reaches the Job. Empty while it builds, and where his own build already held the commit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shots: Vec<WalkShot>,
+    /// Where the walk has takes, each take's own steps under its name, in the takes' order, so the
+    /// phone's card tells them apart. `shots` stays the first walk's, which native's card draws.
+    /// Empty for a walk with no takes, and where none of its plays took a picture.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub take_shots: Vec<TakeShots>,
+    /// His last notes on the walk, **kept across its builds**, so his card says whether what he sees
+    /// holds his changes. Absent until he sends notes from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub noted: Option<WalkNoted>,
+}
+
+/// His notes on a walk, and what the Job has done with them since.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WalkNoted {
+    /// When they reached the Job.
+    pub at: Instant,
+    /// The commit the walk he wrote them on was built from. A Ready build of another commit holds the Job's changes.
+    pub on: String,
+    /// The Job's turn since his notes has not ended: **it is still making changes**, and nothing asks him yet.
+    pub changing: bool,
+}
+
+/// One step of a native walk as his card shows it: the step's line and its picture.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WalkShot {
+    /// What the step says, as the walk's bar shows it. Empty where the build wrote no lines.
+    pub say: String,
+    /// The PNG, an absolute path on this Mac, kept as long as the build it was taken from.
+    pub picture: String,
+}
+
+/// One take's steps as the phone's card draws them under the take's name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TakeShots {
+    /// The take's name as the bar shows it, such as `Week bar`.
+    pub take: String,
+    /// Its steps, in the order the walk plays them.
+    pub shots: Vec<WalkShot>,
 }
 
 /// Where a walk's build stands.
@@ -758,8 +849,8 @@ pub enum SessionRow {
         /// mute a notice by it. Absent on every row kept before it existed.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         notice: Option<String>,
-        /// The person's words, held by the agent's CLI until the call its turn waits on returns.
-        /// **The row is replaced by id** with it false once the agent has read them.
+        /// The person's words, written while a turn runs and not yet taken in by the agent. `send_now`
+        /// cuts the turn off for them. **The row is replaced by id** with it false once the agent has read them.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         queued: bool,
         /// When the person edited these words after the agent had been sent them (`edit_session_message`).
@@ -772,6 +863,10 @@ pub enum SessionRow {
         /// message, and on every row kept before it existed.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         aside: Option<String>,
+        /// On a project's first mate's reply: the talk it joined with `join_talk`, an item id of its own waiting list, or
+        /// the empty string for the plain conversation. Absent on every other row, and on a reply before it joined any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        talk: Option<String>,
     },
     /// A tool call, one line.
     Tool {
@@ -934,6 +1029,10 @@ pub enum SessionRow {
         at: Instant,
         title: String,
         text: String,
+        /// The draft as the blocks the Job wrote it in, `text` being their Markdown. Absent where it sent Markdown, and
+        /// once his edit replaced the words.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        blocks: Option<crate::blocks::markdown::DraftBlocks>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         before: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

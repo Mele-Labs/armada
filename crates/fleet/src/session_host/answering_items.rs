@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     AnswerDocument, AnswerItems, AnswerWaiting, ApprovePlan, DismissItems, DocumentHow, ItemAnswer, ItemHow, ItemNote,
@@ -20,7 +19,7 @@ const ITEMS_NOT_APPROVABLE: &str = "fleet.items_not_approvable";
 const ITEMS_SEND_BACK_EMPTY: &str = "fleet.items_send_back_empty";
 
 /// What a Job is told for each item he passed on.
-pub(crate) fn passed(title: &str) -> String {
+pub fn passed(title: &str) -> String {
     format!("He passed on \"{title}\" with no verdict.")
 }
 
@@ -47,6 +46,22 @@ fn numbered(notes: &[ItemNote]) -> Vec<String> {
                 Some(quote) => Some(format!("On \"{quote}\": {text}")),
                 None => Some(text.to_string()),
             }
+        })
+        .collect()
+}
+
+/// His notes on a draft, as `numbered` reads them, where a note on words also says whether it is a Comment or a Request
+/// change and names the block they are in: the Job finds them by the id it gave the block, or by the place Bridge read
+/// its Markdown into.
+fn numbered_in_blocks(notes: &[ItemNote]) -> Vec<String> {
+    notes
+        .iter()
+        .filter_map(|note| {
+            let said = numbered(std::slice::from_ref(note)).pop()?;
+            Some(match note.on.as_ref().map(|on| on.block.trim()).filter(|block| !block.is_empty() && said.starts_with("On \"")) {
+                Some(block) => format!("{} in block `{block}`, on{}", if note.request { "Request change" } else { "Comment" }, &said["On".len()..]),
+                None => said,
+            })
         })
         .collect()
 }
@@ -79,18 +94,9 @@ fn refused_as(code: &str, message: String) -> ItemSettled {
     ItemSettled::Refused { code: code.to_string(), message }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `answer_items`: each item in order, on its own. `refused` holds what the route refused already.
-    pub(crate) async fn approvals_answered(self: Arc<Self>, said: AnswerItems, refused: Vec<Option<ItemSettled>>) -> ItemsSettled {
+    pub async fn approvals_answered(self: Arc<Self>, said: AnswerItems, refused: Vec<Option<ItemSettled>>) -> ItemsSettled {
         let mut outcomes = Vec::with_capacity(said.items.len());
         for (at, one) in said.items.into_iter().enumerate() {
             let outcome = match refused.get(at).cloned().flatten() {
@@ -137,7 +143,10 @@ where
                 None => return refused_as(ITEMS_NOT_WAITING, format!("`{}` names no plan version", item.id)),
             },
             // A draft's Approve is its first option, and words alone send it back.
-            WaitingSource::Draft => self.settle_verdict(waiting_answer(session_id, &item, approve.then_some(0), words, one.extras.clone()), false).await,
+            WaitingSource::Draft => {
+                let words = as_words(&numbered_in_blocks(&one.notes));
+                self.settle_verdict(waiting_answer(session_id, &item, approve.then_some(0), words, one.extras.clone()), false).await
+            }
             WaitingSource::Walk => self.settle_verdict(waiting_answer(session_id, &item, None, words, one.extras.clone()), approve).await,
             _ => {
                 let label = if approve { APPROVE } else { ASK_FOR_CHANGES };
@@ -153,7 +162,7 @@ where
 
     /// `dismiss_items`: each Job is sent one message naming every item of it he passed on, then each is closed as his
     /// Dismiss closes it. Outcomes keep the order asked.
-    pub(crate) async fn approvals_dismissed(self: Arc<Self>, said: DismissItems, refused: Vec<Option<ItemSettled>>) -> ItemsSettled {
+    pub async fn approvals_dismissed(self: Arc<Self>, said: DismissItems, refused: Vec<Option<ItemSettled>>) -> ItemsSettled {
         let mut outcomes: Vec<Option<ItemSettled>> = (0..said.items.len()).map(|at| refused.get(at).cloned().flatten()).collect();
         // Each Job once, in the order it is first named.
         let mut jobs: Vec<(String, Vec<usize>)> = Vec::new();

@@ -29,17 +29,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use adapter_traits::{
     BaseCheckout, BaseSpec, CommitTime, Committed, SlotKept, SlotLeased, SlotParkRefused,
-    SlotParked, SlotPool, SlotReading, SlotStanding, Vcs, Worktree, WorktreeSpec,
+    SlotParked, SlotPool, SlotReading, SlotStanding, Vcs, Worktree, WorktreeSpec, AdapterError,
 };
 use git2::{BranchType, ErrorCode, Repository, WorktreeAddOptions};
 
 use crate::error::{CommitWorkError, CreateWorktreeError};
 use crate::gh_forge::GhForge;
-use crate::leasing::LeaseRefused;
+use crate::leasing::{LeaseRefused, SeedFn};
 
 /// Version control against a real repository on this machine.
 ///
-/// Holds nothing but the forge it asks. Every operation is scoped by the [`WorktreeSpec`] it is
+/// Holds nothing but the forge it asks and how a lease clones a build. Every operation is scoped by the [`WorktreeSpec`] it is
 /// handed, which is what names the repository — so one of these can serve every
 /// Job on the machine and cannot be pointed at the wrong repository by having
 /// been constructed against one earlier.
@@ -48,6 +48,8 @@ use crate::leasing::LeaseRefused;
 #[derive(Debug, Default, Clone, Copy)]
 pub struct GitVcs<F = GhForge> {
     pub(crate) forge: F,
+    /// What a leased slot's build folders are cloned with; a slot builds cold without one.
+    seed: Option<SeedFn>,
 }
 
 /// What [`Vcs::changes`] counts. **Process-wide, not per value**: `GitVcs`
@@ -65,22 +67,26 @@ fn noted<T>(done: T) -> T {
 
 impl GitVcs {
     pub fn new() -> GitVcs {
-        GitVcs { forge: GhForge }
+        GitVcs { forge: GhForge, seed: None }
     }
 }
 
 impl<F> GitVcs<F> {
     /// The same version control, asking `forge` where [`new`](GitVcs::new) asks `gh`.
     pub fn with_forge(forge: F) -> GitVcs<F> {
-        GitVcs { forge }
+        GitVcs { forge, seed: None }
+    }
+
+    /// The same version control, cloning each leased slot's build folders from the warm build of
+    /// the base with `seed`: a system call this crate does not make.
+    pub fn seeding(self, seed: SeedFn) -> GitVcs<F> {
+        GitVcs { seed: Some(seed), ..self }
     }
 }
 
-impl<F> Vcs for GitVcs<F> {
-    type Error = CreateWorktreeError;
-    type CommitError = CommitWorkError;
-
-    fn create_worktree(&self, spec: &WorktreeSpec) -> Result<Worktree, Self::Error> {
+/// Version control's answers with git's own errors, which a caller matches on. [`Vcs`] boxes them.
+impl<F> GitVcs<F> {
+    pub fn create_worktree(&self, spec: &WorktreeSpec) -> Result<Worktree, CreateWorktreeError> {
         let repo = Repository::open(spec.repo_root()).map_err(|cause| {
             CreateWorktreeError::RepoUnreadable {
                 repo: spec.repo_root().to_string(),
@@ -104,74 +110,65 @@ impl<F> Vcs for GitVcs<F> {
         add(&repo, spec, &branch_name, &path)
     }
 
-    fn base_commit(
+    pub fn base_commit(
         &self,
         repo_root: &str,
         declared: Option<&str>,
-    ) -> Result<Option<String>, Self::Error> {
+    ) -> Result<Option<String>, CreateWorktreeError> {
         crate::basing::base_commit(repo_root, declared)
     }
 
-    fn branches(
+    pub fn branches(
         &self,
         repo_root: &str,
         declared: Option<&str>,
-    ) -> Result<Vec<adapter_traits::BranchListed>, Self::Error> {
+    ) -> Result<Vec<adapter_traits::BranchListed>, CreateWorktreeError> {
         crate::basing::branches(repo_root, declared)
     }
 
-    fn create_branch(
+    pub fn create_branch(
         &self,
         repo_root: &str,
         name: &str,
         start_point: &str,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), CreateWorktreeError> {
         crate::basing::create_branch(repo_root, name, start_point)
     }
 
-    fn base_checkout(&self, spec: &BaseSpec) -> Result<BaseCheckout, Self::Error> {
+    pub fn base_checkout(&self, spec: &BaseSpec) -> Result<BaseCheckout, CreateWorktreeError> {
         crate::basing::base_checkout(spec)
     }
 
-    fn drop_base_checkout(&self, spec: &BaseSpec) -> Result<(), Self::Error> {
+    pub fn drop_base_checkout(&self, spec: &BaseSpec) -> Result<(), CreateWorktreeError> {
         crate::basing::drop_base_checkout(spec)
     }
 
-    fn commit_all(
+    pub fn commit_all(
         &self,
         worktree: &Worktree,
         message: &str,
         at: CommitTime,
-    ) -> Result<Committed, Self::CommitError> {
+    ) -> Result<Committed, CommitWorkError> {
         noted(crate::commit::commit_all(worktree, message, at))
     }
 
-    fn commit_paths(
+    pub fn commit_paths(
         &self,
         worktree: &Worktree,
         paths: &[&str],
         message: &str,
         at: CommitTime,
-    ) -> Result<Committed, Self::CommitError> {
+    ) -> Result<Committed, CommitWorkError> {
         noted(crate::commit::commit_paths(worktree, paths, message, at))
     }
 
-    fn clone_repository(
-        &self,
-        url: &str,
-        destination: &str,
-        within: std::time::Duration,
-    ) -> Result<(), adapter_traits::NotCloned> {
-        crate::cloning::clone_repository(url, destination, within)
-    }
-
-    fn lease_slot(
+    pub fn lease_slot(
         &self,
         pool: &SlotPool,
         spec: &WorktreeSpec,
         job_id: &str,
-    ) -> Result<SlotLeased, Self::Error> {
-        noted(crate::leasing::hosted::lease(pool, spec, job_id)).map_err(|refused| {
+    ) -> Result<SlotLeased, CreateWorktreeError> {
+        noted(crate::leasing::hosted::lease(pool, spec, job_id, self.seed)).map_err(|refused| {
             CreateWorktreeError::SlotNotLeased {
                 repo: pool.repo_root().to_string(),
                 why: match refused {
@@ -184,18 +181,69 @@ impl<F> Vcs for GitVcs<F> {
         })
     }
 
-    fn lease_existing_slot(
+    pub fn lease_existing_slot(
         &self,
         pool: &SlotPool,
         branch: &str,
         job_id: &str,
-    ) -> Result<SlotLeased, Self::Error> {
-        noted(crate::leasing::hosted::lease_existing(pool, branch, job_id)).map_err(|refused| {
+    ) -> Result<SlotLeased, CreateWorktreeError> {
+        noted(crate::leasing::hosted::lease_existing(pool, branch, job_id, self.seed)).map_err(|refused| {
             CreateWorktreeError::SlotNotLeased {
                 repo: pool.repo_root().to_string(),
                 why: refused.said(),
             }
         })
+    }
+}
+
+impl<F> Vcs for GitVcs<F> {
+    fn create_worktree(&self, spec: &WorktreeSpec) -> Result<Worktree, AdapterError> {
+        GitVcs::create_worktree(self, spec).map_err(AdapterError::new)
+    }
+
+    fn base_commit(&self, repo_root: &str, declared: Option<&str>) -> Result<Option<String>, AdapterError> {
+        GitVcs::base_commit(self, repo_root, declared).map_err(AdapterError::new)
+    }
+
+    fn branches(&self, repo_root: &str, declared: Option<&str>) -> Result<Vec<adapter_traits::BranchListed>, AdapterError> {
+        GitVcs::branches(self, repo_root, declared).map_err(AdapterError::new)
+    }
+
+    fn create_branch(&self, repo_root: &str, name: &str, start_point: &str) -> Result<(), AdapterError> {
+        GitVcs::create_branch(self, repo_root, name, start_point).map_err(AdapterError::new)
+    }
+
+    fn base_checkout(&self, spec: &BaseSpec) -> Result<BaseCheckout, AdapterError> {
+        GitVcs::base_checkout(self, spec).map_err(AdapterError::new)
+    }
+
+    fn drop_base_checkout(&self, spec: &BaseSpec) -> Result<(), AdapterError> {
+        GitVcs::drop_base_checkout(self, spec).map_err(AdapterError::new)
+    }
+
+    fn commit_all(&self, worktree: &Worktree, message: &str, at: CommitTime) -> Result<Committed, AdapterError> {
+        GitVcs::commit_all(self, worktree, message, at).map_err(AdapterError::new)
+    }
+
+    fn commit_paths(&self, worktree: &Worktree, paths: &[&str], message: &str, at: CommitTime) -> Result<Committed, AdapterError> {
+        GitVcs::commit_paths(self, worktree, paths, message, at).map_err(AdapterError::new)
+    }
+
+    fn lease_slot(&self, pool: &SlotPool, spec: &WorktreeSpec, job_id: &str) -> Result<SlotLeased, AdapterError> {
+        GitVcs::lease_slot(self, pool, spec, job_id).map_err(AdapterError::new)
+    }
+
+    fn lease_existing_slot(&self, pool: &SlotPool, branch: &str, job_id: &str) -> Result<SlotLeased, AdapterError> {
+        GitVcs::lease_existing_slot(self, pool, branch, job_id).map_err(AdapterError::new)
+    }
+
+    fn clone_repository(
+        &self,
+        url: &str,
+        destination: &str,
+        within: std::time::Duration,
+    ) -> Result<(), adapter_traits::NotCloned> {
+        crate::cloning::clone_repository(url, destination, within)
     }
 
     fn park_slot(

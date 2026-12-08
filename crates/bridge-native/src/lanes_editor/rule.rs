@@ -8,7 +8,7 @@
 
 use std::rc::Rc;
 
-use ipc::{LifecycleDefinition, LifecyclePiece, LifecycleRule, PieceScope, PlanGate, RuleAct, RuleAmong, RuleCondition, RuleDoing, RuleNarrowing, RuleOnFailure, RuleReviewTool, RuleTarget, RuleWhen, StateReadFrom};
+use ipc::{LifecycleDefinition, LifecyclePiece, LifecycleRule, PieceScope, PlanGate, ReviewTrigger, RuleAct, RuleAmong, RuleCondition, RuleDoing, RuleNarrowing, RuleOnFailure, RuleReviewTool, RuleTarget, RuleWhen, StateReadFrom};
 
 /// `RuleWhen::Job`'s `event`, as the variant's doc comment lists them, with how each reads after "When".
 pub const JOB_EVENTS: [(&str, &str); 4] = [("started", "the Job starts"), ("pull_request_opened", "a pull request is opened"), ("landed", "the Job lands"), ("ended", "the Job ends")];
@@ -17,7 +17,7 @@ pub const JOB_EVENTS: [(&str, &str); 4] = [("started", "the Job starts"), ("pull
 pub const QUANTITIES: [&str; 3] = ["every", "any", "no"];
 
 /// `RuleDoing.kind`: the kind of act an autonomy default is set for, as the field's doc comment lists them.
-const KINDS: [&str; 9] = ["tracker_write", "forge_write", "draft", "start_job", "start_watch", "tell_agent", "run_command", "run_agent", "run_review_tools"];
+const KINDS: [&str; 10] = ["tracker_write", "forge_write", "draft", "start_job", "start_watch", "tell_agent", "run_command", "run_agent", "run_review_tools", "run_judges"];
 
 /// What the choices are filled from.
 #[derive(Clone, Debug, Default)]
@@ -34,6 +34,8 @@ pub struct Vocab {
     pub defaults: Vec<(String, String)>,
     /// The review tools a repository has, `(id, name)`, which a rule may run.
     pub review_tools: Vec<(String, String)>,
+    /// The judge types a project sees, `(id, name)`, which a rule may run.
+    pub judges: Vec<(String, String)>,
 }
 
 /// What a field's choice sets.
@@ -53,6 +55,8 @@ pub enum Next {
     More(Vec<Opt>),
     /// Words typed in the same field, which make the value. `name` is what the box is called.
     Words { name: &'static str, make: Rc<dyn Fn(String) -> Set> },
+    /// The files picker, under the button the menu stood on.
+    Files,
 }
 
 /// One choice of a field.
@@ -139,6 +143,11 @@ impl Vocab {
         self.review_tools.iter().find(|(one, _)| one == id).map_or_else(|| capitalised(&spoken(id)), |(_, name)| name.clone())
     }
 
+    /// A judge's name, where the project sees it, else its id said as words.
+    pub fn judge_name(&self, id: &str) -> String {
+        self.judges.iter().find(|(one, _)| one == id).map_or_else(|| capitalised(&spoken(id)), |(_, name)| name.clone())
+    }
+
     /// What a kind of act is set to where no rule says.
     pub fn default_for(&self, kind: &str) -> Option<&str> {
         self.defaults.iter().find(|(one, _)| one == kind).map(|(_, autonomy)| autonomy.as_str())
@@ -204,6 +213,7 @@ pub fn condition_phrase(vocab: &Vocab, condition: &RuleCondition) -> String {
         RuleCondition::Workflow { workflow } => format!("the Job follows {}", vocab.workflows.iter().find(|(id, _)| id == workflow).map_or_else(|| spoken(workflow), |(_, name)| name.clone())),
         RuleCondition::AtStep { step } => format!("the Job is on {}", vocab.step_name(step)),
         RuleCondition::PullRequestOpened => "the Job has opened a pull request".into(),
+        RuleCondition::ChangesFiles { .. } => "the pull request changes files".into(),
     }
 }
 
@@ -255,10 +265,11 @@ pub fn act_phrase(vocab: &Vocab, act: &RuleAct) -> String {
         RuleAct::RunCommand { command } => said(command, "run a command"),
         RuleAct::RunSkill { skill } => format!("run the {skill} skill"),
         RuleAct::RunDrone { prompt } => said(prompt, "run a Drone"),
-        RuleAct::RunReviewTools { tools } => {
+        RuleAct::RunReviewTools { tools, .. } => {
             let named: Vec<String> = tools.iter().map(|tool| vocab.review_tool_name(&tool.id)).collect();
             format!("run review tools {}", named.join(", "))
         }
+        RuleAct::RunJudges { judges } => format!("run judges {}", judges.iter().map(|id| vocab.judge_name(id)).collect::<Vec<_>>().join(", ")),
     }
 }
 
@@ -274,6 +285,7 @@ pub fn kind_of(act: &RuleAct) -> &'static str {
         RuleAct::RunCommand { .. } => 6,
         RuleAct::RunSkill { .. } | RuleAct::RunDrone { .. } => 7,
         RuleAct::RunReviewTools { .. } => 8,
+        RuleAct::RunJudges { .. } => 9,
     };
     KINDS[at]
 }
@@ -428,6 +440,7 @@ pub fn condition_options(vocab: &Vocab) -> Vec<Opt> {
         out.push(opt("The Job is on a step", Next::More(on)));
     }
     out.push(set(capital(&condition_phrase(vocab, &RuleCondition::PullRequestOpened)), Set::Condition(RuleCondition::PullRequestOpened)));
+    out.push(set("The pull request changes files", Set::Condition(RuleCondition::ChangesFiles { files: Vec::new() })));
     out
 }
 
@@ -476,8 +489,12 @@ pub fn act_options(vocab: &Vocab, when: Option<&RuleWhen>) -> Vec<Opt> {
     out.push(opt("Run a skill", Next::Words { name: "Skill", make: Rc::new(|skill| Set::Act(RuleAct::RunSkill { skill })) }));
     out.push(opt("Run a Drone", Next::Words { name: "Prompt", make: Rc::new(|prompt| Set::Act(RuleAct::RunDrone { prompt })) }));
     if !vocab.review_tools.is_empty() {
-        let tools = vocab.review_tools.iter().map(|(id, name)| set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools: vec![RuleReviewTool { id: id.clone(), only: RuleNarrowing::default() }] }))).collect();
+        let tools = vocab.review_tools.iter().map(|(id, name)| set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools: vec![RuleReviewTool { id: id.clone(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false, ask: false }], cap_cents: None }))).collect();
         out.push(opt("Run review tools", Next::More(tools)));
+    }
+    if !vocab.judges.is_empty() {
+        let judges = vocab.judges.iter().map(|(id, name)| set(name.clone(), Set::Act(RuleAct::RunJudges { judges: vec![id.clone()] }))).collect();
+        out.push(opt("Run judges", Next::More(judges)));
     }
     out
 }
@@ -487,7 +504,15 @@ pub fn act_options(vocab: &Vocab, when: Option<&RuleWhen>) -> Vec<Opt> {
 /// The tools an act runs, where it runs review tools.
 pub fn review_picks(act: &RuleAct) -> Option<&[RuleReviewTool]> {
     match act {
-        RuleAct::RunReviewTools { tools } => Some(tools),
+        RuleAct::RunReviewTools { tools, .. } => Some(tools),
+        _ => None,
+    }
+}
+
+/// The act's spend cap, where it runs review tools: an edit to its tools keeps it.
+pub fn review_cap(act: &RuleAct) -> Option<u32> {
+    match act {
+        RuleAct::RunReviewTools { cap_cents, .. } => *cap_cents,
         _ => None,
     }
 }
@@ -514,22 +539,23 @@ pub fn narrowing_count(only: &RuleNarrowing) -> usize {
     only.workflows.len() + only.paths.len() + only.features.len()
 }
 
-/// The act with `tools`, or none where the last was taken out: a rule that runs review tools runs at least one.
-fn with_picks(tools: Vec<RuleReviewTool>) -> Option<RuleAct> {
-    (!tools.is_empty()).then_some(RuleAct::RunReviewTools { tools })
+/// The act with `tools` and `cap_cents`, or none where the last was taken out: a rule that runs review tools runs at
+/// least one.
+fn with_picks(tools: Vec<RuleReviewTool>, cap_cents: Option<u32>) -> Option<RuleAct> {
+    (!tools.is_empty()).then_some(RuleAct::RunReviewTools { tools, cap_cents })
 }
 
 /// The act with the tool at `at` taken out. None where it was the last.
-pub fn without_tool(picks: &[RuleReviewTool], at: usize) -> Option<RuleAct> {
+pub fn without_tool(picks: &[RuleReviewTool], cap_cents: Option<u32>, at: usize) -> Option<RuleAct> {
     let mut tools = picks.to_vec();
     if at < tools.len() {
         tools.remove(at);
     }
-    with_picks(tools)
+    with_picks(tools, cap_cents)
 }
 
 /// The act with the `n`th entry of the tool at `at`'s narrowing taken out, in the order `narrowing_chips` lists them.
-pub fn without_narrowing(picks: &[RuleReviewTool], at: usize, n: usize) -> Option<RuleAct> {
+pub fn without_narrowing(picks: &[RuleReviewTool], cap_cents: Option<u32>, at: usize, n: usize) -> Option<RuleAct> {
     let mut tools = picks.to_vec();
     let only = &mut tools.get_mut(at)?.only;
     let (workflows, files) = (only.workflows.len(), only.paths.len());
@@ -540,25 +566,25 @@ pub fn without_narrowing(picks: &[RuleReviewTool], at: usize, n: usize) -> Optio
     } else if n - workflows - files < only.features.len() {
         only.features.remove(n - workflows - files);
     }
-    with_picks(tools)
+    with_picks(tools, cap_cents)
 }
 
 /// What Add tool offers: each tool the repository has that the rule does not run yet, which adds it with no narrowing.
-pub fn add_tool_options(vocab: &Vocab, picks: &[RuleReviewTool]) -> Vec<Opt> {
+pub fn add_tool_options(vocab: &Vocab, picks: &[RuleReviewTool], cap_cents: Option<u32>) -> Vec<Opt> {
     vocab
         .review_tools
         .iter()
         .filter(|(id, _)| !picks.iter().any(|one| one.id == *id))
         .map(|(id, name)| {
             let mut tools = picks.to_vec();
-            tools.push(RuleReviewTool { id: id.clone(), only: RuleNarrowing::default() });
-            set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools }))
+            tools.push(RuleReviewTool { id: id.clone(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false, ask: false });
+            set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools, cap_cents }))
         })
         .collect()
 }
 
 /// What Add workflow, files or feature offers for the tool at `at`: a workflow to pick, and words for files and a feature.
-pub fn add_narrowing_options(vocab: &Vocab, picks: &[RuleReviewTool], at: usize) -> Vec<Opt> {
+pub fn add_narrowing_options(vocab: &Vocab, picks: &[RuleReviewTool], cap_cents: Option<u32>, at: usize) -> Vec<Opt> {
     let Some(held) = picks.get(at) else { return Vec::new() };
     let with = |change: Rc<dyn Fn(&mut RuleNarrowing, String)>| {
         let picks = picks.to_vec();
@@ -568,7 +594,7 @@ pub fn add_narrowing_options(vocab: &Vocab, picks: &[RuleReviewTool], at: usize)
             if !said.is_empty() {
                 change(&mut tools[at].only, said);
             }
-            Set::Act(RuleAct::RunReviewTools { tools })
+            Set::Act(RuleAct::RunReviewTools { tools, cap_cents })
         }
     };
     let mut out = Vec::new();
@@ -584,7 +610,149 @@ pub fn add_narrowing_options(vocab: &Vocab, picks: &[RuleReviewTool], at: usize)
     if !workflows.is_empty() {
         out.push(opt("Workflow", Next::More(workflows)));
     }
-    out.push(opt("Files", Next::Words { name: "Files", make: Rc::new(with(Rc::new(|only, said| only.paths.push(said)))) }));
+    out.push(opt("Files", Next::Files));
     out.push(opt("Feature", Next::Words { name: "Feature", make: Rc::new(with(Rc::new(|only, said| only.features.push(said)))) }));
     out
+}
+
+// ---- the judges a rule runs ---------------------------------------------------------------------
+
+/// The judges an act runs, where it runs judges.
+pub fn judge_picks(act: &RuleAct) -> Option<&[String]> {
+    match act {
+        RuleAct::RunJudges { judges } => Some(judges),
+        _ => None,
+    }
+}
+
+/// The act with the judge at `at` taken out. None where it was the last: a rule that runs judges runs at least one.
+pub fn without_judge(picks: &[String], at: usize) -> Option<RuleAct> {
+    let mut judges = picks.to_vec();
+    if at < judges.len() {
+        judges.remove(at);
+    }
+    (!judges.is_empty()).then_some(RuleAct::RunJudges { judges })
+}
+
+/// What + Judge offers: each judge type the project sees that the act does not run yet.
+pub fn add_judge_options(vocab: &Vocab, picks: &[String]) -> Vec<Opt> {
+    vocab
+        .judges
+        .iter()
+        .filter(|(id, _)| !picks.contains(id))
+        .map(|(id, name)| {
+            let mut judges = picks.to_vec();
+            judges.push(id.clone());
+            set(name.clone(), Set::Act(RuleAct::RunJudges { judges }))
+        })
+        .collect()
+}
+
+// ---- the files a condition or a tool picks --------------------------------------------------------
+
+/// What one line of a file list is, as its chip draws it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileKind {
+    Folder,
+    File,
+    Except,
+}
+
+/// A file list line as a chip: what it is, and the words the chip says. An except line reads `except <path>`.
+pub fn file_chip(line: &str) -> (FileKind, String) {
+    match line.strip_prefix('!') {
+        Some(path) => (FileKind::Except, format!("except {path}")),
+        None if line.ends_with('/') => (FileKind::Folder, line.to_string()),
+        None => (FileKind::File, line.to_string()),
+    }
+}
+
+/// The lines with `line` added at the end, once.
+pub fn with_line(lines: &[String], line: &str) -> Vec<String> {
+    let mut out = lines.to_vec();
+    let line = line.trim();
+    if !line.is_empty() && !out.iter().any(|one| one == line) {
+        out.push(line.to_string());
+    }
+    out
+}
+
+/// The lines with the one at `at` taken out.
+pub fn without_line(lines: &[String], at: usize) -> Vec<String> {
+    let mut out = lines.to_vec();
+    if at < out.len() {
+        out.remove(at);
+    }
+    out
+}
+
+/// The file lines of a condition, where it is one that picks files.
+pub fn files_of(condition: &RuleCondition) -> Option<&[String]> {
+    match condition {
+        RuleCondition::ChangesFiles { files } => Some(files),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn vocab() -> Vocab {
+        Vocab { judges: vec![("adversarial".into(), "Adversarial".into()), ("system-design".into(), "System design".into()), ("api-review".into(), "API review".into())], ..Vocab::default() }
+    }
+
+    #[test]
+    fn a_folder_a_file_and_an_exception_each_read_as_their_own_chip() {
+        assert_eq!(file_chip("db/migrations/"), (FileKind::Folder, "db/migrations/".to_string()));
+        assert_eq!(file_chip("db/schema.sql"), (FileKind::File, "db/schema.sql".to_string()));
+        assert_eq!(file_chip("*.sql"), (FileKind::File, "*.sql".to_string()));
+        assert_eq!(file_chip("!db/migrations/README.md"), (FileKind::Except, "except db/migrations/README.md".to_string()));
+    }
+
+    #[test]
+    fn a_line_is_added_once_and_taken_out_by_its_place() {
+        let lines = vec!["db/".to_string()];
+        let more = with_line(&lines, "  *.sql ");
+        assert_eq!(more, ["db/", "*.sql"]);
+        assert_eq!(with_line(&more, "*.sql"), more);
+        assert_eq!(with_line(&more, "   "), more);
+        assert_eq!(without_line(&more, 0), ["*.sql"]);
+        assert_eq!(without_line(&more, 9), more);
+    }
+
+    #[test]
+    fn run_judges_lists_the_judge_types_and_the_act_says_each_by_name() {
+        let options = act_options(&vocab(), None);
+        let run = options.iter().find(|one| one.label == "Run judges").expect("Run judges is offered");
+        let Next::More(judges) = &run.next else { panic!("a list of judges") };
+        assert_eq!(judges.iter().map(|one| one.label.as_str()).collect::<Vec<_>>(), ["Adversarial", "System design", "API review"]);
+        let act = RuleAct::RunJudges { judges: vec!["system-design".into(), "api-review".into()] };
+        assert_eq!(act_phrase(&vocab(), &act), "run judges System design, API review");
+        assert_eq!(kind_of(&act), "run_judges");
+    }
+
+    #[test]
+    fn a_judge_not_run_yet_is_offered_to_add_and_the_last_one_cannot_be_taken_out() {
+        let added = add_judge_options(&vocab(), &["system-design".to_string()]);
+        assert_eq!(added.iter().map(|one| one.label.as_str()).collect::<Vec<_>>(), ["Adversarial", "API review"]);
+        let Next::Set(Set::Act(RuleAct::RunJudges { judges })) = &added[0].next else { panic!("sets the act") };
+        assert_eq!(judges, &["system-design", "adversarial"]);
+        assert_eq!(without_judge(&["a".into(), "b".into()], 0), Some(RuleAct::RunJudges { judges: vec!["b".into()] }));
+        assert_eq!(without_judge(&["a".into()], 0), None);
+    }
+
+    #[test]
+    fn the_if_menu_offers_files_and_the_condition_starts_with_no_line() {
+        let options = condition_options(&vocab());
+        let files = options.iter().find(|one| one.label == "The pull request changes files").expect("offered");
+        assert!(matches!(&files.next, Next::Set(Set::Condition(RuleCondition::ChangesFiles { files })) if files.is_empty()));
+    }
+
+    #[test]
+    fn a_review_tool_s_files_narrowing_opens_the_picker_and_not_a_words_box() {
+        let picks = vec![RuleReviewTool { id: "risks".into(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false, ask: false }];
+        let options = add_narrowing_options(&vocab(), &picks, None, 0);
+        assert!(matches!(options.iter().find(|one| one.label == "Files").map(|one| &one.next), Some(Next::Files)));
+    }
 }

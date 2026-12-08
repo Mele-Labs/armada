@@ -1,5 +1,6 @@
 // The kit's script on a sealed page, the one script the page's policy lets run. It draws each <armada-action> as a
-// labelled button and each <armada-vote> as a vote, and hands his presses and votes to the host: to
+// labelled button, each <armada-vote> as a vote and each <armada-tick> as a checkbox, and hands his presses, votes and
+// ticks to the host: to
 // window.webkit.messageHandlers.armada where there is one (Native's WKWebView, a top-level page with no parent),
 // otherwise to window.parent.postMessage (Classic's iframe). The host answers through window.armadaHost(message), or
 // with a message event from the parent. It reaches nothing else: the host makes the Fleet call and sends the answer back.
@@ -128,7 +129,33 @@
     const action = { id, label, act, element, row, button, line: null, words: null };
     // The first action with an id is the one Fleet reads.
     if (!actions.has(id)) actions.set(id, action);
-    button.addEventListener("click", byHim(() => (act === "message" ? openWords(action) : press(action))));
+    // A message button asks for his words first, unless the page says its label is all there is to say.
+    const asks = act === "message" && said(element, "words") !== "none";
+    button.addEventListener("click", byHim(() => (asks ? openWords(action) : press(action))));
+  }
+
+  // Ticks: a checkbox the label names, saved by the host as his Edit of the page. Nothing is sent to the Job.
+  const ticks = new Map();
+  for (const element of document.querySelectorAll("armada-tick")) {
+    const id = said(element, "id");
+    const label = said(element, "label") || id;
+    const box = make("input", { type: "checkbox", class: "armada-tick", "aria-label": label, title: label });
+    box.checked = element.hasAttribute("checked");
+    element.replaceChildren(box);
+    // The first tick with an id is the one Fleet reads, so a later one with the same id is drawn and left alone.
+    if (ticks.has(id)) {
+      box.disabled = true;
+      continue;
+    }
+    ticks.set(id, { id, label, box });
+    box.addEventListener(
+      "change",
+      byHim(() => {
+        box.removeAttribute("aria-invalid");
+        box.title = label;
+        post({ kind: "tick", tick: id, checked: box.checked });
+      }),
+    );
   }
 
   // Votes.
@@ -394,6 +421,13 @@
 
   // The host's answers.
   const refused = (message) => {
+    const tick = ticks.get(message.tick);
+    if (tick) {
+      // The host did not save it: the box goes back as it was, and says why where the label would.
+      tick.box.checked = !tick.box.checked;
+      tick.box.setAttribute("aria-invalid", "true");
+      tick.box.title = `${tick.label}: ${message.message}`;
+    }
     const action = actions.get(message.action);
     if (action) {
       action.button.disabled = false;

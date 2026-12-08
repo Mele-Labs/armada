@@ -9,7 +9,6 @@
 
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{SessionRow, SessionVoice};
 use store::{Holder, KeptAttachment};
 
@@ -19,16 +18,7 @@ use super::drafting::PR_DRAFT;
 use super::walking::approved_address;
 use crate::daemon::Fleet;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Job `new` took the place of `old`: it holds each of `old`'s artifacts but its pages, with their
     /// revisions copied to its own folders, his answers, what he dismissed, archived and last read, and
     /// the thread rows a walk's or a draft's verdict is read from.

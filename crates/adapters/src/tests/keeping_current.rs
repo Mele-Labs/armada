@@ -13,7 +13,7 @@
 use std::path::Path;
 
 use adapter_traits::{
-    CommitTime, Delivery, KeptCurrent, SlotLeased, SlotPool, Vcs, Worktree, WorktreeSpec,
+    CommitTime, Delivery, KeptCurrent, SlotLeased, SlotPool, Worktree, WorktreeSpec,
 };
 
 use crate::tests::repo::TempRepo;

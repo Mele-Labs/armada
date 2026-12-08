@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Mods, Refusal};
 use ipc::{
     Event, Instant, ModChecked, ModKind, ModList, ModPromoted, ModScaffolded, ModSummary, PromoteMod, ScaffoldMod,
@@ -15,7 +14,7 @@ use store::ReadError;
 use tokio::task::JoinHandle;
 
 use super::{
-    built_in, commands, examine, examine_built_in, fleet_rules, scaffold, scan, slug_problem, tracker, words, BuiltIn, Payload,
+    built_in, commands, examine, examine_built_in, fleet_rules, plugin, scaffold, scan, slug_problem, tracker, words, BuiltIn, Payload,
 };
 use crate::adrift::Adrift;
 use crate::daemon::Fleet;
@@ -36,28 +35,21 @@ pub(super) enum Named {
     /// A folder in the machine's `mods/`.
     Local,
     BuiltIn(BuiltIn),
+    /// A plugin in a project's folder: the project, then the plugin's folder.
+    Project(String, String),
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) fn mods_dir(&self) -> PathBuf {
+impl Fleet {
+    pub fn mods_dir(&self) -> PathBuf {
         PathBuf::from(&self.host().mods_dir)
     }
 
-    pub(crate) fn mod_fault(&self, said: String) -> Refusal {
+    pub fn mod_fault(&self, said: String) -> Refusal {
         Refusal::Fault(WireError::raised(MOD_NOT_WRITTEN, said, self.run_id()))
     }
 
     /// This machine's switches, by mod name.
-    pub(crate) async fn mod_switches_read(&self) -> Result<std::collections::BTreeMap<String, bool>, Refusal> {
+    pub async fn mod_switches_read(&self) -> Result<std::collections::BTreeMap<String, bool>, Refusal> {
         self.store()
             .lock()
             .await
@@ -69,8 +61,17 @@ where
     async fn mods_listed(&self) -> Result<ModList, Refusal> {
         let switches = self.mod_switches_read().await?;
         self.host().mod_switches.replace(&switches);
-        let (dir, built_in) = (self.mods_dir(), self.host().built_in_mods.clone());
-        let mut list = tokio::task::spawn_blocking(move || scan(&dir, &switches, &built_in))
+        let (dir, kit, built_in) = (self.mods_dir(), self.kit_folder(), self.host().built_in_mods.clone());
+        // A project's plugins are listed after every other mod, each under its project's id.
+        let mut list = tokio::task::spawn_blocking(move || {
+            let mut list = scan(&dir, &switches, &built_in);
+            let on = |id: &str| switches.get(id).copied().unwrap_or(true);
+            list.mods.extend(plugin::in_projects(&kit).into_iter().map(|found| {
+                let enabled = on(&found.name);
+                found.summary(enabled)
+            }));
+            list
+        })
             .await
             .map_err(|why| self.mod_fault(format!("the mods folder could not be read: {why}")))?;
         let mut open = self.mods_in_review().await;
@@ -82,7 +83,7 @@ where
 
     /// Say the list now, because something here just changed it. The rescan
     /// would find it in a moment; this is for the Bridge that is waiting.
-    pub(crate) async fn mods_announced(&self) -> Result<ModList, Refusal> {
+    pub async fn mods_announced(&self) -> Result<ModList, Refusal> {
         let list = self.mods_listed().await?;
         self.mods().published(&list);
         self.publish(Event::ModsChanged(list.clone()));
@@ -100,6 +101,11 @@ where
         if name.starts_with(built_in::PREFIX) {
             return self.host().built_in_mods.named(name).cloned().map(Named::BuiltIn).ok_or_else(none);
         }
+        if let Some((project, folder)) = plugin::project_named(name) {
+            let there = slug_problem(folder).is_none()
+                && plugin::project_folder(&self.kit_folder(), project).is_some_and(|plugins| plugins.join(folder).is_dir());
+            return there.then(|| Named::Project(project.to_string(), folder.to_string())).ok_or_else(none);
+        }
         if let Some(why) = slug_problem(name) {
             return Err(Refusal::Unacceptable(
                 WireError::raised(UNACCEPTABLE_MOD, why, self.run_id())
@@ -113,16 +119,7 @@ where
     }
 }
 
-impl<H, V, W> Mods for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Mods for Fleet {
     async fn list_mods(&self) -> Result<ModList, Refusal> {
         self.mods_listed().await
     }
@@ -176,11 +173,12 @@ where
 
     async fn validate_mod(&self, name: String) -> Result<ModChecked, Refusal> {
         let named = self.mod_named(&name)?;
-        let dir = self.mods_dir();
+        let (dir, kit) = (self.mods_dir(), self.kit_folder());
         let asked = name.clone();
         let found = tokio::task::spawn_blocking(move || match named {
             Named::Local => examine(&dir, &asked),
             Named::BuiltIn(one) => examine_built_in(&one),
+            Named::Project(project, folder) => plugin::examine_in_project(&kit, &project, &folder),
         })
         .await
         .map_err(|why| self.mod_fault(format!("the mod could not be read: {why}")))?;
@@ -202,7 +200,8 @@ where
             Some(Payload::Tab(code)) => tab = Some(ipc::TabModule { glyph, code }),
             Some(Payload::Instrument(code)) => instrument = Some(ipc::InstrumentModule { glyph, code }),
             // A tracker is not Bridge's to apply; what it is checked against is `try_tracker_mod`.
-            Some(Payload::Tracker(_)) | None => {}
+            // A tracker is not Bridge's to apply, and a plugin is Fleet's to run: neither hands Bridge anything.
+            Some(Payload::Tracker(_) | Payload::Plugin(_)) | None => {}
         }
         Ok(ModChecked {
             name,
@@ -222,7 +221,7 @@ where
         // A bare name with no folder of its own is the built-in tracker of that name, as a Manifest's provider is.
         let shipped = match self.mod_named(&asked.name) {
             Ok(Named::BuiltIn(one)) => Some(one),
-            Ok(Named::Local) => None,
+            Ok(Named::Local | Named::Project(..)) => None,
             Err(none) => Some(self.host().built_in_mods.named(&format!("{}{}", built_in::PREFIX, asked.name)).cloned().ok_or(none)?),
         };
         let provider = shipped.as_ref().map_or(asked.name.clone(), |one| one.name().to_string());
@@ -263,16 +262,7 @@ where
 /// Rescan the folder every `every` and publish `mods.changed` when the list
 /// moved. **At most one event a scan and only on a change**, so a quiet folder
 /// publishes nothing and the shared drop-oldest backlog is still the only queue.
-pub fn keep_reading<H, V, W>(fleet: Arc<Fleet<H, V, W>>, every: Duration) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_reading(fleet: Arc<Fleet>, every: Duration) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(every);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);

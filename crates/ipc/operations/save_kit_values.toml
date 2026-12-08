@@ -4,9 +4,9 @@ transport = "HTTP"
 agent_access = "Bridge only"
 description = "Keep the values Kit sets for how work behaves, whole"
 notes = """
-`POST /kit/values`, body `SaveKitValues { values }`, `values` as a project's block is: `pr_mode`, `auto_merge`, `review_model`, `look { layout?, theme?, density? }`, `reviews { plans?, pull_requests?, walks? }` and `agent_starts`, only the keys Kit sets, and a kind of `reviews` left out is one Kit does not set. It is written whole to `values.yml` in Kit's folder on this Mac, so a key left out is taken away, and `{}` takes every value back. `docs/practices/protocol/projects.md`, *Values*. Answers 200 with `KitValuesSaved { file, values }`: where it was written and what Kit now sets.
+`POST /kit/values`, body `SaveKitValues { values }`, `values` as a project's block is: `pr_mode`, `auto_merge`, `review_model`, `look { layout?, theme?, density? }`, `reviews { plans?, pull_requests?, walks? }`, `agent_starts`, `jobs_at_once` (how many Jobs run at once under one Job, 1 to 8), `preview` (`true` or `false`) and `versions` (how many versions of one change a Job makes side by side, 1 to 6), only the keys Kit sets, and a kind of `reviews` left out is one Kit does not set. It is written whole to `values.yml` in Kit's folder on this Mac, so a key left out is taken away, and `{}` takes every value back. `docs/practices/protocol/projects.md`, *Values*. Answers 200 with `KitValuesSaved { file, values }`: where it was written and what Kit now sets.
 
 Kit's layer sits under the repository's and the project's: it answers a key neither sets. A Job takes it at its start, like every layer.
 
-422 `fleet.project_values_refused` for an `auto_merge` that is not `never`, `checks-pass` or `always`, a `density` that is not `compact`, `default` or `roomy`, or blank text, and nothing is written. 500 `fleet.kit_values_unwritable` where the file could not be written.
+422 `fleet.project_values_refused` for an `auto_merge` that is not `never`, `checks-pass` or `always`, a `density` that is not `compact`, `default` or `roomy`, a `jobs_at_once` outside 1 to 8, a `versions` outside 1 to 6, or blank text, and nothing is written. 500 `fleet.kit_values_unwritable` where the file could not be written.
 """

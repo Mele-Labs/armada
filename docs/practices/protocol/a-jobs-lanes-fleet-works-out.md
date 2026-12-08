@@ -27,7 +27,7 @@ A route with its own event would have raised it from each of those places and fr
 
 ## What Fleet reads
 
-The reading is a port, branch for branch and in the same order, and `crates/fleet/src/tests/job_lanes.rs` holds the cases of `session-lanes.test.ts` on the same inputs.
+The reading is a port, branch for branch and in the same order, and `crates/fleet/tests/workflow/job_lanes.rs` holds the cases of `session-lanes.test.ts` on the same inputs.
 A change to one side is a change to the other until Electron reads this field too.
 
 | Input | Read from |
@@ -74,7 +74,7 @@ The sink is still unbounded from the application side, and a client that missed 
 
 ## A workflow's lanes, for its editor: `get_workflow_lanes`
 
-Since 12 Nov 2026, for native Settings › Kit › Workflows. Classic's Workflows page keeps its own TypeScript reading (`editorLanes` over `workspaceOf`).
+Since 12 Nov 2026, for native Settings › Kit › Workflows. The Electron Bridge's Workflows page keeps its own TypeScript reading (`editorLanes` over `workspaceOf`).
 
 | Operation | Route | Side | Carries |
 | --- | --- | --- | --- |
@@ -116,13 +116,26 @@ Only a repository's tab marks a clash: a repository in two Workspaces that set o
 **The proposed rules are those of open keep drafts** (`list_keep_drafts`) that no repository keeps, read from the text Approve would save.
 A lifecycle only a draft holds is drawn as the repository's own.
 A workflow change waiting on Approve carries a workflow's text and no rule, so it draws nothing here.
-**A pending removal is the client's to draw**: Classic remembers the pull request it opened in the window that opened it, and Fleet keeps no record of one.
+**A pending removal is the client's to draw**: the Electron Bridge remembers the pull request it opened in the window that opened it, and Fleet keeps no record of one.
 
 ### Where it departs from the TypeScript
 
 - A proposed rule is drawn only where it belongs to this workflow and both its ends are drawn, as a held rule is.
 - A move a left-out state is stepped over by is drawn once, where the TypeScript could draw it twice.
-- A step names no level that differs: the pieces carry no step layers, so Classic marks none either.
+- A step names no level that differs: the pieces carry no step layers, so the Electron Bridge marks none either.
+
+## The lifecycles with no workflow: `get_lifecycle_lanes`
+
+For native Settings › Lifecycles, which draws the Deploy, Job and Pull request lifecycles and the rules that belong to no workflow.
+
+| Operation | Route | Side | Carries |
+| --- | --- | --- | --- |
+| `get_lifecycle_lanes` | `GET /lifecycles/lanes?scope=&manifest_id=` | Fleet answers | `JobLanesView`, with no workflow lane and no steps |
+
+It answers as `get_workflow_lanes` does, from the same reading, with two differences.
+There is no workflow lane, `workflow` is empty and `job.copy.steps` is empty.
+**The only rules drawn are those whose `workflow` condition is absent**: a rule that names a workflow is drawn on that workflow's tabs and not here, proposed rules included.
+`scope` takes the same levels and refuses another with the same `fleet.no_such_lanes_level`.
 
 | Code | Where |
 | --- | --- |

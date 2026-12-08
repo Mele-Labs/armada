@@ -15,6 +15,8 @@ fn resolved(pairs: &[(&str, SettingValue)]) -> Result<Resolved, String> {
         .words(s::MODELS_DEFAULT, "big")
         .words(s::MODELS_SESSION, "big")
         .words(s::MODELS_REVIEW, "big")
+        .words(s::MODELS_REVIEW_HARNESS, "the-cli")
+        .words(s::MODELS_JUDGE_HARNESS, "the-cli")
         .words(s::MODELS_JUDGE, "small")
         .words(s::MODELS_PROPOSER, "small")
         .words(s::MODELS_RETRO, "middle")
@@ -32,7 +34,7 @@ fn resolved(pairs: &[(&str, SettingValue)]) -> Result<Resolved, String> {
 #[test]
 fn the_token_use_settings_ship_as_the_walk_drew_them_in_the_fleet_group() {
     let nothing = resolved(&[]).expect("taken");
-    assert_eq!(nothing.get(s::COMPACTION_WINDOW), 250_000);
+    assert_eq!(nothing.get(s::COMPACTION_WINDOW), 200_000, "a Job compacts a little under 200k, the CLI keeping 33k back");
     assert_eq!(nothing.get(s::SUBAGENT_CACHE_TTL), "5m", "a subagent's cache ships at five minutes");
     assert!(nothing.get(s::SUMMARY_SHORT_CACHE), "a short cache ships on");
     assert!(!nothing.get(s::SUMMARY_THINKING), "thinking ships off");

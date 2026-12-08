@@ -9,7 +9,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{ActAnswered, ActBegun, ActTurn, OtherMacs, Refusal, Sessions};
 use ipc::{
     BugReport, BugReports, Event, JobAct, JobThread, JobThreadRead, MacAct, MacNamed, OpenOtherMacPage, OtherMacBugReports, OtherMacPageOpened, OtherMacEvent, OtherMacProjects,
@@ -24,8 +23,8 @@ use crate::session_host::to_other_mac::MOVED_TO_MAC;
 const MAC_UNNAMED: &str = "fleet.other_mac_unnamed";
 const EVENT_NOT_KEPT: &str = "fleet.other_mac_event_not_kept";
 const JOB_NOT_HELD: &str = "fleet.other_mac_job_not_held";
-pub(crate) const MAC_UNREACHABLE: &str = "fleet.other_mac_unreachable";
-pub(crate) const MAC_UNREADABLE: &str = "fleet.other_mac_unreadable";
+pub const MAC_UNREACHABLE: &str = "fleet.other_mac_unreachable";
+pub const MAC_UNREADABLE: &str = "fleet.other_mac_unreadable";
 
 /// Whether `record` passes `list_sessions`' filters, as the ledger's search reads them.
 fn listed(record: &SessionRecord, manifest: Option<&str>, text: Option<&str>, state: Option<SessionState>) -> bool {
@@ -51,7 +50,7 @@ fn listed(record: &SessionRecord, manifest: Option<&str>, text: Option<&str>, st
 
 /// A row of this Mac's as another Mac is sent it. **Its plan goes without `other_macs`**, which names Jobs as
 /// this Mac sees them, the receiver's own among them.
-pub(crate) fn sent_on(mut record: SessionRecord) -> SessionRecord {
+pub fn sent_on(mut record: SessionRecord) -> SessionRecord {
     if let Some(plan) = record.plan.as_mut() {
         plan.other_macs.clear();
     }
@@ -64,29 +63,20 @@ fn in_list_order(sessions: &mut [SessionRecord]) {
 }
 
 /// Newest `at` first, ties by id: the order `list_bug_reports` already uses.
-pub(crate) fn in_report_order(reports: &mut [BugReport]) {
+pub fn in_report_order(reports: &mut [BugReport]) {
     reports.sort_by(|a, b| b.at.as_str().cmp(a.at.as_str()).then_with(|| a.id.cmp(&b.id)));
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Everything of `list` held from his other Macs, read back. **A row a later build cannot read is left
     /// out** rather than failing the list: the next replace from its Mac writes it again.
-    pub(crate) async fn from_macs<T: serde::de::DeserializeOwned>(&self, list: FromMac, what: &'static str) -> Result<Vec<(KeptFromMac, T)>, Refusal> {
+    pub async fn from_macs<T: serde::de::DeserializeOwned>(&self, list: FromMac, what: &'static str) -> Result<Vec<(KeptFromMac, T)>, Refusal> {
         let kept = self.store().lock().await.held_from_macs(list).map_err(|why| self.ledger_fault(why))?;
         Ok(kept.into_iter().filter_map(|one| ipc::decode(what, one.body.as_bytes()).ok().map(|value| (one, value))).collect())
     }
 
     /// Every Job row held from his other Macs, each with its Mac.
-    pub(crate) async fn sessions_from_macs(&self) -> Result<Vec<SessionRecord>, Refusal> {
+    pub async fn sessions_from_macs(&self) -> Result<Vec<SessionRecord>, Refusal> {
         let held = self.from_macs::<SessionRecord>(FromMac::Sessions, "a Job row from another Mac").await?;
         Ok(held.into_iter().map(|(kept, mut record)| {
             record.mac = Some(kept.mac);
@@ -95,7 +85,7 @@ where
     }
 
     /// Every bug report held from his other Macs, each with its Mac.
-    pub(crate) async fn bug_reports_from_macs(&self) -> Result<Vec<BugReport>, Refusal> {
+    pub async fn bug_reports_from_macs(&self) -> Result<Vec<BugReport>, Refusal> {
         let held = self.from_macs::<BugReport>(FromMac::BugReports, "a bug report from another Mac").await?;
         Ok(held.into_iter().map(|(kept, mut report)| {
             report.mac = Some(kept.mac);
@@ -105,7 +95,7 @@ where
 
     /// This Mac's own rows, `list_sessions` built them, with the rows held from his other Macs that pass the
     /// same filters, all in list order.
-    pub(crate) async fn beside_other_macs(
+    pub async fn beside_other_macs(
         &self,
         mut own: Vec<SessionRecord>,
         manifest: Option<&str>,
@@ -126,13 +116,13 @@ where
     }
 
     /// Whether this Mac holds Job `job` itself: a row of its own that did not move to another Mac.
-    pub(crate) async fn holds_itself(&self, job: &str) -> bool {
+    pub async fn holds_itself(&self, job: &str) -> bool {
         self.store().lock().await.session(job).ok().flatten().is_some_and(|one| one.end_reason.as_deref() != Some(MOVED_TO_MAC))
     }
 
     /// The Mac Job `job` is held from. **None where this Mac holds a Job by that id itself**, so another Mac
     /// can never stand in for one of this Mac's Jobs, unless it moved from here to that Mac.
-    pub(crate) async fn mac_holding(&self, job: &str) -> Option<String> {
+    pub async fn mac_holding(&self, job: &str) -> Option<String> {
         let store = self.store().lock().await;
         if store.session(job).ok().flatten().is_some_and(|one| one.end_reason.as_deref() != Some(MOVED_TO_MAC)) {
             return None;
@@ -143,7 +133,7 @@ where
 
     /// A Job held from Mac `mac`'s thread, read through the link from that Mac's own Fleet. **What it refuses
     /// is passed on as it was said there.**
-    pub(crate) async fn thread_from_other_mac(&self, mac: &str, read: &JobThreadRead) -> Result<JobThread, Refusal> {
+    pub async fn thread_from_other_mac(&self, mac: &str, read: &JobThreadRead) -> Result<JobThread, Refusal> {
         let mut path = format!("/other_mac/thread?session_id={}", ipc::door::encoded(read.session_id.as_str()));
         for (name, value) in [("before", read.before.clone()), ("limit", read.limit.map(|n| n.to_string())), ("upto", read.upto.clone())] {
             if let Some(value) = value {
@@ -161,7 +151,7 @@ where
     }
 
     /// What Mac `mac` refused with, `status` and `bytes`, said again as it said it, with the status kept.
-    pub(crate) fn refusal_passed_on(&self, mac: &str, status: u16, bytes: &[u8]) -> Refusal {
+    pub fn refusal_passed_on(&self, mac: &str, status: u16, bytes: &[u8]) -> Refusal {
         let said: Option<WireError> = ipc::decode("a refusal from another Mac", bytes).ok();
         let (code, message) = match said {
             Some(said) => (said.code, said.message),
@@ -177,7 +167,7 @@ where
     }
 
     /// The Mac a call from the Gateway names. A blank one is refused, since every row is kept under it.
-    pub(crate) fn mac_named(&self, mac: &str) -> Result<String, Refusal> {
+    pub fn mac_named(&self, mac: &str) -> Result<String, Refusal> {
         let mac = mac.trim();
         if mac.is_empty() {
             return Err(Refusal::Unacceptable(WireError::raised(MAC_UNNAMED, "A Mac to keep it under is needed.", self.run_id())));
@@ -185,7 +175,7 @@ where
         Ok(mac.to_string())
     }
 
-    pub(crate) fn encoded<T: Serialize>(&self, value: &T) -> Result<String, Refusal> {
+    pub fn encoded<T: Serialize>(&self, value: &T) -> Result<String, Refusal> {
         ipc::encode(value).map_err(|why| Refusal::Fault(WireError::raised(MAC_UNREADABLE, why.to_string(), self.run_id())))
     }
 
@@ -204,9 +194,29 @@ where
                 report.mac = Some(mac.to_string());
                 Ok((report.id.clone(), self.encoded(&report)?))
             })
-            .collect::<Result<Vec<_>, Refusal>>()?;
-        self.store().lock().await.replace_from_mac(FromMac::BugReports, mac, &rows).map_err(|why| self.ledger_fault(why))?;
-        self.every_bug_report_relayed().await
+            .collect::<Result<BTreeMap<String, String>, Refusal>>()?;
+        // **A list the same as the one held is not relayed**: the relay crosses back to the Mac that sent it, which
+        // holds it and relays it again, so the two Macs passed one list between them a thousand times a minute.
+        let moved = {
+            let mut store = self.store().lock().await;
+            let held: BTreeMap<String, String> = store
+                .held_from_macs(FromMac::BugReports)
+                .map_err(|why| self.ledger_fault(why))?
+                .into_iter()
+                .filter(|one| one.mac == mac)
+                .map(|one| (one.id, one.body))
+                .collect();
+            let moved = held != rows;
+            if moved {
+                let rows: Vec<(String, String)> = rows.into_iter().collect();
+                store.replace_from_mac(FromMac::BugReports, mac, &rows).map_err(|why| self.ledger_fault(why))?;
+            }
+            moved
+        };
+        if moved {
+            self.every_bug_report_relayed().await?;
+        }
+        Ok(())
     }
 
     /// `session.removed` for each row held from another Mac that went, to Bridge alone.
@@ -231,16 +241,7 @@ where
     }
 }
 
-impl<H, V, W> OtherMacs for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl OtherMacs for Fleet {
     async fn share_sessions(&self) -> Result<SessionList, Refusal> {
         let listed = self.list_sessions(None, None, None).await?;
         let mut sessions = Vec::new();
@@ -260,7 +261,7 @@ where
 
     async fn share_projects(&self) -> Result<ipc::Projects, Refusal> {
         let own = api::Projects::list_projects(self).await?;
-        Ok(self.projects_for_other_mac(own).sent())
+        Ok(self.with_first_mates(self.projects_for_other_mac(own)).await.sent())
     }
 
     async fn job_for_phone(&self, job: &str) -> bool {
@@ -317,8 +318,12 @@ where
         self.pull_held_by_other_mac(repository, number).await
     }
 
-    fn ready_in_this_build(&self, asked: &ipc::AnswerReadyToTry) -> Result<(), Refusal> {
-        self.ready_in_build_here(asked)
+    async fn ready_in_this_build(&self, mac: &str, asked: &ipc::AnswerReadyToTry) -> Result<bool, Refusal> {
+        self.ready_in_build_here(mac, asked).await
+    }
+
+    async fn ready_tried_in_slot(&self, asked: &ipc::AnswerReadyToTry) -> Result<(), Refusal> {
+        self.ready_tried_in_slot_here(asked).await
     }
 
     async fn act_on_other_mac(self: Arc<Self>, mac: String, act: JobAct) -> Result<ActAnswered, Refusal> {
@@ -340,6 +345,16 @@ where
             Event::SessionChanged(record) => Some(Event::SessionChanged(sent_on(record))),
             other => Some(other),
         }
+    }
+
+    async fn share_first_mate_acts(&self, project: String, since: Option<String>) -> Result<ipc::FirstMateActs, Refusal> {
+        self.first_mate_record_shared(&project)?;
+        self.first_mate_acts_listed(project, since).await
+    }
+
+    async fn undo_first_mate_act_from_mac(self: Arc<Self>, sent: ipc::FirstMateUndoFromMac) -> Result<ipc::FirstMateAct, Refusal> {
+        self.first_mate_record_shared(&sent.project)?;
+        self.first_mate_act_reversed(sent.project, sent.act, sent.undo).await
     }
 
     async fn share_job_thread(self: Arc<Self>, read: JobThreadRead) -> Result<JobThread, Refusal> {
@@ -564,6 +579,14 @@ where
 
     async fn move_settled_from_mac(self: Arc<Self>, mac: String, settled: ipc::MoveSettled) -> Result<(), Refusal> {
         self.move_settled_from(mac, settled).await
+    }
+
+    async fn note_from_mac(self: Arc<Self>, mac: String, note: ipc::NoteFromMac) -> Result<ipc::NoteTaken, Refusal> {
+        self.note_from_mac_held(mac, note).await
+    }
+
+    async fn note_back_from_mac(self: Arc<Self>, mac: String, back: ipc::NoteBack) -> Result<(), Refusal> {
+        self.note_back_held(mac, back).await
     }
 
     async fn share_job_conversation(&self, mac: String, job: SessionId, from: u64) -> Result<Vec<u8>, Refusal> {

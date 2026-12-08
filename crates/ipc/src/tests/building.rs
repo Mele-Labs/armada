@@ -289,12 +289,12 @@ fn a_blocked_checkout_crosses_with_its_count_and_files_and_round_trips() {
 #[test]
 fn a_change_asked_to_clear_crosses_as_a_snake_case_word_and_round_trips() {
     for (clear, word) in [(ClearBlocked::Stash, "stash"), (ClearBlocked::Delete, "delete")] {
-        let asked = ChangeFleetBuild { build: BuildSource::Main, adopt: false, clear: Some(clear) };
+        let asked = ChangeFleetBuild { build: BuildSource::Main, app: None, adopt: false, clear: Some(clear) };
         let json = encode(&asked).expect("a request is plain data");
         assert_eq!(json, format!(r#"{{"build":"main","adopt":false,"clear":"{word}"}}"#));
         assert_eq!(decode::<ChangeFleetBuild>("build to change to", json.as_bytes()).expect("round-trips"), asked);
     }
-    let plain = ChangeFleetBuild { build: BuildSource::Main, adopt: false, clear: None };
+    let plain = ChangeFleetBuild { build: BuildSource::Main, app: None, adopt: false, clear: None };
     assert_eq!(encode(&plain).expect("a request is plain data"), r#"{"build":"main","adopt":false}"#);
 }
 
@@ -319,6 +319,7 @@ fn a_request_that_omits_adopt_does_not_adopt() {
         asked,
         ChangeFleetBuild {
             build: BuildSource::Preview,
+            app: None,
             adopt: false,
             clear: None,
         }

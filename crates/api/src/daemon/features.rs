@@ -10,6 +10,7 @@ use std::future::Future;
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Features: Send + Sync + 'static {
     /// `list_features` — the project's areas and features in order, each with the live Jobs on it and the oldest merge
     /// a written section is stale since.
@@ -136,10 +137,56 @@ pub trait Features: Send + Sync + 'static {
     /// places; [`Refusal::NotFound`] for an unknown case or version.
     fn confirm_test_case(&self, caller: Option<crate::Caller>, confirm: ipc::ConfirmTestCase) -> impl Future<Output = Result<ipc::TestCase, Refusal>> + Send;
 
+    /// `start_uat_round` — a round of one suite's confirmed cases, each pinned at the version he confirmed, toward a release
+    /// against an environment of the repository's Requests. [`Refusal::Unacceptable`] for a production or unknown environment
+    /// (`fleet.uat_environment`), a suite with no confirmed case (`fleet.uat_no_cases`), no repository (`fleet.uat_round_repository`),
+    /// or a suite refused as `draft_test_cases` refuses one.
+    fn start_uat_round(&self, caller: Option<crate::Caller>, start: ipc::StartUatRound) -> impl Future<Output = Result<ipc::UatRound, Refusal>> + Send;
+
+    /// `get_uat_round` — one round, whole. [`Refusal::NotFound`] (`fleet.uat_round_unknown`) for an id Fleet does not hold.
+    fn get_uat_round(&self, caller: Option<crate::Caller>, round: String) -> impl Future<Output = Result<ipc::UatRound, Refusal>> + Send;
+
+    /// `list_uat_rounds` — a project's rounds, or one suite's, newest first.
+    fn list_uat_rounds(&self, caller: Option<crate::Caller>, list: ipc::ListUatRounds) -> impl Future<Output = Result<ipc::UatRounds, Refusal>> + Send;
+
+    /// `trim_round_case` — a case left out of a round, or put back. Refused with the round rules' codes.
+    fn trim_round_case(&self, caller: Option<crate::Caller>, trim: ipc::TrimRoundCase) -> impl Future<Output = Result<ipc::UatRound, Refusal>> + Send;
+
+    /// `start_uat_session` — the round's next session, a Job on the `uat` workflow sent the cases it runs.
+    /// [`Refusal::IllegalMove`] while the newest session's Job has not ended (`fleet.uat_session_live`) or for a signed-off round.
+    fn start_uat_session(self: std::sync::Arc<Self>, caller: Option<crate::Caller>, start: ipc::StartUatSession) -> impl Future<Output = Result<ipc::UatSessionStarted, Refusal>> + Send;
+
+    /// `record_case_result` — the calling session Job's result for one of its cases. [`Refusal::Unacceptable`]
+    /// (`fleet.uat_session_not_running`) from any Job but the round's newest session.
+    fn record_case_result(&self, caller: Option<crate::Caller>, record: ipc::RecordCaseResult) -> impl Future<Output = Result<ipc::UatRound, Refusal>> + Send;
+
+    /// `waive_round_case` — his waiver of a case that did not pass. [`Refusal::Unacceptable`] (`fleet.uat_round_his`) for a
+    /// call a connection places.
+    fn waive_round_case(&self, caller: Option<crate::Caller>, waive: ipc::WaiveRoundCase) -> impl Future<Output = Result<ipc::UatRound, Refusal>> + Send;
+
+    /// `sign_off_uat_round` — his sign-off, which freezes the round. Refused as `waive_round_case` is, and
+    /// (`fleet.uat_not_ready`) while a case has not passed or been waived.
+    fn sign_off_uat_round(&self, caller: Option<crate::Caller>, sign: ipc::SignOffUatRound) -> impl Future<Output = Result<ipc::UatRound, Refusal>> + Send;
+
+    /// `set_up_uat_round` — what the round's environment answers, read and never changed, kept as the round's newest Set
+    /// up. From Bridge or a session Job of the round: [`Refusal::Unacceptable`] (`fleet.uat_session_not_running`) from any
+    /// other Job, [`Refusal::IllegalMove`] for a signed-off round.
+    fn set_up_uat_round(&self, caller: Option<crate::Caller>, set: ipc::SetUpUatRound) -> impl Future<Output = Result<ipc::UatSetUp, Refusal>> + Send;
+
+    /// `run_allowed_command` — the newest session Job of a round not signed off asks the person to run one of its
+    /// environment's allowed commands, by name; answered at once. [`Refusal::Unacceptable`] from any other caller
+    /// (`fleet.uat_session_not_running`) or for a name the environment does not allow (`fleet.uat_command_unknown`).
+    fn run_allowed_command(&self, caller: Option<crate::Caller>, run: ipc::RunAllowedCommand) -> impl Future<Output = Result<ipc::UatAsked, Refusal>> + Send;
+
+    /// `record_environment_change` — a session Job's word on what it changed outside the app's screens, or on how a
+    /// change Fleet logged was put back. Refused with the round rules' codes.
+    fn record_environment_change(&self, caller: Option<crate::Caller>, record: ipc::RecordEnvironmentChange) -> impl Future<Output = Result<ipc::UatRound, Refusal>> + Send;
+
     /// `upsert_features` — areas and features kept by slug, for the Operator's seeding and for the owner's confirming and
     /// splitting from Bridge. [`Refusal::Unacceptable`] for a call through the door from any session but the Operator's
-    /// (`fleet.not_the_operator`), a feature in an area neither the call nor the project has (`fleet.feature_area_unknown`) or a
-    /// blank part (`fleet.feature_blank`), with nothing kept.
+    /// (`fleet.not_the_operator`), a feature in an area neither the call nor the project has (`fleet.feature_area_unknown`), a
+    /// blank part (`fleet.feature_blank`) or a feature that is code only in a repository the project does not hold
+    /// (`fleet.feature_not_a_member`), with nothing kept.
     fn upsert_features(&self, caller: Option<crate::Caller>, upsert: ipc::UpsertFeatures) -> impl Future<Output = Result<ipc::FeaturesUpserted, Refusal>> + Send;
 
     /// `answer_retire` — the owner's Retire or Keep for a feature the librarian proposed to retire. Refused as `upsert_features` is
@@ -192,10 +239,19 @@ pub trait Features: Send + Sync + 'static {
     /// (`fleet.no_such_sub_project`).
     fn ungroup_sub_project(&self, ungroup: ipc::UngroupSubProject) -> impl Future<Output = Result<(), Refusal>> + Send;
 
+    /// `set_sub_project_release` — the date the sub project is meant to release, or none; answers the sub projects of its project as
+    /// `list_sub_projects` does. [`Refusal::Unacceptable`] for a date that is not `YYYY-MM-DD` (`fleet.release_not_a_date`),
+    /// [`Refusal::NotFound`] for an unknown id (`fleet.no_such_sub_project`).
+    fn set_sub_project_release(
+        self: std::sync::Arc<Self>,
+        id: String,
+        set: ipc::SetSubProjectRelease,
+    ) -> impl Future<Output = Result<ipc::SubProjects, Refusal>> + Send;
+
     /// `seed_features` — the project's first areas and features from the seed Fleet carries, on the Operator's word.
     /// [`Refusal::Unacceptable`] for a caller that is not the Operator's session (`fleet.not_the_operator`) or a project none
-    /// of whose repositories holds the seed's marker (`fleet.seed_not_for_project`), [`Refusal::IllegalMove`] for a project that
-    /// holds features (`fleet.feature_seeded`).
+    /// of whose repositories holds the seed's marker (`fleet.seed_not_for_project`) or a feature another repository's code
+    /// (`fleet.feature_not_a_member`), [`Refusal::IllegalMove`] for a project that holds features (`fleet.feature_seeded`).
     fn seed_features(&self, caller: Option<crate::Caller>, seed: ipc::SeedFeatures) -> impl Future<Output = Result<ipc::FeaturesSeeded, Refusal>> + Send;
 
     /// `run_librarian` — the project's librarian runs its enabled parts now, on a press of Catch up, and keeps a record of the run.

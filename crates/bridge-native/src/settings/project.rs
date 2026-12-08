@@ -20,7 +20,7 @@ use super::rows::{says, segment, segment_track, split_row, rows_card, Pick, Row,
 use super::view::{bone, bounds_of, ringed, small, switch_track, tip};
 use crate::assets::icon_path;
 use crate::labels::labelled;
-use crate::look::{token, Look};
+use crate::look::{token, Look, Token};
 
 /// A page of values, under the project picked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,7 +33,8 @@ pub enum Page {
 impl Page {
     pub fn keys(self) -> &'static [Key] {
         match self {
-            Page::PullRequests => &[Key::Delivery, Key::PrMode, Key::AutoMerge, Key::Plans, Key::PullRequests, Key::Walks, Key::ReviewModel, Key::ReviewOnNewPr, Key::RunReviewTools],
+            // Plans, Pull requests and Walks are on no page: their values stay in the files and on the wire, unshown.
+            Page::PullRequests => &[Key::Delivery, Key::PrMode, Key::AutoMerge, Key::ReviewModel, Key::ReviewHarness, Key::RunReviewTools, Key::RunJudges],
             Page::StartingJobs => &[Key::AgentStarts, Key::Tracker],
             Page::Look => &[Key::Theme, Key::Layout, Key::Density],
         }
@@ -76,8 +77,9 @@ pub enum Key {
     PullRequests,
     Walks,
     ReviewModel,
-    ReviewOnNewPr,
+    ReviewHarness,
     RunReviewTools,
+    RunJudges,
     AgentStarts,
     Tracker,
     Theme,
@@ -86,7 +88,7 @@ pub enum Key {
     Shared,
 }
 
-pub const KEYS: [Key; 15] = [Key::Delivery, Key::PrMode, Key::AutoMerge, Key::Plans, Key::PullRequests, Key::Walks, Key::ReviewModel, Key::ReviewOnNewPr, Key::RunReviewTools, Key::AgentStarts, Key::Tracker, Key::Theme, Key::Layout, Key::Density, Key::Shared];
+pub const KEYS: [Key; 16] = [Key::Delivery, Key::PrMode, Key::AutoMerge, Key::Plans, Key::PullRequests, Key::Walks, Key::ReviewModel, Key::ReviewHarness, Key::RunReviewTools, Key::RunJudges, Key::AgentStarts, Key::Tracker, Key::Theme, Key::Layout, Key::Density, Key::Shared];
 
 /// A cell's column: every project's, or the project picked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -108,9 +110,10 @@ impl Key {
             Key::PullRequests => "Pull requests",
             Key::Walks => "Walks",
             Key::ReviewModel => "Review model",
-            Key::ReviewOnNewPr => "Offer review tools on a new pull request",
+            Key::ReviewHarness => "Review agent",
             Key::RunReviewTools => "Review tools",
-            Key::AgentStarts => "Jobs a Job or the Operator starts",
+            Key::RunJudges => "Judges",
+            Key::AgentStarts => "Jobs a Job starts",
             Key::Tracker => "Tracker",
             Key::Theme => "Theme",
             Key::Layout => "Layout",
@@ -119,18 +122,19 @@ impl Key {
         }
     }
 
-    fn description(self) -> &'static str {
+    pub(super) fn description(self) -> &'static str {
         match self {
             Key::Delivery => "What a Job does with its branch when the work is done. Your first answer in a project is kept.",
             Key::PrMode => "Whether a new pull request starts as a draft or ready for review.",
             Key::AutoMerge => "When Fleet merges a pull request a Job opened.",
-            Key::Plans => "How the Operator reviews a plan before you do.",
-            Key::PullRequests => "How the Operator reviews a pull request before you do.",
-            Key::Walks => "How the Operator reviews a walk before you do.",
-            Key::ReviewModel => "The model an Operator review runs on.",
-            Key::ReviewOnNewPr => "The review tools Armada offers to run when a pull request opens in this project. None on offers nothing.",
+            Key::Plans => "How a plan is reviewed before you do.",
+            Key::PullRequests => "How a pull request is reviewed before you do.",
+            Key::Walks => "How a walk is reviewed before you do.",
+            Key::ReviewModel => "The model a review runs on.",
+            Key::ReviewHarness => "The agent CLI a review runs on. Where it is not set, this Mac's review agent.",
             Key::RunReviewTools => "The review tools that run on every pull request a Job of this project opens.",
-            Key::AgentStarts => "Whether Jobs that a Job or the Operator starts begin at once or wait on your start card.",
+            Key::RunJudges => "The judges that read a pull request a Job of this project opens.",
+            Key::AgentStarts => "Whether Jobs that a Job starts begin at once or wait on your start card.",
             Key::Tracker => "The issue tracker this project's Jobs read from. It is set for this project only.",
             Key::Theme => "The colours Bridge is drawn in.",
             Key::Layout => "The layout mod Bridge arranges its panels by.",
@@ -139,13 +143,14 @@ impl Key {
         }
     }
 
-    /// Whether every project can set it. The tracker and the share switch are a project's alone.
+    /// Whether every project can set it. The tracker, the review agent and the share switch are a project's alone:
+    /// every project's review agent is this Mac's, on the Models page.
     pub fn every(self) -> bool {
-        !matches!(self, Key::Tracker | Key::Shared | Key::ReviewOnNewPr | Key::RunReviewTools)
+        !matches!(self, Key::Tracker | Key::Shared | Key::RunReviewTools | Key::RunJudges | Key::ReviewHarness)
     }
 
-    /// The words it takes and how each reads, where they are fixed. The review model, the theme and the layout
-    /// are read from what this Mac has (`SettingsOverlay::options`).
+    /// The words it takes and how each reads, where they are fixed. The review model, the theme, the layout and
+    /// the tracker are read from what this Mac and Fleet have (`SettingsOverlay::options`).
     pub(super) fn fixed(self) -> Vec<(String, String)> {
         let pairs: &[(&str, &str)] = match self {
             Key::Delivery => &[(ASK, "Ask each Job")],
@@ -154,9 +159,8 @@ impl Key {
             Key::Plans | Key::PullRequests => &[("off", "Off"), ("review", "Review"), ("review_and_approve", "Review and approve")],
             Key::Walks => &[("off", "Off"), ("review", "Review")],
             Key::AgentStarts => &[("at_once", "Start at once"), ("ask_me", "Ask me")],
-            Key::Tracker => &[("linear", "Linear"), ("beads", "Beads")],
             Key::Density => &[("compact", "Compact"), ("default", "Default"), ("roomy", "Roomy")],
-            Key::ReviewModel | Key::ReviewOnNewPr | Key::RunReviewTools | Key::Theme | Key::Layout | Key::Shared => &[],
+            Key::ReviewModel | Key::ReviewHarness | Key::RunReviewTools | Key::RunJudges | Key::Theme | Key::Layout | Key::Tracker | Key::Shared => &[],
         };
         let mut words: Vec<(String, String)> = pairs.iter().map(|(word, said)| (word.to_string(), said.to_string())).collect();
         if self == Key::Delivery {
@@ -191,8 +195,54 @@ pub fn resolved(values: &ResolvedValues, key: Key) -> (Option<String>, ValueLaye
         Key::Theme => one(&values.theme),
         Key::Layout => one(&values.layout),
         Key::Density => one(&values.density),
-        Key::ReviewOnNewPr | Key::RunReviewTools | Key::Shared => (None, ValueLayer::Default),
+        // The layers do not resolve the review agent: `SettingsOverlay::own_harness` reads the project's own block.
+        Key::ReviewHarness | Key::RunReviewTools | Key::RunJudges | Key::Shared => (None, ValueLayer::Default),
     }
+}
+
+/// One tracker a project can name: a row of the Tracker menu, and of any list of trackers drawn later.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrackerOption {
+    /// The `provider` word a project's block names it by.
+    pub word: String,
+    pub said: String,
+    /// The forge's own, which a project that names no tracker has.
+    pub forge: bool,
+    /// A tracker mod's state where it would not answer as it stands. Absent for one that passed its try.
+    pub mark: Option<TrackerMark>,
+}
+
+/// A registry glyph in its state's hue, the fact under the row, and the tooltip that says more.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrackerMark {
+    pub icon: &'static str,
+    pub tone: Token,
+    pub said: &'static str,
+    pub why: String,
+}
+
+/// The one thing that stands between a tracker mod and its answering, the first that applies: switched off, not
+/// valid, a failed try, edited since its try, never tried.
+fn tracker_mark(row: &ipc::ModSummary) -> Option<TrackerMark> {
+    let mark = |icon, tone, said, why: String| Some(TrackerMark { icon, tone, said, why });
+    if !row.enabled {
+        return mark("power-off", token::FG_MUTED, "Off", "Switched off in Mods".into());
+    }
+    if !row.valid {
+        return mark("shield-x", token::STATUS_COMPLETED_FAILED, "Invalid", row.reason.clone().unwrap_or_else(|| "Its files break a rule".into()));
+    }
+    let tracked = super::mods::tracked(row, row.tried.as_ref());
+    match tracked.tried {
+        super::mods::Tried::Passed => None,
+        super::mods::Tried::Failed => mark("flask-conical", token::STATUS_COMPLETED_FAILED, "Try failed", tracked.words),
+        super::mods::Tried::Stale => mark("clock-alert", token::STATUS_AWAITING_REVIEW, "Stale", "Edited since its last try".into()),
+        super::mods::Tried::Never => mark("circle-dashed", token::STATUS_NOT_STARTED, "Not tried", "Never tried against a repository".into()),
+    }
+}
+
+fn capitalised(word: &str) -> String {
+    let mut letters = word.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
 }
 
 /// What a key the project sets overrides, from the layers below it (#3519): the word, absent where nothing below
@@ -220,7 +270,7 @@ pub fn inherited(values: &ResolvedValues, key: Key) -> Option<(Option<String>, V
         Key::Density => Some(&values.density),
         Key::AgentStarts => values.agent_starts.as_ref(),
         Key::Delivery => values.delivery.as_ref(),
-        Key::Plans | Key::PullRequests | Key::Walks | Key::Tracker | Key::ReviewOnNewPr | Key::RunReviewTools | Key::Shared => None,
+        Key::Plans | Key::PullRequests | Key::Walks | Key::Tracker | Key::ReviewHarness | Key::RunReviewTools | Key::RunJudges | Key::Shared => None,
     }?;
     (plain.from == ValueLayer::Project).then(|| below(plain.inherited.as_ref(), plain.inherited_from))
 }
@@ -252,6 +302,7 @@ pub fn with(own: Option<&ValuesSet>, key: Key, word: Option<&str>) -> ValuesSet 
         Key::PrMode => set.pr_mode = word.as_deref().and_then(PrMode::from_wire),
         Key::AutoMerge => set.auto_merge = word,
         Key::ReviewModel => set.review_model = word,
+        Key::ReviewHarness => set.review_harness = word,
         Key::AgentStarts => set.agent_starts = word,
         Key::Plans => reviews.plans = word,
         Key::PullRequests => reviews.pull_requests = word,
@@ -266,10 +317,8 @@ pub fn with(own: Option<&ValuesSet>, key: Key, word: Option<&str>) -> ValuesSet 
                 block
             });
         }
-        // The word is the ids joined by commas (`review_offer::word_of`), and none is off.
-        Key::ReviewOnNewPr => set.review_on_new_pr = word.as_deref().map(super::review_offer::ids_of).unwrap_or_default(),
         // The rule is a piece of its own, kept by `review_rule`, and no key of the block.
-        Key::RunReviewTools => {}
+        Key::RunReviewTools | Key::RunJudges => {}
         Key::Shared => {}
     }
     if matches!(key, Key::Plans | Key::PullRequests | Key::Walks) {
@@ -298,7 +347,7 @@ pub fn set_count(own: Option<&ValuesSet>) -> usize {
     let Some(own) = own else { return 0 };
     let look = own.look.as_ref().map_or(0, |look| [&look.theme, &look.layout, &look.density].into_iter().filter(|one| one.is_some()).count());
     let reviews = own.reviews.as_ref().map_or(0, |set| [&set.plans, &set.pull_requests, &set.walks].into_iter().filter(|one| one.is_some()).count());
-    let plain = [own.pr_mode.is_some(), own.auto_merge.is_some(), own.review_model.is_some(), own.tracker.is_some(), own.agent_starts.is_some(), own.delivery.is_some(), !own.review_on_new_pr.is_empty()].into_iter().filter(|one| *one).count();
+    let plain = [own.pr_mode.is_some(), own.auto_merge.is_some(), own.review_model.is_some(), own.review_harness.is_some(), own.tracker.is_some(), own.agent_starts.is_some(), own.delivery.is_some(), !own.review_on_new_pr.is_empty()].into_iter().filter(|one| *one).count();
     look + reviews + plain
 }
 
@@ -363,8 +412,10 @@ impl SettingsOverlay {
                 Some(Ok(choices)) => choices.models.iter().map(|one| (one.clone(), one.clone())).collect(),
                 _ => Vec::new(),
             },
+            Key::ReviewHarness => self.held_models().map(|held| held.runs_on.iter().filter(|one| one.installed).map(|one| (one.name.clone(), one.name.clone())).collect()).unwrap_or_default(),
             Key::Theme => self.theme_choices(cx).into_iter().map(|(_, one)| (one.id, one.title)).collect(),
             Key::Layout => self.wire.mods(cx).into_iter().filter(|row| row.kind == Some(ipc::ModKind::Layout) && row.valid).map(|row| (row.name.clone(), row.name)).collect(),
+            Key::Tracker => self.tracker_options(cx).into_iter().map(|one| (one.word, one.said)).collect(),
             _ => key.fixed(),
         };
         if let Some(now) = now.filter(|now| !words.iter().any(|(word, _)| word == now)) {
@@ -373,10 +424,53 @@ impl SettingsOverlay {
         words
     }
 
+    /// The Tracker menu's rows: the trackers Fleet has, the forge's own first, then this Mac's tracker mods, the
+    /// ones that ship with Armada ahead of his own. A folder of a built-in mod's name stands for it, as Fleet takes
+    /// it. Every row is pickable; a mod's state is a mark on it.
+    pub fn tracker_options(&self, cx: &App) -> Vec<TrackerOption> {
+        let tracker = self.scope.values.as_ref().or(self.scope.every.as_ref()).and_then(|values| values.tracker.as_ref());
+        let mut rows: Vec<TrackerOption> = tracker
+            .map(|tracker| tracker.built_in.iter().map(|one| TrackerOption { word: one.provider.clone(), said: one.name.clone(), forge: one.forge, mark: None }).collect())
+            .unwrap_or_default();
+        let mut mods: Vec<ipc::ModSummary> = self.wire.mods(cx).into_iter().filter(|row| row.kind == Some(ipc::ModKind::Tracker)).collect();
+        mods.sort_by_key(|row| row.origin != ipc::ModOrigin::BuiltIn);
+        let words = |row: &ipc::ModSummary| row.name.strip_prefix(super::mods::BUILT_IN).unwrap_or(&row.name).to_string();
+        for row in &mods {
+            let word = words(row);
+            if rows.iter().any(|one| one.word == word) {
+                continue;
+            }
+            // A built-in mod reads as a name, as Fleet's own trackers do; his own read as their folders.
+            let built_in = row.origin == ipc::ModOrigin::BuiltIn;
+            let said = if built_in { capitalised(&word) } else { word.clone() };
+            // His folder of the name is the one Fleet takes, so its state is the one shown.
+            let taken = mods.iter().find(|one| one.origin == ipc::ModOrigin::Local && words(one) == word).unwrap_or(row);
+            rows.push(TrackerOption { word, said, forge: false, mark: tracker_mark(taken) });
+        }
+        rows
+    }
+
+    /// The review agent the picked project's own block names, as Fleet last listed the project: the layers do not
+    /// resolve it.
+    fn own_harness(&self) -> Option<String> {
+        let (id, _) = self.scope.project.as_ref()?;
+        let one = self.scope.projects.as_ref()?.projects.iter().find(|one| &one.id == id)?;
+        one.values.as_ref()?.review_harness.clone().filter(|word| !word.is_empty())
+    }
+
+    /// A cell's word and its layer: as the layers resolve it, and the review agent off the project's own block.
+    fn resolved_at(&self, values: &ResolvedValues, (key, column): (Key, Column)) -> (Option<String>, ValueLayer) {
+        match (key, column) {
+            (Key::ReviewHarness, Column::Own) => self.own_harness().map_or((None, ValueLayer::Default), |word| (Some(word), ValueLayer::Project)),
+            _ => resolved(values, key),
+        }
+    }
+
     /// How a word reads in a cell.
     fn said(&self, key: Key, word: Option<&str>, cx: &App) -> String {
         match (key, word) {
-            (Key::Tracker, None) => "The forge's own".into(),
+            (Key::Tracker, None) => self.tracker_options(cx).into_iter().find(|one| one.forge).map_or_else(|| "The forge's own".into(), |one| one.said),
+            (Key::ReviewHarness, None) => "This Mac's".into(),
             (_, None) => String::new(),
             (_, Some(word)) => self.options(key, Some(word), cx).into_iter().find(|(one, _)| one == word).map_or_else(|| word.to_string(), |(_, said)| said),
         }
@@ -407,10 +501,10 @@ impl SettingsOverlay {
                 stops.push(self.scope.learned.clone());
                 chip = false;
             }
-            if cell.0 == Key::ReviewOnNewPr {
-                stops.extend(self.review_stops());
-            } else if cell.0 == Key::RunReviewTools {
+            if cell.0 == Key::RunReviewTools {
                 stops.extend(self.review_rule_stops(cx));
+            } else if cell.0 == Key::RunJudges {
+                stops.extend(self.judge_rule_stops(cx));
             } else {
                 stops.extend(self.scope.cells.get(&cell).cloned());
             }
@@ -467,7 +561,7 @@ impl SettingsOverlay {
 
     /// Open a cell's choices under it; picking one sets it in that column.
     pub fn open_cell(&mut self, cell: (Key, Column), from_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.live || self.scope.saving.is_some() || matches!(cell.0, Key::Shared | Key::ReviewOnNewPr | Key::RunReviewTools) {
+        if !self.live || self.scope.saving.is_some() || matches!(cell.0, Key::Shared | Key::RunReviewTools | Key::RunJudges) {
             return;
         }
         if cell.1 == Column::Every && self.scope.project.is_some() && locked(self.scope.values.as_ref(), cell.0).is_some() {
@@ -478,13 +572,46 @@ impl SettingsOverlay {
             Column::Own => self.scope.values.as_ref(),
         };
         let Some(values) = values else { return };
-        let (now, from) = resolved(values, cell.0);
+        let (now, from) = self.resolved_at(values, cell);
         let own = cell.1 == Column::Every || from == ValueLayer::Project;
         let ticked = now.filter(|_| own);
-        let options = self.options(cell.0, ticked.as_deref(), cx).into_iter().map(|(word, said)| (SharedString::from(said), ticked.as_deref() == Some(word.as_str()))).collect();
         let name = self.cell_name(cell);
         let at = bounds_of(window, cx, Role::ComboBox, &name).or_else(|| bounds_of(window, cx, Role::RadioGroup, &name)).map(|bounds| bounds.bottom_left()).unwrap_or_default();
+        if cell.0 == Key::Tracker {
+            let (entries, tips) = self.tracker_rows(ticked.as_deref(), cx);
+            self.open_menu(Picking::Cell(cell.0, cell.1), name.into(), entries, tips, at, from_keys, window, cx);
+            return;
+        }
+        let options = self.options(cell.0, ticked.as_deref(), cx).into_iter().map(|(word, said)| (SharedString::from(said), ticked.as_deref() == Some(word.as_str()))).collect();
         self.open_choice(Picking::Cell(cell.0, cell.1), name.into(), options, at, from_keys, window, cx);
+    }
+
+    /// The Tracker menu, in `options`' order: the forge's own ticked where the project names no tracker, and a
+    /// tracker mod's state under its name, with its glyph and a tooltip.
+    fn tracker_rows(&self, ticked: Option<&str>, cx: &App) -> (Vec<crate::dropdown::Entry>, Vec<(&'static str, SharedString)>) {
+        let known = self.tracker_options(cx);
+        let mut tips = Vec::new();
+        let entries = self
+            .options(Key::Tracker, ticked, cx)
+            .into_iter()
+            .take(super::overlay::AT.len())
+            .enumerate()
+            .map(|(n, (word, said))| {
+                let id = super::overlay::AT[n];
+                let one = known.iter().find(|one| one.word == word);
+                let on = match ticked {
+                    Some(ticked) => ticked == word,
+                    None => one.is_some_and(|one| one.forge),
+                };
+                let mut row = crate::dropdown::Row::new(id, said).ticked(on);
+                if let Some(mark) = one.and_then(|one| one.mark.as_ref()) {
+                    row = row.mark(mark.icon, mark.tone).under(mark.said);
+                    tips.push((id, SharedString::from(mark.why.clone())));
+                }
+                crate::dropdown::Entry::Row(row)
+            })
+            .collect();
+        (entries, tips)
     }
 
     /// The `n`th option picked for a cell.
@@ -493,14 +620,22 @@ impl SettingsOverlay {
             Column::Every => self.scope.every.as_ref(),
             Column::Own => self.scope.values.as_ref(),
         };
-        let now = values.and_then(|values| resolved(values, key).0);
+        let now = values.and_then(|values| self.resolved_at(values, (key, column)).0);
         let Some((word, _)) = self.options(key, now.as_deref(), cx).into_iter().nth(n) else { return };
+        // The forge's own is the tracker a project that names none has, so picking it drops the block.
+        if key == Key::Tracker && self.tracker_options(cx).iter().any(|one| one.forge && one.word == word) {
+            if now.is_some() {
+                self.write_cell((key, column), None, window, cx);
+            }
+            return;
+        }
         self.write_cell((key, column), Some(word), window, cx);
     }
 
     /// Clear a value the project sets, so it follows every project again.
     pub fn clear_cell(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
-        if self.scope.values.as_ref().is_some_and(|values| set_here(values, key)) {
+        let set = if key == Key::ReviewHarness { self.own_harness().is_some() } else { self.scope.values.as_ref().is_some_and(|values| set_here(values, key)) };
+        if set {
             self.write_cell((key, Column::Own), None, window, cx);
         }
     }
@@ -672,6 +807,11 @@ pub fn grid(this: &SettingsOverlay, title: &str, keys: &[Key], look: &Look, wind
             let line = div().id("values-row-RunReviewTools").relative().when(n > 0, |line| line.border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE))).child(block);
             return labelled(line, Role::Row, key.title()).into_any_element();
         }
+        if key == Key::RunJudges {
+            let block = super::judge_rule::block(this, look, window, cx);
+            let line = div().id("values-row-RunJudges").relative().when(n > 0, |line| line.border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE))).child(block);
+            return labelled(line, Role::Row, key.title()).into_any_element();
+        }
         let mut cells = div().flex().flex_wrap().items_start().gap_x(look.length(token::SPACE_6)).gap_y(look.length(token::SPACE_3));
         if key.every() {
             let caption = project.as_ref().map(|_| ("Every project".to_string(), false));
@@ -680,12 +820,16 @@ pub fn grid(this: &SettingsOverlay, title: &str, keys: &[Key], look: &Look, wind
         if let Some((_, name)) = &project {
             cells = cells.child(captioned(look, Some((name.clone(), true)), cell(this, (key, Column::Own), look, window, cx)));
         }
+        let mut said = vec![says(look, key.description()).into_any_element()];
+        if key == Key::Tracker {
+            said.extend(tracker_refused(this, look));
+        }
         let row = Row {
             id: SharedString::from(format!("values-row-{key:?}")),
             title: key.title().into(),
             tip: None,
             chips: learned(this, key, look, window, cx).into_iter().collect(),
-            says: vec![says(look, key.description()).into_any_element()],
+            says: said,
             changed: false,
             glyph: None,
             control: cells.into_any_element(),
@@ -700,6 +844,14 @@ pub fn grid(this: &SettingsOverlay, title: &str, keys: &[Key], look: &Look, wind
         return table.into_any_element();
     }
     div().flex().flex_col().gap(look.length(token::SPACE_2)).child(table).children(refused).children(shared_refused).into_any_element()
+}
+
+/// Fleet's refusal of the project's tracker as it stands, such as the keys a Jira block lacks, in one line under the
+/// row. Nothing where it can answer.
+fn tracker_refused(this: &SettingsOverlay, look: &Look) -> Option<AnyElement> {
+    let refused = this.scope.values.as_ref()?.tracker.as_ref()?.refused.as_deref()?;
+    let said = capitalised(refused);
+    Some(labelled(super::view::refusal(look, said.clone()).id("value-tracker-refused"), Role::Alert, said).into_any_element())
 }
 
 /// "Learned" beside how work lands, while the project's word is the one Fleet learned from his first answer. A press
@@ -795,9 +947,6 @@ fn cell(this: &SettingsOverlay, (key, column): (Key, Column), look: &Look, windo
     // A key the project sets: every project's cell says what it overrides.
     let picked = this.scope.project.is_some();
     let overridden = (column == Column::Every && picked).then(|| this.scope.values.as_ref().and_then(|own| inherited(own, key))).flatten();
-    if key == Key::ReviewOnNewPr {
-        return super::review_offer::cell(this, look, window, cx);
-    }
     if key == Key::Shared {
         return shared(this, look, window, cx).unwrap_or_else(|| bone(look, look.length(token::SPACE_12), look.length(token::H_BADGE)).into_any_element());
     }
@@ -814,7 +963,7 @@ fn cell(this: &SettingsOverlay, (key, column): (Key, Column), look: &Look, windo
     let (word, from) = match overridden {
         Some((None, ValueLayer::Default)) => (resolved(values, key).0, ValueLayer::Default),
         Some((word, from)) => (word, from),
-        None => resolved(values, key),
+        None => this.resolved_at(values, (key, column)),
     };
     let set = column == Column::Own && from == ValueLayer::Project;
     // A project cell that follows every project says so; the tracker, which no layer but a project's names, says
@@ -847,8 +996,8 @@ fn cell(this: &SettingsOverlay, (key, column): (Key, Column), look: &Look, windo
         labelled(clear, Role::Button, format!("Clear {} for {project}", key.title()))
     });
     let options = this.options(key, word.as_deref(), cx);
-    // What this Mac has, such as models, themes and layouts, grows, so it is a dropdown however few there are.
-    let open_ended = matches!(key, Key::ReviewModel | Key::Theme | Key::Layout);
+    // What this Mac has, such as models, themes, layouts and trackers, grows, so it is a dropdown however few there are.
+    let open_ended = matches!(key, Key::ReviewModel | Key::ReviewHarness | Key::Theme | Key::Layout | Key::Tracker);
     if !open_ended && !options.is_empty() && options.len() <= SEGMENTS_MAX {
         // Up to three words are segments: the word in force raised, in the accent where it is set at this layer.
         let strong = !same && !defaulted && lock.is_none();
@@ -959,9 +1108,11 @@ mod tests {
     #[test]
     fn every_value_a_project_sets_is_on_one_page_under_the_project() {
         // Every key `ValuesSet` has, named so a key added to it fails here until a page holds it. `workflows_off` is
-        // switched a row at a time on the Workflows page, through `set_project_workflow`, and is on no values page. `review_on_new_pr` is on the Pull requests page, a project's alone.
-        let ValuesSet { pr_mode: _, auto_merge: _, review_model: _, look: _, tracker: _, reviews: _, agent_starts: _, delivery: _, workflows_off: _, review_on_new_pr: _ } = ValuesSet::default();
+        // switched a row at a time on the Workflows page, through `set_project_workflow`, and is on no values page. `review_on_new_pr` is on no page: a save of the project's review rule moves its tools onto `others` and clears it. `jobs_at_once` is a number, which no page here edits yet: a project's file or Kit's `values.yml` sets it, and a save carries it through unchanged. `preview` and `versions` are the same: stored and sent, and no page here edits them yet. `review_harness` is the Review agent row's, read off the project's own block since the layers do not resolve it.
+        let ValuesSet { pr_mode: _, auto_merge: _, review_model: _, look: _, tracker: _, reviews: _, agent_starts: _, jobs_at_once: _, preview: _, versions: _, delivery: _, workflows_off: _, review_on_new_pr: _, review_harness: _ } = ValuesSet::default();
         let keys: Vec<Key> = [Body::Values(Page::PullRequests), Body::Values(Page::StartingJobs), Body::Values(Page::Look), Body::Shared].into_iter().flat_map(|body| keys_of(body).iter().copied()).collect();
+        // The review kinds are held and not shown.
+        let keys: Vec<Key> = keys.into_iter().chain([Key::Plans, Key::PullRequests, Key::Walks]).collect();
         let mut sorted = keys.clone();
         sorted.sort();
         sorted.dedup();
@@ -1258,48 +1409,6 @@ mod tests {
         cx.update(|window, cx| overlay.update(cx, |this, cx| this.edit(None, window, cx)));
         cx.run_until_parked();
         cx.update(|_, cx| assert!(!overlay.read(cx).learned_here(), "every project has none"));
-    }
-
-    fn offered(overlay: &gpui::Entity<SettingsOverlay>, cx: &VisualTestContext) -> Vec<String> {
-        let id = overlay.read_with(cx, |this, _| this.scope.project.as_ref().map(|(id, _)| id.clone()).unwrap_or_default());
-        overlay.read_with(cx, |this, _| match &this.wire {
-            Wire::Mock(mock) => mock.projects.projects.iter().find(|one| one.id == id).and_then(|one| one.values.as_ref()).map(|values| values.review_on_new_pr.clone()).unwrap_or_default(),
-            Wire::Live(_) => Vec::new(),
-        })
-    }
-
-    #[gpui::test]
-    fn switching_two_review_tools_on_saves_both_in_the_lists_order_and_switching_both_off_saves_none(cx: &mut TestAppContext) {
-        let (overlay, cx, armada) = shut(cx);
-        let at = SettingsAt { project: Some(armada.clone()), key: Key::ReviewOnNewPr };
-        cx.update(|window, cx| overlay.update(cx, |this, cx| this.go_to(at, window, cx)));
-        cx.run_until_parked();
-        assert_eq!(overlay.read_with(cx, |this, _| this.picked), "values:pull-requests", "the Pull requests page holds it");
-        assert_eq!(overlay.read_with(cx, |this, _| this.review_stops().len()), 3, "a switch for each tool the repository defines");
-        let toggle = |tool: &str, cx: &mut VisualTestContext| {
-            cx.update(|window, cx| overlay.update(cx, |this, cx| this.toggle_review_tool(tool, window, cx)));
-            cx.run_until_parked();
-        };
-        // Switched risks first, then bugs: the list's order is kept, not the order he pressed.
-        toggle("risks", cx);
-        assert_eq!(offered(&overlay, cx), ["risks"]);
-        toggle("bugs", cx);
-        assert_eq!(offered(&overlay, cx), ["bugs", "risks"]);
-        toggle("bugs", cx);
-        toggle("risks", cx);
-        assert!(offered(&overlay, cx).is_empty(), "none on is off");
-        assert_eq!(overlay.read_with(cx, |this, _| this.scope.refused.clone()), None);
-    }
-
-    #[test]
-    fn a_tool_a_repository_does_not_define_stays_on_while_the_others_are_switched() {
-        let tool = |id: &str| crate::reviews::model::ReviewTool { id: id.into(), name: id.into(), said: id.into(), first: false };
-        let list = [tool("a"), tool("b")];
-        let offered = vec!["gone".to_string(), "b".to_string()];
-        assert_eq!(super::super::review_offer::toggled(&offered, "a", &list), ["a", "b", "gone"]);
-        assert_eq!(super::super::review_offer::toggled(&offered, "gone", &list), ["b"], "and goes where it is switched off");
-        assert_eq!(super::super::review_offer::ids_of(&super::super::review_offer::word_of(&["a".into(), "b".into()])), ["a", "b"]);
-        assert!(with(None, Key::ReviewOnNewPr, None).review_on_new_pr.is_empty());
     }
 
     #[gpui::test]

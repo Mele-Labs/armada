@@ -6,8 +6,9 @@
 //! [`crate::Catalogue`]'s for workflows, and so is the other half of it: **a file that does not fit
 //! is left out and named, wherever it came from**, and the others stand.
 //!
-//! A definition is one file, `<id>.md`: front matter naming `kind` (`tool` or `explanation`) and
-//! `name`, then the prompt. **The id is the name lower cased with its words joined by a dash**, so
+//! A definition is one file, `<id>.md`: front matter naming `kind` (`tool` or `explanation`),
+//! `name` and, optionally, the `model` it runs on, the `effort` it thinks at and the `harness` it runs
+//! under, then the prompt. **The id is the name lower cased with its words joined by a dash**, so
 //! two places define the same thing by naming it the same. What shape an answer takes is not a
 //! definition's to say: it is Fleet's, by kind and id.
 //!
@@ -41,7 +42,10 @@ const CARRIED: [(&str, &str); 10] = [
     ("what-changed.md", include_str!("../review-tools/what-changed.md")),
 ];
 
-const KEYS: &[&str] = &["kind", "name"];
+const KEYS: &[&str] = &["kind", "name", "model", "effort", "harness"];
+/// The efforts a file may name. Absent is the review model's own.
+const EFFORTS: &[(&str, &str)] = &[("low", "low"), ("medium", "medium"), ("high", "high"), ("xhigh", "xhigh"), ("max", "max")];
+const EFFORT_WORDS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 const KINDS: &[(&str, ToolKind)] = &[("tool", ToolKind::Tool), ("explanation", ToolKind::Explanation)];
 const KIND_WORDS: &[&str] = &["tool", "explanation"];
 
@@ -138,6 +142,12 @@ pub struct Def {
     pub kind: ToolKind,
     pub name: String,
     pub prompt: String,
+    /// The model its front matter names. Absent runs it on the project's review model.
+    pub model: Option<String>,
+    /// The effort its front matter names: one of `low`, `medium`, `high`, `xhigh`, `max`. Absent is the model's own.
+    pub effort: Option<String>,
+    /// The harness its front matter names, in the harness's own name. Absent is the one Fleet runs.
+    pub harness: Option<String>,
     pub source: ToolSource,
     /// The place a definition of the same id was replaced from, where this one replaced one.
     pub replaces: Option<ToolSource>,
@@ -187,25 +197,57 @@ pub fn id_of(name: &str) -> String {
     id
 }
 
-/// The text of a definition's file: what a save writes.
-pub fn file_of(kind: ToolKind, name: &str, prompt: &str) -> String {
-    let quoted = serde_yaml_ng::to_string(name).unwrap_or_else(|_| format!("\"{name}\""));
+/// What a definition runs as, each absent for the review model's own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Tuning<'a> {
+    pub model: Option<&'a str>,
+    pub effort: Option<&'a str>,
+    pub harness: Option<&'a str>,
+}
+
+/// The text of a definition's file: what a save writes. A blank `model`, `effort` or `harness` writes none.
+pub fn file_of(kind: ToolKind, name: &str, tuning: Tuning<'_>, prompt: &str) -> String {
+    let quote = |text: &str| {
+        serde_yaml_ng::to_string(text)
+            .map(|quoted| quoted.trim_end().to_string())
+            .unwrap_or_else(|_| format!("\"{text}\""))
+    };
+    let line = |key: &str, value: Option<&str>| {
+        value
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(|value| format!("{key}: {}\n", quote(value)))
+            .unwrap_or_default()
+    };
+    let tuned = [("model", tuning.model), ("effort", tuning.effort), ("harness", tuning.harness)]
+        .into_iter()
+        .map(|(key, value)| line(key, value))
+        .collect::<String>();
     format!(
-        "---\nkind: {}\nname: {}\n---\n{}\n",
+        "---\nkind: {}\nname: {}\n{tuned}---\n{}\n",
         kind.as_wire(),
-        quoted.trim_end(),
+        quote(name),
         prompt.trim()
     )
 }
 
 /// The reasons a definition would not be kept, before anything is written: the checks a file is
 /// held to. `Ok` is the id the file would be found by.
-pub fn fit(kind: ToolKind, name: &str, prompt: &str) -> Result<String, String> {
+pub fn fit(kind: ToolKind, name: &str, tuning: Tuning<'_>, prompt: &str) -> Result<String, String> {
     let path = Path::new("review-tool.md");
-    parse(path, &file_of(kind, name, prompt)).map(|(_, _, id, _)| id)
+    parse(path, &file_of(kind, name, tuning, prompt)).map(|(_, _, id, _, _)| id)
 }
 
-type Parsed = (ToolKind, String, String, String);
+/// A definition's model, effort and harness, as its file names them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Tuned {
+    model: Option<String>,
+    effort: Option<String>,
+    harness: Option<String>,
+}
+
+/// Kind, name, id, prompt, and what it runs as.
+type Parsed = (ToolKind, String, String, String, Tuned);
 
 /// Split a file into its front matter and what follows. Shared with `judge_types`, whose files open the
 /// same way.
@@ -265,7 +307,7 @@ fn parse(path: &Path, text: &str) -> Result<Parsed, String> {
     })?;
     let mut out: Vec<Refusal> = Vec::new();
     let mut table = Table::open("", &root, &mut out);
-    let (kind, name) = match table.as_mut() {
+    let (kind, name, model, effort, harness) = match table.as_mut() {
         Some(table) => (
             table
                 .required("kind", &mut out)
@@ -273,8 +315,18 @@ fn parse(path: &Path, text: &str) -> Result<Parsed, String> {
             table
                 .required("name", &mut out)
                 .and_then(|v| yaml::text("name", v, &mut out)),
+            table
+                .optional("model")
+                .and_then(|v| yaml::text("model", v, &mut out)),
+            table
+                .optional("effort")
+                .and_then(|v| yaml::word("effort", v, EFFORTS, EFFORT_WORDS, EFFORT_WORDS, &mut out)),
+            table
+                .optional("harness")
+                .and_then(|v| yaml::text("harness", v, &mut out))
+                .and_then(|harness| one_word(&harness, &mut out)),
         ),
-        None => (None, None),
+        None => (None, None, None, None, None),
     };
     if let Some(table) = table {
         table.close(KEYS, &mut out);
@@ -290,7 +342,28 @@ fn parse(path: &Path, text: &str) -> Result<Parsed, String> {
         return Err("it names no kind or no name".to_string());
     };
     let (name, id, prompt) = named_and_worded(&name, prompt)?;
-    Ok((kind, name, id, prompt))
+    let tuned = Tuned {
+        model: model.map(|model| model.trim().to_string()),
+        effort: effort.map(str::to_string),
+        harness,
+    };
+    Ok((kind, name, id, prompt, tuned))
+}
+
+/// A harness is named by one word, as the harness names itself.
+fn one_word(harness: &str, out: &mut Vec<Refusal>) -> Option<String> {
+    let harness = harness.trim();
+    if harness.chars().all(|letter| letter.is_ascii_alphanumeric() || letter == '-' || letter == '_') {
+        return Some(harness.to_string());
+    }
+    out.push(Refusal::new(
+        "harness",
+        crate::error::Fault::WrongType {
+            wanted: "one word, the harness's own name",
+            found: "words",
+        },
+    ));
+    None
 }
 
 /// Merge the definitions in hand. **The order they arrive in decides nothing** and the source decides
@@ -338,12 +411,15 @@ pub fn resolve(written: impl IntoIterator<Item = Written>) -> Resolved {
                 }
                 continue;
             }
-            let ((kind, name, id, prompt), _) = files.remove(0);
+            let ((kind, name, id, prompt, tuned), _) = files.remove(0);
             let def = Def {
                 id: id.clone(),
                 kind,
                 name,
                 prompt,
+                model: tuned.model,
+                effort: tuned.effort,
+                harness: tuned.harness,
                 source: place,
                 replaces: None,
                 hides: None,
@@ -351,7 +427,8 @@ pub fn resolve(written: impl IntoIterator<Item = Written>) -> Resolved {
             match defs.iter().position(|held| held.id == id) {
                 Some(at) => {
                     let replaced = &defs[at];
-                    let differs = (replaced.kind, &replaced.name, &replaced.prompt) != (def.kind, &def.name, &def.prompt);
+                    let differs = (replaced.kind, &replaced.name, &replaced.prompt, &replaced.model, &replaced.effort, &replaced.harness)
+                        != (def.kind, &def.name, &def.prompt, &def.model, &def.effort, &def.harness);
                     let hides = (place == ToolSource::Kit && replaced.source == ToolSource::Repository && differs)
                         .then_some(ToolSource::Repository);
                     defs[at] = Def {

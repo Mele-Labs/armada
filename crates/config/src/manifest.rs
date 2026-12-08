@@ -12,7 +12,7 @@
 //! `merge_by`, [`merge_by`]; `pr_mode`, [`pr_mode`]; and
 //! `freeze`, [`freeze`]; `standing_rules`, [`standing`]; `ci_gate`, [`ci_gate`];
 //! `tracker`, [`tracker`]; `test_map`, [`test_map`]; `connectors`,
-//! [`connectors`]; `when_base_moves`, [`when_base_moves`]; `walks`, [`walks`]. Every other section
+//! [`connectors`]; `when_base_moves`, [`when_base_moves`]; `check_bay`, [`check_bay`]; `walks`, [`walks`]. Every other section
 //! the concept page describes is refused: permissions, secrets, skills, budget.
 //!
 //! **A key nothing reads is worse than a key that is not there.** A `budget:
@@ -30,6 +30,7 @@
 //! this file produces live in [`declared`], and a server in [`serving`].
 
 mod auto_release;
+mod check_bay;
 mod ci_gate;
 mod connectors;
 mod declared;
@@ -84,49 +85,6 @@ use crate::error::{Fault, LoadError, Refusal};
 use crate::live::{Cell, InForce, Reloads};
 use crate::yaml::{self, Table};
 
-/// The keys M1 reads at the top level of an `armada.yml`.
-const TOP_LEVEL: &[&str] = &[
-    "version",
-    "id",
-    "base",
-    "checks",
-    "commands",
-    "ports",
-    // The ways the app is started together: [`runs`].
-    "runs",
-    "evidence",
-    // The server a person walks a Job's work on: [`Manifest::walk`].
-    "walk",
-    "setup",
-    "drone",
-    "after_merge",
-    // Undotted and top level, because that is what the gate names. [`policies`]
-    // carries the reasoning and the values.
-    "auto_merge",
-    "review_gate",
-    // How work lands, beside whether it may: [`merge_by`].
-    "merge_by",
-    // How a pull request is offered: [`pr_mode`].
-    "pr_mode",
-    "freeze",
-    // The central store's switch: [`pull_request_owners`].
-    "policy",
-    "standing_rules",
-    // Which other paths gate a workspace: [`workspace`].
-    "depends_on",
-    // The check a pull request's `ci` reads: [`ci_gate`].
-    "ci_gate",
-    // Which tracker holds the issues: [`tracker`].
-    "tracker",
-    // Whether the test map is shared: [`test_map`].
-    "test_map",
-    // Whether hosted Jobs reach the person's account connectors: [`connectors`].
-    "connectors",
-    // What runs in the checkout once the base moves there: [`when_base_moves`].
-    "when_base_moves",
-    // How the app is built and pictured as a native walk: [`walks`].
-    "walks",
-];
 /// The keys M1 reads inside `checks.<name>`. **`expect_exit_code` is spelled
 /// here as a workflow step spells it**, for the reason `drone:` below gives
 /// about its own two: one value written under two names is a vocabulary split,
@@ -242,8 +200,12 @@ pub struct Manifest {
     connectors: bool,
     /// See [`when_base_moves`]. Not live, for `commands`' reason.
     when_base_moves: Vec<Preparation>,
+    /// See [`check_bay`]. Not live, for `commands`' reason.
+    check_bay: Vec<Preparation>,
     /// See [`walks`]. Not live, for `connectors`' reason.
     walks: Option<Walks>,
+    /// Top-level keys this build does not read, kept so the caller can warn.
+    unknown_keys: Vec<String>,
     /// What Kit's copy of this file did to it, where one was read. See [`kit`].
     kit: Option<FromKit>,
     /// The two `lifetime = "Live"` keys, behind a cell every clone shares.
@@ -280,6 +242,13 @@ impl Manifest {
     /// existing. `path` is carried into the refusal either way.
     pub fn parse(path: &Path, text: &str) -> Result<Manifest, LoadError> {
         Manifest::parse_placed(path, text, &Placed::at_the_root())
+    }
+
+    /// Top-level keys the file wrote that this build does not read. They are
+    /// ignored, not refused, so an installed build older than `main` still
+    /// loads a manifest that gained a section.
+    pub fn unknown_keys(&self) -> &[String] {
+        &self.unknown_keys
     }
 
     /// The file this was read from.
@@ -697,6 +666,14 @@ fn read(path: &Path, root: &Value, placed: &Placed, out: &mut Vec<Refusal>) -> O
         placed.is_a_workspace(),
         out,
     );
+    let check_bay = check_bay::read(
+        &mut top,
+        &declares,
+        &commands,
+        &serves,
+        placed.is_a_workspace(),
+        out,
+    );
     let walks = walks::read(&mut top, placed.is_a_workspace(), out);
     // After `checks` for `setup.requires`' reason, one registry along: every
     // entry resolves against it, and a file's order is never something an
@@ -705,7 +682,9 @@ fn read(path: &Path, root: &Value, placed: &Placed, out: &mut Vec<Refusal>) -> O
         Some(value) => after_merge(value, &checks, &commands, placed.dir, out),
         None => Vec::new(),
     };
-    top.close(TOP_LEVEL, out);
+    // Not refused: a newer file may name a section this build predates. The
+    // caller is told through [`Manifest::unknown_keys`] instead.
+    let unknown_keys = top.leftover();
 
     // Sibling maps sharing no keys. Reported against `commands`, because the
     // Checks registry is the one that gates and is the one to keep.
@@ -746,7 +725,9 @@ fn read(path: &Path, root: &Value, placed: &Placed, out: &mut Vec<Refusal>) -> O
         test_map_shared,
         connectors,
         when_base_moves,
+        check_bay,
         walks,
+        unknown_keys,
         kit: None,
         live: Cell::holding(InForce {
             dials: drone.dials,

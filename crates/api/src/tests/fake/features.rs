@@ -45,6 +45,27 @@ fn test_case(number: u32, words: ipc::TestCaseWords) -> ipc::TestCase {
     ipc::TestCase { id: format!("case-{number}"), number, feature: Some(String::from("voting-on-takes")), sub_project: None, latest, runnable: None }
 }
 
+/// A round of voting-on-takes toward 0.9 on staging, with no case run.
+fn uat_round(id: &str) -> ipc::UatRound {
+    ipc::UatRound {
+        id: id.to_string(),
+        project: String::from("p1"),
+        feature: Some(String::from("voting-on-takes")),
+        sub_project: None,
+        release: String::from("0.9"),
+        expected_version: String::from("0.9.0"),
+        repository: String::from("/repo"),
+        environment: String::from("staging"),
+        started_at: ipc::Instant::carried("2026-11-30T09:00:00.000Z"),
+        started_by: None,
+        cases: Vec::new(),
+        sessions: Vec::new(),
+        changes: Vec::new(),
+        set_up: None,
+        signed_off_at: None,
+    }
+}
+
 impl Features for FakeDaemon {
     async fn list_features(&self, _caller: Option<crate::Caller>, project: Option<String>) -> Result<FeatureLibrary, Refusal> {
         Ok(FeatureLibrary {
@@ -155,6 +176,52 @@ impl Features for FakeDaemon {
         Ok(ipc::TestCase { id: confirm.case, runnable: Some(confirm.version), ..test_case(1, words()) })
     }
 
+    async fn start_uat_round(&self, _caller: Option<crate::Caller>, start: ipc::StartUatRound) -> Result<ipc::UatRound, Refusal> {
+        Ok(ipc::UatRound { feature: start.feature, sub_project: start.sub_project, release: start.release, expected_version: start.expected_version, environment: start.environment, ..uat_round("round-1") })
+    }
+
+    async fn get_uat_round(&self, _caller: Option<crate::Caller>, round: String) -> Result<ipc::UatRound, Refusal> {
+        Ok(uat_round(&round))
+    }
+
+    async fn list_uat_rounds(&self, _caller: Option<crate::Caller>, _list: ipc::ListUatRounds) -> Result<ipc::UatRounds, Refusal> {
+        Ok(ipc::UatRounds { rounds: vec![uat_round("round-1")] })
+    }
+
+    async fn trim_round_case(&self, _caller: Option<crate::Caller>, trim: ipc::TrimRoundCase) -> Result<ipc::UatRound, Refusal> {
+        Ok(uat_round(&trim.round))
+    }
+
+    async fn start_uat_session(self: std::sync::Arc<Self>, _caller: Option<crate::Caller>, start: ipc::StartUatSession) -> Result<ipc::UatSessionStarted, Refusal> {
+        let session = ipc::RoundSession { session: ipc::SessionId::carried("uat-1"), kind: ipc::SessionKind::Full, cases: Vec::new(), started_at: ipc::Instant::carried("2026-11-30T09:00:00.000Z") };
+        Ok(ipc::UatSessionStarted { round: start.round, session })
+    }
+
+    async fn record_case_result(&self, _caller: Option<crate::Caller>, record: ipc::RecordCaseResult) -> Result<ipc::UatRound, Refusal> {
+        Ok(uat_round(&record.round))
+    }
+
+    async fn waive_round_case(&self, _caller: Option<crate::Caller>, waive: ipc::WaiveRoundCase) -> Result<ipc::UatRound, Refusal> {
+        Ok(uat_round(&waive.round))
+    }
+
+    async fn sign_off_uat_round(&self, _caller: Option<crate::Caller>, sign: ipc::SignOffUatRound) -> Result<ipc::UatRound, Refusal> {
+        Ok(ipc::UatRound { signed_off_at: Some(ipc::Instant::carried("2026-11-30T09:00:00.000Z")), ..uat_round(&sign.round) })
+    }
+
+    async fn set_up_uat_round(&self, _caller: Option<crate::Caller>, set: ipc::SetUpUatRound) -> Result<ipc::UatSetUp, Refusal> {
+        let _ = set;
+        Ok(ipc::UatSetUp { at: ipc::Instant::carried("2026-11-30T09:00:00.000Z"), session: None, checks: Vec::new() })
+    }
+
+    async fn run_allowed_command(&self, _caller: Option<crate::Caller>, run: ipc::RunAllowedCommand) -> Result<ipc::UatAsked, Refusal> {
+        Ok(ipc::UatAsked { round: String::from("round-1"), item: String::from("uat_command:1"), said: format!("asked to run {}", run.name) })
+    }
+
+    async fn record_environment_change(&self, _caller: Option<crate::Caller>, record: ipc::RecordEnvironmentChange) -> Result<ipc::UatRound, Refusal> {
+        Ok(uat_round(&record.round))
+    }
+
     async fn upsert_features(&self, _caller: Option<crate::Caller>, upsert: UpsertFeatures) -> Result<FeaturesUpserted, Refusal> {
         Ok(FeaturesUpserted { created: upsert.features.iter().map(|one| one.slug.clone()).collect(), updated: Vec::new(), areas: upsert.areas.len() as u32 })
     }
@@ -202,6 +269,7 @@ impl Features for FakeDaemon {
             orchestrator: None,
             started_at: ipc::Instant::carried("2026-11-26T12:00:00Z"),
             ended_at: None,
+            release: None,
         })
     }
 
@@ -220,11 +288,16 @@ impl Features for FakeDaemon {
             orchestrator: Some(turn.session_id),
             started_at: ipc::Instant::carried("2026-11-26T12:00:00Z"),
             ended_at: None,
+            release: None,
         })
     }
 
     async fn ungroup_sub_project(&self, _ungroup: ipc::UngroupSubProject) -> Result<(), Refusal> {
         Ok(())
+    }
+
+    async fn set_sub_project_release(self: std::sync::Arc<Self>, _id: String, _set: ipc::SetSubProjectRelease) -> Result<ipc::SubProjects, Refusal> {
+        Ok(ipc::SubProjects { sub_projects: Vec::new() })
     }
 
     async fn stop_librarian(&self, _caller: Option<crate::Caller>, stop: ipc::StopLibrarian) -> Result<ipc::LibrarianStopping, Refusal> {

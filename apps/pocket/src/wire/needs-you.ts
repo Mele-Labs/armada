@@ -2,7 +2,13 @@
 
 import type { BuildSource } from "./building";
 import type { Instant } from "./ids";
-import type { WaitingOption, WaitingSource } from "./sessions";
+import type { SessionId, WaitingOption, WaitingSource } from "./sessions";
+
+/** A Job below the one whose queue an ask stands in: answering the ask goes to this Job, by its own path. */
+export type StartedFrom = {
+  session_id: SessionId;
+  title: string;
+};
 
 /** One item of `waiting_for`, as the band draws it. */
 export type NeedsYouRow = {
@@ -20,6 +26,11 @@ export type NeedsYouRow = {
    * none, which means this Mac. A Bridge on another Mac offers no Run for it.
    */
   on?: string;
+  /**
+   * The Job below that asks it, where the row is one of its asks in its starter's band: `id`, the act and the
+   * dismissal are that Job's. Absent for the Job's own. Since 1 Dec 2026.
+   */
+  from?: StartedFrom;
 };
 
 /** A mark and the words a tooltip names it by. */
@@ -48,8 +59,6 @@ export type NeedsYouGlyphKind =
   | "waiting"
   /** A Job this one's agent started, held on its start card. */
   | "linked_job"
-  /** What the Operator would do. */
-  | "operator"
   /** Something he does, then says is done. */
   | "todo"
   | "plan"
@@ -116,6 +125,12 @@ export type NeedsYouAct =
   | {
       kind: "open_job";
       id: string;
+    }
+  /** Open the page of the component of this name in the Design place of the project whose id this is. */
+  | {
+      kind: "open_component";
+      project: string;
+      name: string;
     }
   /** Go to the Job's message box. */
   | {

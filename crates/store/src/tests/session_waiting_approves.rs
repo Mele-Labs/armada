@@ -16,6 +16,9 @@ fn item(id: &str, approves: bool) -> KeptWaiting {
         approves,
         artifact: String::new(),
         act_on: String::new(),
+        read: String::new(),
+        about_jobs: Vec::new(),
+        area: String::new(),
     }
 }
 
@@ -42,6 +45,9 @@ fn an_item_asking_for_his_approval_keeps_the_mark_open_closed_and_reopened() {
         approves: true,
         artifact: String::new(),
         act_on: String::new(),
+        read: String::new(),
+        about_jobs: Vec::new(),
+        area: String::new(),
     };
     store.keep_closed_waiting("s1", &closed).unwrap();
     drop(store);
@@ -58,7 +64,7 @@ fn his_approve_is_kept_with_the_dismissal_and_survives_a_reopen_of_the_file() {
     let dir = TempDir::new();
     let mut store = open(&dir);
     store.replace_waiting_for("s1", &[item("design", true)]).unwrap();
-    let approval = KeptApproval { item_id: "design".into(), text: "Approve design".into(), at: "2026-11-10T10:00:00.000Z".into() };
+    let approval = KeptApproval { item_id: "design".into(), text: "Approve design".into(), at: "2026-11-10T10:00:00.000Z".into(), raised_at: Some("2026-11-10T09:00:00.000Z".into()) };
     store.approve_waiting("s1", &approval).unwrap();
     store.approve_waiting("s1", &approval).unwrap();
     drop(store);

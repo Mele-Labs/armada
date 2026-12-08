@@ -121,10 +121,10 @@ pub enum Picking {
     Cell(Key, Column),
     /// A run's model on Models, by its place in `RUNS`.
     Run(usize),
+    /// A run's agent on Models, by its place in `RUNS`.
+    RunAgent(usize),
     /// The project Judges reads its list for, by its place among the projects.
     JudgeProject,
-    /// One of the Operator page's lists (`operator.rs`).
-    Operator(super::operator::Choice),
 }
 
 pub struct SettingsOverlay {
@@ -171,20 +171,20 @@ pub struct SettingsOverlay {
     pub account: super::account::AccountPage,
     /// Settings › Claims store.
     pub store: super::store::StorePage,
-    /// Settings › Operator: the project's own Operator.
-    pub operator: super::operator::OperatorPage,
+    /// Settings › First mate.
+    pub mate: super::first_mate::MatePage,
     pub sign_in_app: super::sign_in_app::SignInApp,
     /// Settings › Layout and Settings › Time: the preferences they write.
     pub prefs: super::prefs::Prefs,
     /// Settings › Ways of working: what the helper and Whisper said, and the sample.
     pub ways: super::ways::WaysPage,
     pub lanes: super::lanes::WorkflowLanes,
+    pub lifecycles: super::lifecycles::LifecyclesPage,
     /// Settings → Workflows.
     pub workflows: super::workflows::WorkflowsPage,
-    /// Pull requests › the review tools offered on a new pull request.
-    pub review_offer: super::review_offer::ReviewOffer,
     /// Pull requests › the review tools a rule runs on every pull request.
     pub review_rule: super::review_rule::ReviewRule,
+    pub judge_rule: super::judge_rule::JudgeRule,
     /// Settings › Judges.
     pub judges: super::judges::JudgesPage,
     /// Where each slider's track was drawn last frame, by key, so a press reads as a figure.
@@ -200,6 +200,8 @@ pub struct SettingsOverlay {
     pub save_to: Option<SaveTo>,
     /// What a typed setting's draft is kept under, `settings` unless the page holding this names its own.
     pub drafts_under: &'static str,
+    /// How wide the page is drawn where a pane holds it in place of the overlay: the first mate's Does on its own.
+    pub pane_wide: Option<Pixels>,
 }
 
 /// A save sent somewhere other than `POST /settings/save` (`SettingsOverlay::save_to`).
@@ -246,6 +248,7 @@ impl SettingsOverlay {
         let query = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
         let theme = super::theme::ThemeField::new(cx);
         let lanes = super::lanes::WorkflowLanes::new(cx);
+        let lifecycles = super::lifecycles::LifecyclesPage::new(cx);
         let mut typing = vec![
             cx.subscribe_in(&query, window, |this, _, event: &InputEvent, _, cx| {
                 if matches!(event, InputEvent::Change) {
@@ -256,6 +259,8 @@ impl SettingsOverlay {
             cx.on_focus(&theme.focus, window, |this, _, cx| this.theme_focused(cx)),
             cx.on_blur(&theme.focus, window, |this, _, cx| this.theme_shut(cx)),
         ];
+        // A first mate's contract kept from another place it is drawn is drawn here too (`first_mate.rs`).
+        typing.push(cx.observe_global_in::<crate::jobs::first_mate::MateContracts>(window, |this, window, cx| this.mate_kept_elsewhere(window, cx)));
         // Settings Fleet publishes while this is open (the sign-in app's client id, written from the browser) are read again.
         if let Wire::Live(fleet) = &wire {
             let mut seen = fleet.read(cx).held().settings_stamp;
@@ -307,15 +312,16 @@ impl SettingsOverlay {
             macs: super::macs::MacsPage::new(window, cx),
             account: super::account::AccountPage::new(),
             store: super::store::StorePage::new(window, cx),
-            operator: super::operator::OperatorPage::new(window, cx),
+            mate: super::first_mate::MatePage::new(window, cx),
             sign_in_app: super::sign_in_app::SignInApp::new(cx),
             prefs: super::prefs::Prefs::new(),
             ways: super::ways::WaysPage::new(cx),
             lanes,
+            lifecycles,
             workflows: super::workflows::WorkflowsPage::new(window, cx),
             judges: super::judges::JudgesPage::new(window, cx),
-            review_offer: Default::default(),
-            review_rule: Default::default(),
+            review_rule: super::review_rule::ReviewRule::new(window, cx),
+            judge_rule: Default::default(),
             tracks: Rc::default(),
             meter: None,
             keys: None,
@@ -324,6 +330,7 @@ impl SettingsOverlay {
             _save: None,
             save_to: None,
             drafts_under: "settings",
+            pane_wide: None,
         }
     }
 
@@ -351,10 +358,11 @@ impl SettingsOverlay {
         self.models.reopen();
         self.macs.reopen();
         self.store.reopen();
-        self.operator.reopen();
+        self.mate.reopen();
         self.prefs.reopen();
         self.ways.reopen();
         self.lanes.reopen(cx);
+        self.lifecycles.reopen(cx);
         self.mod_keys(cx);
         window.focus(&self.side, cx);
         let (me, here) = (cx.entity().downgrade(), window.window_handle().window_id());
@@ -409,6 +417,11 @@ impl SettingsOverlay {
     /// kept a draft of it.
     pub fn set_list(&mut self, list: SettingsList, window: &mut Window, cx: &mut Context<Self>) {
         let was = self.list.take();
+        // A walk's switches are Settings' own list; over a live Fleet the connection has read the same list already.
+        crate::switches::set_features(&list);
+        // Every diff draws by Settings › Code, so a save there redraws them all.
+        crate::diff::set_code(&list);
+        cx.refresh_windows();
         for one in &list.settings {
             if !entries::drawn(one) && !super::limits::holds(one) {
                 continue;
@@ -531,6 +544,7 @@ impl SettingsOverlay {
             // A section this Fleet's settings.json does not hold is left out once it has answered, not drawn blank.
             .filter(|one| match (one.body, &self.list) {
                 (Body::Schema(ids), Some(list)) => ids.iter().any(|id| !entries::settings_in(list, id).is_empty()),
+                (Body::Tuning, Some(list)) => super::tuning::any(list),
                 _ => true,
             })
             .collect();
@@ -614,12 +628,12 @@ impl SettingsOverlay {
     }
 
     fn refuse(&mut self, sent: &str, refused: Refused, cx: &mut Context<Self>) {
-        let at = refused.key.filter(|key| self.setting(key).is_some()).unwrap_or_else(|| sent.to_string());
         // Taken from outside the overlay, the refusal is said where he is, and held for the page as well.
         if !self.open {
-            let said = refused.said.clone();
-            cx.defer(move |cx| crate::toasts::tell(said, cx));
+            let told = refused.clone();
+            cx.defer(move |cx| told.tell("The setting was not saved", cx));
         }
+        let at = refused.key.filter(|key| self.setting(key).is_some()).unwrap_or_else(|| sent.to_string());
         self.refused.insert(at, refused.said);
         cx.notify();
     }
@@ -719,8 +733,24 @@ impl SettingsOverlay {
     /// Open a choice's list under its control. Picking an option saves it at once, as Classic's select does.
     pub fn open_choice(&mut self, picking: Picking, name: SharedString, options: Vec<(SharedString, bool)>, at: gpui::Point<gpui::Pixels>, from_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
         let entries = options.into_iter().enumerate().take(AT.len()).map(|(n, (label, on))| crate::dropdown::Entry::Choice { id: AT[n], label, on }).collect();
+        self.open_menu(picking, name, entries, Vec::new(), at, from_keys, window, cx);
+    }
+
+    /// The same, with rows of its own: each entry's id is `AT`'s at its place, and `tips` are said by those ids.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_menu(
+        &mut self,
+        picking: Picking,
+        name: SharedString,
+        entries: Vec<crate::dropdown::Entry>,
+        tips: Vec<(&'static str, SharedString)>,
+        at: gpui::Point<gpui::Pixels>,
+        from_keys: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let back = window.focused(cx);
-        let menu = cx.new(|cx| Dropdown::new(name, entries, at, gpui::Anchor::TopLeft, from_keys, cx));
+        let menu = cx.new(|cx| Dropdown::new(name, entries, at, gpui::Anchor::TopLeft, from_keys, cx).tips(tips));
         let picked = cx.subscribe_in(&menu, window, move |this, _, picked: &Picked, window, cx| {
             let Picked::Entry { id, .. } = picked;
             let Some(n) = AT.iter().position(|one| one == id) else { return };
@@ -751,8 +781,8 @@ impl SettingsOverlay {
             }
             Picking::Cell(key, column) => self.chose_cell((*key, *column), n, window, cx),
             Picking::Run(at) => self.chose_run(*at, n, window, cx),
+            Picking::RunAgent(at) => self.chose_run_agent(*at, n, window, cx),
             Picking::JudgeProject => self.chose_judge_project(n, window, cx),
-            Picking::Operator(choice) => self.chose_operator(*choice, n, window, cx),
         }
     }
 
@@ -788,9 +818,8 @@ impl SettingsOverlay {
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Ok(projects) = projects {
                     this.scope.projects = Some(projects);
-                    this.read_review_tools(window, cx);
-                    this.make_review_stops(cx);
                     this.read_review_rule(window, cx);
+                    this.read_judge_rule(window, cx);
                 }
                 let scope = &mut this.scope;
                 match every {
@@ -828,7 +857,7 @@ impl SettingsOverlay {
                 // His sheet for a new one opens over the app, where Settings was.
                 "new-project" => {
                     this.close(window, cx);
-                    crate::dispatch::screen::open_new_project(cx);
+                    crate::screens::open_new_project(cx);
                     return;
                 }
                 id if super::project::row_act(id).is_some() => {
@@ -964,14 +993,17 @@ impl SettingsOverlay {
         if let Body::Models = shown.body {
             return self.model_stops(cx);
         }
+        if let Body::Lifecycles = shown.body {
+            return self.lifecycles_stops(cx);
+        }
         if let Body::Workflows = shown.body {
             return self.workflow_stops(window, cx);
         }
         if let Body::Store = shown.body {
             return self.store_stops(cx);
         }
-        if let Body::Operator = shown.body {
-            return self.operator_stops(cx);
+        if let Body::FirstMate = shown.body {
+            return self.mate_stops(cx);
         }
         if let Body::Shared = shown.body {
             return self.grid_stops(cx);
@@ -981,6 +1013,9 @@ impl SettingsOverlay {
         }
         if let Body::Layout = shown.body {
             return self.layout_stops(cx);
+        }
+        if let Body::Hidden = shown.body {
+            return self.hidden_stops(cx);
         }
         if let Body::Time = shown.body {
             return self.time_stops(cx);
@@ -1004,6 +1039,9 @@ impl SettingsOverlay {
         }
         if let (Body::Schema(["limits"]), Some(list)) = (shown.body, &self.list) {
             return super::limits::stops(self, list, cx);
+        }
+        if let (Body::Tuning, Some(list)) = (shown.body, &self.list) {
+            return super::tuning::stops(self, list, cx);
         }
         stops.push(self.file_stop.clone());
         let sections: Vec<&str> = match shown.body {
@@ -1102,6 +1140,10 @@ impl SettingsOverlay {
         if crate::palette::is_up(cx) {
             return false;
         }
+        // So does the file finder, and the file opened over Settings.
+        if crate::file_view::is_up(cx) {
+            return false;
+        }
         // A project's Delete, asked, takes every key until it is answered.
         if self.delete_key(key, window, cx) {
             return true;
@@ -1111,17 +1153,17 @@ impl SettingsOverlay {
             return true;
         }
         // A choice's list open over Settings takes its own keys.
-        if self.popup.is_some() {
+        if self.popup.is_some() || self.review_rule_tune_open() {
             return false;
         }
         // The lanes take their own keys while they hold them; an Esc they leave comes back to `render_lanes`.
         let canvas = matches!(key.key.as_str(), "escape" | "enter" | "space" | "]" | "[" | "up" | "down" | "left" | "right");
-        if canvas && !key.modifiers.platform && !key.modifiers.control && !key.modifiers.alt && self.canvas_keyed(window, cx) {
+        if canvas && !key.modifiers.platform && !key.modifiers.control && !key.modifiers.alt && (self.canvas_keyed(window, cx) || self.lifecycles_canvas_keyed(window, cx)) {
             return false;
         }
         // A mod's panel beside the page takes its own keys; Esc outside it puts it away.
         if let Some(opened) = &self.mods.panel {
-            if key.key == "escape" && !opened.view.focus_handle(cx).contains_focused(window, cx) {
+            if key.key == "escape" && !opened.focus.contains_focused(window, cx) {
                 self.close_panel(window, cx);
                 return true;
             }
@@ -1170,6 +1212,9 @@ impl SettingsOverlay {
         if self.shown(cx).is_some_and(|shown| shown.body == Body::Models) && self.models_key(key, window, cx) {
             return true;
         }
+        if self.shown(cx).is_some_and(|shown| shown.body == Body::Lifecycles) && self.lifecycles_key(key, window, cx) {
+            return true;
+        }
         if self.shown(cx).is_some_and(|shown| shown.body == Body::Workflows) && self.workflows_key(key, window, cx) {
             return true;
         }
@@ -1179,7 +1224,7 @@ impl SettingsOverlay {
         if self.shown(cx).is_some_and(|shown| shown.body == Body::Store) && self.store_key(key, window, cx) {
             return true;
         }
-        if self.shown(cx).is_some_and(|shown| shown.body == Body::Operator) && self.operator_key(key, window, cx) {
+        if self.shown(cx).is_some_and(|shown| shown.body == Body::FirstMate) && self.mate_key(key, window, cx) {
             return true;
         }
         if self.shown(cx).is_some_and(|shown| shown.body == Body::Ways) && self.ways_key(key, window, cx) {
@@ -1270,7 +1315,10 @@ impl SettingsOverlay {
     /// A grid cell's keys: Enter and Space open its choices, or flip the share switch; Backspace and Delete clear a
     /// value the project sets; the arrows move between cells. ← from the first column is the sidebar's.
     fn grid_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if matches!(key, "enter" | "space" | "up" | "down") && (self.review_tool_key(key, window, cx) || self.review_rule_key(key, window, cx)) {
+        if key == "escape" && self.review_rule_escape(window, cx) {
+            return true;
+        }
+        if matches!(key, "enter" | "space" | "up" | "down") && (self.review_rule_key(key, window, cx) || self.judge_rule_key(key, window, cx)) {
             return true;
         }
         let Some(cell) = self.cell_focused(window) else { return false };

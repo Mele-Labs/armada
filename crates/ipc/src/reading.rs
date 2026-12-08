@@ -55,6 +55,10 @@ pub struct ManifestReading {
     /// draws as itself instead of refusing the message around it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub at_restart: Vec<String>,
+    /// Top-level keys the file holds and this Fleet does not read, as `armada.yml` spells them. **Ignored, not
+    /// refused**: the build may be older than the file, so the rest of it is adopted. Empty is the ordinary answer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ignored: Vec<String>,
     /// Why the read did not take, or **absent because it did**.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<ManifestRefused>,

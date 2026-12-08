@@ -7,7 +7,7 @@ use crate::{
     decode, encode, AppliedLifecycle, AppliedRule, Cursor, Delivered, Event, HeldInstance, InstanceLink, InstanceMove,
     InstanceStanding, Instant, JobLifecycles, LifecycleDefinition, LifecycleRule, LifecycleStateDefinition,
     LifecycleTransition, ManifestId, ActKindDefault, AutonomyLayer, RepositoryAutonomy, PieceKept, PieceLeftOut, PieceRank, PieceScope, RepositoryLifecycleRules,
-    RepositoryLifecycles, RuleAct, RuleActReading, RuleNarrowing, RuleReviewTool, RuleAmong, RuleCondition, RuleDoing, RuleOnFailure,
+    RepositoryLifecycles, ReviewTrigger, RuleAct, RuleActReading, RuleNarrowing, RuleReviewTool, RuleAmong, RuleCondition, RuleDoing, RuleOnFailure,
     RuleTarget, RuleWhen, SessionId, StateReadFrom, StreamMessage,
 };
 
@@ -39,12 +39,17 @@ fn every_act() -> Vec<RuleAct> {
         RuleAct::RunDrone { prompt: "look".to_string() },
         RuleAct::RunReviewTools {
             tools: vec![
-                RuleReviewTool { id: "risks".to_string(), only: RuleNarrowing::default() },
+                RuleReviewTool { id: "risks".to_string(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false, ask: false },
                 RuleReviewTool {
                     id: "adversarial".to_string(),
                     only: RuleNarrowing { workflows: vec!["feature".to_string()], paths: vec!["src/billing/**".to_string()], features: vec!["billing".to_string()] },
+                    on: vec![ReviewTrigger::Push, ReviewTrigger::Ready],
+                    blocking: true,
+                    off: false,
+                    ask: false,
                 },
             ],
+            cap_cents: Some(400),
         },
     ]
 }
@@ -319,4 +324,36 @@ fn a_rows_strip_is_left_out_when_absent_and_names_the_tabs_usual_time_stall_and_
     assert_eq!(read.workflow_strip, record.workflow_strip);
     let bare = encode(&SessionRecord { workflow_strip: Some(WorkflowStrip { tabs: vec!["now".into()], ..WorkflowStrip::default() }), ..row(None) }).expect("encodes");
     assert!(bare.contains(r#""workflow_strip":{"tabs":["now"]}"#), "an unset part leaves its key out: {bare}");
+}
+
+/// A review tools act saved before triggers, blocking and the cap reads as it ran: at `opened`, advisory, with no cap.
+#[test]
+fn a_review_tools_act_saved_before_triggers_reads_as_opened_advisory_and_uncapped() {
+    let old = r#"{"act":"run_review_tools","tools":[{"id":"risks"},{"id":"sql","only":{"paths":["src/db/**"]}}]}"#;
+    let read: RuleAct = decode("an act", old.as_bytes()).expect("reads");
+    let RuleAct::RunReviewTools { tools, cap_cents } = read else { panic!("not run_review_tools: {read:?}") };
+    assert_eq!(cap_cents, None);
+    assert_eq!(tools.len(), 2);
+    for tool in &tools {
+        assert_eq!((tool.on.as_slice(), tool.blocking), ([ReviewTrigger::Opened].as_slice(), false), "{tool:?}");
+    }
+    assert_eq!(tools[1].only.paths, vec!["src/db/**".to_string()]);
+}
+
+/// The new fields are spelled as the docs name them, and an empty `on` stays empty rather than reading as `opened`.
+#[test]
+fn a_review_tools_act_spells_its_triggers_blocking_and_cap() {
+    let act = RuleAct::RunReviewTools {
+        tools: vec![
+            RuleReviewTool { id: "sql".to_string(), only: RuleNarrowing::default(), on: vec![ReviewTrigger::Push, ReviewTrigger::Ready], blocking: true, off: false, ask: false },
+            RuleReviewTool { id: "by-hand".to_string(), only: RuleNarrowing::default(), on: Vec::new(), blocking: false, off: false, ask: false },
+        ],
+        cap_cents: Some(400),
+    };
+    let spelled = encode(&act).expect("plain data");
+    assert_eq!(
+        spelled,
+        r#"{"act":"run_review_tools","tools":[{"id":"sql","on":["push","ready"],"blocking":true},{"id":"by-hand","on":[]}],"cap_cents":400}"#
+    );
+    round_trips(&act);
 }

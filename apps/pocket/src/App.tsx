@@ -10,9 +10,12 @@ import { DocumentView } from "./Document";
 import { Draft } from "./Draft";
 import { start, useFleet } from "./fleet";
 import { Home } from "./Home";
+import { IdeasView, IdeaView } from "./Ideas";
 import { ToReview } from "./ToReview";
 import { Job } from "./Job";
-import { Operator } from "./Operator";
+import { LeadView } from "./Lead";
+import { MateView } from "./Mate";
+import { MateSettings } from "./MateSettings";
 import { Pair } from "./Pair";
 import { subscribe } from "./push";
 import { go, launchList, onList, routeOf, usePath, type Route } from "./router";
@@ -56,8 +59,6 @@ function Screen({ route }: { route: Route }) {
       );
     case "dispatch":
       return <Dispatch />;
-    case "operator":
-      return <Operator />;
     case "job":
       return <Job key={`${route.origin ?? "_"} ${route.id}`} origin={route.origin} id={route.id} />;
     case "draft":
@@ -76,6 +77,31 @@ function Screen({ route }: { route: Route }) {
       return <ArtifactsView origin={route.origin} id={route.id} />;
     case "try":
       return <TryView origin={route.origin} id={route.id} card={route.card} />;
+    case "mate":
+      return <MateView key={`${route.origin} ${route.id}`} origin={route.origin} id={route.id} />;
+    case "mate_settings":
+      return (
+        <MateSettings key={`${route.origin} ${route.id}`} origin={route.origin} id={route.id} />
+      );
+    case "lead":
+      return <LeadView key={`${route.origin} ${route.id}`} origin={route.origin} id={route.id} />;
+    case "ideas":
+      return (
+        <IdeasView
+          key={`${route.origin} ${route.project}`}
+          origin={route.origin}
+          project={route.project}
+        />
+      );
+    case "idea":
+      return (
+        <IdeaView
+          key={`${route.origin} ${route.project} ${route.row}`}
+          origin={route.origin}
+          project={route.project}
+          row={route.row}
+        />
+      );
   }
 }
 

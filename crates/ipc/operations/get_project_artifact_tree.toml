@@ -1,0 +1,7 @@
+[operations.get_project_artifact_tree]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Read the page tree for a project."
+notes = "GET /projects/artifacts/tree. Answers with ProjectArtifactTree."

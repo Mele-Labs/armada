@@ -10,7 +10,7 @@
 use gpui::{App, SharedString};
 use ipc::SessionRecord;
 
-use crate::dispatch::live::{projects_of, ProjectRepositories};
+use crate::job_parts::start::{projects_of, ProjectRepositories};
 use crate::dropdown::{Entry, Row};
 use crate::titlebar::id_of;
 
@@ -117,7 +117,7 @@ fn copied(copies: &[crate::titlebar::ProjectCopy], repositories: &[crate::titleb
     projects_of(&projects, repositories)
         .into_iter()
         .zip(copies)
-        .map(|(project, one)| Copied { project, from: crate::job_view::name_of(macs, &one.mac, false) })
+        .map(|(project, one)| Copied { project, from: crate::move_to_mac::name_of(macs, &one.mac, false) })
         .collect()
 }
 
@@ -144,19 +144,12 @@ pub fn post(port: Option<u16>, body: Result<String, ipc::Unencodable>, cx: &mut 
         }
     };
     cx.spawn(async move |cx| {
-        let answer = cx
-            .background_executor()
-            .spawn(async move {
-                let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
-                runtime.block_on(crate::transport::post(port, ROUTE, body))
-            })
-            .await;
-        let said = match answer {
-            Ok((status, _)) if (200..300).contains(&status) => return,
-            Ok((status, bytes)) => crate::snooze::refusal_said(status, &bytes),
-            Err(why) => why,
-        };
-        cx.update(|cx| crate::toasts::tell(said, cx));
+        let answer = cx.background_executor().spawn(async move { crate::refusal::post(port, ROUTE, body) }).await;
+        cx.update(|cx| match answer {
+            Ok(_) => {}
+            Err(crate::refusal::Failed::Refused(refusal)) => crate::toasts::tell_refused("The Job was not moved to the project", refusal, cx),
+            Err(crate::refusal::Failed::Unanswered(why)) => crate::toasts::tell(why, cx),
+        });
     })
     .detach();
 }
@@ -164,7 +157,7 @@ pub fn post(port: Option<u16>, body: Result<String, ipc::Unencodable>, cx: &mut 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dispatch::face::InProject;
+    use crate::job_parts::start::InProject;
 
     fn job(id: &str, project: Option<&str>) -> SessionRecord {
         let mut job = crate::mock::jobs("project-filter").expect("the fixture decodes").into_iter().find(|job| job.id.as_str() == id).expect("a Job of the fixture");

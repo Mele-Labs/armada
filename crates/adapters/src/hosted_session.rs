@@ -28,6 +28,7 @@ use ipc::SessionMode;
 use serde::Serialize;
 
 use crate::harness::HeadlessAgent;
+use crate::mac_build::Standing;
 use crate::operator_prompt::OperatorPrompt;
 
 /// What the ledger calls the harness a hosted session runs in: the name the
@@ -53,6 +54,10 @@ const MCP_STARTUP_WAIT: (&str, &str) = ("CLAUDE_CODE_MCP_STARTUP_WAIT_MS", "0");
 /// Each server's connect timeout, raised so a person's slow server still connects behind the first
 /// turn rather than failing at 30 seconds. Spike 34.
 const MCP_CONNECT_TIMEOUT: (&str, &str) = ("MCP_TIMEOUT", "120000");
+
+/// The model a subagent runs on when its dispatch and its type name none. Opus subagents were the
+/// largest part of the owner's weekly usage (5 Dec 2026); design work passes `opus` itself.
+const SUBAGENT_MODEL: (&str, &str) = ("CLAUDE_CODE_SUBAGENT_MODEL", "sonnet");
 
 /// Keeps the CLI from fetching the person's claude.ai connectors; servers named in the repository's
 /// own `.mcp.json` still load. Measured on a real run: 18 servers and 263 tools unset, none with it.
@@ -403,6 +408,40 @@ fn cli_mode(mode: SessionMode) -> &'static str {
     }
 }
 
+impl HostedLaunch {
+    /// What the process is told beside its own prompt. The rules lead, then the Job's id; a note
+    /// and a fork's note add to them. The Operator is not a Job, so it is told no Job's id.
+    pub(crate) fn told(&self) -> String {
+        let named = self.operator.is_none().then(|| job_named(&self.session));
+        let rules = self.operator.as_ref().map_or_else(|| SESSION_RULES.to_string(), OperatorPrompt::told);
+        [Some(rules.trim()), named.as_deref(), self.note.as_deref(), self.fork_note.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<&str>>()
+            .join("\n\n")
+    }
+
+    pub(crate) fn directory(&self) -> &str {
+        &self.directory
+    }
+
+    pub(crate) fn session(&self) -> &str {
+        &self.session
+    }
+
+    pub(crate) fn door(&self) -> &McpConfig {
+        &self.door
+    }
+
+    pub(crate) fn environment(&self) -> &Environment {
+        &self.environment
+    }
+
+    pub(crate) fn model(&self) -> Option<&Model> {
+        self.model.as_ref()
+    }
+}
+
 impl HeadlessAgent {
     /// One process of a hosted session.
     ///
@@ -446,16 +485,9 @@ impl HeadlessAgent {
             "--name".into(),
             hosted.name.clone(),
         ];
-        // One argument, since the CLI reads the last of several. The rules lead, then the Job's id; a note and a fork's note add to them.
-        // The Operator is not a Job, so it is told no Job's id.
-        let named = hosted.operator.is_none().then(|| job_named(&hosted.session));
-        let rules = hosted.operator.as_ref().map_or_else(|| SESSION_RULES.to_string(), OperatorPrompt::told);
-        let told: Vec<&str> = [Some(rules.trim()), named.as_deref(), hosted.note.as_deref(), hosted.fork_note.as_deref()]
-            .into_iter()
-            .flatten()
-            .collect();
+        // One argument, since the CLI reads the last of several.
         args.push("--append-system-prompt".into());
-        args.push(told.join("\n\n"));
+        args.push(hosted.told());
         if let Some(model) = &hosted.model {
             args.push("--model".into());
             args.push(model.as_str().into());
@@ -512,6 +544,7 @@ impl HeadlessAgent {
                     .and(crate::conversing::TASK_TOOLS, "1")
                     .and_then(|env| env.and(MCP_STARTUP_WAIT.0, MCP_STARTUP_WAIT.1))
                     .and_then(|env| env.and(MCP_CONNECT_TIMEOUT.0, MCP_CONNECT_TIMEOUT.1))
+                    .and_then(|env| env.and(SUBAGENT_MODEL.0, SUBAGENT_MODEL.1))
                     .and_then(|env| match hosted.compaction_window {
                         Some(tokens) => env.and(COMPACT_WINDOW, &tokens.to_string()),
                         None => Ok(env),
@@ -585,6 +618,64 @@ pub fn check_line(line: &str) -> CheckLine {
 
 /// What a line puts in front of the command it runs: `taskpolicy -c utility armada check`.
 const LAUNCHERS: &[&str] = &["taskpolicy", "nice", "env", "time"];
+
+/// cargo's subcommands that compile the workspace without running a test: what the Check bay does once
+/// for every Job. `cargo xtask` and `cargo run` are not among them, since they do more than compile.
+const BUILDS: &[&str] = &["build", "b", "check", "c", "clippy", "rustc"];
+
+/// cargo's subcommand, past its own flags and the value a flag such as `--manifest-path x` takes.
+fn subcommand<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+    while let Some(word) = words.next() {
+        if ["--manifest-path", "--config", "--color", "-Z", "-C"].contains(&word) {
+            words.next();
+        } else if !word.starts_with(['-', '+']) {
+            return Some(word);
+        }
+    }
+    None
+}
+
+/// Whether `line` compiles the repository in place: a `cargo build`, `check` or `clippy`, or an
+/// `armada check build`. A line [`segments`] cannot read is not judged. A cargo build of only
+/// `crates/armada-mac` is not in place: it is a workspace and a `target/` of its own. `cwd` is where the
+/// line starts; a `cd` before the build moves it.
+pub fn builds_in_place(line: &str, cwd: &str) -> bool {
+    let Some(segments) = segments(line) else {
+        return false;
+    };
+    let mut standing = Standing::at(cwd);
+    for segment in &segments {
+        if segment_builds(segment, &standing) {
+            return true;
+        }
+        standing = standing.after(segment.trim());
+    }
+    false
+}
+
+fn segment_builds(segment: &str, standing: &Standing) -> bool {
+    // A subshell's or a group's brackets are not words of the command they hold.
+    let segment = segment.trim().trim_start_matches(['(', '{', ' ']).trim_end_matches([')', '}', ' ']);
+    let mut words = segment.split_whitespace().peekable();
+    let launched = words.peek().is_some_and(|first| LAUNCHERS.contains(first));
+    while let Some(&word) = words.peek() {
+        let program = word.rsplit('/').next().unwrap_or(word);
+        let ahead = word.contains('=') || (launched && program != "cargo" && program != "armada");
+        if !ahead {
+            break;
+        }
+        words.next();
+    }
+    let program = words.next().unwrap_or_default();
+    match program.rsplit('/').next() {
+        Some("cargo") => {
+            let args: Vec<&str> = words.collect();
+            subcommand(args.iter().copied()).is_some_and(|sub| BUILDS.contains(&sub)) && !standing.builds_only_the_app(&args)
+        }
+        Some("armada") => words.next() == Some("check") && words.next() == Some("build"),
+        _ => false,
+    }
+}
 
 fn checks(segment: &str) -> bool {
     let mut words = segment.split_whitespace().peekable();
@@ -809,6 +900,40 @@ fn sed_reads(segment: &str) -> bool {
         })
 }
 
+/// The quoted script of `python3 [-I -B ...] -c '<script>'`, or `None` for any other segment.
+fn python_script(segment: &str) -> Option<&str> {
+    let (program, mut rest) = segment.trim().split_once(char::is_whitespace)?;
+    if !matches!(program.rsplit('/').next(), Some("python" | "python3")) {
+        return None;
+    }
+    rest = rest.trim_start();
+    while let Some(flag) = ["-I ", "-B ", "-S ", "-E ", "-u "].iter().find(|flag| rest.starts_with(**flag)) {
+        rest = rest[flag.len()..].trim_start();
+    }
+    let script = rest.strip_prefix("-c")?.trim();
+    ["'", "\""].iter().find_map(|quote| script.strip_prefix(quote)?.strip_suffix(quote))
+}
+
+/// Whether a `python -c` script only reads. **An allowlist, not a scan for writes**: it imports
+/// only modules that touch no file, calls `open` with one argument, and names none of the ways
+/// out (`exec`, `eval`, `compile`, `getattr`, dunders, `write`).
+fn python_reads(script: &str) -> bool {
+    const SAFE: &[&str] = &["json", "re", "sys", "collections", "csv", "html", "textwrap", "tomllib", "itertools", "math"];
+    if ["write", "exec", "eval", "compile", "getattr", "__", "builtins", "input("].iter().any(|bad| script.contains(bad)) {
+        return false;
+    }
+    let imports = script.split(['\n', ';']).map(str::trim).all(|line| {
+        let modules: Vec<&str> = match (line.strip_prefix("import "), line.strip_prefix("from ")) {
+            (Some(rest), _) => rest.split(',').filter_map(|one| one.split_whitespace().next()).collect(),
+            (_, Some(rest)) => rest.split_whitespace().next().into_iter().collect(),
+            _ => Vec::new(),
+        };
+        modules.iter().all(|module| SAFE.contains(&module.split('.').next().unwrap_or("")))
+    });
+    let opens = script.split("open(").skip(1).all(|call| !call.split(')').next().unwrap_or("").contains(','));
+    imports && opens
+}
+
 /// One segment of a line.
 fn reads(segment: &str) -> bool {
     // A group's `(` `{` and `)` `}` run nothing of their own: `(cd x && ls)`.
@@ -835,6 +960,9 @@ fn reads(segment: &str) -> bool {
     }
     if segment.starts_with("sed ") {
         return sed_reads(segment);
+    }
+    if let Some(script) = python_script(segment) {
+        return python_reads(script);
     }
     let named = |read: &&str| {
         segment == *read

@@ -1,13 +1,14 @@
-//! An ask said outside a Job: words to the Operator, a note on a screen, dictation. The Operator reads them and files each that
-//! asks for something, under the features it belongs to. `docs/concepts/job-story.md`, *An ask from outside a Job*.
+//! An ask said outside a Job: a note on a screen, or words a project's session files with `file_ask`. Each that asks for
+//! something is filed under the features it belongs to. `docs/concepts/job-story.md`, *An ask from outside a Job*.
 //!
-//! **A note on a screen does not need the Operator**: with it off, Fleet files the note that waited unsent itself (`notes_filed`),
-//! kind from the sorter a Job's messages go through, features from where the note was left.
+//! **Fleet files the note that waited unsent itself** (`notes_filed`), kind from the sorter a Job's messages go through,
+//! features from where the note was left.
 //!
 //! **The same ask rows, with no Job.** `session_id` and `said_in` are empty, the words are kept as a message of that empty
 //! Job under the key `note:<id>` or the ask's own id, and the ask opens in the backlog since nothing builds it yet.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
+use std::sync::Arc;
+
 use api::Refusal;
 use ipc::annotations::NoteRead;
 use ipc::{Ask, AskKind, FileAsk, MessageKind};
@@ -20,25 +21,16 @@ use crate::daemon::Fleet;
 const WORDS_BLANK: &str = "fleet.ask_words_blank";
 use crate::feature_library::PROJECT_UNKNOWN as PROJECT;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `file_ask`. **Nothing is kept on a refusal**, and a note already filed answers the ask it made.
-    pub(crate) async fn ask_filed(&self, caller: Option<api::Caller>, file: FileAsk) -> Result<Ask, Refusal> {
+    pub async fn ask_filed(&self, caller: Option<api::Caller>, file: FileAsk) -> Result<Ask, Refusal> {
         self.operator_called(caller)?;
         self.ask_kept(file).await
     }
 
-    /// The ask `file` makes, whoever files it: the Operator through `file_ask`, or Fleet for a note while the Operator is off
-    /// (`operator::noting`). One rule for both, so a note is one ask whichever filed it.
-    pub(crate) async fn ask_kept(&self, file: FileAsk) -> Result<Ask, Refusal> {
+    /// The ask `file` makes, whoever files it: a project's session through `file_ask`, or Fleet for a note (`notes_filed`).
+    /// One rule for both, so a note is one ask whichever filed it.
+    pub async fn ask_kept(&self, file: FileAsk) -> Result<Ask, Refusal> {
         let project = file.project.trim().to_string();
         let words = file.words.trim().to_string();
         if words.is_empty() {
@@ -95,13 +87,20 @@ where
         ask_wire(&store, &ask).map_err(|why| self.ledger_fault(why))?.ok_or_else(|| self.story_not_found(super::asks::NO_SUCH_ASK, format!("no ask is named {}", ask.ask_id)))
     }
 
-    /// Each note that waited out its ten minutes open and sent to no Job, filed as an ask while the Operator is off. **The note's
-    /// own id is the key**, so a note seen twice is one ask, as the Operator's `file_ask` keeps it. With it on, the Operator reads
-    /// them, and nothing here runs.
-    pub(crate) async fn notes_filed(&self) {
+    /// Each note that waited out its ten minutes open and sent to no Job, filed as an ask. **The note's own id is the key**,
+    /// so a note seen twice is one ask, as `file_ask` keeps it.
+    pub async fn notes_filed(self: &Arc<Self>) {
+        // A note waits unfiled while `features.jobStory` is off, and is filed once it is on.
+        if !self.job_story_on() {
+            return;
+        }
         for (manifest, read) in self.notes_left().await {
+            // A note on Armada waits on Armada's first mate where one runs, and is filed if it does nothing.
+            if self.note_left_held_for_first_mate(&manifest, &read).await {
+                continue;
+            }
             if let Err(why) = self.note_filed(&manifest, &read).await {
-                self.operator_warned("a note left on a screen was not filed as an ask", format!("{}: {why:?}", read.id));
+                self.warned("a note left on a screen was not filed as an ask", format!("{}: {why:?}", read.id));
             }
         }
     }
@@ -109,7 +108,7 @@ where
     /// `read` filed under the features of where it was left, in the first project of `manifest` that holds any, else the first
     /// project holding it. **Talk and a question are no ask**, as in a Job; a sorter that failed leaves it a change request,
     /// since he left the note to be built.
-    pub(crate) async fn note_filed(&self, manifest: &str, read: &NoteRead) -> Result<(), Refusal> {
+    pub async fn note_filed(&self, manifest: &str, read: &NoteRead) -> Result<(), Refusal> {
         let words = read.text.trim();
         let projects: Vec<String> = self.projects_held().holding(&ipc::ManifestId::carried(manifest).to_domain()).into_iter().map(|one| one.id().as_str().to_string()).collect();
         if words.is_empty() || projects.is_empty() {
@@ -132,7 +131,7 @@ where
         let sorted = match self.story_asked(&sorting::question(words, &[], &[], &corrections)).await {
             Ok(reply) => sorting::read_of(&reply, words, &[]),
             Err(why) => {
-                self.operator_warned("a note left on a screen was not sorted", why);
+                self.warned("a note left on a screen was not sorted", why);
                 None
             }
         };

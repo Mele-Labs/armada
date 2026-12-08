@@ -44,8 +44,6 @@ use crate::look::{token, ActiveLook, Look};
 use crate::titlebar::parts::{glyph, mono, small, tip, Btn, Weight};
 use words::{check_of, commits, hue_of, is_queued, reading_of, read_said, review_said, span_said, PullState, MERGE_BY_HAND};
 
-/// How long the stacked line rests on one repository before it moves to the next.
-const ROTATE: Duration = Duration::from_secs(15);
 /// How long a card stays once the pointer leaves it or its chip: the time it takes to cross between them.
 const LEAVE_AFTER: Duration = Duration::from_millis(150);
 
@@ -239,7 +237,7 @@ impl MergeStrip {
             cx.notify();
         });
         let rotate = cx.spawn(async move |this, cx| loop {
-            cx.background_executor().timer(ROTATE).await;
+            cx.background_executor().timer(crate::dials::merge_rotate()).await;
             let moved = this.update(cx, |this, cx| {
                 if this.grouped() && !this.over && !this.focused && this.card.is_none() {
                     this.row = (this.row + 1) % this.shown().len().max(1);
@@ -464,6 +462,39 @@ impl MergeStrip {
                 _ => {}
             }
             this.give_keys_back(window, cx);
+            cx.notify();
+        });
+        let dismissed = cx.subscribe_in(&dropdown, window, |this, _, _: &DismissEvent, window, cx| {
+            this.menu = None;
+            this.give_keys_back(window, cx);
+            cx.notify();
+        });
+        let keys = dropdown.read(cx).focus_handle(cx);
+        window.defer(cx, move |window, cx| window.focus(&keys, cx));
+        self.menu = Some(ChipMenu { dropdown, _picked: picked, _dismissed: dismissed });
+        cx.notify();
+    }
+
+    /// A right press on the strip outside its chips, or Shift+F10 on the strip: Hide merge queue, which Settings › Hidden
+    /// and off brings back.
+    fn open_strip_menu(&mut self, at: Point<Pixels>, from_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.menu.is_some() {
+            return;
+        }
+        self.keep_keys(window, cx);
+        self.card = None;
+        self.pinned = false;
+        self.over_card = false;
+        self._ticking = None;
+        let entries = vec![Entry::Label("Merge queue"), Entry::Row(Row::new("hide", "Hide merge queue").icon("eye-off"))];
+        let dropdown = cx.new(|cx| Dropdown::new("Merge queue", entries, at, Anchor::TopLeft, from_keys, cx).at_point(window, cx));
+        let picked = cx.subscribe_in(&dropdown, window, move |this, _, picked: &Picked, window, cx| {
+            let Picked::Entry { id, .. } = picked;
+            this.menu = None;
+            this.give_keys_back(window, cx);
+            if *id == "hide" {
+                crate::hiding::set_shown("dashboard.panels", "merge-line", false, cx);
+            }
             cx.notify();
         });
         let dismissed = cx.subscribe_in(&dropdown, window, |this, _, _: &DismissEvent, window, cx| {
@@ -1614,6 +1645,7 @@ impl Render for MergeStrip {
             self.row_of(shown[0], false, cx)
         };
         let card = self.open_card(cx);
+        let strip_store = Rc::clone(&self.bounds);
         labelled(
             div()
                 .id("merge-strip")
@@ -1630,7 +1662,18 @@ impl Render for MergeStrip {
                 .border_color(look.color(token::BORDER_DEFAULT))
                 .pb(look.length(token::SPACE_1))
                 .on_hover(cx.listener(|this, over: &bool, _, _| this.over = *over))
+                .on_mouse_down(MouseButton::Right, cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.open_strip_menu(event.position, false, window, cx);
+                }))
+                .child(canvas(move |bounds, _, _| { strip_store.borrow_mut().insert(SharedString::from("strip"), bounds); }, |_, _, _, _| {}).absolute().size_full())
                 .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| match event.keystroke.key.as_str() {
+                    "f10" if event.keystroke.modifiers.shift => {
+                        cx.stop_propagation();
+                        let strip = this.bounds.borrow().get(&SharedString::from("strip")).copied();
+                        let at = strip.map_or_else(Point::default, |strip| point(strip.origin.x + strip.size.width / 2., strip.origin.y));
+                        this.open_strip_menu(at, true, window, cx);
+                    }
                     "up" => {
                         this.step_row(-1, cx);
                         cx.stop_propagation();

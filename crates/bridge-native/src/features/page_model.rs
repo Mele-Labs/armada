@@ -594,9 +594,7 @@ fn ask_row(ask: &Ask, titles: &Titles) -> Row {
     };
     let said_in = has_job(&ask.said_in).then(|| job_title(titles, &ask.said_in)).flatten();
     let date = day(instant(&ask.opened_at));
-    let before = if !has_job(&ask.said_in) {
-        format!("You, {date}, to the Operator")
-    } else if said_in.is_some() {
+    let before = if said_in.is_some() {
         format!("You, {date}, in ")
     } else {
         format!("You, {date}")

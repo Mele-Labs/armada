@@ -8,7 +8,6 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Projects, Refusal};
 use core_model::Member;
 use ipc::{
@@ -28,7 +27,7 @@ const NAMES_DIFFER: &str = "fleet.merge_names_differ";
 /// The project to keep is not shared with his other Macs. A 422.
 const KEPT_NOT_SHARED: &str = "fleet.merge_kept_not_shared";
 /// The Mac told to give its project up holds no copy of the one kept. A 422.
-const KEPT_NOT_HELD: &str = "fleet.merge_kept_not_held";
+pub const KEPT_NOT_HELD: &str = "fleet.merge_kept_not_held";
 
 /// The members of `held` with `added` joined: a repository already whole adds no folder of it, and a whole repository
 /// takes the place of the folders of it.
@@ -51,9 +50,9 @@ fn joined(mut held: Vec<Member>, added: Member) -> Vec<Member> {
 /// A row of a project as the Mac that keeps the other project takes it: **a held task comes over open**, since a Job on
 /// the other Mac holds it and linking a Job to a task on another Mac is not built, and an asked one has no Job.
 /// The links, by reference and number, are the second part.
-pub(crate) fn kept_row_of(row: &ProjectRow) -> (KeptProjectRow, Vec<String>, Vec<u64>) {
+pub fn kept_row_of(row: &ProjectRow) -> (KeptProjectRow, Vec<String>, Vec<u64>) {
     match row {
-        ProjectRow::Task { id, manifest_id, title, notes, state, parent, issues, pulls, .. } => {
+        ProjectRow::Task { id, manifest_id, title, notes, state, parent, issues, pulls, stage, links, folded_into, added_by, .. } => {
             let state = match state {
                 ProjectTaskState::Open | ProjectTaskState::Held => KeptTaskState::Open,
                 ProjectTaskState::Done => KeptTaskState::Done,
@@ -66,6 +65,7 @@ pub(crate) fn kept_row_of(row: &ProjectRow) -> (KeptProjectRow, Vec<String>, Vec
                 parent: parent.clone(),
                 issues: Vec::new(),
                 pulls: Vec::new(),
+                idea: crate::project_ideas::idea_sent(*stage, links, folded_into, added_by.as_ref()),
             };
             let kept = KeptProjectRow { id: id.clone(), manifest_id: manifest_id.as_str().to_string(), item };
             (kept, issues.iter().map(|one| one.issue.clone()).collect(), pulls.iter().map(|one| one.number).collect())
@@ -101,21 +101,12 @@ enum Side {
     Copy(Project),
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `merge_projects`: the press, on whichever Mac the person is at. Refused with nothing changed: 404
     /// `fleet.no_such_project`, and 422 `fleet.merge_not_a_pair`, `fleet.merge_names_differ` and
     /// `fleet.merge_kept_not_shared`. **This Mac does its own part now and sends the other's**, so the one project
     /// stands here from the press whether the other Mac answers or sleeps.
-    pub(crate) async fn projects_merged(&self, merge: MergeProjects) -> Result<ipc::Projects, Refusal> {
+    pub async fn projects_merged(&self, merge: MergeProjects) -> Result<ipc::Projects, Refusal> {
         let MergeProjects { kept, gone, from_gone } = merge;
         let own = self.store().lock().await.projects().map_err(|why| self.ledger_fault(why))?;
         let copies = self.project_copies().await?;
@@ -190,7 +181,7 @@ where
 
     /// The Mac `mac` answered the `Absorb` this Mac sent for its own project: the gone project's part is now this
     /// Mac's to do. **Never refuses**: a part that fails leaves the project here, and the next merge does it again.
-    pub(crate) async fn merge_finished(&self, mac: &str, act: &ProjectAct) {
+    pub async fn merge_finished(&self, mac: &str, act: &ProjectAct) {
         if let ProjectAct::Absorb { kept, gone, .. } = act {
             let absorbed: Vec<String> = gone.rows.iter().map(|one| row_id(one).to_string()).collect();
             let _ = self.give_up_run(&gone.id, kept, &absorbed, Some(mac)).await;
@@ -199,8 +190,8 @@ where
 
     /// `Absorb`, run on the Mac that holds `kept`: it takes `gone`'s members, the values it sets and every task it did
     /// not have, under their own ids. **Running it again adds nothing**: a row is kept once, a member joined once, and a
-    /// value that is the same changes nothing. This Mac's own Jobs in `gone` move into `kept`.
-    pub(crate) async fn absorb_run(&self, kept: &str, gone: Project, from_gone: &[String]) -> Result<ipc::Projects, Refusal> {
+    /// value that is the same changes nothing. This Mac's own Jobs in `gone` move into `kept`, and its catalog where `kept` holds none.
+    pub async fn absorb_run(&self, kept: &str, gone: Project, from_gone: &[String]) -> Result<ipc::Projects, Refusal> {
         let held = self.project_read(kept)?;
         let mut members = held.members().to_vec();
         for member in self.members_read(&gone.members)? {
@@ -239,15 +230,17 @@ where
             )
             .await?;
         self.jobs_repointed(&gone.id, kept).await?;
+        // Its catalog goes with its Jobs, or it is left under an id no project has.
+        self.catalog_carried(&gone.id, kept).await;
         Ok(answered)
     }
 
     /// `GiveUp`, run on the Mac that holds `gone`: every row of it not in `absorbed` is sent to the Mac that holds `into`,
-    /// this Mac's Jobs in it move into `into`, and the project is deleted with its file wherever Fleet keeps it, and its
+    /// this Mac's Jobs in it move into `into` with its catalog where `into` holds none, and the project is deleted with its file wherever Fleet keeps it, and its
     /// tasks. `via` is that Mac where the caller knows it, and otherwise the Mac whose copy of `into` this Mac holds.
     /// Refused, 422 `fleet.merge_kept_not_held`, with nothing changed **while this Mac holds no copy of `into`**: its
     /// project would go and nothing would stand in its place here.
-    pub(crate) async fn give_up_run(&self, gone: &str, into: &str, absorbed: &[String], via: Option<&str>) -> Result<ipc::Projects, Refusal> {
+    pub async fn give_up_run(&self, gone: &str, into: &str, absorbed: &[String], via: Option<&str>) -> Result<ipc::Projects, Refusal> {
         if !self.copy_held(into, None).await {
             let said = String::from("The project to keep is not on this Mac yet, so this Mac keeps its own. Merge again once it shows here.");
             return Err(Refusal::Unacceptable(self.project_refusal(KEPT_NOT_HELD, said)));
@@ -267,6 +260,7 @@ where
             }
         }
         self.jobs_repointed(gone, into).await?;
+        self.catalog_carried(gone, into).await;
         // This runs on the Mac that holds `gone`, often long after the press, so a file a bucket would not let go is
         // logged, and the merge goes on.
         if let Some(left) = self.project_file_removed_everywhere(gone).await? {

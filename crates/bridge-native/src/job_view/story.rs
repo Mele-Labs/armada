@@ -44,19 +44,8 @@ pub(crate) mod view;
 #[cfg(test)]
 mod tests;
 
-/// What the tab tells whoever holds it.
-pub enum StoryEvent {
-    /// Esc, with nothing in the tab left to put away: the keys go back to where the tab was opened from.
-    Escape,
-    /// A feature opened from a row of the tab. A tab inside an overlay says this, and so does one a Job view holds in its panes, which opens the page as a tab.
-    Feature { slug: String, title: String },
-    /// A pull request row opened: its commits are wanted.
-    ReadPull { number: u64 },
-    /// A press on a pull request, or on one of its commits: the Pull Requests tab opens on it.
-    OpenPull { number: u64, commit: Option<(String, String)> },
-    /// A press on the Job an ask was handed to.
-    OpenJob(String),
-}
+// What the tab tells whoever holds it is the screens' doors', so a host below the Job view hears it too.
+pub use crate::screens::StoryEvent;
 
 enum Reads {
     Live(Entity<FleetConnection>),

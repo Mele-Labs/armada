@@ -18,6 +18,9 @@ fn item(pictures: &str) -> KeptWaiting {
         approves: false,
         artifact: String::new(),
         act_on: String::new(),
+        read: String::new(),
+        about_jobs: Vec::new(),
+        area: String::new(),
     }
 }
 
@@ -44,6 +47,9 @@ fn the_pictures_of_an_item_are_kept_open_closed_and_reopened() {
         approves: false,
         artifact: String::new(),
         act_on: String::new(),
+        read: String::new(),
+        about_jobs: Vec::new(),
+        area: String::new(),
     };
     store.keep_closed_waiting("s1", &closed).unwrap();
     drop(store);

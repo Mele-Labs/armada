@@ -10,12 +10,27 @@ pub const HARNESS_DRONE_PATH: List = List("harness.dronePath");
 /// Whether a hosted Job asks the CLI for its thinking summaries. Off, a print-mode CLI sends every
 /// thinking block empty and the thread shows only that the agent thought.
 pub const HARNESS_THINKING_SUMMARIES: Flag = Flag("harness.thinkingSummaries");
+/// The harnesses whose Jobs Fleet does not nudge, mark Stopped or repair when a turn ends with nothing
+/// running and nothing asked, by the name a person picks them by.
+pub const HARNESS_STOPS_NOT_WATCHED: List = List("harness.stopsNotWatched");
 
 pub const WORDS_CAN_ACT: Flag = Flag("features.onYourWordsCanAct");
 pub const DRAFT_PULL_REQUESTS: Flag = Flag("features.draftPullRequests");
+/// Whether Fleet checks each commit a Job pushes in the shared Check bay, and refuses a Job builds in its own slot, other than builds of `crates/armada-mac`.
+pub const CHECK_BAY: Flag = Flag("features.checkBay");
+/// Whether the commits the Check bay passes on offered branches board the train, which Fleet builds into a kept snapshot.
+pub const TRAIN: Flag = Flag("features.train");
 pub const OPEN_GUIDES_FIRST_TIME: Flag = Flag("features.openGuidesFirstTime");
 pub const WORKFLOWS: Flag = Flag("features.workflows");
 pub const DISPUTE_REVIEWS: Flag = Flag("features.disputeReviews");
+/// Whether a Job may run a quiz through Fleet: off, `quiz` is refused and no round is drawn.
+pub const QUIZZES: Flag = Flag("features.quizzes");
+/// Whether Fleet sorts his messages into asks and tells each Job's story.
+pub const JOB_STORY: Flag = Flag("features.jobStory");
+/// Whether Fleet keeps a project's feature catalog and hands a Job its pages.
+pub const FEATURE_CATALOG: Flag = Flag("features.featureCatalog");
+/// The Fleet notices switched off for every Job, by their words (`ipc::Notice::word`): a JSON list of words.
+pub const NOTICES_OFF: Json = Json("features.noticesOff");
 /// When the librarian runs: `on_press` (the shipped one), `after_merges` or `nightly`.
 pub const LIBRARIAN_RUNS: Words = Words("features.librarianRuns");
 /// Which of the librarian's parts run, by name.
@@ -26,8 +41,6 @@ pub const LIBRARIAN_MODEL_SHARE: Integer = Integer("features.librarianModelShare
 pub const LIBRARIAN_ASK_SHARE: Integer = Integer("features.librarianAskShare");
 /// Whether Fleet reads the close of an agent's reply for something it asks, and raises a Needs you item for it.
 pub const READ_REPLIES_FOR_NEEDS: Flag = Flag("features.readRepliesForNeeds");
-/// The Operator as a whole: off, nothing is handed to it, no call runs and nothing waits on it.
-pub const OPERATOR: Flag = Flag("features.operator");
 /// Read by Bridge alone: whether a job needing the owner posts a macOS notification.
 pub const NOTIFICATIONS: Flag = Flag("features.notifications");
 /// Read by Bridge alone: whether moves and presses make their quiet sound.
@@ -81,7 +94,7 @@ pub(super) const HARNESS: &[Entry] = &[
         key: HARNESS_AGENT.0,
         section: Section::Harness,
         title: "Agent",
-        description: "Which agent CLI Drones, the Judge and Jobs run as.",
+        description: "Which agent CLI Jobs run as. Drones, the Judge and the scout run on the first.",
         kind: Kind::Choice(Options::Harnesses),
         shipped: Shipped::Supplied,
         applies: Applies::AtRestart,
@@ -137,6 +150,20 @@ pub(super) const HARNESS: &[Entry] = &[
         env: None,
         tip: None,
     },
+    // A Codex turn ends with nothing asked as its ordinary rhythm, so its Jobs drew a nudge and a repair
+    // for work that was going well (owner, 7 Dec 2026). The name is the one `adapters` picks it by.
+    Entry {
+        key: HARNESS_STOPS_NOT_WATCHED.0,
+        section: Section::Harness,
+        title: "Harnesses left to stop",
+        description: "Jobs on these harnesses are not nudged, marked Stopped or repaired when a turn ends with nothing running and nothing asked. One name a line.",
+        kind: Kind::TextList,
+        shipped: Shipped::TextList(&["Codex"]),
+        applies: Applies::Live,
+        row: Some("harness-stops-not-watched"),
+        env: None,
+        tip: None,
+    },
 ];
 
 pub(super) const FEATURES: &[Entry] = &[
@@ -162,6 +189,30 @@ pub(super) const FEATURES: &[Entry] = &[
         shipped: Shipped::Boolean(false),
         applies: Applies::Live,
         row: Some("pull-request-mode-ready-draft"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: CHECK_BAY.0,
+        section: Section::Features,
+        title: "Check pushes in the Check bay",
+        description: "Each commit a Job pushes is checked once in a shared bay with a warm build, and a Job is refused builds in its own slot, other than builds of crates/armada-mac. Applies to repositories whose armada.yml names a check_bay.",
+        kind: Kind::Boolean,
+        shipped: Shipped::Boolean(false),
+        applies: Applies::Live,
+        row: Some("check-bay"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: TRAIN.0,
+        section: Section::Features,
+        title: "Board checked pushes onto the train",
+        description: "A push to an offered branch that passes the Check bay boards the train, and Fleet builds the train into a snapshot a couple of minutes after the last car boards. You swap onto it. Needs the Check bay on.",
+        kind: Kind::Boolean,
+        shipped: Shipped::Boolean(false),
+        applies: Applies::Live,
+        row: Some("train"),
         env: None,
         tip: None,
     },
@@ -201,16 +252,51 @@ pub(super) const FEATURES: &[Entry] = &[
         env: None,
         tip: None,
     },
-    // Off as it ships, until the owner turns it on (the owner, 4 Nov 2026).
     Entry {
-        key: OPERATOR.0,
+        key: QUIZZES.0,
         section: Section::Features,
-        title: "Operator",
-        description: "Each project has its own Operator, which rules on the work that arrives and keeps a Log of it. A project can turn its own off. Off here, no Operator runs: nothing is handed to one, none makes calls, and every start, plan and quiet Job goes on as it did before the Operator.",
+        title: "Quizzes",
+        description: "A Job can put rounds of questions to you through a quiz. Off, Fleet refuses a round and Bridge draws no question card.",
         kind: Kind::Boolean,
-        shipped: Shipped::Boolean(false),
+        shipped: Shipped::Boolean(true),
         applies: Applies::Live,
-        row: Some("operator"),
+        row: Some("quizzes"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: JOB_STORY.0,
+        section: Section::Features,
+        title: "Job story",
+        description: "Fleet sorts your messages into asks and keeps each Job's story. Off, nothing is sorted and Bridge draws no Story tab.",
+        kind: Kind::Boolean,
+        shipped: Shipped::Boolean(true),
+        applies: Applies::Live,
+        row: Some("job-story-switch"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: FEATURE_CATALOG.0,
+        section: Section::Features,
+        title: "Feature catalog",
+        description: "Fleet keeps each project's feature catalog and hands a Job the pages of the features it works in. Off, nothing is kept or handed and Bridge draws no Project place.",
+        kind: Kind::Boolean,
+        shipped: Shipped::Boolean(true),
+        applies: Applies::Live,
+        row: Some("feature-catalog-switch"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: NOTICES_OFF.0,
+        section: Section::Features,
+        title: "Notices switched off",
+        description: "Fleet notices no Job is sent, by their words, such as pr_checks_failed.",
+        kind: Kind::Json,
+        shipped: Shipped::Nothing,
+        applies: Applies::Live,
+        row: Some("notices-switched-off"),
         env: None,
         tip: None,
     },

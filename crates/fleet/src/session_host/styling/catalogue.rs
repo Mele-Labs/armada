@@ -1,19 +1,21 @@
 //! `get_design_catalogue`: the tokens, components, glyphs and patterns a `mock` is drawn with, read
 //! once from a checkout and kept until a file it was read from changes. The modules are which files
 //! it reads and their fingerprint (`inputs`), tokens by role and theme (`themed`), components and
-//! their markup (`components`), and the patterns a repository keeps (`patterns`).
+//! their markup (`components`), the patterns a repository keeps (`patterns`) and its design library (`library`).
 //! `docs/concepts/session/drawing-a-sketch.md`, *The design catalogue*.
 
+internal! {
 pub(crate) mod components;
 pub(crate) mod inputs;
+pub(crate) mod library;
 pub(crate) mod patterns;
 pub(crate) mod themed;
+}
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     CatalogueArea, CatalogueAsked, CatalogueComponent, CatalogueContents, CataloguePattern, DesignCatalogue, SessionId, TokenFamily, TokenGroup,
@@ -28,7 +30,7 @@ const CATALOGUE_AREA_UNKNOWN: &str = "fleet.catalogue_area_unknown";
 const CATALOGUE_UNFINISHED: &str = "fleet.catalogue_unfinished";
 
 /// Most bytes one answer weighs. A sketch is at most 32 KB, so its catalogue is smaller.
-pub(crate) const ANSWER_AT_MOST: usize = 24 * 1024;
+pub const ANSWER_AT_MOST: usize = 24 * 1024;
 /// The most a `cut` sentence weighs, with its field name.
 const CUT_ROOM: usize = 256;
 /// Most checkouts whose catalogue is kept at once.
@@ -36,23 +38,34 @@ const KEPT_AT_MOST: usize = 32;
 
 /// Everything read from a checkout, before a call cuts it.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Whole {
+pub struct Whole {
     pub themes: Vec<String>,
     pub sheets: Vec<String>,
     pub tokens: Vec<TokenGroup>,
     pub components: Vec<CatalogueComponent>,
     pub patterns: Vec<CataloguePattern>,
+    /// The design library's entries, read off `.armada/catalogue/components.toml`.
+    pub library: Vec<ipc::ComponentEntry>,
+    /// Why the library file did not read, where it did not.
+    pub library_unread: Option<String>,
 }
 
 /// Read every input of the checkout at `root`.
-pub(crate) fn build(root: &Path, files: &inputs::Inputs) -> Whole {
+pub fn build(root: &Path, files: &inputs::Inputs) -> Whole {
     let read = themed::read(root, &files.sheets);
+    let (library, library_unread) = match files.library.as_deref().map(|path| library::read(&root.join(path))) {
+        Some(Ok(entries)) => (entries, None),
+        Some(Err(why)) => (Vec::new(), Some(why)),
+        None => (Vec::new(), None),
+    };
     Whole {
         themes: read.themes,
         sheets: read.sheets,
         tokens: read.groups,
         components: components::read(root, &files.components, &files.sheets),
         patterns: files.patterns.as_deref().map(|path| patterns::read(&root.join(path))).unwrap_or_default(),
+        library,
+        library_unread,
     }
 }
 
@@ -77,7 +90,7 @@ fn shelf() -> &'static Mutex<Shelf> {
 /// The catalogue of the checkout at `root`, a canonical path. **Read again only when the
 /// fingerprint of its inputs moved**: listing them and reading their sizes and times is the cost of
 /// a call that finds it unchanged.
-pub(crate) fn catalogue_of(root: &Path) -> Arc<Whole> {
+pub fn catalogue_of(root: &Path) -> Arc<Whole> {
     let files = inputs::listed(root);
     let fingerprint = inputs::fingerprint(root, &files);
     {
@@ -102,7 +115,7 @@ pub(crate) fn catalogue_of(root: &Path) -> Arc<Whole> {
 }
 
 /// `whole` cut to `area`, narrowed by `matching`, and kept under [`ANSWER_AT_MOST`].
-pub(crate) fn answer(whole: &Whole, area: CatalogueArea, matching: Option<&str>) -> DesignCatalogue {
+pub fn answer(whole: &Whole, area: CatalogueArea, matching: Option<&str>) -> DesignCatalogue {
     let needle = matching.map(|one| one.trim().to_lowercase()).filter(|one| !one.is_empty());
     let hits = |words: &[&str]| needle.as_ref().is_none_or(|needle| words.iter().any(|word| word.to_lowercase().contains(needle.as_str())));
     let mut answered = DesignCatalogue { area, themes: whole.themes.clone(), sheets: whole.sheets.clone(), ..DesignCatalogue::default() };
@@ -213,18 +226,9 @@ fn fitted<T: Serialize>(items: Vec<T>, room: usize) -> (Vec<T>, usize) {
     (kept, dropped)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The catalogue of the Job's checkout, or of the served repository `asked.repository` names.
-    pub(crate) async fn design_catalogue_read(
+    pub async fn design_catalogue_read(
         &self,
         caller: Option<api::Caller>,
         session_id: Option<SessionId>,

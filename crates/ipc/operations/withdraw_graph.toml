@@ -1,5 +1,5 @@
 [operations.withdraw_graph]
-ask_tool = "none"
+ask_tool = "graph"
 kind = "command"
 transport = "HTTP"
 agent_access = "Yes"

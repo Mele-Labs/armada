@@ -19,8 +19,8 @@ const JOB_EVENTS: &[&str] = &["started", "pull_request_opened", "landed", "ended
 
 const CONDITION_KEYS: &[&str] = &["every", "any", "no", "job"];
 const CONDITION_WANTED: &str = "one of `every`, `any`, `no` or `job`";
-const JOB_FACTS: &[&str] = &["workflow", "step", "pull_request_opened"];
-const JOB_FACT_WANTED: &str = "one of `workflow`, `step` or `pull_request_opened`";
+const JOB_FACTS: &[&str] = &["workflow", "step", "pull_request_opened", "changes"];
+const JOB_FACT_WANTED: &str = "one of `workflow`, `step`, `pull_request_opened` or `changes`";
 
 const AMONG_KEYS: &[&str] = &["entered", "linked_from", "linking_to", "held"];
 const AMONG_WANTED: &str = "one of `entered`, `linked_from`, `linking_to` or `held`";
@@ -122,6 +122,9 @@ fn job_condition_of(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<J
     match key {
         "workflow" => yaml::text(&at, value, out).and_then(|written| Words::new(&written).ok()).map(JobCondition::Workflow),
         "step" => yaml::text(&at, value, out).map(|step| JobCondition::AtStep(StepId::new(step))),
+        "changes" => yaml::list(&at, value, out)
+            .and_then(|lines| super::each(lines, |at, line| yaml::text(at, line, out).and_then(|written| Words::new(&written).ok())))
+            .map(JobCondition::ChangesFiles),
         _ => yes(&at, value, out).map(|()| JobCondition::PullRequestOpened),
     }
 }

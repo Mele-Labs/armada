@@ -132,6 +132,23 @@ pub static LIMITS_STEPS: &[Step] = &[
     step("Esc closes Settings", Verb::Key("escape"), "button", "Menu"),
 ];
 
+/// `native-settings-tuning`: Settings › Tuning, the values no other page shows, as tiles by area, then a changed value put back.
+pub const TUNING: &str = "native-settings-tuning";
+
+pub static TUNING_STEPS: &[Step] = &[
+    step("⌘, opens Settings", Verb::Key("cmd-,"), "dialog", "Settings"),
+    press_on("Tuning: a band in the page's hue, then tiles in areas", "button", "Tuning", "heading", "Agents"),
+    step("A changed value is in the accent, with what ships and a Reset beside it", Verb::PressOn("group", "Repair time limit"), "button", "Reset: Repair time limit"),
+    step("GitHub: seconds and minutes typed with their unit inside", Verb::Lead("region", "Tuning"), "heading", "GitHub"),
+    step("Autopilot: a wait and a count, the count with Fewer and More either side of its figure", Verb::Lead("region", "Tuning"), "heading", "Autopilot"),
+    step("Disk: sizes and hours", Verb::Lead("region", "Tuning"), "heading", "Disk"),
+    step("History: days, and counts of Sessions", Verb::Lead("region", "Tuning"), "heading", "History"),
+    step("Bridge: the waits and counts Bridge keeps itself, and the volume of its sounds", Verb::Lead("region", "Tuning"), "heading", "Bridge"),
+    step("Back at the top", Verb::Lead("region", "Tuning"), "heading", "Agents"),
+    press_on("Reset puts back what ships, and what was beside the figure goes", "button", "Reset: Repair time limit", "textbox", "Repair time limit"),
+    step("Esc closes Settings", Verb::Key("escape"), "button", "Menu"),
+];
+
 /// `native-settings-macs-claim`: the other Mac claims while Macs is open here, and its Confirm turns up without
 /// reopening Settings.
 pub const MACS_CLAIM: &str = "native-settings-macs-claim";
@@ -212,19 +229,48 @@ pub const LAYOUT_TIME: &str = "native-layout-time";
 pub static LAYOUT_TIME_STEPS: &[Step] = &[
     step("⌘, opens Settings", Verb::Key("cmd-,"), "dialog", "Settings"),
     press_on("Layout lists each panel and place with its switch", "button", "Layout", "region", "Layout"),
-    press_on("Off hides a Job's Done panel", "switch", "Done", "switch", "Done"),
+    step("A Job's panels are not listed: Done and Open went into the Plan tab", Verb::Absent("switch", "Done"), "switch", "Merge queue"),
     press_on("Off hides the merge queue", "switch", "Merge queue", "switch", "Merge queue"),
     press_on("Time: how every stamp is written", "button", "Time", "region", "Time"),
     press_on("24-hour clock off writes the 12-hour clock", "switch", "24-hour clock", "switch", "24-hour clock"),
     step("Esc closes Settings", Verb::Key("escape"), "button", "Menu"),
     step("The merge queue is gone from the foot of the window", Verb::Absent("region", "Merge queue"), "button", "Menu"),
     step("A press opens a Job", Verb::Press, "row", "Fix the merge line freshness chip"),
-    press_on("Its column's + lists what it offers", "button", "Add tab: Done", "menuitem", "Open"),
-    step("Done is not offered", Verb::Absent("menuitem", "Done"), "menuitem", "Open"),
-    step("Esc shuts the menu", Verb::Key("escape"), "tab", "Job column: Now"),
+    press_on("Its column's + lists what it offers: Plan, which holds what Done and Open did", "button", "Add tab: Job column", "menuitem", "Plan"),
+    step("Done is not offered", Verb::Absent("menuitem", "Done"), "menuitem", "Plan"),
+    step("Esc shuts the menu", Verb::Key("escape"), "button", "Add tab: Job column"),
     step("A press on its band folds Needs you", Verb::Press, "button", "Needs you"),
     step("A press in the thread gives it the keys", Verb::Press, "region", "Thread"),
     step("Up the thread, each stamp is on the 12-hour clock", Verb::Keys(&["pageup", "pageup", "pageup"]), "region", "Thread"),
+];
+
+/// `native-hidden-and-off`: a tab and the merge queue hidden from a right press, Quizzes switched off, and each
+/// brought back from Settings › Hidden and off.
+pub const HIDDEN: &str = "native-hidden-and-off";
+
+pub static HIDDEN_STEPS: &[Step] = &[
+    // The merge queue is drawn under the Jobs list, so it is hidden before a Job is opened.
+    step("A right press on the merge queue offers Hide merge queue", Verb::RightOpen("region", "Merge queue"), "menuitem", "Hide merge queue"),
+    press_on("Hide takes it from the foot of the window", "menuitem", "Hide merge queue", "row", "Fix the merge line freshness chip"),
+    step("The merge queue is gone", Verb::Absent("region", "Merge queue"), "row", "Fix the merge line freshness chip"),
+    press_on("A Job with a workflow", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
+    press_on("Its column's + offers Workflow", "button", "Add tab: Done", "menuitem", "Workflow"),
+    press_on("Workflow opens as a tab", "menuitem", "Workflow", "tab", "Job column: Workflow"),
+    step("A right press on the tab offers Hide Workflow", Verb::RightOpen("tab", "Job column: Workflow"), "menuitem", "Hide Workflow"),
+    press_on("Hide takes Workflow off every Job's panes", "menuitem", "Hide Workflow", "button", "Add tab: Done"),
+    step("Its tab is gone", Verb::Absent("tab", "Job column: Workflow"), "button", "Add tab: Done"),
+    step("⌘, opens Settings", Verb::Key("cmd-,"), "dialog", "Settings"),
+    press_on("Features", "button", "Features", "switch", "Quizzes"),
+    press_on("Quizzes off", "switch", "Quizzes", "switch", "Quizzes"),
+    press_on("Hidden and off lists what is hidden and what is switched off", "button", "Hidden and off", "region", "Hidden"),
+    step("Workflow under Job tabs, each row with its state and Show", Verb::Look, "list", "Job tabs"),
+    step("The merge queue under Cockpit panels", Verb::Look, "button", "Show Merge queue"),
+    step("Quizzes under Features, with Switch on", Verb::Look, "button", "Switch on Quizzes"),
+    press_on("Show brings Workflow back", "button", "Show Workflow", "button", "Show Merge queue"),
+    press_on("Show brings the merge queue back", "button", "Show Merge queue", "label", "Nothing is hidden."),
+    press_on("Switch on brings Quizzes back", "button", "Switch on Quizzes", "label", "Nothing is switched off."),
+    step("Esc closes Settings", Verb::Key("escape"), "button", "Add tab: Done"),
+    press_on("The column's + offers Workflow again", "button", "Add tab: Done", "menuitem", "Workflow"),
 ];
 
 /// `native-ways`: the first-run screen played by keys, then Settings › Ways of working with each way picked in turn.
@@ -678,7 +724,7 @@ pub static STEPS: &[Step] = &[
     press_on("Tracker lists the tracker mods", "button", "Tracker", "region", "Tracker"),
     press_on("Fleet lists the Fleet mods", "button", "Fleet", "region", "Fleet"),
     press_on("The panel's close puts it away", "button", "Close", "button", "Open quiet-ci"),
-    press_on("Layout: each Cockpit panel, Job panel and place a layout arranges, each with its switch", "button", "Layout", "region", "Layout"),
+    press_on("Layout: each Cockpit panel and place a layout arranges, each with its switch", "button", "Layout", "region", "Layout"),
     step("A place a layout mod hid carries the puzzle", Verb::Wheel("region", "Layout", 300), "img", "Hidden by hide-guides"),
     step("Under the pointer it names the mod", Verb::Hover, "img", "Hidden by hide-guides"),
     step("Its tooltip is the mod's name", Verb::Later(800), "img", "Hidden by hide-guides"),
@@ -751,8 +797,8 @@ pub static STEPS: &[Step] = &[
     step("Esc shuts the picker", Verb::Key("escape"), "combobox", "Editing Armada"),
     press_on("✕ clears Merging for Armada, so it follows every project again", "button", "Clear Merging for Armada", "radiogroup", "Merging for Armada"),
     step("A cell that follows every project is a row of words, and a press on one sets it for Armada", Verb::PressWithin("radiogroup", "Walks for Armada", "Review"), "button", "Clear Walks for Armada"),
-    press_on("Starting Jobs: whether a Job that a Job or the Operator starts runs at once, or waits on his start card", "button", "Starting Jobs", "radiogroup", "Jobs a Job or the Operator starts for Armada"),
-    step("Ask me sets it for Armada: what a Job or the Operator starts there waits on his start card", Verb::PressWithin("radiogroup", "Jobs a Job or the Operator starts for Armada", "Ask me"), "button", "Clear Jobs a Job or the Operator starts for Armada"),
+    press_on("Starting Jobs: whether a Job that a Job starts runs at once, or waits on his start card", "button", "Starting Jobs", "radiogroup", "Jobs a Job starts for Armada"),
+    step("Ask me sets it for Armada: what a Job starts there waits on his start card", Verb::PressWithin("radiogroup", "Jobs a Job starts for Armada", "Ask me"), "button", "Clear Jobs a Job starts for Armada"),
     press_on("Other Macs: Armada's share switch", "button", "Other Macs", "switch", "Share with your other Macs"),
     press_on("A press turns it on; the switch takes what Fleet answers", "switch", "Share with your other Macs", "switch", "Share with your other Macs"),
     press_on("Workflows, editing Armada", "button", "Workflows", "region", "Workflow"),
@@ -781,6 +827,61 @@ pub static STEPS: &[Step] = &[
     step("⌘, opens Settings editing Armada, the project of the Job on screen", Verb::Key("cmd-,"), "combobox", "Editing Armada"),
     step("It opens where it was, on All", Verb::Look, "region", "All"),
     press_on("Create mod starts an empty Mod Job and gets Settings out of the way", "button", "Create mod", "button", "Menu"),
+];
+
+/// `tracker-setting`: Starting Jobs › Tracker under Storefront is a menu of every tracker Fleet has, then this Mac's
+/// tracker mods with their state, and Jira picked bare says the keys it lacks. On the mock Fleet the forge's own reads
+/// Forge; a real Fleet names it.
+pub const TRACKER: &str = "tracker-setting";
+
+pub static TRACKER_STEPS: &[Step] = &[
+    step("\u{2318}, opens Settings", Verb::Key("cmd-,"), "dialog", "Settings"),
+    step("\u{2318}P opens the picker", Verb::Key("cmd-p"), "menu", "Editing"),
+    step("\u{2193} twice and Enter pick Storefront", Verb::Keys(&["down", "down", "enter"]), "combobox", "Editing Storefront"),
+    press_on("Starting Jobs: Tracker is a menu, on the forge's own", "button", "Starting Jobs", "combobox", "Tracker for Storefront"),
+    press_on("The menu: the forge's own ticked, then Jira and Beads", "combobox", "Tracker for Storefront", "menuitemcheckbox", "Forge"),
+    step("Then the tracker mods: Shortcut ships with Armada and was never tried", Verb::Look, "menuitemcheckbox", "Shortcut, Not tried"),
+    step("acme-issues passed its try; acme-legacy is switched off in Mods, and still pickable", Verb::Look, "menuitemcheckbox", "acme-legacy, Off"),
+    press_on("Jira picked with no keys: one line under the row names the keys it lacks", "menuitemcheckbox", "Jira", "alert", "The jira tracker needs `site`, and `project` or `jql` to say which issues it lists"),
+    step("Esc closes Settings", Verb::Key("escape"), "button", "Menu"),
+];
+
+/// `first-mate-contract`: Settings › First mate under Armada. A kind of change it brings turns on, a file it flags is added,
+/// its example under UI changes is corrected in place, a thing it does on its own moves from Try to On, a daily token cap it passed is raised, Jobs pause at night,
+/// and the whole contract opens as text.
+pub const FIRST_MATE: &str = "first-mate-contract";
+
+pub static FIRST_MATE_STEPS: &[Step] = &[
+    step("\u{2318}, opens Settings editing every project", Verb::Key("cmd-,"), "combobox", "Editing Every project"),
+    press_on("The picker", "combobox", "Editing Every project", "menu", "Editing"),
+    step("\u{2193} twice and Enter pick Armada", Verb::Keys(&["down", "down", "enter"]), "combobox", "Editing Armada"),
+    press_on("First mate, under Project: whether it runs, its name and its colour", "button", "First mate", "row", "Runs"),
+    step("What it brings you before approving: UI changes, and a line in your own words", Verb::Lead("region", "First mate"), "row", "Brings you before approving"),
+    step("Under each line, its two examples: one it would bring you and one it would not", Verb::Lead("region", "First mate"), "textbox", "Would bring, under UI changes"),
+    press_on("An example it got wrong changes in place", "textbox", "Would not, under UI changes", "textbox", "Would not, under UI changes"),
+    step("Its words chosen", Verb::Keys(&["cmd-a"]), "textbox", "Would not, under UI changes"),
+    step("Your own", Verb::Typed("A spacing change under 4px"), "textbox", "Would not, under UI changes"),
+    step("Enter keeps it; the first mate reads the line again", Verb::Key("enter"), "textbox", "Would not, under UI changes"),
+    press_on("Database changes turns on", "button", "Database changes", "row", "Brings you before approving"),
+    step("The files it flags", Verb::Lead("region", "First mate"), "row", "Files it flags"),
+    step("A file typed", Verb::Type("packages/tokens/**"), "textbox", "Add a file or folder"),
+    step("Enter adds it to the list", Verb::Key("enter"), "button", "Remove packages/tokens/**"),
+    step("What it does on its own: Off, Try or On for each", Verb::Lead("region", "First mate"), "row", "Does on its own"),
+    press_on("Answer simple asks moves from Try to On", "radio", "Answer simple asks: On", "radio", "Answer simple asks: On"),
+    step("Limits: how many Jobs build at once, no cap until you set one", Verb::Lead("region", "First mate"), "slider", "Jobs building at once: No cap"),
+    press_on("A press on the slider sets it there", "slider", "Jobs building at once: No cap", "slider", "Jobs building at once: 5"),
+    step("\u{2192} steps it one", Verb::Key("right"), "slider", "Jobs building at once: 6"),
+    step("Daily tokens: today's spend passed it, and Reached says since when", Verb::Lead("region", "First mate"), "status", "Daily tokens reached"),
+    press_on("A higher cap", "textbox", "Daily tokens", "textbox", "Daily tokens"),
+    step("Its figure chosen", Verb::Keys(&["cmd-a"]), "textbox", "Daily tokens"),
+    step("A figure typed", Verb::Typed("3000000"), "textbox", "Daily tokens"),
+    step("Enter keeps it, its thousands set apart, and it acts again", Verb::Key("enter"), "textbox", "Daily tokens"),
+    step("At night: Jobs keep running, or pause at a time", Verb::Lead("region", "First mate"), "radio", "At night: Keep running"),
+    press_on("Pause at pauses them at seven", "radio", "At night: Pause at", "textbox", "Pause at"),
+    step("The rules you taught it, each with a press that removes it", Verb::Lead("region", "First mate"), "row", "Rules you taught it"),
+    press_on("Edit as text opens the whole contract as words", "button", "Edit as text", "textbox", "The contract as text"),
+    step("Under the rules, with Save and Cancel", Verb::Lead("region", "First mate"), "textbox", "The contract as text"),
+    step("Esc puts the text away", Verb::Key("escape"), "button", "Edit as text"),
 ];
 
 /// `native-claims-store`: Settings › Claims store under Storefront. Deploy asks for a Cloudflare token, a paste Cloudflare cannot
@@ -880,11 +981,11 @@ pub static REVIEW_RULE_STEPS: &[Step] = &[
     step("\u{2318}, opens Settings, editing every project", Verb::Key("cmd-,"), "dialog", "Settings"),
     step("\u{2318}P opens the Editing picker", Verb::Key("cmd-p"), "menu", "Editing"),
     press_on("work-api picked", "menuitem", "work-api", "button", "Pull requests"),
-    press_on("Pull requests: the review tools of the project, each with a switch for running on every pull request", "button", "Pull requests", "group", "Review tools"),
+    press_on("Pull requests: the review tools of the project, each with its switch", "button", "Pull requests", "group", "Review tools"),
     step("Where a tool came from stands under its name, and a tool the rule narrows says how", Verb::Wheel("region", "Pull requests", 1400), "link", "Only when the PR touches the billing feature"),
-    step("Possible bugs is off", Verb::Look, "switch", "Possible bugs, run on every PR"),
-    press_on("A switch on adds the tool to the project's rule", "switch", "Possible bugs, run on every PR", "switch", "Possible bugs, run on every PR"),
-    press_on("A switch off takes it out again", "switch", "Possible bugs, run on every PR", "switch", "Possible bugs, run on every PR"),
+    step("Possible bugs is off", Verb::Look, "switch", "Possible bugs, on"),
+    press_on("A switch on adds the tool to the project's rule", "switch", "Possible bugs, on", "switch", "Possible bugs, on"),
+    press_on("A switch off takes it out again", "switch", "Possible bugs, on", "switch", "Possible bugs, on"),
     press_on("The line that narrows a tool opens the rule in the workflow editor", "link", "Only when the PR touches the billing feature", "group", "Review my PRs"),
     step("Each tool of the act is a chip, with Add tool after them", Verb::Look, "combobox", "Add review tool"),
     step("A row under the sentence says what narrows each tool", Verb::Look, "combobox", "Add workflow, files or feature to Adversarial review"),
@@ -897,4 +998,72 @@ pub static REVIEW_RULE_STEPS: &[Step] = &[
     step("Fixed says the commit", Verb::Hover, "listitem", "Empty cart reaches the total with no guard, Fixed \u{b7} e81b0d4"),
     step("A finding the Job left is For you", Verb::Look, "listitem", "Retry loop has no cap in sync_orders, For you"),
     step("The card links to the pull request's Review tab", Verb::Look, "link", "Open in the PR panel"),
+];
+
+/// `native-review-checks`: Pull requests › Review checks. The header holds New check, and under the title the cap per PR
+/// and where the rule is kept. Every check says under its name, in one line of words, the moments it runs at, whether its
+/// findings block the merge, whether it runs on its own or asks first, and the files it reads; a check switched off says
+/// the same, quieter. Edit opens every setting in place: name, prompt, model, Runs on, Findings, Starts and Files, and
+/// the line reads what Save kept. New check opens the same form under the header.
+pub const REVIEW_CHECKS: &str = "native-review-checks";
+
+pub static REVIEW_CHECKS_STEPS: &[Step] = &[
+    step("\u{2318}, opens Settings, editing every project", Verb::Key("cmd-,"), "dialog", "Settings"),
+    step("\u{2318}P opens the Editing picker", Verb::Key("cmd-p"), "menu", "Editing"),
+    press_on("work-api picked", "menuitem", "work-api", "button", "Pull requests"),
+    press_on("Pull requests: the review checks of the project", "button", "Pull requests", "group", "Review tools"),
+    step("The header: New check beside the title, the switches' column at the right", Verb::Lead("region", "Pull requests"), "button", "New check"),
+    step("Under the title, the cap per PR in dollars, and where the rule is kept", Verb::Look, "textbox", "Cap per PR"),
+    step("Each check says where it came from, its model and its effort, with Edit and its switch at the right", Verb::Look, "switch", "Possible bugs, on"),
+    step("Its line says when it runs, that its findings block the merge, that it runs on its own, and on all files", Verb::Look, "label", "When a PR opens and on push \u{b7} Blocks the merge \u{b7} Runs on its own \u{b7} All files"),
+    step("SQL safety runs on push, on its files", Verb::Look, "label", "On push \u{b7} Blocks the merge \u{b7} Runs on its own \u{b7} src/db/**"),
+    step("API breaking changes is advisory and asks you first", Verb::Look, "label", "When the Job is ready \u{b7} Advisory \u{b7} Asks you first \u{b7} api/**"),
+    step("Risks is off: the same line, quieter", Verb::Look, "label", "When a PR opens \u{b7} Advisory \u{b7} Runs on its own \u{b7} All files"),
+    press_on("Edit opens every setting of SQL safety in place", "button", "Edit SQL safety", "textbox", "Prompt of SQL safety"),
+    step("Name, prompt and model, then Runs on, Findings, Starts and Files", Verb::Look, "group", "Runs on"),
+    press_on("When the Job is ready ticked", "checkbox", "When the Job is ready", "checkbox", "When the Job is ready"),
+    press_on("Findings: Advisory", "radio", "Advisory", "radio", "Advisory"),
+    press_on("Starts: Ask me waits for your OK on the PR", "radio", "Ask me", "radio", "Ask me"),
+    step("Another glob, after a comma", Verb::Type(", migrations/**"), "textbox", "Files SQL safety reads"),
+    press_on("Save keeps them, and the line reads what was saved", "button", "Save", "label", "On push and when the Job is ready \u{b7} Advisory \u{b7} Asks you first \u{b7} src/db/**, migrations/**"),
+    press_on("Edit opens on a check switched off too", "button", "Edit Risks", "textbox", "Prompt of Risks"),
+    step("Esc puts it away", Verb::Key("escape"), "button", "Edit Risks"),
+    press_on("New check opens the same form under the header", "button", "New check", "textbox", "New check's name"),
+    step("Its name", Verb::Typed("Migrations"), "textbox", "New check's name"),
+    step("Its prompt", Verb::Type("Read the migrations for a lock held across a long write."), "textbox", "New check's prompt"),
+    press_on("Model opens the harness, model and effort panel, the review model first", "button", "New check's model", "menuitemcheckbox", "Review model"),
+    press_on("Sonnet picked", "menuitemcheckbox", "Sonnet 5.5", "menuitemcheckbox", "Sonnet 5.5"),
+    step("Esc puts the panel away, and the field says Sonnet", Verb::Key("escape"), "button", "New check's model"),
+    press_on("Push ticked", "checkbox", "On push", "checkbox", "On push"),
+    press_on("Findings: Block the merge", "radio", "Block the merge", "radio", "Block the merge"),
+    step("The files it reads, on every trigger", Verb::Type("migrations/**"), "textbox", "New check's files"),
+    press_on("Save writes it in Kit, and it joins the list switched off", "button", "Save", "switch", "Migrations, on"),
+    step("Its line reads what the form set", Verb::Look, "label", "When a PR opens and on push \u{b7} Blocks the merge \u{b7} Runs on its own \u{b7} migrations/**"),
+];
+
+/// `native-judge-rules`: a project's judges drawn as the review checks are, a line of words each saying which pull requests
+/// it reads, the switch that makes its rule, and Edit, which opens that rule in Lifecycles where its files are picked.
+pub const JUDGE_RULES: &str = "native-judge-rules";
+
+pub static JUDGE_RULES_STEPS: &[Step] = &[
+    step("\u{2318}, opens Settings, editing every project", Verb::Key("cmd-,"), "dialog", "Settings"),
+    step("\u{2318}P opens the Editing picker", Verb::Key("cmd-p"), "menu", "Editing"),
+    press_on("work-api picked", "menuitem", "work-api", "button", "Pull requests"),
+    press_on("Pull requests: the review checks, and under them the judges of the project", "button", "Pull requests", "group", "Judges"),
+    step("Each judge has its name over where it came from, a line that says which PRs it reads, and its switch", Verb::Lead("region", "Pull requests"), "group", "Judges"),
+    step("API review is off, and reads every PR once on", Verb::Look, "switch", "API review, on"),
+    step("System design's rule waits for files, said in its line", Verb::Look, "label", "When the PR changes db/migrations/, except db/migrations/README.md"),
+    press_on("A switch on makes a rule of that judge's own, and Edit stands beside it", "switch", "API review, on", "button", "Edit API review"),
+    press_on("A switch off takes the rule away again", "switch", "API review, on", "switch", "API review, on"),
+    press_on("Edit opens the judge's rule in Lifecycles, where its files are picked", "button", "Edit System design", "group", "System design on my PRs"),
+    step("The rule says it changes folders and an exception, each a chip, with + Files under the chips", Verb::Look, "combobox", "Add files to If"),
+    press_on("+ Files opens the picker straight under it", "combobox", "Add files to If", "textbox", "Search files"),
+    step("Typing finds the files and folders of the repository, with the matched letters lit", Verb::Typed("schem"), "listitem", "db/schema.sql"),
+    press_on("Add puts the file in the rule, and the picker stays open", "button", "Add db/schema.sql", "textbox", "Search files"),
+    step("Esc shuts the picker, and the keys are back on + Files", Verb::Key("escape"), "combobox", "Add files to If"),
+    step("Under the sentence, the files the lines pick, and the one the exception takes out struck through", Verb::Look, "listitem", "db/migrations/README.md, excepted"),
+    press_on("+ Judge lists the judges the rule does not run yet", "combobox", "Add judge", "menu", "Add judge choices"),
+    step("Esc shuts the choices", Verb::Key("escape"), "combobox", "Add judge"),
+    step("Esc shuts the sentence", Verb::Key("escape"), "button", "Pull requests"),
+    step("Esc closes Settings", Verb::Key("escape"), "button", "Menu"),
 ];

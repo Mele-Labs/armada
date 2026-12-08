@@ -7,17 +7,64 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::Instant;
 use store::KeptInLine;
 
 use super::queueing::{Lines, SlotQueue};
+use api::Refusal;
+
 use crate::daemon::Fleet;
-use crate::operator::Place;
+
+/// Where a Job goes in Waiting to start, among the Jobs waiting there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Place {
+    Ahead(String),
+    Behind(String),
+    Last,
+}
+
+impl Place {
+    /// As the store keeps it.
+    pub fn word(&self) -> String {
+        match self {
+            Place::Ahead(id) => format!("ahead:{id}"),
+            Place::Behind(id) => format!("behind:{id}"),
+            Place::Last => "last".to_string(),
+        }
+    }
+
+    /// The Job it is placed against, where it names one.
+    pub fn against(&self) -> Option<&str> {
+        match self {
+            Place::Ahead(id) | Place::Behind(id) => Some(id),
+            Place::Last => None,
+        }
+    }
+}
+
+impl std::fmt::Display for Place {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Place::Ahead(id) => write!(out, "ahead of {id}"),
+            Place::Behind(id) => write!(out, "behind {id}"),
+            Place::Last => write!(out, "last"),
+        }
+    }
+}
+
+const LINE_UNORDERED: &str = "fleet.line_unordered";
+
+impl Fleet {
+    /// `move_in_line`: **refused, with nothing moved.** Waiting to start is first come, first served, as it was while the
+    /// Operator was off; the Operator that ordered it was deleted, and [`Fleet::line_reordered`] stays for the first mate.
+    pub async fn line_corrected(self: &Arc<Self>, _id: &str, _place: Place) -> Result<(), Refusal> {
+        Err(self.hosted_refusal(LINE_UNORDERED, "Waiting to start is first come, first served"))
+    }
+}
 
 impl SlotQueue {
     /// The repository whose line `session` is in.
-    pub(crate) fn line_holding(&self, session: &str) -> Option<String> {
+    pub fn line_holding(&self, session: &str) -> Option<String> {
         let waiting = self.waiting.lock().expect("the line is not held across a panic");
         waiting.entries.get(session).map(|entry| entry.manifest.clone())
     }
@@ -25,7 +72,7 @@ impl SlotQueue {
     /// Move `session` to `place` in `manifest`'s line, and answer everyone's new place there with
     /// when each joined. `None`, and nothing moved, where it is not in that line or `place` names a
     /// Job that is not, or itself.
-    pub(crate) fn reordered(&self, manifest: &str, session: &str, place: &Place) -> Option<Vec<(String, i64, Instant)>> {
+    pub fn reordered(&self, manifest: &str, session: &str, place: &Place) -> Option<Vec<(String, i64, Instant)>> {
         let mut waiting = self.waiting.lock().expect("the line is not held across a panic");
         let Lines { by_manifest, entries, .. } = &mut *waiting;
         let line = by_manifest.get_mut(manifest)?;
@@ -52,18 +99,9 @@ impl SlotQueue {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `id` joined `manifest`'s line at `place`.
-    pub(crate) async fn line_kept(&self, manifest: &str, id: &str, place: i64, since: &Instant) {
+    pub async fn line_kept(&self, manifest: &str, id: &str, place: i64, since: &Instant) {
         let one = KeptInLine { session_id: id.to_string(), manifest_id: manifest.to_string(), place, since: since.as_str().to_string() };
         if let Err(why) = self.store().lock().await.keep_in_slot_line(&one) {
             self.session_warned(id, "its place in the line for a slot was not kept", why);
@@ -71,13 +109,13 @@ where
     }
 
     /// `id` is in no line now.
-    pub(crate) async fn line_let_go(&self, id: &str) {
+    pub async fn line_let_go(&self, id: &str) {
         let _ = self.store().lock().await.leave_slot_line(id);
     }
 
     /// Move `id` to `place` in `manifest`'s line, and keep every place there. `false` where it could
     /// not be moved: it is not in that line, or `place` names a Job that is not.
-    pub(crate) async fn line_reordered(&self, manifest: &str, id: &str, place: &Place) -> bool {
+    pub async fn line_reordered(&self, manifest: &str, id: &str, place: &Place) -> bool {
         let Some(places) = self.hosts().slot_queue().reordered(manifest, id, place) else { return false };
         for (one, at, since) in places {
             self.line_kept(manifest, &one, at, &since).await;
@@ -90,7 +128,7 @@ where
     /// Every Job the store has in a line, back in it at its place, its wait begun again and its call
     /// raised again. **One that cannot wait any more is let go**: ended, leased a slot, or paused
     /// with no Resume pressed. Then the line is looked at, since a slot may have freed meanwhile.
-    pub(crate) async fn slot_lines_restored(self: &Arc<Self>) {
+    pub async fn slot_lines_restored(self: &Arc<Self>) {
         let kept = match self.store().lock().await.slot_lines() {
             Ok(kept) => kept,
             Err(why) => {

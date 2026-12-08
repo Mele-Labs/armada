@@ -86,7 +86,7 @@ mod tests {
     /// answers `Unsupported` and writes nothing, which is also a pass.
     #[test]
     fn a_small_tree_is_cloned_whole_or_not_at_all() {
-        let home = crate::tests::tmp::TempDir::new();
+        let home = crate::test_support::tmp::TempDir::new();
         let from = home.path().join("from");
         std::fs::create_dir_all(from.join("debug/deps")).unwrap();
         std::fs::write(from.join("debug/deps/one.rlib"), "one").unwrap();
@@ -111,7 +111,7 @@ mod tests {
 
     #[test]
     fn a_clone_onto_a_path_that_exists_fails_rather_than_merging() {
-        let home = crate::tests::tmp::TempDir::new();
+        let home = crate::test_support::tmp::TempDir::new();
         let from = home.path().join("from");
         std::fs::create_dir_all(&from).unwrap();
         let to = home.path().join("to");

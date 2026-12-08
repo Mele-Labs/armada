@@ -19,6 +19,7 @@ use ipc::door::{Reachable, ON_YOUR_WORDS, OPERATOR, REACHABLE};
 use crate::mcp::Caller;
 
 /// The fifth surface: which caller a door call came from.
+#[api_twin::twin]
 pub trait Admitting: Send + Sync + 'static {
     /// What the Job holding this call's connection may reach.
     ///
@@ -35,6 +36,37 @@ pub trait Admitting: Send + Sync + 'static {
     fn call_held(&self, caller: Caller, call: &ipc::door::Call) -> impl Future<Output = Option<String>> + Send {
         let _ = (caller, call);
         async { None }
+    }
+
+    /// The call a project's first mate made, with its own project named by its id where it named it by its name, in a path
+    /// `/projects/project/:project/...`, and its reads narrowed where it named nothing narrower (`get_vitals` a summary,
+    /// `list_issues` open and capped, `list_first_mate_acts` today's). **`None` leaves the call as it came**, and is every
+    /// call of any other caller, and one that names another project, which the gate holds as before.
+    fn call_resolved(&self, caller: Caller, call: &ipc::door::Call) -> impl Future<Output = Option<ipc::door::Call>> + Send {
+        let _ = (caller, call);
+        async { None }
+    }
+
+    /// What Fleet reads off a first mate's call before it runs, to keep with the act because the call changes it: the
+    /// rule of a hold it lifts, or the words of a reminder it drops. **`None` by default** and for every caller but a
+    /// project's first mate.
+    fn first_mate_foresees(&self, caller: Caller, call: &ipc::door::Call) -> impl Future<Output = Option<String>> + Send {
+        let _ = (caller, call);
+        async { None }
+    }
+
+    /// A project's first mate made `call` through the door and it was answered: `Ok` with the answer's body where Fleet did
+    /// it, `Err` with why where the gate or Fleet refused. Fleet keeps the act in its record, so the first mate can read
+    /// what it did and he can undo it. **Never called for a read**, and nothing to do by default.
+    fn first_mate_acted(
+        &self,
+        caller: Caller,
+        call: &ipc::door::Call,
+        foreseen: Option<String>,
+        outcome: Result<&[u8], &str>,
+    ) -> impl Future<Output = ()> + Send {
+        let _ = (caller, call, foreseen, outcome);
+        async {}
     }
 
     /// The key on a tool's `_meta` the agent's harness reads as loading it at the start, for the
@@ -103,7 +135,7 @@ impl WordsReach {
 
     /// This session is the Operator's own: what it is offered at the door beyond a hosted session's is
     /// the `Operator` rows and the reads and acts across repositories its rules name. **None of a Job's
-    /// own acts** ([`crate::door::JOB_ONLY`]): it is not a Job, so it has no Needs you list and no end.
+    /// own acts** ([`crate::door::JOB_ONLY`]): it is not a Job, so it has no end, though it keeps a Needs you list.
     pub fn the_operator(mut self) -> WordsReach {
         self.operator = true;
         self.may.retain(|operation| !crate::door::JOB_ONLY.contains(operation));

@@ -244,15 +244,17 @@ fn this_repositorys_own_manifest_loads_and_states_its_patience() {
 fn this_repositorys_own_manifest_declares_how_the_native_bridges_walks_are_made() {
     let manifest = config::Manifest::load(&root().join("armada.yml")).expect("it loads");
     let walks = manifest.walks().expect("walks are declared");
-    assert_eq!(walks.binary(), "crates/bridge-native/target/release/bridge-native");
+    assert_eq!(walks.binary(), "crates/bridge-native/target/hot/bridge-native");
     assert!(walks.build().contains("--manifest-path crates/bridge-native/Cargo.toml"), "{}", walks.build());
     assert_eq!(walks.list(), "${binary} --list-walks");
     for flag in ["--walk ${walk}", "--job ${job}", "--url ${url}", "--fleet-port ${fleet_port}"] {
         assert!(walks.open().contains(flag), "open lacks {flag}: {}", walks.open());
     }
     assert_eq!(walks.take(), Some("--take ${name}=${walk}"));
-    assert!(walks.shots().contains("--check --shots ${shots} --hold 0"), "{}", walks.shots());
-    assert!(walks.against().contains("--against ${against} --out ${out} --hold 0"), "{}", walks.against());
+    let shots = walks.shots().expect("the native Bridge plays its walks headless");
+    assert!(shots.contains("--check --shots ${shots} --hold 0"), "{shots}");
+    let against = walks.against().expect("and sets them against his approved look");
+    assert!(against.contains("--against ${against} --out ${out} --hold 0"), "{against}");
     assert_eq!(walks.seed(), Some("crates/bridge-native/target"));
 }
 

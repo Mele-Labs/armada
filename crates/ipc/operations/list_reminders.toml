@@ -1,0 +1,13 @@
+[operations.list_reminders]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Operator"
+description = "The reminders a project's first mate asked Fleet to wake it with, the soonest first"
+notes = """
+`GET /projects/project/:project/first_mate/reminders`. Answers `FirstMateReminders`: `reminders`, each `FirstMateReminder` with its `id`, `project`, `words`, `next_at` (RFC 3339, UTC), `daily`, `daily_at` (the local `HH:MM` of a daily one), `set_at`, and `for_him` where he asked for it. Kept in Fleet's store, per project.
+
+404 `fleet.no_such_project` for a project he has none of.
+
+`agent_access` is `Operator`: a first mate reads the reminders of its own project, which the door holds it to.
+"""

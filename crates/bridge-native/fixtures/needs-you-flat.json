@@ -1,0 +1,133 @@
+{
+  "sessions": [
+    {
+      "id": "mock-01",
+      "mark": {
+        "state": "waiting",
+        "lamp": "needs",
+        "group": "needs"
+      },
+      "harness": "claude-code",
+      "origin": "bridge",
+      "manifest_id": "armada",
+      "cwd": "/repos/armada",
+      "title": "Documents written as blocks",
+      "state": "live",
+      "started_at": "2026-11-08T12:28:00Z",
+      "last_seen_at": "2026-11-08T21:40:00Z",
+      "usage": {},
+      "attachments": [],
+      "standing": "stuck",
+      "so_far": "Drew the block editor and started the schema Job",
+      "waiting_for": [
+        {
+          "id": "agent-return",
+          "text": "Where does a new block go when you press Return at the end of one?",
+          "since": "2026-12-04T09:20:00Z",
+          "source": "agent",
+          "act": {
+            "kind": "message",
+            "target": "mock-01"
+          },
+          "order": 2,
+          "why": "The editor's keys wait on it",
+          "options": [
+            {
+              "label": "Under it, the same kind (Recommended)",
+              "description": "A list item makes the next list item. One key for the common case."
+            },
+            {
+              "label": "Under it, as text",
+              "description": "Every Return starts plain text. Lists need a key of their own."
+            },
+            {
+              "label": "At the end of the page",
+              "description": "The block lands last. Moving it takes a drag."
+            }
+          ]
+        },
+        {
+          "id": "handoff:ho-7",
+          "text": "Carry on in a new Job?",
+          "since": "2026-12-04T09:10:00Z",
+          "source": "handoff",
+          "order": 3,
+          "why": "This Job's context is past its limit",
+          "options": [
+            {
+              "label": "Carry on in a new Job"
+            },
+            {
+              "label": "Stay here"
+            },
+            {
+              "label": "Don't ask again"
+            },
+            {
+              "label": "Remind at 400k"
+            },
+            {
+              "label": "Remind at 450k"
+            }
+          ],
+          "act": {
+            "kind": "answer",
+            "target": "handoff:ho-7"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mock-02",
+      "mark": {
+        "state": "waiting",
+        "lamp": "needs",
+        "group": "needs"
+      },
+      "harness": "claude-code",
+      "origin": "bridge",
+      "manifest_id": "armada",
+      "cwd": "/repos/armada",
+      "title": "Block schema and the first six blocks",
+      "state": "live",
+      "started_at": "2026-11-08T12:28:00Z",
+      "last_seen_at": "2026-11-08T21:40:00Z",
+      "usage": {},
+      "attachments": [],
+      "standing": "stuck",
+      "so_far": "Wrote the schema and the first six blocks",
+      "waiting_for": [
+        {
+          "id": "agent-margin",
+          "text": "On the Block documents page, what goes wrong when you click a comment thread in the margin?",
+          "since": "2026-12-04T09:25:00Z",
+          "source": "agent",
+          "act": {
+            "kind": "message",
+            "target": "mock-02"
+          },
+          "order": 1,
+          "why": "The margin fix waits on what you saw",
+          "options": [
+            {
+              "label": "It opens under the wrong block (Recommended)",
+              "description": "The thread's anchor is off by one block."
+            },
+            {
+              "label": "Nothing opens",
+              "description": "The press does not reach the thread."
+            },
+            {
+              "label": "The page jumps to the top",
+              "description": "The scroll resets when the thread opens."
+            },
+            {
+              "label": "The reply box opens empty",
+              "description": "The thread opens without its replies."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

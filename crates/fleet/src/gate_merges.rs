@@ -16,14 +16,14 @@ use ipc::PlanGate;
 
 /// A pull request of a Job started for a plan group.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct HandedPull {
+pub struct HandedPull {
     pub group: String,
     pub row: KeptAttachment,
 }
 
 /// The pull requests of every Job `held` names as started for a group, followed to the Job it was
 /// handed on to for context, as `jobs_ended` follows it.
-pub(crate) fn handed_pulls(store: &Store, held: &[KeptAttachment]) -> Vec<HandedPull> {
+pub fn handed_pulls(store: &Store, held: &[KeptAttachment]) -> Vec<HandedPull> {
     let mut pulls = Vec::new();
     for link in held.iter().filter(|one| one.kind == STARTED_TO && one.state != AttachmentState::GivenBack) {
         let Some(group) = link.detail.get(GROUP) else { continue };
@@ -46,7 +46,7 @@ pub(crate) fn handed_pulls(store: &Store, held: &[KeptAttachment]) -> Vec<Handed
 
 /// Each group's `merged` fact: the newest merge tied to it since it was recorded, once nothing tied to
 /// it is still on the way.
-pub(crate) fn merges_seen(plan: &KeptPlan, since: &str, held: &[KeptAttachment], handed: &[HandedPull]) -> Vec<Seen> {
+pub fn merges_seen(plan: &KeptPlan, since: &str, held: &[KeptAttachment], handed: &[HandedPull]) -> Vec<Seen> {
     let merged_gate = |group: &&KeptPlanGroup| group.gate.as_deref() == Some(PlanGate::Merged.word());
     let mut own = plan.groups.iter().filter(merged_gate).filter(|group| !group.own_job);
     let only = match (own.next(), own.next()) {
@@ -67,7 +67,7 @@ pub(crate) fn merges_seen(plan: &KeptPlan, since: &str, held: &[KeptAttachment],
         if tasks_open || tied.iter().any(|one| open(one)) {
             continue;
         }
-        let recorded = recorded_at(plan, &group.id).unwrap_or(since);
+        let recorded = recorded_at(plan, group).unwrap_or(since);
         // One of several groups of its own: only a merge after its work was first completed is its.
         let first_done = group.tasks.iter().filter_map(|task| task.completed_at.as_deref()).min();
         let floor = match (only == Some(group.id.as_str()) || group.own_job, first_done) {
@@ -85,6 +85,7 @@ pub(crate) fn merges_seen(plan: &KeptPlan, since: &str, held: &[KeptAttachment],
                 source: format!("pr:{}", one.target),
                 group: Some(group.id.clone()),
                 at: one.changed_at.clone(),
+                raised: None,
                 fact: format!("Pull request #{} merged", one.target),
                 commit: None,
             });
@@ -93,15 +94,17 @@ pub(crate) fn merges_seen(plan: &KeptPlan, since: &str, held: &[KeptAttachment],
     seen
 }
 
-/// When the group was recorded, where this version added it. One kept from an earlier version reads
-/// the plan's first recording, the most Fleet keeps of it.
-fn recorded_at<'a>(plan: &'a KeptPlan, group: &str) -> Option<&'a str> {
-    let added = plan.changes.as_ref()?.iter().any(|one| one.kind == "added" && one.id == group);
-    added.then_some(plan.recorded_at.as_str())
+/// When the group was first recorded, which it keeps through every later version. One kept before that
+/// time was written falls back on the version that added it; one older still reads none.
+fn recorded_at<'a>(plan: &'a KeptPlan, group: &'a KeptPlanGroup) -> Option<&'a str> {
+    group.added_at.as_deref().or_else(|| {
+        let added = plan.changes.as_ref()?.iter().any(|one| one.kind == "added" && one.id == group.id);
+        added.then_some(plan.recorded_at.as_str())
+    })
 }
 
 /// A pull request not merged, closed or given back.
-pub(crate) fn open(pull: &KeptAttachment) -> bool {
+pub fn open(pull: &KeptAttachment) -> bool {
     pull.state != AttachmentState::GivenBack
         && !crate::build_record::merged(pull)
         && pull.detail.get("state").map(String::as_str) != Some("closed")

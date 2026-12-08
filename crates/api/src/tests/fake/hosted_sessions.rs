@@ -109,55 +109,11 @@ impl HostedSessions for FakeDaemon {
         Err(nothing_hosted())
     }
 
-    async fn talk_to_operator(self: Arc<Self>, _talk: ipc::operator_talk::TalkToOperator) -> Result<ipc::operator_talk::OperatorSaid, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn operator_in_front(self: Arc<Self>) -> Result<ipc::operator_page::OperatorInFront, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn operator_page(self: Arc<Self>) -> Result<ipc::operator_page::OperatorPage, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn operator_answer(self: Arc<Self>, _press: ipc::operator_page::OperatorAnswerPress) -> Result<ipc::operator_page::OperatorAnswered, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn operator_turn_order(self: Arc<Self>, _order: ipc::operator_page::OperatorTurnOrder) -> Result<ipc::operator_page::OperatorPage, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn operator_later(self: Arc<Self>, _later: ipc::operator_page::OperatorLater) -> Result<ipc::operator_page::OperatorPage, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn operator_talk(self: Arc<Self>) -> Result<ipc::operator_talk::OperatorTalk, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn report_bridge_error(self: Arc<Self>, _error: ipc::operator_errors::ReportBridgeError) -> Result<ipc::operator_errors::BridgeErrorTaken, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn confirm_operator_order(self: Arc<Self>, _confirm: ipc::operator_talk::ConfirmOperatorOrder) -> Result<ipc::operator_talk::OperatorOrders, Refusal> {
-        Err(nothing_hosted())
-    }
-
     async fn list_parked_ideas(self: Arc<Self>) -> Result<ipc::ParkedIdeas, Refusal> {
         Err(nothing_hosted())
     }
 
     async fn remove_parked_idea(self: Arc<Self>, _remove: ipc::RemoveParkedIdea) -> Result<ipc::ParkedIdeas, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn operator_orders(self: Arc<Self>) -> Result<ipc::operator_talk::OperatorOrders, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn remove_operator_order(self: Arc<Self>, _remove: ipc::operator_talk::RemoveOperatorOrder) -> Result<ipc::operator_talk::OperatorOrders, Refusal> {
         Err(nothing_hosted())
     }
 
@@ -181,6 +137,18 @@ impl HostedSessions for FakeDaemon {
         self: Arc<Self>,
         _convert: ipc::ConvertDraftToDocument,
     ) -> Result<ipc::DraftDocument, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn send_quiz_round(self: Arc<Self>, _caller: Option<crate::Caller>, _send: ipc::SendQuizRound) -> Result<ipc::QuizRoundSent, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn answer_quiz_round(self: Arc<Self>, _said: ipc::AnswerQuizRound) -> Result<SessionRecord, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn discuss_quiz_question(self: Arc<Self>, _said: ipc::DiscussQuizQuestion) -> Result<SessionRecord, Refusal> {
         Err(nothing_hosted())
     }
 
@@ -286,6 +254,27 @@ impl HostedSessions for FakeDaemon {
         Ok(Vec::new())
     }
 
+    /// Held nothing to read: Fleet's tests read what reading does.
+    async fn get_project_asset(
+        &self, _caller: Option<crate::Caller>, _asset: ipc::ProjectAssetPath,
+    ) -> Result<(String, Vec<u8>), Refusal> {
+        Ok(("image/png".to_string(), b"picture".to_vec()))
+    }
+
+    async fn share_project_file_set(
+        &self, _caller: Option<crate::Caller>, share: ipc::ShareProjectFileSet,
+    ) -> Result<ipc::ProjectArtifactLink, Refusal> {
+        Ok(ipc::ProjectArtifactLink { project: share.project, artifact: "file-set".into() })
+    }
+
+    async fn get_artifact(&self, _caller: Option<crate::Caller>, asked: ipc::GetArtifact) -> Result<ipc::ArtifactRead, Refusal> {
+        Err(Refusal::Unacceptable(ipc::WireError::raised("fleet.artifact_not_held", format!("no artifact `{}`", asked.artifact), run_id())))
+    }
+
+    async fn get_project_artifacts(&self, _project: String) -> Result<Vec<ipc::ProjectArtifact>, Refusal> {
+        Ok(Vec::new())
+    }
+
     /// Held nothing to archive: Fleet's tests read what archiving does.
     async fn archive_artifact(
         self: Arc<Self>,
@@ -325,6 +314,9 @@ impl HostedSessions for FakeDaemon {
     }
 
     async fn get_artifact_page_source(&self, _id: SessionId, artifact: String, _revision: Option<u32>) -> Result<String, Refusal> {
+        if ipc::blocks::is_block_document(&artifact) {
+            return Ok(String::from(r#"{"title":"Warm builds","kind":"findings","blocks":[]}"#));
+        }
         Err(Refusal::Unacceptable(ipc::WireError::raised("fleet.artifact_not_held", format!("no artifact `{artifact}`"), run_id())))
     }
 
@@ -376,6 +368,14 @@ impl HostedSessions for FakeDaemon {
         Err(Refusal::Fault(ipc::WireError::raised("fake.unused", "unused", ipc::RunId::carried("fake"))))
     }
 
+    async fn wait_on_job(self: std::sync::Arc<Self>, _caller: Option<crate::Caller>, _asked: ipc::WaitOnJob) -> Result<SessionRecord, Refusal> {
+        Err(Refusal::Fault(ipc::WireError::raised("fake.unused", "unused", ipc::RunId::carried("fake"))))
+    }
+
+    async fn clear_wait(self: std::sync::Arc<Self>, _caller: Option<crate::Caller>, _asked: ipc::ClearWait) -> Result<SessionRecord, Refusal> {
+        Err(Refusal::Fault(ipc::WireError::raised("fake.unused", "unused", ipc::RunId::carried("fake"))))
+    }
+
     async fn prioritise_session(&self, _asked: ipc::PrioritiseSession) -> Result<SessionRecord, Refusal> {
         Err(Refusal::Fault(ipc::WireError::raised("fake.unused", "unused", ipc::RunId::carried("fake"))))
     }
@@ -403,6 +403,10 @@ impl HostedSessions for FakeDaemon {
     }
 
     async fn stop_session(&self, _stopped: StopSession) -> Result<SessionRecord, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn send_now(&self, _asked: ipc::SendNow) -> Result<SessionRecord, Refusal> {
         Err(nothing_hosted())
     }
 
@@ -488,6 +492,14 @@ impl HostedSessions for FakeDaemon {
         Err(nothing_hosted())
     }
 
+    async fn later_waiting(self: Arc<Self>, _later: ipc::LaterWaiting) -> Result<SessionRecord, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn join_talk(self: Arc<Self>, _join: ipc::JoinTalk) -> Result<SessionRecord, Refusal> {
+        Err(nothing_hosted())
+    }
+
     async fn order_for_you(self: Arc<Self>, order: ipc::OrderForYou) -> Result<ipc::ForYou, Refusal> {
         self.get_for_you(order.session_id).await
     }
@@ -540,6 +552,23 @@ impl HostedSessions for FakeDaemon {
     }
 
     async fn get_repository_file(&self, _id: SessionId, _path: String) -> Result<ipc::RepositoryFile, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn read_file(
+        &self,
+        _manifest_id: Option<ipc::ManifestId>,
+        _session_id: Option<SessionId>,
+        _path: String,
+    ) -> Result<ipc::FileRead, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn save_file(self: Arc<Self>, _save: ipc::SaveFile) -> Result<ipc::FileSaved, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn start_job_with_edit(self: Arc<Self>, _start: ipc::StartJobWithEdit) -> Result<ipc::JobWithEdit, Refusal> {
         Err(nothing_hosted())
     }
 

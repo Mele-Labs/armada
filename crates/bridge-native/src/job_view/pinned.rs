@@ -1,17 +1,18 @@
-//! What the thread pins at its foot: Stop (A1.10), the card of the subagents running now (A4.3), the card of
-//! what the Job waits on that is not the person, the card of the items it waits on that another holds, the card of
+//! What the thread pins at its foot: Stop (A1.10), the "In the background" section of what runs past the line (A4.3),
+//! the card of what the Job waits on that is not the person, the card of the items it waits on that another holds, the card of
 //! what he sent that waits for the Job's Mac, the card of a wait for a worktree slot, and the card of a move to his
 //! other Mac.
 
-use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Role, SharedString};
-use ipc::{RunningKind, RunningWork, ThreadItem, ToolSubagent, ToolSubagentState};
+use gpui::{div, prelude::*, AnimationExt, AnyElement, Context, KeyDownEvent, Role, SharedString};
+use ipc::{RunningKind, ThreadItem, ToolSubagent, ToolSubagentState};
 
-use super::rows::{elapsed_words, glyph, mono, tip, Size};
-use super::{JobView, Page};
+use super::rows::{chevron, elapsed_words, mono, tip};
+use super::head::STOP_RUNNING;
+use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
 
-/// The subagents the thread says are running: what the card at its foot counts, and what Now lists.
+/// The subagents the thread says are running: what the background section lists, and what Now lists.
 pub(super) fn running_subagents(items: &[ThreadItem]) -> Vec<&ToolSubagent> {
     items
         .iter()
@@ -23,19 +24,18 @@ pub(super) fn running_subagents(items: &[ThreadItem]) -> Vec<&ToolSubagent> {
 }
 
 impl JobView {
-    /// The last card that stands in sight, the subagents running, what the Job waits on or what waits for its Mac, held in sight at the thread's foot while the rows scroll under it
+    /// The last card that stands in sight, what the Job waits on or what waits for its Mac, held in sight at the thread's foot while the rows scroll under it
     /// (`position: sticky; bottom: space-2`): where it stands in the thread it is drawn there, and while that
     /// place is below what is on screen it stands at the foot of the view instead.
     pub(super) fn render_subagents_pin(&self, id: &SharedString, cx: &Context<Self>) -> Option<AnyElement> {
         let page = self.pages.get(id)?;
-        let at = page.extras.iter().rposition(|extra| matches!(extra, super::Extra::Subagents | super::Extra::Waiting | super::Extra::WaitsFor | super::Extra::ClaimWaits | super::Extra::SlotWait | super::Extra::Moving))?;
+        let at = page.extras.iter().rposition(|extra| matches!(extra, super::Extra::Waiting | super::Extra::WaitsFor | super::Extra::ClaimWaits | super::Extra::SlotWait | super::Extra::Moving))?;
         let item_ix = page.entry(page.items + at);
         let viewport = page.list.viewport_bounds();
         let seen = page.list.bounds_for_item(item_ix).is_some_and(|bounds| bounds.bottom() <= viewport.bottom());
         if seen {
             return None;
         }
-        let held = self.thread(id, cx)?;
         let look = cx.look();
         let card = match page.extras[at] {
             super::Extra::Waiting => self.waiting_card(id, look, cx)?,
@@ -43,7 +43,7 @@ impl JobView {
             super::Extra::ClaimWaits => self.claim_waits_card(id, look, cx)?,
             super::Extra::Moving => self.moving_card(id, look, cx)?,
             super::Extra::SlotWait => self.slot_wait_card(id, look, cx)?,
-            _ => self.subagents_card(item_ix, &held.items, page, look, cx)?,
+            _ => return None,
         };
         Some(
             div()
@@ -56,7 +56,7 @@ impl JobView {
         )
     }
 
-    /// What stands at the foot of the view over the rows: the chip to what waits below, over the subagents card.
+    /// What stands at the foot of the view over the rows: the chip to what waits below, over the card that waits.
     pub(super) fn render_foot(&self, id: &SharedString, cx: &Context<Self>) -> Option<AnyElement> {
         let (chip, pin) = (self.render_callchip(id, cx), self.render_subagents_pin(id, cx));
         if chip.is_none() && pin.is_none() {
@@ -69,6 +69,7 @@ impl JobView {
     /// Stop: ends what the agent is doing. The Job stays live and its next message resumes it.
     pub(super) fn stop_button(&self, look: &Look, cx: &Context<Self>) -> AnyElement {
         let off = self.off_shown_to("/sessions/stop", cx);
+        let ink = look.color(if off.is_some() { token::FG_SUBTLE } else { token::STATUS_COMPLETED_FAILED });
         labelled(
             div()
                 .id("stop")
@@ -76,11 +77,22 @@ impl JobView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .size(look.length(token::H_CONTROL_SM))
-                .rounded(look.length(token::RADIUS_MD))
-                .when(off.is_none(), |button| button.cursor_pointer().hover(|style| style.bg(look.color(token::BG_HOVER))))
-                .tooltip(tip(off.clone().unwrap_or_else(|| "Stop".into())))
-                .child(glyph(look, "square", Size::Mark, look.color(if off.is_some() { token::FG_SUBTLE } else { token::FG_MUTED })))
+                .gap(look.length(token::SPACE_1))
+                .h(look.length(token::H_CONTROL_SM))
+                .px(look.length(token::SPACE_2))
+                .rounded(look.length(token::H_CONTROL_SM) / 2.)
+                .text_size(look.length(token::TEXT_XS))
+                .text_color(ink)
+                .when(off.is_none(), |button| {
+                    button
+                        .bg(look.color(token::STATUS_COMPLETED_FAILED_BG))
+                        .cursor_pointer()
+                        .hover(|style| style.bg(look.color(token::STATUS_COMPLETED_FAILED).opacity(0.24)))
+                })
+                .when_some(off.clone(), |button, off| button.tooltip(tip(off)))
+                // A filled square and its word, so it never reads as an empty checkbox.
+                .child(div().flex_none().size(look.length(token::SPACE_2)).rounded(look.length(token::RADIUS_SM) * 0.5).bg(ink))
+                .child("Stop")
                 // The head's Stop, so both answer at once and a refusal is put back in one place.
                 .on_click(cx.listener(|this, _, window, cx| {
                     cx.stop_propagation();
@@ -92,103 +104,238 @@ impl JobView {
         .into_any_element()
     }
 
-    /// The background tasks Fleet lists in the record's `running`, each with its place there.
-    pub(super) fn background_tasks<'a>(&self, id: &str, cx: &'a gpui::App) -> impl Iterator<Item = (usize, &'a RunningWork)> {
-        self.record(id, cx).into_iter().flat_map(|job| job.running.iter().enumerate().filter(|(_, one)| one.kind == RunningKind::BackgroundTask))
+    /// What runs past the line: the record's `running` first, then the subagents the thread says are running, each id once.
+    pub(super) fn behind(&self, id: &str, cx: &gpui::App) -> Vec<Behind> {
+        let thread = self.thread(id, cx).map(|held| running_subagents(&held.items)).unwrap_or_default();
+        let record = self.record(id, cx).map(|job| job.running.as_slice()).unwrap_or_default();
+        let mut seen: Vec<Behind> = Vec::new();
+        let listed = record
+            .iter()
+            .map(|work| Behind { id: work.id.clone(), what: work.what.clone(), since: work.since.as_str().to_string(), kind: work.kind, opens: None })
+            .chain(thread.iter().map(|one| Behind { id: one.id.clone(), what: one.task.clone(), since: one.since.as_str().to_string(), kind: RunningKind::Subagent, opens: None }));
+        for one in listed {
+            if !seen.iter().any(|kept| kept.id == one.id) {
+                seen.push(one);
+            }
+        }
+        // A subagent's name opens its thread where the thread holds it.
+        for one in seen.iter_mut().filter(|one| one.kind == RunningKind::Subagent) {
+            one.opens = self.thread(id, cx).and_then(|held| {
+                held.items.iter().find_map(|item| match item {
+                    ThreadItem::Subagent { subagent, .. } if subagent.id == one.id => Some(subagent.clone()),
+                    _ => None,
+                })
+            });
+        }
+        seen
     }
 
-    /// One background task in the running card, drawn as a subagent row is: the running ring, what it is, its kind and how long it has run.
-    fn background_line(&self, id: &str, at: usize, work: &RunningWork, look: &Look) -> AnyElement {
-        let since = elapsed_words(work.since.as_str(), &super::runs::running_now(id).to_rfc3339());
-        let said = SharedString::from(format!("Background task {}", work.what));
-        labelled(
-            div()
-                .id(SharedString::from(format!("background-live:{at}")))
-                .flex()
-                .items_center()
-                .gap(look.length(token::SPACE_2))
-                .px(look.length(token::SPACE_2))
-                .py(look.length(token::SPACE_1))
-                .rounded(look.length(token::RADIUS_SM))
-                .text_size(look.length(token::TEXT_SM))
-                .text_color(look.color(token::FG_DEFAULT))
-                .child(div().flex_1().min_w_0().truncate().child(SharedString::from(work.what.clone())))
-                .child(div().flex_none().text_color(look.color(token::FG_MUTED)).child("shell"))
-                .children(since.map(|since| div().flex_none().font_family(mono(look)).text_color(look.color(token::FG_SUBTLE)).child(since))),
-            Role::Status,
-            said,
-        )
-        .into_any_element()
-    }
-
-    /// The subagents and background tasks running now: a card at the foot with what runs, and the list behind a press.
-    pub(super) fn subagents_card(&self, ix: usize, items: &[ThreadItem], page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let running = running_subagents(items);
-        let id = self.shown.clone().unwrap_or_default();
-        let background: Vec<(usize, &RunningWork)> = self.background_tasks(&id, cx).collect();
-        if running.is_empty() && background.is_empty() {
+    /// "In the background": one line under a hairline, folded until pressed (the owner, 1 Dec 2026). Open, a row for each
+    /// subagent or command running past the line, each with its kind, its name, how long it has run and a Stop that ends that one
+    /// and never the turn. The live card holds it, the working pill holds it, or a card of its own does (`Extra::Background`).
+    /// `None` where nothing runs.
+    pub(super) fn background_section(&self, id: &str, hairline: bool, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let behind = self.behind(id, cx);
+        if behind.is_empty() {
             return None;
         }
-        let open = self.open_in_card("subagents");
-        let count = match running.len() {
-            0 => "Running in the background".to_string(),
-            1 => "1 subagent running".to_string(),
-            many => format!("{many} subagents running"),
+        let open = self.pages.get(id).is_some_and(|page| page.background_open);
+        let spot = self.pages.get(id).map(|page| page.keys.spot("background-head", cx));
+        let count = behind.len();
+        let commands = behind.iter().filter(|one| one.kind == RunningKind::BackgroundTask).count();
+        let counted = [(commands, "command"), (count - commands, "subagent")]
+            .into_iter()
+            .filter(|(count, _)| *count > 0)
+            .map(|(count, what)| format!("{count} {what}{}", if count == 1 { "" } else { "s" }))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let head = div()
+            .id("background-head")
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_1))
+            .min_w_0()
+            .min_h(look.length(token::H_CONTROL_SM))
+            .rounded(look.length(token::RADIUS_SM))
+            .text_size(look.length(token::TEXT_XS))
+            .line_height(look.length(token::LEADING_XS))
+            .text_color(look.color(token::FG_MUTED))
+            .cursor_pointer()
+            .hover(|style| style.bg(look.color(token::BG_HOVER)))
+            .focus_visible(|style| style.bg(look.color(token::BG_HOVER)))
+            .aria_expanded(open)
+            .child(chevron(look, open))
+            .child("In the background")
+            // Open, the rows are there to see, so the figure stands only on the folded line.
+            .when(!open, |head| {
+                head.child(div().id("background-count").flex_none().px(look.length(token::SPACE_1)).font_family(mono(look)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(count.to_string())).tooltip(tip(counted)))
+            })
+            .on_click(cx.listener({
+                let id = id.to_string();
+                move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.fold_background(&id, cx);
+                }
+            }));
+        let head = match spot.as_ref() {
+            Some(spot) => head.track_focus(&spot.focus).tab_index(0),
+            None => head,
         };
-        let toggle = labelled(
+        let head = labelled(head, Role::Button, "In the background");
+        let off = self.off_to(id, STOP_RUNNING, cx);
+        let ink = look.color(if off.is_some() { token::FG_SUBTLE } else { token::STATUS_COMPLETED_FAILED });
+        // Open, five rows stand in sight and the rest scroll inside the section, so a long run of work never pushes the thread away.
+        const ROWS_IN_SIGHT: usize = 5;
+        let overflows = count > ROWS_IN_SIGHT;
+        let rows_high = look.length(token::H_CONTROL) * ROWS_IN_SIGHT as f32 + look.length(token::SPACE_2) * (ROWS_IN_SIGHT - 1) as f32;
+        let rows = behind.into_iter().map(|one| {
+            let key = one.id.clone();
+            let stop = labelled(
+                div()
+                    .id(SharedString::from(format!("background-stop:{key}")))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_1))
+                    .h(look.length(token::H_CONTROL_SM))
+                    .px(look.length(token::SPACE_2))
+                    .rounded(look.length(token::RADIUS_SM))
+                    .border(look.length(token::BORDER_WIDTH))
+                    .border_color(ink)
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_XS))
+                    .text_color(ink)
+                    .when(off.is_none(), |button| button.cursor_pointer().hover(|style| style.bg(look.color(token::STATUS_COMPLETED_FAILED_BG))))
+                    .when_some(off.clone(), |button, off| button.tooltip(tip(off)))
+                    // Filled, as the turn's Stop is, so it never reads as an empty checkbox.
+                    .child(div().flex_none().size(look.length(token::SPACE_1) * 1.5).bg(ink))
+                    .child("Stop")
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.stop_running(key.clone(), window, cx);
+                    })),
+                Role::Button,
+                format!("Stop {}", one.what),
+            );
+            let name = div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT));
+            let name = match one.opens {
+                Some(subagent) => labelled(
+                    name.id(SharedString::from(format!("background-name:{}", one.id))).cursor_pointer().hover(|style| style.underline()).child(one.what.clone()).on_click(cx.listener(move |this, _, window, cx| this.read_subagent(subagent.clone(), window, cx))),
+                    Role::Button,
+                    format!("Subagent {}", one.what),
+                )
+                .into_any_element(),
+                None => name.child(one.what.clone()).into_any_element(),
+            };
+            let (since, job) = (one.since.clone(), id.to_string());
+            let time = div().flex_none().font_family(mono(look)).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).with_animation(
+                SharedString::from(format!("background-count:{}", one.id)),
+                crate::parts::ring::count_animation(),
+                move |time, _| time.child(elapsed_words(&since, &super::runs::running_now(&job).to_rfc3339()).unwrap_or_default()),
+            );
             div()
-                .id("subagents-toggle")
-                .flex_1()
-                .min_w_0()
-                .h(look.length(token::H_CONTROL))
+                .id(SharedString::from(format!("background-row:{}", one.id)))
+                .flex_none()
                 .flex()
                 .items_center()
                 .gap(look.length(token::SPACE_2))
-                .px(look.length(token::SPACE_3))
-                .cursor_pointer()
-                .rounded(look.length(token::RADIUS_MD))
-                .hover(|style| style.bg(look.color(token::BG_HOVER)))
-                .text_size(look.length(token::TEXT_SM))
-                .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
-                .text_color(look.color(token::FG_DEFAULT))
-                .child(SharedString::from(count.clone()))
-                .child(glyph(look, if open { "chevron-down" } else { "chevron-up" }, Size::Large, look.color(token::FG_MUTED)))
-                .on_click(cx.listener(move |this, _, _, cx| this.flip_in_card(ix, "subagents", cx))),
-            Role::Button,
-            count,
-        );
-        let head = div().flex().items_center().gap(look.length(token::SPACE_1)).pr(look.length(token::SPACE_1)).child(toggle).child(self.stop_button(look, cx));
-        let rows = open.then(|| {
-            div()
-                .flex()
-                .flex_col()
-                .border_t(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(token::BORDER_SUBTLE))
-                .p(look.length(token::SPACE_1))
-                .children(running.iter().map(|subagent| self.subagent_line(&format!("subagent-live:{}", subagent.id), subagent, format!("Subagent {}", subagent.task), look, cx)))
-                .children(background.iter().map(|(at, work)| self.background_line(&id, *at, work, look)))
+                .min_w_0()
+                .min_h(look.length(token::H_CONTROL))
+                .child(
+                    div()
+                        .flex_none()
+                        .px(look.length(token::SPACE_2))
+                        .rounded(look.length(token::RADIUS_SM))
+                        .bg(look.color(token::ACCENT_MUTED))
+                        .text_color(look.color(token::ACCENT))
+                        .text_size(look.length(token::TEXT_XS))
+                        .line_height(look.length(token::LEADING_XS))
+                        .child(match one.kind {
+                            RunningKind::Subagent => "subagent",
+                            RunningKind::BackgroundTask => "command",
+                        }),
+                )
+                .child(name)
+                .child(time)
+                .child(stop)
         });
-        let _ = page;
         Some(
             labelled(
                 div()
-                    .id("subagents")
+                    .id("background")
                     .flex()
                     .flex_col()
-                    .overflow_hidden()
-                    .rounded(look.length(token::RADIUS_MD))
-                    .border(look.length(token::BORDER_WIDTH))
-                    .border_color(look.color(token::BORDER_SUBTLE))
-                    .bg(look.color(token::BG_RAISED))
-                    .shadow(look.shadows(token::SHADOW_OVERLAY))
-                    .relative()
-                    .child(crate::parts::ring::ring_overlay(look, "subagents-ring", look.length(token::RADIUS_MD), look.color(token::STATUS_RUNNING)))
+                    .gap(look.length(token::SPACE_2) + look.length(token::SPACE_1) * 0.5)
+                    .min_w_0()
+                    .font_family(look.font_stack(token::FONT_SANS).into_iter().next().unwrap_or_default())
+                    .when(hairline, |section| section.pt(look.length(token::SPACE_2)).border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
+                    // Esc folds open rows while focus is among them.
+                    .on_key_down(cx.listener({
+                        let id = id.to_string();
+                        move |this, event: &KeyDownEvent, _, cx| {
+                            if open && event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() && !this.note_offering(cx) {
+                                this.fold_background(&id, cx);
+                                cx.stop_propagation();
+                            }
+                        }
+                    }))
                     .child(head)
-                    .children(rows),
+                    .when(open, |section| {
+                        let rows = div()
+                            .id("background-rows")
+                            .flex()
+                            .flex_col()
+                            .gap(look.length(token::SPACE_2))
+                            .min_w_0()
+                            .max_h(rows_high)
+                            .overflow_y_scroll()
+                            // While the rows scroll, the wheel over them moves them alone and leaves the thread where it is.
+                            .when(overflows, |rows| rows.on_scroll_wheel(|_, _, cx| cx.stop_propagation()))
+                            .children(rows);
+                        section.child(labelled(rows, Role::List, "Work in the background"))
+                    }),
                 Role::Region,
-                "Running now",
+                "In the background",
             )
             .into_any_element(),
         )
     }
+
+    /// The background section opened or folded on this Job: the thread measures what holds it again.
+    fn fold_background(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(page) = self.pages.get_mut(id) else { return };
+        page.background_open = !page.background_open;
+        page.list.remeasure();
+        cx.notify();
+    }
+
+    /// A card of its own for what runs past a turn that has ended: the section alone.
+    pub(super) fn background_card(&self, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let id = self.shown.clone()?;
+        let section = self.background_section(&id, false, look, cx)?;
+        Some(
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .px(look.length(token::SPACE_3) + look.length(token::SPACE_1) * 0.5)
+                .py(look.length(token::SPACE_3))
+                .rounded(look.length(token::RADIUS_LG) + look.length(token::SPACE_1))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .bg(look.color(token::BG_SUNKEN))
+                .child(section)
+                .into_any_element(),
+        )
+    }
+}
+
+/// One subagent or command running past the line, as its row says it.
+pub(super) struct Behind {
+    pub(super) id: String,
+    pub(super) what: String,
+    pub(super) since: String,
+    pub(super) kind: RunningKind,
+    /// The subagent the thread holds for it, which its name opens.
+    pub(super) opens: Option<ToolSubagent>,
 }

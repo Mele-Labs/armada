@@ -64,6 +64,13 @@ cannot read is taken as `restricted`, never as Kit's default, which may be wider
 A value read straight into a string, such as a timeline kind, is the reader's to
 skip, as `fleet` does with `from_wire(..)?`.
 
+## A column already there
+
+**A migration that only adds columns is recorded without running when the file already has every one of them.**
+That is the file an interim version of an earlier migration left: `20261128T1600Z-vitals.tables.sql` briefly made `limit_changes.from_saved` itself, and `limit_changes_from_saved.table` then failed with `duplicate column name` on every open.
+Short of every column, the migration runs and any error refuses the open as before.
+The fix belongs in the runner, never in a shipped migration's SQL.
+
 ## Where it is checked
 
 `scripts/restart --from` (the preview) refuses to switch Fleet onto a build whose

@@ -67,8 +67,10 @@ impl Offer {
             self.held.scroll.scroll_to_top_of_item(0);
             return;
         }
-        let headings = self.rows.iter().take(self.current + 1).filter(|row| row.group.is_some()).count();
-        let search = if self.within.is_some() { 2 } else { 0 };
+        // The tools draw their heading and search above the rows at either level, and no row's own heading under them.
+        let searched = super::ask_tools::is_tools(self.label);
+        let headings = if searched { 0 } else { self.rows.iter().take(self.current + 1).filter(|row| row.group.is_some()).count() };
+        let search = if searched { 2 } else { 0 };
         self.held.scroll.scroll_to_item(self.current + headings + search);
     }
 }
@@ -135,42 +137,6 @@ pub(crate) fn numbers_for(mut numbered: Vec<(bool, String, String, Option<String
         .collect()
 }
 
-/// The issues of every project's tracker the query names, newest first, at most six, each row naming its project.
-pub(crate) fn project_numbers(held: &[(&str, &[ipc::TrackedIssue])], query: &str) -> Vec<Row> {
-    let query = query.to_lowercase();
-    let mut found: Vec<(&str, &ipc::TrackedIssue)> = held
-        .iter()
-        .flat_map(|(project, issues)| issues.iter().map(move |issue| (*project, issue)))
-        .filter(|(_, issue)| {
-            query.is_empty()
-                || issue.reference.trim_start_matches('#').starts_with(&query)
-                || issue.reference.to_lowercase().contains(&query)
-                || issue.title.to_lowercase().contains(&query)
-        })
-        .collect();
-    found.sort_by(|(_, a), (_, b)| b.updated_at.cmp(&a.updated_at));
-    found.truncate(6);
-    found
-        .into_iter()
-        .map(|(project, issue)| {
-            let id = issue.reference.trim_start_matches('#').to_string();
-            Row {
-                group: None,
-                glyph: "ticket",
-                name: issue.reference.clone(),
-                says: issue.title.clone(),
-                project: Some(project.to_string()),
-                pick: Pick::Tag { kind: TagKind::Issue, id, title: format!("{} {}", issue.reference, issue.title), url: Some(issue.url.clone()) },
-            }
-        })
-        .collect()
-}
-
-/// The key a project's issues are held under in the catalog: no manifest id holds a unit separator, so it clashes with none.
-fn project_key(project: &str) -> String {
-    format!("\u{1f}project\u{1f}{project}")
-}
-
 /// A tag as the text holds it: `@<title>`, with the kind and id kept in the chip's own id.
 pub(crate) fn chip_of(kind: TagKind, id: &str, title: &str, url: Option<&str>) -> InlineToken {
     let kind = match kind {
@@ -183,6 +149,8 @@ pub(crate) fn chip_of(kind: TagKind, id: &str, title: &str, url: Option<&str>) -
         TagKind::Tool => "tool",
         TagKind::Request => "request",
         TagKind::Feature => "feature",
+        TagKind::Design => "design",
+        TagKind::Artifact => "artifact",
     };
     let one_line = title.replace(['\n', '\r'], " ");
     // A request's chip reads its tool and its name; the words it stands for are `@<name>`, which the thread finds it by.
@@ -203,6 +171,8 @@ pub(crate) fn mention_of(id: &str, label: &str) -> Option<ipc::SessionTag> {
         "tool" => TagKind::Tool,
         "request" => TagKind::Request,
         "feature" => TagKind::Feature,
+        "design" => TagKind::Design,
+        "artifact" => TagKind::Artifact,
         _ => return None,
     };
     let tag_id = parts.next()?.to_string();
@@ -223,7 +193,7 @@ pub(crate) struct Featured {
     pub named: Option<String>,
 }
 
-/// The features of `library` that `@` offers, in its order. A feature the Operator has yet to bring to him is none of the catalog.
+/// The features of `library` that `@` offers, in its order.
 pub(crate) fn featured_of(project: &str, library: &ipc::FeatureLibrary) -> Vec<Featured> {
     library
         .areas
@@ -246,9 +216,90 @@ fn feature_named(feature: &Featured, lowered: &str) -> bool {
     lowered.is_empty() || [&feature.title, &feature.area, &feature.area_slug, &feature.slug].iter().any(|text| text.to_lowercase().contains(lowered))
 }
 
-/// What `@` offers: the Jobs whose titles hold the query, at most five, then the features it names, at most five, then the
-/// files `found` for it, at most five.
-pub(crate) fn at_rows(jobs: &[(String, String)], features: &[Featured], found: Vec<String>, query: &str) -> Vec<Row> {
+/// A component or a pattern of the design catalogue as `@` offers it. A component names its file; a pattern has none.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Designed {
+    pub pattern: bool,
+    pub name: String,
+    pub file: Option<String>,
+}
+
+/// The catalogue's components, then its patterns, each name once.
+pub(crate) fn designed_of(components: &[ipc::CatalogueComponent], patterns: &[ipc::CataloguePattern]) -> Vec<Designed> {
+    let mut designed: Vec<Designed> = Vec::new();
+    for one in components {
+        if !designed.iter().any(|held| !held.pattern && held.name == one.name) {
+            designed.push(Designed { pattern: false, name: one.name.clone(), file: Some(one.file.clone()).filter(|file| !file.is_empty()) });
+        }
+    }
+    designed.extend(patterns.iter().map(|one| Designed { pattern: true, name: one.name.clone(), file: None }));
+    designed
+}
+
+/// The glyph every design entry wears, and its hue.
+pub(crate) const DESIGN_GLYPH: &str = "pen-tool";
+pub(crate) const DESIGN_HUE: crate::look::Token = token::ASK_DIAGRAM;
+
+/// An artifact's form, read off its id: `sketch:<title>`, `draft:<title>`, else a page's path.
+pub(crate) fn artifact_form(id: &str) -> ipc::ArtifactForm {
+    if id.starts_with("sketch:") {
+        ipc::ArtifactForm::Sketch
+    } else if id.starts_with("draft:") {
+        ipc::ArtifactForm::Draft
+    } else {
+        ipc::ArtifactForm::Page
+    }
+}
+
+/// A form's glyph, hue and word: a sketch and a page wear the Sketch and Document tools' own, a draft its card's.
+pub(crate) fn form_look(form: ipc::ArtifactForm) -> (&'static str, crate::look::Token, &'static str) {
+    match form {
+        ipc::ArtifactForm::Sketch => ("layout-template", token::ASK_SKETCH, "sketch"),
+        ipc::ArtifactForm::Draft => ("file-text", token::KIND_SETUP, "draft"),
+        ipc::ArtifactForm::Page => ("scroll-text", token::ASK_DOCUMENT, "page"),
+    }
+}
+
+/// A row's hue, for a design entry or an artifact.
+fn kind_hue(pick: &Pick) -> Option<crate::look::Token> {
+    match pick {
+        Pick::Tag { kind: TagKind::Design, .. } => Some(DESIGN_HUE),
+        Pick::Tag { kind: TagKind::Artifact, id, .. } => Some(form_look(artifact_form(id.split_once('/').map_or("", |(_, id)| id))).1),
+        _ => None,
+    }
+}
+
+/// What the `@` list is called, to VoiceOver and a walk.
+pub(crate) const AT_LABEL: &str = "Tag a Job, a feature, a design entry, an artifact or a file";
+
+/// `GET /sessions/design_catalogue`, its components and then its patterns, for `@`. `which` names the Job or the repository
+/// whose catalogue it is: `session_id=<job>` or `repository=<root>`.
+pub(crate) fn read_design(port: u16, which: String, cx: &gpui::App) -> gpui::Task<Result<Vec<Designed>, crate::settings::wire::Refused>> {
+    use crate::settings::wire::{request, Ask};
+    let read = |area: &str| request::<ipc::DesignCatalogue>(port, Ask::Get(format!("/sessions/design_catalogue?area={area}&{which}")), "DesignCatalogue", cx);
+    let (components, patterns) = (read("components"), read("patterns"));
+    cx.background_spawn(async move {
+        let components = components.await?;
+        let patterns = patterns.await?;
+        Ok(designed_of(&components.components, &patterns.patterns))
+    })
+}
+
+/// `GET /sessions/project_artifacts?project=`: the live artifacts of a project's Jobs, newest first.
+pub(crate) fn read_artifacts(port: u16, project: &str, cx: &gpui::App) -> gpui::Task<Result<Vec<ipc::ProjectArtifact>, crate::settings::wire::Refused>> {
+    let path = format!("/sessions/project_artifacts?project={}", crate::link::percent_encoded(project));
+    crate::settings::wire::request(port, crate::settings::wire::Ask::Get(path), "ProjectArtifacts", cx)
+}
+
+/// The design entries the walks' mock offers.
+pub(crate) fn mock_design() -> Vec<Designed> {
+    let (components, patterns) = crate::mock::design_catalogue();
+    designed_of(&components, &patterns)
+}
+
+/// What `@` offers, at most five of each: the Jobs whose titles hold the query, the features it names, the design entries
+/// whose names hold it, the artifacts whose titles or Jobs' titles hold it, then the files `found` for it.
+pub(crate) fn at_rows(jobs: &[(String, String)], features: &[Featured], design: &[Designed], artifacts: &[ipc::ProjectArtifact], found: Vec<String>, query: &str) -> Vec<Row> {
     let lowered = query.to_lowercase();
     let mut rows: Vec<Row> = jobs
         .iter()
@@ -277,6 +328,42 @@ pub(crate) fn at_rows(jobs: &[(String, String)], features: &[Featured], found: V
     }));
     if let Some(first) = rows.get_mut(before) {
         first.group = Some("Features");
+    }
+    let before = rows.len();
+    rows.extend(design.iter().filter(|one| lowered.is_empty() || one.name.to_lowercase().contains(&lowered)).take(5).map(|one| {
+        let kind = if one.pattern { "pattern" } else { "component" };
+        Row {
+            group: None,
+            glyph: DESIGN_GLYPH,
+            name: one.name.clone(),
+            says: kind.to_string(),
+            project: None,
+            pick: Pick::Tag { kind: TagKind::Design, id: format!("{kind}/{}", one.name), title: one.name.clone(), url: one.file.clone() },
+        }
+    }));
+    if let Some(first) = rows.get_mut(before) {
+        first.group = Some("Design");
+    }
+    let before = rows.len();
+    rows.extend(
+        artifacts
+            .iter()
+            .filter(|one| lowered.is_empty() || one.title.to_lowercase().contains(&lowered) || one.job_title.to_lowercase().contains(&lowered))
+            .take(5)
+            .map(|one| {
+                let (glyph, _, word) = form_look(one.form);
+                Row {
+                    group: None,
+                    glyph,
+                    name: one.title.clone(),
+                    says: word.to_string(),
+                    project: Some(one.job_title.clone()),
+                    pick: Pick::Tag { kind: TagKind::Artifact, id: format!("{}/{}", one.job.as_str(), one.id), title: one.title.clone(), url: None },
+                }
+            }),
+    );
+    if let Some(first) = rows.get_mut(before) {
+        first.group = Some("Artifacts");
     }
     let before = rows.len();
     rows.extend(found.into_iter().take(5).map(|path| {
@@ -334,9 +421,7 @@ impl JobView {
             // A report's box offers no commands and no Jobs to tag, as `ReportBox` passes none.
             '/' if self.reporting.is_some() => ("Skills and commands", Vec::new()),
             '/' => {
-                // The Operator's commands are its own record's alone: it has no Loadout for `/mcp` to open.
-                let beside = self.is_beside(&id);
-                let commands = self.record(&id, cx).and_then(|job| job.hosted.as_ref()).map(|hosted| if beside { hosted.commands.clone() } else { super::loadout_tab::with_mcp(&hosted.commands) }).unwrap_or_default();
+                let commands = self.record(&id, cx).and_then(|job| job.hosted.as_ref()).map(|hosted| super::loadout_tab::with_mcp(&hosted.commands)).unwrap_or_default();
                 ("Skills and commands", commands_for(&commands, &query))
             }
             '#' => {
@@ -355,17 +440,7 @@ impl JobView {
                     }
                 }
                 self.want_issues(&id, cx);
-                let mut rows = numbers_for(numbered, &query);
-                // The Operator has no repository: it reads the issues of every project's tracker, each row naming its project.
-                if self.is_beside(&id) {
-                    let projects = self.own_projects(cx);
-                    self.want_project_issues(&projects, window, cx);
-                    let kept: Vec<_> = projects.iter().filter_map(|(project, name)| Some((name.as_str(), self.composer.catalog.issues.get(&project_key(project))?.as_slice()))).collect();
-                    let mut issues = project_numbers(&kept, &query);
-                    issues.append(&mut rows);
-                    rows = issues;
-                }
-                ("Tag an issue or pull request", rows)
+                ("Tag an issue or pull request", numbers_for(numbered, &query))
             }
             _ => {
                 let jobs: Vec<(String, String)> = self
@@ -376,24 +451,23 @@ impl JobView {
                     .filter(|job| self.reporting.is_none() && job.id.as_str() != id.as_str() && job.state != ipc::SessionState::Ended)
                     .filter_map(|job| job.title.as_ref().map(|title| (job.id.as_str().to_string(), title.clone())))
                     .collect();
-                // The Operator offers the features of every project of his, each row naming its project; a Job its own project's.
-                let projects: Vec<(String, String)> = if self.is_beside(&id) {
-                    self.own_projects(cx)
-                } else {
-                    self.record(&id, cx).and_then(|job| job.hosted.as_ref()).and_then(|hosted| hosted.project.clone()).filter(|project| !project.trim().is_empty()).map(|project| (project.clone(), project)).into_iter().collect()
-                };
-                let beside = self.is_beside(&id);
+                // A Job offers its own project's features.
+                let projects: Vec<(String, String)> =
+                    self.record(&id, cx).and_then(|job| job.hosted.as_ref()).and_then(|hosted| hosted.project.clone()).filter(|project| !project.trim().is_empty()).map(|project| (project.clone(), project)).into_iter().collect();
                 self.want_features(&projects, window, cx);
-                let features: Vec<Featured> = projects
-                    .iter()
-                    .flat_map(|(project, name)| self.composer.catalog.features.get(project).into_iter().flatten().map(move |one| Featured { named: beside.then(|| name.clone()), ..one.clone() }))
-                    .collect();
+                let features: Vec<Featured> = projects.iter().flat_map(|(project, _)| self.composer.catalog.features.get(project).into_iter().flatten().map(|one| Featured { named: None, ..one.clone() })).collect();
+                // The design catalogue of the Job's repository, and the artifacts of its project's Jobs, read again on each fresh `@`.
+                let manifest = self.record(&id, cx).and_then(|job| job.manifest_id.as_ref()).map(|manifest| manifest.as_str().to_string());
+                self.want_design(&id, manifest.as_deref(), window, cx);
+                self.want_artifacts(projects.first().map(|(project, _)| project.as_str()), query.is_empty(), window, cx);
+                let design = manifest.as_ref().and_then(|manifest| self.composer.catalog.design.get(manifest)).cloned().unwrap_or_default();
+                let artifacts = projects.first().and_then(|(project, _)| self.composer.catalog.artifacts.get(project)).cloned().unwrap_or_default();
                 let files = self.composer.catalog.files.as_ref().filter(|(asked, _)| *asked == query).map(|(_, paths)| paths.clone());
                 loading = files.is_none();
                 let stale = files.or_else(|| self.composer.catalog.files.as_ref().map(|(_, paths)| paths.clone())).unwrap_or_default();
-                let rows = at_rows(&jobs, &features, stale, &query);
+                let rows = at_rows(&jobs, &features, &design, &artifacts, stale, &query);
                 self.want_files(&id, &query, window, cx);
-                ("Tag a Job, a feature or a file", rows)
+                (AT_LABEL, rows)
             }
         };
         if rows.is_empty() && !loading {
@@ -490,9 +564,7 @@ impl JobView {
                         Ok(library) => {
                             this.composer.catalog.features.insert(project.clone(), featured_of(&project, &library));
                             // The list the person is looking at takes the rows that came in.
-                            if this.beside_has_keys(window, cx) {
-                                this.on_beside(|this| this.refresh_offer(window, cx));
-                            } else if this.composer.offer.is_some() {
+                            if this.composer.offer.is_some() {
                                 this.refresh_offer(window, cx);
                             }
                         }
@@ -507,43 +579,73 @@ impl JobView {
         }
     }
 
-    /// Read each project's issues once, for the Operator's `#`: the tracker the project names, as `list_project_issues` answers.
-    fn want_project_issues(&mut self, projects: &[(String, String)], window: &mut Window, cx: &mut Context<Self>) {
-        if self.fleet.is_none() {
+    /// Read the design catalogue of a Job's repository once, for `@`: from Fleet off the main thread, or the walks' own on the mock.
+    fn want_design(&mut self, id: &SharedString, manifest: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(manifest) = manifest.map(str::to_string) else { return };
+        if !self.composer.catalog.design_asked.insert(manifest.clone()) {
             return;
         }
-        let Some(port) = self.port(cx) else { return };
-        for (project, _) in projects {
-            let key = project_key(project);
-            if !self.composer.catalog.issues_asked.insert(key.clone()) {
-                continue;
-            }
-            let path = format!("/projects/project/{}/issues", super::wire::encoded(project));
-            cx.spawn_in(window, async move |this, cx| {
-                let answer = cx
-                    .background_executor()
-                    .spawn(async move {
-                        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
-                        let (status, bytes) = runtime.block_on(crate::transport::get(port, &path))?;
-                        if !(200..300).contains(&status) {
-                            return Err(super::wire::reason(status, &bytes));
-                        }
-                        ipc::decode::<ipc::ProjectIssueList>("ProjectIssueList", &bytes).map_err(|why| why.to_string())
-                    })
-                    .await;
-                let _ = this.update_in(cx, |this, window, cx| {
-                    if let Ok(list) = answer {
-                        this.composer.catalog.issues.insert(key, list.issues);
-                        // The list the person is looking at takes the rows that came in.
-                        if this.beside_has_keys(window, cx) {
-                            this.on_beside(|this| this.refresh_offer(window, cx));
+        if self.fleet.is_none() {
+            self.composer.catalog.design.insert(manifest, mock_design());
+            return;
+        }
+        let Some(port) = self.port(cx) else {
+            self.composer.catalog.design_asked.remove(&manifest);
+            return;
+        };
+        let asked = read_design(port, format!("session_id={}", super::wire::encoded(id)), cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = asked.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                match answer {
+                    Ok(design) => {
+                        this.composer.catalog.design.insert(manifest, design);
+                        if this.composer.offer.is_some() {
+                            this.refresh_offer(window, cx);
                         }
                     }
-                    cx.notify();
-                });
-            })
-            .detach();
+                    Err(_) => {
+                        this.composer.catalog.design_asked.remove(&manifest);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Read the live artifacts of a project's Jobs: once, and again where `fresh`, as an `@` is typed anew. The list keeps
+    /// what it held while a read is out.
+    fn want_artifacts(&mut self, project: Option<&str>, fresh: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = project.map(str::to_string) else { return };
+        let held = self.composer.catalog.artifacts.contains_key(&project);
+        if (held && !fresh) || !self.composer.catalog.artifacts_asked.insert(project.clone()) {
+            return;
         }
+        if self.fleet.is_none() {
+            self.composer.catalog.artifacts.insert(project.clone(), crate::mock::project_artifacts(&project));
+            self.composer.catalog.artifacts_asked.remove(&project);
+            return;
+        }
+        let Some(port) = self.port(cx) else {
+            self.composer.catalog.artifacts_asked.remove(&project);
+            return;
+        };
+        let asked = read_artifacts(port, &project, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = asked.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.composer.catalog.artifacts_asked.remove(&project);
+                if let Ok(artifacts) = answer {
+                    this.composer.catalog.artifacts.insert(project, artifacts);
+                    if this.composer.offer.is_some() {
+                        this.refresh_offer(window, cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// A key while a list is open: it is the list's, and the box does not see it. True where taken.
@@ -665,13 +767,14 @@ pub(crate) fn offer_list_at(
             .child(text.to_uppercase())
             .into_any_element()
     };
-    // API Client's items: the heading over a search that takes the keys, and each row's method in front of its name.
-    if offer.within.is_some() {
+    // The tools, and API Client's items: the heading over a search that takes the keys, and each item's method in front of its name.
+    let searched = super::ask_tools::is_tools(offer.label);
+    if searched {
         rows.push(heading(offer.label));
         rows.push(super::ask_tools::search(look, &offer.query));
     }
     for (at, row) in offer.rows.iter().enumerate() {
-        if let Some(group) = row.group {
+        if let Some(group) = row.group.filter(|_| !searched) {
             rows.push(heading(group));
         }
         let method = offer.within.as_ref().and_then(|within| within.method_of(&row.pick));
@@ -689,7 +792,7 @@ pub(crate) fn offer_list_at(
         let hue = match &row.pick {
             Pick::Tag { kind: TagKind::Tool, id, .. } => super::ask_tools::hue(id),
             Pick::Tag { kind: TagKind::Request, .. } => super::ask_tools::hue(super::ask_tools::API_CLIENT),
-            _ => None,
+            pick => kind_hue(pick),
         };
         // The sign that → opens API Client's items, on its row alone.
         let opens = offer.within.is_none() && matches!(&row.pick, Pick::Tag { kind: TagKind::Tool, id, .. } if id == super::ask_tools::API_CLIENT);
@@ -823,45 +926,6 @@ mod tests {
         assert_eq!(rows[0].name, "#3309");
     }
 
-    fn tracked(reference: &str, title: &str, updated: &str) -> ipc::TrackedIssue {
-        ipc::TrackedIssue {
-            reference: reference.into(),
-            title: title.into(),
-            url: format!("https://forge/{}", reference.trim_start_matches('#')),
-            labels: Vec::new(),
-            assignees: Vec::new(),
-            updated_at: ipc::Instant::carried(updated),
-            excerpt: String::new(),
-            linked_pull_request: false,
-            author: None,
-            state: ipc::IssueState::Open,
-            fields: Vec::new(),
-            holders: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn project_numbers_are_newest_first_at_most_six_and_name_their_project() {
-        let armada = [tracked("#1", "One", "2026-11-01T09:00:00Z"), tracked("#2", "Two", "2026-11-05T09:00:00Z"), tracked("#3", "Three", "2026-11-09T09:00:00Z")];
-        let pocket = [
-            tracked("#4", "Four", "2026-11-02T09:00:00Z"),
-            tracked("#5", "Five", "2026-11-06T09:00:00Z"),
-            tracked("#6", "Six", "2026-11-10T09:00:00Z"),
-            tracked("#7", "Seven", "2026-11-03T09:00:00Z"),
-            tracked("#8", "Eight", "2026-11-07T09:00:00Z"),
-        ];
-        let rows = project_numbers(&[("Armada", armada.as_slice()), ("Pocket", pocket.as_slice())], "");
-        let named: Vec<(&str, Option<&str>)> = rows.iter().map(|row| (row.name.as_str(), row.project.as_deref())).collect();
-        assert_eq!(
-            named,
-            [("#6", Some("Pocket")), ("#3", Some("Armada")), ("#8", Some("Pocket")), ("#5", Some("Pocket")), ("#2", Some("Armada")), ("#7", Some("Pocket"))],
-            "the six newest of both trackers, newest first, each naming where it is from"
-        );
-        assert!(matches!(&rows[0].pick, Pick::Tag { kind: TagKind::Issue, id, title, url } if id == "6" && title == "#6 Six" && url.as_deref() == Some("https://forge/6")));
-        let narrowed: Vec<_> = project_numbers(&[("Armada", armada.as_slice()), ("Pocket", pocket.as_slice())], "thr").into_iter().map(|row| row.name).collect();
-        assert_eq!(narrowed, ["#3"], "the query narrows by title");
-    }
-
     #[test]
     fn a_chip_keeps_its_kind_and_id_and_reads_back_as_the_mention() {
         let chip = chip_of(TagKind::Issue, "3290", "#3290 Merge line", Some("https://forge/3290"));
@@ -898,6 +962,61 @@ mod tests {
         assert_eq!(tag, ipc::SessionTag { kind: TagKind::Feature, id: "p1/feature-catalog".into(), title: "Feature catalog".into(), url: None });
     }
 
+    #[test]
+    fn a_design_chip_and_an_artifact_chip_read_back_as_their_mentions() {
+        let chip = chip_of(TagKind::Design, "component/Kbd", "Kbd", Some("apps/pocket/src/Kbd.tsx"));
+        assert_eq!(chip.text().as_ref(), "@Kbd");
+        let tag = mention_of(chip.id(), chip.label()).expect("a design mention");
+        assert_eq!(tag, ipc::SessionTag { kind: TagKind::Design, id: "component/Kbd".into(), title: "Kbd".into(), url: Some("apps/pocket/src/Kbd.tsx".into()) });
+        let chip = chip_of(TagKind::Artifact, "s1/.armada/documents/plan.html", "The plan", None);
+        assert_eq!(chip.text().as_ref(), "@The plan");
+        let tag = mention_of(chip.id(), chip.label()).expect("an artifact mention");
+        assert_eq!(tag, ipc::SessionTag { kind: TagKind::Artifact, id: "s1/.armada/documents/plan.html".into(), title: "The plan".into(), url: None }, "a page's id keeps its path whole");
+    }
+
+    fn designed(name: &str, pattern: bool) -> Designed {
+        Designed { pattern, name: name.into(), file: (!pattern).then(|| format!("src/{name}.tsx")) }
+    }
+
+    fn made(job: &str, job_title: &str, id: &str, form: ipc::ArtifactForm, title: &str) -> ipc::ProjectArtifact {
+        ipc::ProjectArtifact { job: ipc::SessionId::carried(job), job_title: job_title.into(), id: id.into(), form, title: title.into(), at: ipc::Instant::carried("2026-12-03T10:00:00Z") }
+    }
+
+    #[test]
+    fn at_offers_jobs_features_design_artifacts_then_files_and_five_of_each() {
+        let jobs: Vec<(String, String)> = (1..=7).map(|n| (format!("job-{n}"), format!("Job {n}"))).collect();
+        let features: Vec<Featured> = (1..=7).map(|n| featured(&format!("f-{n}"), &format!("Feature {n}"), "Area", "area")).collect();
+        let design: Vec<Designed> = (1..=7).map(|n| designed(&format!("Card {n}"), n > 4)).collect();
+        let artifacts: Vec<ipc::ProjectArtifact> = (1..=7).map(|n| made("job-1", "Job 1", &format!("sketch:Take {n}"), ipc::ArtifactForm::Sketch, &format!("Take {n}"))).collect();
+        let found: Vec<String> = (1..=7).map(|n| format!("src/file-{n}.rs")).collect();
+        let rows = at_rows(&jobs, &features, &design, &artifacts, found, "");
+        let groups: Vec<&str> = rows.iter().filter_map(|row| row.group).collect();
+        assert_eq!(groups, ["Jobs", "Features", "Design", "Artifacts", "Files"]);
+        assert_eq!(rows.len(), 25, "five of each group");
+        let design_rows: Vec<(&str, &str)> = rows[10..15].iter().map(|row| (row.name.as_str(), row.says.as_str())).collect();
+        assert_eq!(design_rows, [("Card 1", "component"), ("Card 2", "component"), ("Card 3", "component"), ("Card 4", "component"), ("Card 5", "pattern")]);
+        assert!(matches!(&rows[10].pick, Pick::Tag { kind: TagKind::Design, id, title, url } if id == "component/Card 1" && title == "Card 1" && url.as_deref() == Some("src/Card 1.tsx")));
+        assert!(matches!(&rows[14].pick, Pick::Tag { kind: TagKind::Design, id, url: None, .. } if id == "pattern/Card 5"));
+        let artifact = &rows[15];
+        assert_eq!((artifact.name.as_str(), artifact.says.as_str(), artifact.project.as_deref()), ("Take 1", "sketch", Some("Job 1")), "an artifact names its kind and its Job");
+        assert!(matches!(&artifact.pick, Pick::Tag { kind: TagKind::Artifact, id, title, url: None } if id == "job-1/sketch:Take 1" && title == "Take 1"));
+    }
+
+    #[test]
+    fn a_query_matches_an_artifact_by_its_title_or_its_jobs_title_and_a_design_entry_by_name_in_any_case() {
+        let artifacts = [
+            made("job-1", "Fix the merge line", "draft:Description", ipc::ArtifactForm::Draft, "Description"),
+            made("job-2", "Audit the docs", ".armada/documents/index.html", ipc::ArtifactForm::Page, "Docs index"),
+        ];
+        let design = [designed("Kbd", false), designed("Empty state", true)];
+        let names = |query: &str| at_rows(&[], &[], &design, &artifacts, Vec::new(), query).into_iter().map(|row| row.name).collect::<Vec<_>>();
+        assert_eq!(names("MERGE"), ["Description"], "its Job's title");
+        assert_eq!(names("index"), ["Docs index"], "its own title");
+        assert_eq!(names("kBd"), ["Kbd"], "a component's name");
+        assert_eq!(names("empty"), ["Empty state"], "a pattern's name");
+        assert!(names("narwhal").is_empty());
+    }
+
     fn featured(slug: &str, title: &str, area: &str, area_slug: &str) -> Featured {
         Featured { project: "p1".into(), slug: slug.into(), title: title.into(), area: area.into(), area_slug: area_slug.into(), named: None }
     }
@@ -906,7 +1025,7 @@ mod tests {
     fn at_offers_jobs_then_features_then_files() {
         let jobs = [("job-1".to_string(), "Catalog the library".to_string())];
         let features = [featured("feature-catalog", "Feature catalog", "Library", "library")];
-        let rows = at_rows(&jobs, &features, vec!["docs/feature-catalog.md".to_string()], "");
+        let rows = at_rows(&jobs, &features, &[], &[], vec!["docs/feature-catalog.md".to_string()], "");
         let groups: Vec<(Option<&str>, &str)> = rows.iter().map(|row| (row.group, row.name.as_str())).collect();
         assert_eq!(groups, [(Some("Jobs"), "Catalog the library"), (Some("Features"), "Feature catalog"), (Some("Files"), "feature-catalog.md")]);
         assert!(matches!(&rows[1].pick, Pick::Tag { kind: TagKind::Feature, id, title, url } if id == "p1/feature-catalog" && title == "Feature catalog" && url.is_none()));
@@ -920,7 +1039,7 @@ mod tests {
             featured("s-three", "Three", "Gamma", "a-wombat-three"),
             featured("lemur-four", "Four", "Delta", "a-four"),
         ];
-        let names = |query: &str| at_rows(&[], &features, Vec::new(), query).into_iter().map(|row| row.name).collect::<Vec<_>>();
+        let names = |query: &str| at_rows(&[], &features, &[], &[], Vec::new(), query).into_iter().map(|row| row.name).collect::<Vec<_>>();
         assert_eq!(names("ZEBRA"), ["Zebra stripes"], "its title");
         assert_eq!(names("quokka"), ["Two"], "its area's title");
         assert_eq!(names("Wombat"), ["Three"], "its area's slug");
@@ -928,7 +1047,7 @@ mod tests {
         assert!(names("narwhal").is_empty(), "a word none holds offers none");
 
         let many: Vec<Featured> = (1..=8).map(|n| featured(&format!("same-{n}"), &format!("Same {n}"), "Area", "area")).collect();
-        let rows = at_rows(&[], &many, Vec::new(), "same");
+        let rows = at_rows(&[], &many, &[], &[], Vec::new(), "same");
         assert_eq!(rows.len(), 5, "at most five features");
         assert_eq!(rows[0].name, "Same 1", "the first five, in the catalog's order");
     }

@@ -1,6 +1,6 @@
 //! Fleet holding a Job to how the owner works with it (`crate::ways`): the note a change tells a
-//! running Job, the `waiting_for` that sends back a question with no options or an ask not worded as a question, and `all_done` held until a
-//! picture is shown. A question read out of a reply is not sent back: in its first day 40 of 51 such
+//! running Job, the `waiting_for` that sends back a question with no options or an ask not worded as a question, and the
+//! done card's row for a Job that showed no picture. A question read out of a reply is not sent back: in its first day 40 of 51 such
 //! notices were disputed, since what a reply says is a guess and the item and the call are not.
 //!
 //! **Each check is here because a note alone is a rule an agent may skip.** What the note says is
@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{WaitingActKind, WaitingInput};
 use store::Holder;
@@ -16,8 +15,6 @@ use store::Holder;
 use crate::daemon::Fleet;
 use crate::ways;
 
-/// An `all_done` refused for a Job that has shown no picture, where the owner looks. A 409.
-pub(super) const PICTURE_OWED: &str = "fleet.picture_owed";
 /// A `waiting_for` refused for a question that carries no options, or more than four, where the owner
 /// answers by buttons. A 422.
 pub(super) const OPTIONS_OWED: &str = "fleet.session_waiting_options";
@@ -52,30 +49,21 @@ pub(super) fn question_owed(item: &WaitingInput) -> Option<String> {
     asks.then_some(why)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The note of how the owner works, as his preferences say it now.
-    pub(crate) fn ways_note(&self) -> String {
+    pub fn ways_note(&self) -> String {
         ways::note(&self.preferences_in_force())
     }
 
     /// The note the Operator starts with: how he takes things in, without a Job's own acts.
-    pub(crate) fn operator_ways_note(&self) -> String {
+    pub fn operator_ways_note(&self) -> String {
         ways::operator_note(&self.preferences_in_force())
     }
 
     /// Tell every session with a running process how he works now, as Fleet's word: a Job `job_note`,
     /// the Operator `operator_note`. **Only one running**: one that is not reads its note as it starts.
     /// News that asks nothing, so a Job's `all_done` stands. A note that did not change is `None`.
-    pub(crate) async fn ways_told(self: &Arc<Self>, job_note: Option<&str>, operator_note: Option<&str>) {
+    pub async fn ways_told(self: &Arc<Self>, job_note: Option<&str>, operator_note: Option<&str>) {
         let live = self.store().lock().await.live_session_ids().unwrap_or_default();
         for id in live {
             let (running, operator) = {
@@ -90,20 +78,19 @@ where
         }
     }
 
-    /// What `all_done` is told while the owner looks and the Job has shown no picture: `show_sketch`,
-    /// `show_window` or `show_file` of an image. A picture withdrawn was shown, so it counts. **A Side
-    /// Job with no plan owes none**: it answered a question, and a diagram of an answer is noise.
-    pub(super) fn picture_owed_text(&self, store: &store::Store, id: &str) -> Result<Option<String>, Refusal> {
+    /// Whether the done card says the Job showed no picture: the owner looks, and it showed none through `show_sketch`,
+    /// `show_window` or `show_file` of an image. A picture withdrawn was shown, so it counts. **A Side Job with no plan
+    /// owes none**: it answered a question, and a diagram of an answer is noise.
+    pub(crate) fn picture_owed(&self, store: &store::Store, id: &str) -> Result<bool, store::WriteError> {
         if !ways::picture_owed(&self.preferences_in_force()) {
-            return Ok(None);
+            return Ok(false);
         }
-        let side = store.hosting(id).map_err(|why| self.ledger_fault(why))?.is_some_and(|hosting| hosting.side_job);
-        if side && store.session_plan(id).map_err(|why| self.ledger_fault(why))?.is_none() {
-            return Ok(None);
+        let side = store.hosting(id)?.is_some_and(|hosting| hosting.side_job);
+        if side && store.session_plan(id)?.is_none() {
+            return Ok(false);
         }
-        let held = store.attachments_of(&Holder::session(id)).map_err(|why| self.ledger_fault(why))?;
-        let shown = !super::picture_shown::pictures_shown(id, &held, &[]).is_empty();
-        Ok((!shown).then(|| ways::PICTURE_REFUSAL.to_string()))
+        let held = store.attachments_of(&Holder::session(id))?;
+        Ok(super::picture_shown::pictures_shown(id, &held, &[]).is_empty())
     }
 
     /// `waiting_for` refused, where the owner answers by buttons, for the first question with no options

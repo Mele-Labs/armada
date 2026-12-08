@@ -1,6 +1,6 @@
-//! Two Jobs that write the same files, and the order they settled. `docs/concepts/fleet.md`, *Claims a Job holds*.
+//! Two Jobs that write the same files, and the order they settled for each. `docs/concepts/fleet.md`, *Claims a Job holds*.
 
-use rusqlite::{params, OptionalExtension};
+use rusqlite::params;
 
 use crate::error::{fault, WriteError};
 use crate::open::Store;
@@ -15,7 +15,7 @@ pub mod standing {
     pub const WAITING: &str = "waiting";
 }
 
-/// One pair's clash.
+/// One order between a pair, and the files it holds. A pair keeps one for each order it has: a file is in one of them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeptClash {
     /// The two session ids, sorted.
@@ -40,11 +40,24 @@ impl KeptClash {
         pair
     }
 
+    /// What keys this order among the pair's: the session that lands first, `both` where both go on, `waiting` while it
+    /// waits on the person.
+    pub fn order(&self) -> &str {
+        match (self.standing.as_str(), self.first.as_deref()) {
+            (standing::WAITING, _) => standing::WAITING,
+            (_, Some(first)) => first,
+            (_, None) => BOTH,
+        }
+    }
+
     /// Whether the pair settled `path`: agreed or ruled on it, or on a folder that holds it.
     pub fn settles(&self, path: &str) -> bool {
         self.standing != standing::WAITING && self.files.iter().any(|file| path == file || path.strip_prefix(file.as_str()).is_some_and(|rest| rest.starts_with('/')))
     }
 }
+
+/// The order where both go on.
+const BOTH: &str = "both";
 
 const COLUMNS: &str = "pair_a, pair_b, recorded_by, a_title, b_title, files, standing, first, why, at";
 
@@ -65,26 +78,60 @@ fn kept(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptClash> {
     })
 }
 
+fn files_of(clash: &KeptClash) -> String {
+    serde_json::to_string(&clash.files).unwrap_or_else(|_| String::from("[]"))
+}
+
 impl Store {
-    /// Keep `clash`, in place of what the pair held before.
-    pub fn put_job_clash(&mut self, clash: &KeptClash) -> Result<(), WriteError> {
-        let files = serde_json::to_string(&clash.files).unwrap_or_else(|_| String::from("[]"));
-        self.conn
-            .execute(
-                &format!("INSERT OR REPLACE INTO job_clashes ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"),
-                params![clash.pair[0], clash.pair[1], clash.recorded_by, clash.titles[0], clash.titles[1], files, clash.standing, clash.first, clash.why, clash.at],
-            )
-            .map(|_| ())
-            .map_err(failed("keeping the order two Jobs settled"))
+    /// Keep `clash` as the pair's order for its files: they join the files its order already holds, and leave the
+    /// pair's other orders, an order left with none going. Answered with the order as kept.
+    pub fn put_job_clash(&mut self, clash: &KeptClash) -> Result<KeptClash, WriteError> {
+        let doing = "keeping the order two Jobs settled";
+        let held = self.job_clashes_between(&clash.pair[0], &clash.pair[1])?;
+        let tx = self.conn.transaction().map_err(failed(doing))?;
+        let mut merged = clash.clone();
+        for before in held {
+            if before.order() == clash.order() {
+                merged.files = before.files.iter().chain(clash.files.iter().filter(|file| !before.files.contains(file))).cloned().collect();
+                continue;
+            }
+            let left: Vec<String> = before.files.iter().filter(|file| !clash.files.contains(file)).cloned().collect();
+            if left.len() == before.files.len() {
+                continue;
+            }
+            match left.is_empty() {
+                true => tx.execute("DELETE FROM job_clash_orders WHERE pair_a = ?1 AND pair_b = ?2 AND ord = ?3", params![before.pair[0], before.pair[1], before.order()]),
+                false => tx.execute(
+                    "UPDATE job_clash_orders SET files = ?4 WHERE pair_a = ?1 AND pair_b = ?2 AND ord = ?3",
+                    params![before.pair[0], before.pair[1], before.order(), files_of(&KeptClash { files: left, ..before.clone() })],
+                ),
+            }
+            .map_err(failed(doing))?;
+        }
+        tx.execute(
+            &format!("INSERT OR REPLACE INTO job_clash_orders (ord, {COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)"),
+            params![merged.order(), merged.pair[0], merged.pair[1], merged.recorded_by, merged.titles[0], merged.titles[1], files_of(&merged), merged.standing, merged.first, merged.why, merged.at],
+        )
+        .map_err(failed(doing))?;
+        tx.commit().map_err(failed(doing))?;
+        Ok(merged)
     }
 
-    /// The clash between `one` and `other`, either way round.
-    pub fn job_clash(&self, one: &str, other: &str) -> Result<Option<KeptClash>, WriteError> {
+    /// The orders between `one` and `other`, either way round, oldest first.
+    pub fn job_clashes_between(&self, one: &str, other: &str) -> Result<Vec<KeptClash>, WriteError> {
+        let doing = "reading the order two Jobs settled";
         let [a, b] = KeptClash::pair_of(one, other);
+        let mut statement =
+            self.conn.prepare(&format!("SELECT {COLUMNS} FROM job_clash_orders WHERE pair_a = ?1 AND pair_b = ?2 ORDER BY at, ord")).map_err(failed(doing))?;
+        let rows = statement.query_map(params![a, b], kept).map_err(failed(doing))?;
+        rows.collect::<Result<_, _>>().map_err(failed(doing))
+    }
+
+    /// Drop every clash `session` is one of two in, as its Job ended: no Job can settle one with it.
+    pub fn forget_job_clashes_of(&mut self, session: &str) -> Result<usize, WriteError> {
         self.conn
-            .query_row(&format!("SELECT {COLUMNS} FROM job_clashes WHERE pair_a = ?1 AND pair_b = ?2"), params![a, b], kept)
-            .optional()
-            .map_err(failed("reading the order two Jobs settled"))
+            .execute("DELETE FROM job_clash_orders WHERE pair_a = ?1 OR pair_b = ?1", [session])
+            .map_err(failed("dropping the clashes of a Job that ended"))
     }
 
     /// Every clash `session` is one of two in, oldest first.
@@ -92,7 +139,7 @@ impl Store {
         let doing = "reading the order two Jobs settled";
         let mut statement = self
             .conn
-            .prepare(&format!("SELECT {COLUMNS} FROM job_clashes WHERE pair_a = ?1 OR pair_b = ?1 ORDER BY at, pair_a, pair_b"))
+            .prepare(&format!("SELECT {COLUMNS} FROM job_clash_orders WHERE pair_a = ?1 OR pair_b = ?1 ORDER BY at, pair_a, pair_b, ord"))
             .map_err(failed(doing))?;
         let rows = statement.query_map([session], kept).map_err(failed(doing))?;
         rows.collect::<Result<_, _>>().map_err(failed(doing))

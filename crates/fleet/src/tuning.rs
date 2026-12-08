@@ -20,37 +20,45 @@ use crate::judging::JudgeBudget;
 /// Every live dial below the four limits, which `crate::limits` holds under
 /// the roster lock instead.
 #[derive(Clone, Debug)]
-pub(crate) struct Tuning {
-    pub(crate) judge_budget: JudgeBudget,
-    pub(crate) proposer_budget: JudgeBudget,
-    pub(crate) budget: CheckBudget,
-    pub(crate) polling: Polling,
-    pub(crate) noticing: Noticing,
-    pub(crate) run_log_retention: Duration,
-    pub(crate) action_authority: crate::on_your_words::Authority,
+pub struct Tuning {
+    pub judge_budget: JudgeBudget,
+    pub proposer_budget: JudgeBudget,
+    pub budget: CheckBudget,
+    pub polling: Polling,
+    pub noticing: Noticing,
+    pub run_log_retention: Duration,
+    pub action_authority: crate::on_your_words::Authority,
     /// Whether a Session may follow a workflow: `features.workflows`.
-    pub(crate) workflows: bool,
+    pub workflows: bool,
     /// The workflows switched off for the machine and for single repositories: `workflows.off`.
-    pub(crate) workflows_off: ipc::workflows_off::WorkflowsOff,
+    pub workflows_off: ipc::workflows_off::WorkflowsOff,
     /// Whether a disputed notice starts a review and replies are read for one: `features.disputeReviews`.
-    pub(crate) dispute_reviews: bool,
+    pub dispute_reviews: bool,
     /// Whether the close of a reply is read for an ask: `features.readRepliesForNeeds`.
-    pub(crate) reads_replies: bool,
+    pub reads_replies: bool,
+    /// Whether a Job may run a quiz: `features.quizzes`.
+    pub quizzes: bool,
+    /// Whether his messages are sorted and each Job's story kept: `features.jobStory`.
+    pub job_story: bool,
+    /// Whether each project's feature catalog is kept and handed to Jobs: `features.featureCatalog`.
+    pub feature_catalog: bool,
+    /// The words of the notices no Job is sent: `features.noticesOff`.
+    pub notices_off: Vec<String>,
     /// When the librarian runs, which parts, and its night's model share: `features.librarian*`.
-    pub(crate) librarian: crate::feature_library::librarian::Librarian,
-    pub(crate) judge_model: Model,
-    pub(crate) proposer_model: Model,
-    pub(crate) retro_model: Model,
-    pub(crate) standing_rules_bytes: usize,
+    pub librarian: crate::feature_library::librarian::Librarian,
+    pub judge_model: Model,
+    pub proposer_model: Model,
+    pub retro_model: Model,
+    pub standing_rules_bytes: usize,
     /// The words of every prompt a person may override, read when one is built.
-    pub(crate) prompts: crate::prompts::Prompts,
+    pub prompts: crate::prompts::Prompts,
 }
 
 const DAY: u64 = 24 * 60 * 60;
 
 impl Tuning {
     /// These dials with every value the file chose put over them.
-    pub(crate) fn overlaid_by(&self, settings: &Resolved) -> Tuning {
+    pub fn overlaid_by(&self, settings: &Resolved) -> Tuning {
         let seconds = |key, shipped: Duration| settings.chosen(key).unwrap_or(shipped);
         let days = |key, shipped: Duration| {
             settings.chosen(key).map_or(shipped, |n: i64| Duration::from_secs(u64::try_from(n).unwrap_or(0) * DAY))
@@ -79,6 +87,10 @@ impl Tuning {
             ),
             dispute_reviews: settings.chosen(keys::DISPUTE_REVIEWS).unwrap_or(self.dispute_reviews),
             reads_replies: settings.chosen(keys::READ_REPLIES_FOR_NEEDS).unwrap_or(self.reads_replies),
+            quizzes: settings.chosen(keys::QUIZZES).unwrap_or(self.quizzes),
+            job_story: settings.chosen(keys::JOB_STORY).unwrap_or(self.job_story),
+            feature_catalog: settings.chosen(keys::FEATURE_CATALOG).unwrap_or(self.feature_catalog),
+            notices_off: settings.chosen(keys::NOTICES_OFF).map_or_else(|| self.notices_off.clone(), |saved| words_listed(saved.as_ref())),
             librarian: self.librarian.overlaid_by(settings),
             judge_model: model(keys::MODELS_JUDGE, keys::EFFORT_JUDGE, &self.judge_model),
             proposer_model: model(keys::MODELS_PROPOSER, keys::EFFORT_PROPOSER, &self.proposer_model),
@@ -95,6 +107,23 @@ impl Tuning {
     }
 }
 
+/// The words a saved list holds. **Lenient**: a value that is not a list of words reads as none, so a hand edit
+/// gone wrong sends every notice rather than none.
+fn words_listed(saved: Option<&store::settings_file::SettingValue>) -> Vec<String> {
+    use store::settings_file::SettingValue;
+    match saved {
+        Some(SettingValue::List(items)) => items
+            .iter()
+            .filter_map(|item| match item {
+                SettingValue::Text(word) => Some(word.trim().to_string()),
+                _ => None,
+            })
+            .filter(|word| !word.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// An effort as the setting spells it, `None` for the harness's own.
 pub fn effort_of(word: &str) -> Option<Effort> {
     match word {
@@ -107,10 +136,10 @@ pub fn effort_of(word: &str) -> Option<Effort> {
     }
 }
 
-impl<H, V, W> crate::daemon::Fittings<H, V, W> {
+impl crate::daemon::Fittings {
     /// The live dials as handed in, and the ones no fitting carries at what
     /// ships — `Fleet::assembled`'s, before the file is put over them.
-    pub(crate) fn shipped_tuning(&self) -> Tuning {
+    pub fn shipped_tuning(&self) -> Tuning {
         Tuning {
             judge_budget: self.judge_budget,
             proposer_budget: self.proposer_budget,
@@ -123,12 +152,16 @@ impl<H, V, W> crate::daemon::Fittings<H, V, W> {
             workflows_off: Default::default(),
             dispute_reviews: false,
             reads_replies: true,
+            quizzes: true,
+            job_story: true,
+            feature_catalog: true,
+            notices_off: Vec::new(),
             librarian: crate::feature_library::librarian::Librarian::shipped(),
             judge_model: self.judge_model.clone(),
             proposer_model: self.proposer_model.clone(),
             retro_model: self.retro_model.clone(),
             standing_rules_bytes: verification::STANDING_RULES,
-            prompts: crate::prompts::Prompts::shipped(),
+            prompts: crate::prompts::shipped(),
         }
     }
 }

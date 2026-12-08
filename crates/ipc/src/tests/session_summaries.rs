@@ -52,11 +52,15 @@ fn session(attachments: Vec<Attachment>) -> SessionRecord {
         tools_missing: None,
         running: Vec::new(),
         waiting_for: Vec::new(),
+        with_parent: Vec::new(),
+        with_first_mate: Vec::new(),
         done_since: None,
         done_summary: None,
+        done_sign_off: None,
         so_far: None,
         standing: None,
         held_until: None,
+        pace_held: None,
         snoozed_until: None,
         prioritised: false,
         context_breakdown: None,
@@ -80,6 +84,9 @@ fn session(attachments: Vec<Attachment>) -> SessionRecord {
         closed: Vec::new(),
         answers: Vec::new(),
         waits: None,
+        also_waits: Vec::new(),
+        queued_for_place: false,
+        live_wait: None,
         later: Vec::new(),
         held_open_by: Vec::new(),
         slot_wait: None,
@@ -140,6 +147,7 @@ fn a_summary_holds_what_is_standing_and_none_of_the_history() {
 #[test]
 fn a_hosted_sessions_turn_is_working_or_idle() {
     let hosted = |turn| HostedFacts {
+        harness: None,
         project: None,
         values: None,
         turn,
@@ -154,6 +162,7 @@ fn a_hosted_sessions_turn_is_working_or_idle() {
         moving_to_mac: None,
         start: None,
         start_failed: None,
+        talk: None,
     };
     let mut record = session(Vec::new());
     record.origin = SessionOrigin::Bridge;
@@ -222,12 +231,14 @@ fn a_line_carries_what_is_running_past_the_turn_and_leaves_it_out_when_nothing_i
 
     record.running = vec![crate::RunningWork {
         kind: crate::RunningKind::BackgroundTask,
+        id: "b1".to_string(),
+        pid: Some(4242),
         what: "dev server".to_string(),
         since: crate::Instant::carried("2026-11-05T10:00:00.000Z"),
     }];
     let list = SessionSummaries::of(&SessionList { sessions: vec![record] });
     let wire = encode(&list).expect("a list encodes");
-    assert!(wire.contains(r#""running":[{"kind":"background_task","what":"dev server","since":"2026-11-05T10:00:00.000Z"}]"#), "{wire}");
+    assert!(wire.contains(r#""running":[{"kind":"background_task","id":"b1","pid":4242,"what":"dev server","since":"2026-11-05T10:00:00.000Z"}]"#), "{wire}");
     let back: SessionSummaries = decode("a summary list", wire.as_bytes()).expect("a list decodes");
     assert_eq!(back, list);
 }

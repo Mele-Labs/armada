@@ -6,7 +6,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{Ask, AskKind, AskState, AskWords, ChangeAsk, Event, Instant, MessageKind, MessageSorting, SessionId, SetMessageKind, SortedBy, StoryChanged, WireError};
 use store::{ask_state, message_kind, KeptAsk, KeptMessage, Store};
@@ -108,21 +107,12 @@ fn sorting_wire(kept: &KeptMessage, ask: Option<&KeptAsk>) -> Option<MessageSort
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     pub(super) fn story_not_found(&self, code: &'static str, what: String) -> Refusal {
         Refusal::NotFound(WireError::raised(code, what, self.run_id()))
     }
 
-    pub(crate) fn story_changed(&self, sessions: &[&str]) {
+    pub fn story_changed(&self, sessions: &[&str]) {
         let mut told: Vec<&str> = Vec::new();
         for session in sessions {
             if !told.contains(session) {
@@ -182,7 +172,7 @@ where
     }
 
     /// `list_message_kinds`.
-    pub(crate) async fn message_kinds_listed(&self, session: &SessionId) -> Result<ipc::MessageSortings, Refusal> {
+    pub async fn message_kinds_listed(&self, session: &SessionId) -> Result<ipc::MessageSortings, Refusal> {
         let id = session.as_str();
         let store = self.store().lock().await;
         if store.session(id).map_err(|why| self.ledger_fault(why))?.is_none() {
@@ -200,7 +190,7 @@ where
     }
 
     /// `set_message_kind`: his correction, kept, and the ask it opens, joins or leaves.
-    pub(crate) async fn message_kind_set(self: &Arc<Self>, set: SetMessageKind) -> Result<MessageSorting, Refusal> {
+    pub async fn message_kind_set(self: &Arc<Self>, set: SetMessageKind) -> Result<MessageSorting, Refusal> {
         let id = set.session_id.as_str().to_string();
         self.session_and_hosting(&id).await?;
         let row = self.rows_of(&id).await?.into_iter().find_map(|row| match row {
@@ -284,7 +274,7 @@ where
     }
 
     /// `change_ask`.
-    pub(crate) async fn ask_changed(&self, change: ChangeAsk) -> Result<Ask, Refusal> {
+    pub async fn ask_changed(&self, change: ChangeAsk) -> Result<Ask, Refusal> {
         if let Some(state) = change.state {
             if !matches!(state, AskState::Backlog | AskState::Dropped) {
                 return Err(Refusal::Unacceptable(WireError::raised(ASK_STATE_NOT_SET, "an ask is moved to the backlog or dropped; Fleet moves the rest", self.run_id())));
@@ -328,7 +318,7 @@ where
     }
 
     /// `list_job_asks`.
-    pub(crate) async fn job_asks_listed(&self, session: &SessionId) -> Result<ipc::JobAsks, Refusal> {
+    pub async fn job_asks_listed(&self, session: &SessionId) -> Result<ipc::JobAsks, Refusal> {
         let id = session.as_str();
         let store = self.store().lock().await;
         if store.session(id).map_err(|why| self.ledger_fault(why))?.is_none() {
@@ -342,7 +332,7 @@ where
     }
 
     /// `list_feature_asks`.
-    pub(crate) async fn feature_asks_listed(&self, project: &str, feature: Option<&str>) -> Result<ipc::FeatureAsks, Refusal> {
+    pub async fn feature_asks_listed(&self, project: &str, feature: Option<&str>) -> Result<ipc::FeatureAsks, Refusal> {
         let store = self.store().lock().await;
         let feature = feature.map(str::trim).filter(|slug| !slug.is_empty());
         let mut asks = Vec::new();

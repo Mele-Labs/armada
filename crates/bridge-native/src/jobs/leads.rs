@@ -152,6 +152,12 @@ impl JobsList {
         let projects = if self.wants_features() { self.lead_projects() } else { Vec::new() };
         self.leads_at = Some(std::time::Instant::now());
         let subs = crate::settings::wire::request::<ipc::SubProjects>(port, crate::settings::wire::Ask::Get("/sub_projects".into()), "SubProjects", cx);
+        // The first mate's cap is read with them: past it, its row turns grey and says so once.
+        let mate = self.mate_session().and_then(|_| self.project.clone());
+        let contract = mate.as_ref().map(|project| {
+            let route = format!("/projects/project/{}/first_mate", crate::link::percent_encoded(project));
+            crate::settings::wire::request::<ipc::FirstMateContract>(port, crate::settings::wire::Ask::Get(route), "FirstMateContract", cx)
+        });
         let reads: Vec<_> = projects.iter().map(|project| (project.clone(), crate::features::wire::library(port, project, cx))).collect();
         let read_any = !reads.is_empty();
         self.leads_read = Some(cx.spawn(async move |this, cx| {
@@ -169,8 +175,29 @@ impl JobsList {
                     Err(why) => Note::warn("a project's features were not read").field("why", why.said).emit(),
                 }
             }
+            let capped = match contract {
+                Some(read) => match read.await {
+                    Ok(contract) => Some(contract.past_cap_since),
+                    Err(why) => {
+                        Note::warn("the first mate's contract was not read").field("why", why.said).emit();
+                        None
+                    }
+                },
+                None => Some(None),
+            };
             let _ = this.update(cx, |this, cx| {
                 this.leads_read = None;
+                if let Some(capped) = capped {
+                    if capped.is_some() && this.mate_capped.is_none() {
+                        let project = mate.clone().unwrap_or_default();
+                        let name = this.names.projects.get(&project).cloned().unwrap_or(project);
+                        crate::toasts::tell(format!("The first mate of {name} is past today's token cap"), cx);
+                    }
+                    if capped != this.mate_capped {
+                        this.mate_capped = capped;
+                        cx.notify();
+                    }
+                }
                 if let Some(subs) = subs {
                     this.hold_subs(subs, cx);
                 }
@@ -229,7 +256,8 @@ impl JobsList {
             .gap(look.length(token::SPACE_2))
             .rounded_t(look.length(token::RADIUS_MD))
             .when(sub, |line| line.text_color(look.color(token::ACCENT)))
-            .when(focused, |line| line.bg(hovered))
+            .when(focused || head.stop().is_some_and(|stop| self.focused.as_ref() == Some(&stop)), |line| line.bg(hovered))
+            .children(head.foldable().then(|| self.fold_chevron(at, head, cx)))
             .child(mark)
             .child(div().min_w_0().truncate().child(name.clone()));
         // A feature's or a sub project's heading opens its board.
@@ -310,6 +338,7 @@ impl JobsList {
                 orchestrator: None,
                 started_at: ipc::Instant::carried(chrono::Utc::now().to_rfc3339()),
                 ended_at: None,
+                release: None,
             };
             self.hold_sub(sub, cx);
             self.clear_selection(cx);
@@ -346,7 +375,7 @@ pub(super) fn holds(job: &SessionRecord) -> String {
     if let Some(item) = job.waiting_for.iter().find(|item| item.source != WaitingSource::Done) {
         return match item.source {
             WaitingSource::ReadyToTry => "Ready to try: waits on your Looks good".into(),
-            _ => format!("Waits on you: {}", crate::job_view::plain_of(&item.text)),
+            _ => format!("Waits on you: {}", crate::job_parts::words::plain_of(&item.text)),
         };
     }
     if let Some(held) = super::built::held_said(job) {

@@ -145,16 +145,18 @@ fn clearing_requires_in_a_form_keeps_the_seed() {
 
 /// The file every live Job in this repository is gated by.
 #[test]
-fn this_repositorys_own_manifest_seeds_target_warmed_by_a_build_and_a_test_build() {
+fn this_repositorys_own_manifest_seeds_both_workspaces_targets_warmed_by_their_builds_and_a_test_build() {
     let own = parse(include_str!("../../../../../armada.yml")).expect("armada.yml loads");
     let seed = own.seed().expect("this repository declares a seed");
-    assert_eq!(seed.paths(), ["target"]);
+    assert_eq!(seed.paths(), ["target", "crates/bridge-native/target"]);
     let runs: Vec<&str> = seed.warmed_by().iter().map(|one| one.run()).collect();
     assert_eq!(
         runs,
         [
             "cargo build --workspace --locked",
-            "cargo nextest run --workspace --no-run --locked"
+            "cargo nextest run --workspace --no-run --locked",
+            "cargo build --locked --manifest-path crates/bridge-native/Cargo.toml",
+            "cargo build --locked --profile hot --manifest-path crates/bridge-native/Cargo.toml"
         ]
     );
 }

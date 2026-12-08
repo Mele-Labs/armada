@@ -11,6 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use adapters::leasing::{Full, Holder, Lease, Pool, Slot, SlotState, Unshaped};
 use config::Manifest;
+use fleet::headroom::{Bytes, Machine, TheMachine};
 use fleet::{CopyOnWrite, NotCloned, TheVolume};
 
 use crate::setup::MANIFEST;
@@ -22,9 +23,11 @@ const BASE_UNSTATED: &str = "main";
 /// The pool of the repository `within` belongs to, sized by its root Manifest:
 /// its `armada.yml` with Kit's copy laid over it, as `armada check` reads it. A
 /// repository with neither declares no pool. Its workspaces are not read, so
-/// one that will not load leaves leasing alone.
+/// one that will not load leaves leasing alone. A release trims the slot's build folders as
+/// settings.json says now.
 pub fn pool_of(within: &Path) -> Result<Pool, String> {
-    pool_over(within, crate::manifests::kit_copy)
+    let trim = fleet::sweeping::slot_trim_of(&crate::settings::now_or_shipped());
+    pool_over(within, crate::manifests::kit_copy).map(|pool| pool.trimming(trim))
 }
 
 /// [`pool_of`], with `copy` finding Kit's copy of the root's `armada.yml`, or none.
@@ -59,7 +62,41 @@ pub fn lease(within: &Path, branch: &str, existing: bool) -> u8 {
         let session = std::env::var(Holder::SESSION_ENV).ok().filter(|id| !id.is_empty())?;
         Asking::for_session(&session)
     };
-    lease_asking(within, branch, existing, asker)
+    let floor = crate::settings::now_or_shipped().get(config::settings::DISK_FLOOR_GIB);
+    let machine = TheMachine::watching("/");
+    let disk = Disk {
+        floor: Bytes::gibibytes(u64::try_from(floor).unwrap_or(0)).count(),
+        free_at: &|path: &Path| machine.disk_free_at(path).map(|free| free.count()),
+    };
+    lease_asking(within, branch, existing, &disk, asker)
+}
+
+/// The hold floor a lease is refused under, and how the free bytes at a path are read. A floor
+/// of 0 is off, and a disk that cannot be read leases, as Fleet's own headroom admits.
+pub(crate) struct Disk<'a> {
+    pub floor: u64,
+    pub free_at: &'a dyn Fn(&Path) -> Option<u64>,
+}
+
+impl Disk<'_> {
+    /// Why a lease at `root` is refused, where the disk there is under the floor. A slot leased
+    /// now clones a warm build and builds in it, which is what filled the disk on 6 Dec.
+    fn short_at(&self, root: &Path) -> Option<String> {
+        let free = (self.free_at)(root)?;
+        (free < self.floor).then(|| {
+            format!(
+                "the disk has {} free, under the {} hold floor (limits.diskFloorGib), so no slot was leased. \
+                 Give back each slot whose branch is pushed with `armada worktree release <path>`, \
+                 `armada worktree --status` names them, or run `armada disk reclaim`",
+                gib(free),
+                gib(self.floor),
+            )
+        })
+    }
+}
+
+fn gib(bytes: u64) -> String {
+    format!("{:.1} GiB", bytes as f64 / f64::from(1u32 << 30))
 }
 
 /// [`lease`], with `asker` finding who to tell once every slot proves held. It is not called
@@ -68,12 +105,16 @@ pub(crate) fn lease_asking(
     within: &Path,
     branch: &str,
     existing: bool,
+    disk: &Disk,
     asker: impl FnOnce() -> Option<Asking>,
 ) -> u8 {
     let pool = match pool_of(within) {
         Ok(pool) => pool.leased_for(std::env::var(Holder::AGENT_SESSION_ENV).ok()),
         Err(why) => return refused(&why),
     };
+    if let Some(why) = disk.short_at(within) {
+        return refused(&why);
+    }
     let hosted = std::env::var(Holder::SESSION_ENV).ok();
     let Some(holder) = Holder::lessee(hosted.as_deref()) else {
         return refused(
@@ -83,11 +124,6 @@ pub(crate) fn lease_asking(
     let mut told = false;
     let mut asker = Some(asker);
     let mut asking: Option<Asking> = None;
-    let seed = |from: &Path, to: &Path| {
-        TheVolume.clone_tree(from, to).map_err(|why| match why {
-            NotCloned::Unsupported { why } | NotCloned::Failed { why } => why,
-        })
-    };
     let mut wait = |full: &Full| {
         if !told {
             told = true;
@@ -114,6 +150,14 @@ pub(crate) fn lease_asking(
         }
         Err(other) => refused(&other.said()),
     }
+}
+
+/// A slot's build folder cloned copy-on-write from the warm build of the base: this lease's, and
+/// Fleet's through its version control.
+pub fn seed(from: &Path, to: &Path) -> Result<(), String> {
+    TheVolume.clone_tree(from, to).map_err(|why| match why {
+        NotCloned::Unsupported { why } | NotCloned::Failed { why } => why,
+    })
 }
 
 /// `armada worktree release [<path>]`, the checkout standing in by default.
@@ -242,7 +286,7 @@ fn said(lease: &Lease, branch: &str) {
     }
     if let Some(commit) = lease.seeded_from() {
         eprintln!(
-            "slot-{} is new, and its build was cloned from the seed at {}",
+            "slot-{}'s build was cloned from the warm build of the base at {}",
             lease.slot(),
             commit.get(..10).unwrap_or(commit)
         );

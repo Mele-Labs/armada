@@ -13,7 +13,7 @@ type Posted = { url: string; body: any }
 
 function world(
   on: On,
-  options: { running?: () => boolean; slowReports?: boolean; heldGate?: Promise<void>; held?: string[]; heldCommands?: { command: string; args: string }[]; heldEnd?: boolean; model?: () => string; onCommand?: () => void; transcript?: string; tasksOnDisk?: Record<string, string>; env?: Record<string, string>; cwd?: () => string; polls?: (string | Promise<string> | Error)[]; asks?: string; reach?: string; quiet?: string; permission?: Record<string, unknown>; limits?: { kind: string; percentUsed: number; resetsAt?: string }[]; breakdown?: unknown; stopBlock?: string; thread?: unknown; logbook?: 'down' | 'slow' | 'refused' | string; handoff?: 'down' | 'slow' | 'refused' | string; commit?: 'down' | 'slow' | 'refused' | string; staged?: string; prePr?: 'passed' | 'failed' | 'down' | 'slow' | 'refused' } = {},
+  options: { running?: () => boolean; slowReports?: boolean; heldGate?: Promise<void>; held?: string[]; heldCommands?: { command: string; args: string }[]; heldEnd?: boolean; model?: () => string; onCommand?: () => void; transcript?: string; tasksOnDisk?: Record<string, string>; env?: Record<string, string>; cwd?: () => string; polls?: (string | Promise<string> | Error)[]; asks?: string; reach?: string; quiet?: string; permission?: Record<string, unknown> | ((e: { permission_suggestions?: unknown }) => unknown); limits?: { kind: string; percentUsed: number; resetsAt?: string }[]; breakdown?: unknown; stopBlock?: string; thread?: unknown; logbook?: 'down' | 'slow' | 'refused' | string; handoff?: 'down' | 'slow' | 'refused' | string; commit?: 'down' | 'slow' | 'refused' | string; staged?: string; prePrDownFor?: number; prePr?: 'passed' | 'failed' | 'down' | 'slow' | 'refused' | 'unrun' | 'garbled' } = {},
 ) {
   const running = options.running ?? (() => true)
   const posts: Posted[] = []
@@ -115,12 +115,23 @@ function world(
       const allowed = options.commit === undefined || options.commit === 'allowed'
       return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ allowed, says: allowed ? '' : options.commit }) } }
     }
-    // The Checks a pull request waits on: passed, failed with a log tail, or a Fleet that is down, slow or without the route.
+    // The Checks a pull request waits on: passed, failed with a log tail, some its time ran out on, or a Fleet that is
+    // down, slow, refuses or answers what will not read.
     if (e.url.endsWith('/sessions/pre_pr')) {
       prePrAsks.push({ url: e.url, body: JSON.parse(e.init?.body ?? '{}') })
+      if (options.prePrDownFor !== undefined && prePrAsks.length <= options.prePrDownFor) throw new Error('connection refused')
       if (options.prePr === 'down') throw new Error('connection refused')
       if (options.prePr === 'slow') return new Promise(() => undefined)
-      if (options.prePr === 'refused') return { value: { status: 404, ok: false, headers: {}, text: '{}' } }
+      if (options.prePr === 'refused') {
+        const refusal = { code: 'fleet.hosted_unknown', message: 'Fleet hosts no job S1', run_id: 'r', fields: {} }
+        return { value: { status: 422, ok: false, headers: {}, text: JSON.stringify(refusal) } }
+      }
+      if (options.prePr === 'garbled') return { value: { status: 200, ok: true, headers: {}, text: '<html>' } }
+      if (options.prePr === 'unrun') {
+        const says = 'The pre-PR checks did not all run. Not run: crates/bridge-native:test.'
+        const answer = { passed: true, says, checks: [], unrun: ['crates/bridge-native:test'] }
+        return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify(answer) } }
+      }
       const failed = options.prePr === 'failed'
       const says = failed ? 'format_check failed:\nsrc/a.ts needs formatting' : ''
       return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ passed: !failed, says, checks: [] }) } }
@@ -170,7 +181,7 @@ function world(
   on('turn.complete', () => ({ text: '' }))
   on('session.measure', (_$, e) => ({ changed: e.changed }))
   on('classic.StopFailure', () => ({}))
-  on('classic.PermissionRequest', () => options.permission ?? {})
+  on('classic.PermissionRequest', (_$, e) => (typeof options.permission === 'function' ? options.permission(e as never) : options.permission ?? {}) as never)
   on('session.usage', (_$, e) => {
     usages.push(e.breakdown)
     return {
@@ -773,11 +784,10 @@ test('the session id is told again at every session start, and not to a Drone', 
   }
 })
 
-test('the first-message note says a question is kept whole for him during a walk, and one about the page is asked in the window', async ($, on) => {
+test('the first-message note says a question about a page he was shown is asked in the window', async ($, on) => {
   world(on)
   const out = await $.classic.SessionStart({ source: 'startup' })
   const note = out.additionalContext?.[0] ?? ''
-  expect(note).toContain('never add it to waiting_for')
   expect(note).toContain('call ask_in_window')
 })
 
@@ -913,6 +923,16 @@ const SIZE = [
     ],
   },
 ]
+
+test('a project\'s first mate is refused AskUserQuestion and told to ask with a waiting_for item, so its turn is not parked', async ($, on) => {
+  const { questions } = world(on, { env: { ARMADA_SESSION: 'S1', ARMADA_OPERATOR: '1' } })
+  on('tool.call', { tool: 'AskUserQuestion' }, () => new Promise(() => undefined))
+  const out = await $.tool.call({ tool: 'AskUserQuestion', questions: SIZE })
+
+  expect(out.deny).toContain('waiting_for item with options')
+  expect(out.deny).toContain('end your turn')
+  expect(questions).toEqual([])
+})
 
 test('a terminal question answered in Bridge is the tool result, and the terminal prompt is dropped', async ($, on) => {
   const { questions } = world(on, {
@@ -1528,28 +1548,35 @@ test('a prompt still open when Fleet comes back is told again, and one the next 
 })
 
 /**
- * The engine beneath the mod for a call the terminal asks permission for. The first run waits on the
- * terminal's prompt, which answers only where `terminal` says how; a run after it is the one Bridge
- * allowed, held until `release` where a test reads `tool.check` meanwhile.
+ * The engine beneath the mod for a call the terminal asks permission for. The engine raises the
+ * prompt as `classic.PermissionRequest`, which stays open until `terminal` answers it; the settings
+ * hook the test raises itself (`BASH`, which carries `permission_suggestions`) answers nothing at
+ * once, as a settings hook that only tells. A run past the prompt is held until `release`, where a
+ * test reads `tool.check` meanwhile.
  */
-function prompting(on: Parameters<Parameters<typeof test>[1]>[1], terminal?: Promise<{ result: unknown; text: string }>, release?: Promise<void>) {
+function prompting(on: Parameters<Parameters<typeof test>[1]>[1], terminal?: Promise<void>, release?: Promise<void>) {
   const seen = { runs: 0 }
   on('tool.check', () => ({ decision: 'ask' as const }))
   on('tool.call', async () => {
     seen.runs += 1
-    if (seen.runs === 1) return terminal ?? new Promise<never>(() => undefined)
     await release
-    return { result: {}, text: 'built' }
+    return { result: {}, text: terminal === undefined ? 'built' : 'built in the terminal' }
   })
-  return seen
+  // Given to `world` as its `classic.PermissionRequest` answer.
+  const permission = async (e: { permission_suggestions?: unknown }) => {
+    if (e.permission_suggestions !== undefined) return {}
+    await (terminal ?? new Promise<never>(() => undefined))
+    return { decision: { behavior: 'allow' as const } }
+  }
+  return { seen, permission }
 }
 
-const BASH = { tool_name: 'Bash', tool_input: { command: 'cargo build' } }
+const BASH = { tool_name: 'Bash', tool_input: { command: 'cargo build' }, permission_suggestions: [] }
 
 test('a permission allowed in Bridge runs the call again without the prompt, and the first run is dropped', async ($, on) => {
-  const { questions, clock } = world(on, { polls: ['{"outcome":"answered","updated_input":{"command":"cargo build"}}'] })
   let release: () => void = () => undefined
-  const seen = prompting(on, undefined, new Promise<void>(resolve => (release = resolve)))
+  const { seen, permission } = prompting(on, undefined, new Promise<void>(resolve => (release = resolve)))
+  const { questions, clock } = world(on, { polls: ['{"outcome":"answered","updated_input":{"command":"cargo build"}}'], permission })
   await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
   await clock.settle()
 
@@ -1562,14 +1589,15 @@ test('a permission allowed in Bridge runs the call again without the prompt, and
   release()
   const ran = await call
 
+  // The first run never got past the terminal's prompt, so only the one Bridge allowed ran.
   expect(ran.text).toBe('built')
-  expect(seen.runs).toBe(2)
+  expect(seen.runs).toBe(1)
   expect((await $.tool.check({ tool: 'Bash', input: { command: 'cargo build' } })).decision).toBe('ask')
 })
 
 test('a permission refused in Bridge is denied with what Fleet said', async ($, on) => {
-  const { clock } = world(on, { polls: ['{"outcome":"refused","message":"The person refused this."}'] })
-  prompting(on)
+  const { seen, permission } = prompting(on)
+  const { clock } = world(on, { polls: ['{"outcome":"refused","message":"The person refused this."}'], permission })
   await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
   await clock.settle()
 
@@ -1578,19 +1606,20 @@ test('a permission refused in Bridge is denied with what Fleet said', async ($, 
   const ran = await call
 
   expect(ran.deny).toContain('The person refused this.')
+  expect(seen.runs).toBe(0)
 })
 
 test('a permission answered in the terminal first tells Fleet it was settled', async ($, on) => {
-  const { questions, clock } = world(on)
-  let answer: (ran: { result: unknown; text: string }) => void = () => undefined
-  prompting(on, new Promise(resolve => (answer = resolve)))
+  let answer: () => void = () => undefined
+  const { permission } = prompting(on, new Promise<void>(resolve => (answer = resolve)))
+  const { questions, clock } = world(on, { permission })
   await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
   await clock.settle()
 
   const call = $.tool.call({ tool: 'Bash', command: 'cargo build' })
   await $.classic.PermissionRequest(BASH)
   await clock.settle()
-  answer({ result: {}, text: 'built in the terminal' })
+  answer()
   const ran = await call
   await clock.settle()
 
@@ -2021,6 +2050,21 @@ test('a second browser call in the same session is not told again and carries no
   expect(outside(posts)).toHaveLength(1)
 })
 
+// The Job browser reminder is a word to a Job, and a project's first mate is sent none.
+test('a project\'s first mate that opens a browser is not reminded of the Job browser', async ($, on) => {
+  const { posts, clock } = world(on, { env: { ARMADA_SESSION: 'S1', ARMADA_OPERATOR: '1' } })
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: 'ok', stderr: '', interrupted: false }, text: 'ok' }))
+  await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
+  await clock.settle()
+
+  const ran = await $.tool.call({ tool: 'Bash', command: 'cmux browser open https://example.com/a' })
+  await clock.settle()
+
+  expect(ran.text).toBe('ok')
+  expect(ran.context).toBeUndefined()
+  expect(outside(posts)).toEqual([])
+})
+
 test('a Playwright test run in a shell is not a browser outside Bridge', async ($, on) => {
   const { posts, clock } = world(on)
   on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: 'ok', stderr: '', interrupted: false }, text: 'ok' }))
@@ -2282,7 +2326,9 @@ async function opening($: any, on: On, options: Parameters<typeof world>[1]) {
     return { result: { stdout: '', stderr: '', interrupted: false }, text: '' }
   })
   await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
-  const out = await $.tool.call({ tool: 'Bash', command: 'gh pr create --base main --title t --body b' })
+  const call = $.tool.call({ tool: 'Bash', command: 'gh pr create --base main --title t --body b' })
+  await seen.clock.advance(60_000)
+  const out = await call
   await seen.clock.settle()
   return { ...seen, out, ran: () => ranIt }
 }
@@ -2292,7 +2338,19 @@ test('gh pr create is refused with the failing Check\'s log tail, and not run', 
 
   expect(ran()).toBe(0)
   expect(JSON.stringify(out)).toContain('src/a.ts needs formatting')
-  expect(prePrAsks.map(one => one.body)).toEqual([{ session_id: 'S1' }])
+  expect(prePrAsks.map(one => one.body)).toEqual([{ session_id: 'S1', dir: '/repos/armada' }])
+})
+
+test('the pre-PR ask names the folder gh pr create runs in, after a cd to another slot', async ($, on) => {
+  const seen = world(on, { prePr: 'passed' })
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: '', stderr: '', interrupted: false }, text: '' }))
+  await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
+  const call = $.tool.call({ tool: 'Bash', command: 'cd ../slot-2 && gh pr create --base main --title t --body b' })
+  await seen.clock.advance(60_000)
+  await call
+  await seen.clock.settle()
+
+  expect(seen.prePrAsks.map(one => one.body)).toEqual([{ session_id: 'S1', dir: '/repos/slot-2' }])
 })
 
 test('gh pr create runs once the pre-PR Checks have passed', async ($, on) => {
@@ -2302,9 +2360,17 @@ test('gh pr create runs once the pre-PR Checks have passed', async ($, on) => {
   expect(out.deny).toBeUndefined()
 })
 
-// **Said once**: a pre-flight that never ran must not look like one that passed.
-for (const prePr of ['down', 'slow', 'refused'] as const) {
-  test(`gh pr create is turned away, saying the pre-PR checks could not run, when Fleet is ${prePr}`, async ($, on) => {
+// **Said once, with why**: a pre-flight that never ran must not look like one that passed, and the agent is told what
+// stood in the way rather than one sentence for every cause.
+const PRE_PR_WHY = {
+  down: 'nothing answered on port',
+  slow: 'still running them after 5 minutes',
+  refused: 'refused the call with 422: Fleet hosts no job S1',
+  garbled: "answer would not read: <html>",
+  unrun: 'Not run: crates/bridge-native:test',
+} as const
+for (const prePr of ['down', 'slow', 'refused', 'garbled', 'unrun'] as const) {
+  test(`gh pr create is turned away, saying why the pre-PR checks did not run, when Fleet is ${prePr}`, async ($, on) => {
     const seen = world(on, { prePr })
     let ranIt = 0
     on('tool.call', { tool: 'Bash' }, () => {
@@ -2317,13 +2383,43 @@ for (const prePr of ['down', 'slow', 'refused'] as const) {
     const refused = await call
 
     expect(ranIt).toBe(0)
-    expect(JSON.stringify(refused)).toContain('pre-PR checks could not run')
-    expect(JSON.stringify(refused)).toContain('gh pr create again')
+    expect(JSON.stringify(refused)).toContain(prePr === 'unrun' ? 'did not all run' : 'pre-PR checks could not run')
+    expect(JSON.stringify(refused)).toContain(PRE_PR_WHY[prePr])
+    expect(JSON.stringify(refused)).not.toContain('did not answer')
   })
 }
 
+test('a Fleet that is starting is retried, and the pre-PR Checks run once it answers', async ($, on) => {
+  const seen = world(on, { prePr: 'failed', prePrDownFor: 2 })
+  await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
+  const call = $.tool.call({ tool: 'Bash', command: 'gh pr create --title t' })
+  await seen.clock.advance(10 * 60_000)
+  const refused = await call
+
+  expect(seen.prePrAsks).toHaveLength(3)
+  expect(JSON.stringify(refused)).toContain('src/a.ts needs formatting')
+  expect(JSON.stringify(refused)).not.toContain('could not run')
+})
+
+test('a Fleet that stays down is tried for 30 seconds before the Checks are given up', async ($, on) => {
+  const seen = world(on, { prePr: 'down' })
+  await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
+  const call = $.tool.call({ tool: 'Bash', command: 'gh pr create --title t' })
+  await seen.clock.advance(10 * 60_000)
+  const refused = await call
+
+  expect(seen.prePrAsks).toHaveLength(15)
+  expect(JSON.stringify(refused)).toContain('pre-PR checks could not run')
+})
+
+test('the pre-PR refusal says to run gh pr create again where the hook could not ask', async ($, on) => {
+  const { out } = await opening($, on, { prePr: 'down' })
+
+  expect(JSON.stringify(out)).toContain('gh pr create again')
+})
+
 // A hung request holds up the next in this harness, so the second attempt is shown where Fleet answers at once.
-for (const prePr of ['down', 'refused'] as const) {
+for (const prePr of ['down', 'refused', 'garbled', 'unrun'] as const) {
   test(`the second gh pr create in a session opens the pull request when Fleet was ${prePr}`, async ($, on) => {
     const seen = world(on, { prePr })
     let ranIt = 0
@@ -2332,7 +2428,9 @@ for (const prePr of ['down', 'refused'] as const) {
       return { result: { stdout: '', stderr: '', interrupted: false }, text: '' }
     })
     await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
-    await $.tool.call({ tool: 'Bash', command: 'gh pr create --title t' })
+    const first = $.tool.call({ tool: 'Bash', command: 'gh pr create --title t' })
+    await seen.clock.advance(60_000)
+    await first
     const out = await $.tool.call({ tool: 'Bash', command: 'gh pr create --title t' })
     await seen.clock.settle()
 
@@ -2514,6 +2612,18 @@ test('a Drone is not handed feature pages', async ($, on) => {
   expect(handoffAsks).toEqual([])
 })
 
+// 3 Dec 2026: a project's first mate is sent none of the words a Job is, and feature pages are a Job's.
+test('a project\'s first mate is handed no feature pages, by a read or by a prompt', async ($, on) => {
+  const { handoffAsks, contexts } = world(on, { env: { ARMADA_SESSION: 'S1', ARMADA_OPERATOR: '1' }, handoff: PAGE })
+  on('tool.call', { tool: 'Read' }, () => ({ result: 'file text' }))
+  const read = await $.tool.call({ tool: 'Read', file_path: '/repos/armada/crates/pages/voting/a.rs' })
+  await $.prompt.submit({ text: 'Add rank votes.\n\nFeature: voting-on-takes', wait: false, origin: {} } as never)
+
+  expect(handoffAsks).toEqual([])
+  expect(read.context ?? []).toEqual([])
+  expect(contexts).toEqual([undefined])
+})
+
 test('a prompt that names a feature by a Feature line or a backticked slug carries its page, and any other prompt asks nothing', async ($, on) => {
   const { handoffAsks, contexts } = world(on, { handoff: PAGE })
   await $.prompt.submit({ text: 'Add rank votes.\n\nFeature: voting-on-takes', wait: false, origin: {} } as never)
@@ -2585,7 +2695,8 @@ test('a commit Fleet allows runs, and a line that stages more asks about what it
   on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: '', stderr: '', interrupted: false }, text: '' }))
   const out = await $.tool.call({ tool: 'Bash', command: COMMIT })
   expect(out.deny).toBeUndefined()
-  expect(processes.map(one => one.argv.slice(1, 3))).toEqual([['diff', '--cached']])
+  // A commit may move the branch, so the branch is read again once it ran.
+  expect(processes.map(one => one.argv.slice(1, 3))).toEqual([['diff', '--cached'], ['rev-parse', '--abbrev-ref']])
 
   await $.tool.call({ tool: 'Bash', command: 'git add -A && git commit -m "Add rank votes"' })
   expect(commitAsks.at(-1)?.body.files).toEqual(['a/one.rs', 'b/changed.rs', 'c/new.rs'])

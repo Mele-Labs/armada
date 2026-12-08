@@ -416,33 +416,6 @@ fn a_hosted_session_can_lease_a_second_slot_beside_its_own_but_fleet_asking_agai
 }
 
 #[test]
-fn a_new_slot_is_seeded_from_a_warm_base() {
-    let repo = a_repository();
-    let commit = repo.head_str();
-    let base = repo.root().join(".armada/bases").join(&commit);
-    std::fs::create_dir_all(base.join("target/debug")).unwrap();
-    std::fs::write(base.join("target/debug/built"), "warm").unwrap();
-    std::fs::write(base.join(".armada-seed-warm"), &commit).unwrap();
-
-    let copy = |from: &Path, to: &Path| -> Result<(), String> {
-        std::fs::create_dir_all(to.join("debug")).map_err(|e| e.to_string())?;
-        std::fs::copy(from.join("debug/built"), to.join("debug/built"))
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-    };
-    let pool = Pool::at(repo.root(), 1, "main", vec![String::from("target")]);
-    let lease = match pool.try_lease("seeded", &here(), 0, &copy) {
-        Ok(Leased::Took(lease)) => lease,
-        other => panic!("{other:?}"),
-    };
-    assert_eq!(
-        std::fs::read_to_string(lease.path().join("target/debug/built")).unwrap(),
-        "warm"
-    );
-    assert_eq!(lease.seeded_from(), Some(commit.as_str()));
-}
-
-#[test]
 fn a_lease_says_which_agent_session_took_it_and_the_checked_out_branch_is_read_off_the_slot() {
     let repo = a_repository();
     let named = pool(&repo, 2).leased_for(Some(String::from("session-a")));

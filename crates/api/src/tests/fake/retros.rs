@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use ipc::{
     AskLessonAnswer, LandsIn, Lesson, LessonAsk, LessonReview,
-    LessonSessionStarted, LessonState,
+    LessonSessionStarted, LessonState, LessonsSessionStarted,
     Lessons, ManifestId, RetroRecord, RetroState,
 };
 
@@ -25,6 +25,18 @@ impl Retros for FakeDaemon {
         session_id: String,
     ) -> Result<ipc::Retro, Refusal> {
         Ok(self.session_retro(&session_id))
+    }
+
+    async fn get_retro_worked_with(&self, _session_id: String) -> Result<ipc::WorkedWith, Refusal> {
+        Ok(ipc::WorkedWith { entries: Vec::new(), nothing_to_add: Vec::new() })
+    }
+
+    async fn hand_retro_worked_with(
+        self: Arc<Self>,
+        _session_id: String,
+        _hand: ipc::HandWorked,
+    ) -> Result<ipc::WorkedWith, Refusal> {
+        Ok(ipc::WorkedWith { entries: Vec::new(), nothing_to_add: Vec::new() })
     }
 
     async fn list_lessons(
@@ -51,7 +63,22 @@ impl Retros for FakeDaemon {
         Err(self.refusing_lesson(&lesson_id))
     }
 
+    async fn start_lessons_session(
+        self: Arc<Self>,
+        lesson_ids: Vec<String>,
+    ) -> Result<LessonsSessionStarted, Refusal> {
+        Err(self.refusing_lesson(lesson_ids.first().map_or("", String::as_str)))
+    }
+
     async fn disagree_lesson(&self, lesson_id: String) -> Result<Lesson, Refusal> {
+        Err(self.refusing_lesson(&lesson_id))
+    }
+
+    async fn file_lesson(&self, lesson_id: String) -> Result<Lesson, Refusal> {
+        Err(self.refusing_lesson(&lesson_id))
+    }
+
+    async fn keep_lesson(&self, lesson_id: String) -> Result<Lesson, Refusal> {
         Err(self.refusing_lesson(&lesson_id))
     }
 

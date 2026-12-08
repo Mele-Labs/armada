@@ -33,7 +33,7 @@
 #   scope       - where the binding is offered: anywhere | list |
 #                 list and detail | open studio | dashboard | deck | review | call |
 #                 logbook | issues | report | plan | thread | dispatch |
-#                 review sheet | kit | usage | features | vitals
+#                 review sheet | kit | usage | features | vitals | block text
 #   destructive - whether it ends or overrules a record
 #   confirms    - whether it takes a confirmation. Destructive implies it
 #   unbuilt     - the issue that builds the act, on a row Bridge cannot answer
@@ -68,16 +68,17 @@ destructive = false
 confirms = false
 notes = "The palette is the discovery surface for every other row here, and it is the one row that cannot be discovered inside it. `search` was not taken: the registry gives it to the search control, and the palette is a superset of the UI rather than a search over a list."
 
-[actions.operator]
+[actions.side_chat]
 kind = "Action"
 tier = "Global"
-verb = "Operator"
-icon = "bot"
+verb = "Side chat"
+icon = ""
+icon_absent = "undecided"
 shortcut = "⌘J"
 scope = "anywhere"
 destructive = false
 confirms = false
-notes = "Toggles the Operator's panel, a dock over the content on every Bridge surface rather than in the rail. Decided with the owner on 2026-09-13 (#948): the dock left the rail, so it takes no digit after the last surface, and the rail's digits are the rail's alone. It read ⌘5 until 2026-09-03 and ⌘6 until this. In the native Bridge the Operator's page is the right side of the Cockpit, and this key puts the caret in its talk box; with a Job open over the page it keeps the Job's side chat."
+notes = "Opens the open Job's side chat, a split beside its thread for questions the Job never sees, with the keys in its box. With no Job open it does nothing. Native only. The key was the Operator's (`operator`) until the Operator was removed on 1 Dec 2026; inside a Job it always opened the side chat, and that is what it kept."
 
 [actions.toast_history]
 kind = "Action"
@@ -88,7 +89,7 @@ shortcut = "⌥⌘N"
 scope = "anywhere"
 destructive = false
 confirms = false
-notes = "Opens and shuts the history of what the Operator raised as toasts, from the bell in the native title bar. Native only. Taken 10 Nov 2026; nothing held it."
+notes = "Opens and shuts the history of the toasts, from the bell in the native title bar. Native only. Taken 10 Nov 2026; nothing held it."
 
 [actions.new_terminal_job]
 kind = "Action"
@@ -110,7 +111,7 @@ shortcut = "⌥⌘J"
 scope = "anywhere"
 destructive = false
 confirms = false
-notes = "Puts the keys on the newest open toast, where A presses its pick, L puts it Later and Esc shuts it. Native only. ⌥ beside the Operator's ⌘J; taken 10 Nov 2026, nothing held it."
+notes = "Puts the keys on the newest open toast, where A presses its pick, L puts it Later and Esc shuts it. Native only. ⌥ beside the side chat's ⌘J; taken 10 Nov 2026, nothing held it."
 
 [actions.prototype_pop_out]
 kind = "Action"
@@ -192,6 +193,29 @@ destructive = false
 confirms = false
 notes = "In the Dispatch panel on a Session, saves the request as an idea to start later instead of starting it: the idea keeps its words, its repository and the model and effort picked, and waits at the head of its repository's group in the Cockpit's list, with Start and Remove. The same act as the Queue for later button, from inside the request where `Enter` starts. Global, because it is modifier-based, and the shifted form of `send_message` so the two keys read as one family: the ⌘ key that sends, and the same key with Shift that saves. Plain `Enter` still starts a Session. A Job and an Autopilot have no queue, so the key does nothing there. The button draws the key while ⌘ is held, as Send does. No glyph: the button is a word. Added 16 Oct 2026."
 
+[actions.margin_send_held]
+kind = "Action"
+tier = "Global"
+verb = "Send held"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⇧⌘↵"
+scope = "thread"
+destructive = false
+confirms = false
+notes = "In a page's tab on a Job, sends every comment he holds in the page's margin to the agent together, the same act as the margin's Send held button, which draws the key. Acts where the page's reader holds the keys or the caret is in one of its comment boxes, and does nothing where he holds no comment. The shifted form of `send_message`, which sends the one comment the caret is in, so the pair reads as Queue for later's does: the ⌘ key that sends now, and the same key with Shift for what waits. Its own row and `thread` scope, as `queue_session` does nothing on a Job; spelled `⇧⌘↵` so the contract's map names it on a line of its own. Native only, 21 Nov 2026."
+
+[actions.send_now]
+kind = "Action"
+tier = "Global"
+verb = "Send now"
+icon = "fast-forward"
+shortcut = "⇧⌘↵"
+scope = "anywhere"
+destructive = false
+confirms = false
+notes = "With the caret in a Job's composer, sends the message and cuts off the turn the Job is running, so the message goes as the next turn. The same act as the Send now button on a message of his queued behind a turn: `send_now`, `POST /sessions/send_now`. With no turn running it is a plain send. Plain `Return` and `⌘Enter` send as they did, behind the turn. Shares `⇧⌘↵` with `margin_send_held`, which acts only where a page's margin holds the keys and otherwise passes the key on, and with `queue_session`, which acts only in the Dispatch panel. `anywhere` for the reason `send_message` gives, which also lets the contract's map name it on a line of its own. The button wears `fast-forward` beside its word, and the glyph alone in a narrow box. Native only, 5 Dec 2026."
+
 [actions.draft_session]
 kind = "Action"
 tier = "Global"
@@ -226,7 +250,7 @@ shortcut = "⌥M"
 scope = "anywhere"
 destructive = false
 confirms = false
-notes = "Puts the caret in the open Job's message box from anywhere in its view, a field or a layer included. A modifier means this tier, so it works while another field has focus; with no Job open it does nothing. ⌥M is the Job view's own family (⌥W, ⌥1–⌥3, ⌥F, ⌥N, ⌥L) and free in the map: ⌘J is the Operator's panel, ⌘M is the platform's Minimize, and a bare letter would be suppressed in the field the person is leaving. Read by the key's place on the keyboard, since Option changes the character M types. No glyph: `message-square` is a thread's. Added 27 Oct 2026 on the owner's *\"a key to jump to the Job's composer\"*. On the native Operator page it puts the caret in the message box pinned at the page's foot (12 Nov 2026)."
+notes = "Puts the caret in the open Job's message box from anywhere in its view, a field or a layer included. A modifier means this tier, so it works while another field has focus; with no Job open it does nothing. ⌥M is the Job view's own family (⌥W, ⌥1–⌥3, ⌥F, ⌥N, ⌥L) and free in the map: ⌘J is the side chat, ⌘M is the platform's Minimize, and a bare letter would be suppressed in the field the person is leaving. Read by the key's place on the keyboard, since Option changes the character M types. No glyph: `message-square` is a thread's. Added 27 Oct 2026 on the owner's *\"a key to jump to the Job's composer\"*."
 
 [actions.pane_split_right]
 kind = "Action"
@@ -487,6 +511,28 @@ destructive = false
 confirms = false
 notes = "Groups the Jobs under the keys under a name he gives: the row's own Job, or every Job selected where the row is among them. Opens the naming sheet in the project picker's place, with the features those Jobs write to now under Comes with; Enter sends Fleet's `start_sub_project`, Esc leaves. The sub project heads the list in every grouping, and a live Job that writes to one of its features joins it there. Native only. Shifted as Move to project is: the Jobs list's bare keys are its own and carry no row, so a row act takes a capital. Taken 26 Nov 2026."
 
+[actions.wait_on_job]
+kind = "Action"
+tier = "Contextual"
+verb = "Wait on a Job"
+icon = "clock"
+shortcut = "w"
+scope = "list"
+destructive = false
+confirms = false
+notes = "Makes the focused live Job wait on another Job: it pauses when its turn ends, and Fleet resumes it when the condition holds (`wait_on_job`). Opens a picker of the other live Jobs this Mac hosts, then of the conditions: Ends, PR pushed, PR lands, and a Group done for each group of the chosen Job's plan. Enter sends it, Esc steps back. Native only. `w` is the Jobs list's own bare key here; the dashboard's `w` is Bring a waiting call back, in another scope. `clock` is the only time-shaped badge, and it is the mark the Job's row wears while the wait stands. A Job on another Mac is left off, with why. Taken 1 Dec 2026."
+
+[actions.clear_wait]
+kind = "Action"
+tier = "Contextual"
+verb = "Clear the wait"
+icon = "x"
+shortcut = "W"
+scope = "list"
+destructive = false
+confirms = false
+notes = "Drops the focused Job's wait on another Job (`clear_wait`): a Job the wait paused is resumed, and one he paused stays paused. Offered only on a Job that has a wait. Native only. Shifted because the bare `w` starts a wait, and the capital ends it. Taken 1 Dec 2026."
+
 [actions.deck_select]
 kind = "Action"
 tier = "Contextual"
@@ -577,18 +623,6 @@ destructive = false
 confirms = false
 notes = "The number on each answer of the call in front, as `ROW_VERBS` numbers a row's own act. A digit only picks; `Enter` sends. Nothing happens on a number past the last answer."
 
-[actions.call_send]
-kind = "Action"
-tier = "Contextual"
-verb = "Send the answer"
-icon = ""
-icon_absent = "undecided"
-shortcut = "Enter"
-scope = "call"
-destructive = false
-confirms = false
-notes = "Sends the answer picked on the call in front, or opens what the call is about where it has no answer. **Never said again**: an `Enter` pressed while the card is leaving is dropped, because a second press must never send the next call."
-
 [actions.call_later]
 kind = "Action"
 tier = "Contextual"
@@ -600,18 +634,6 @@ scope = "call"
 destructive = false
 confirms = false
 notes = "Puts the call in front at the back of the stack of waiting calls. `Esc` does the same while a call is in front, and is not a second row because `Esc` is the Global close above and means the same thing there: step back from what is in front."
-
-[actions.call_snooze]
-kind = "Action"
-tier = "Contextual"
-verb = "Snooze"
-icon = ""
-icon_absent = "undecided"
-shortcut = "s"
-scope = "call"
-destructive = false
-confirms = false
-notes = "On the Operator's page: opens Snooze's menu of when the card in front comes back, and the keys rest on its first choice. The page's own row, so `call_later` keeps `l` in the Classic call pane. Added 14 Nov 2026 on the owner's note that Discuss later is Snooze."
 
 [actions.call_dismiss]
 kind = "Action"
@@ -766,6 +788,17 @@ scope = "deck"
 destructive = false
 confirms = false
 notes = "Opens the Work list's Filter menu with its search field focused, from anywhere on the deck outside a text box. ↑ from the list's first row does the same. `/` is `review_filter` on the Reviews tab: a different scope, so neither is the other's conflict."
+
+[actions.select_first_mate]
+kind = "Action"
+tier = "Global"
+verb = "Open the first mate"
+icon = "bot"
+shortcut = "⌘0"
+scope = "anywhere"
+destructive = false
+confirms = false
+notes = "Opens the project's first mate where a Job opens, with the keys on it, from anywhere, a text box included. Its row is pinned at the top of the Jobs list. ⌘0 was free: ⌘J is the side chat and ⌥1–⌥9 choose a repository. Added 3 Dec 2026 with the first mate in Bridge (`.armada/documents/first-mate-bridge.html`)."
 
 [actions.deck_reorder]
 kind = "Action"
@@ -1220,7 +1253,7 @@ shortcut = "⌘1–⌘9"
 scope = "anywhere"
 destructive = false
 confirms = false
-notes = "`⌘1` to `⌘9` are the places bar's tabs in the order it draws them, every drawn tab taking the next digit and a tab that is not drawn taking none: Operator, Cockpit, Jobs, Studios, Logbook, Reviews, Issues, Projects and System at most, and System opens the page last used there. A layout that hides a tab moves the digits behind it (26 Oct 2026, the owner: the digits follow what the bar draws). One row over the digits because the rule is the tab's place in the bar, not the number. Studios and Retros took `⌘4` and `⌘5` on 15 Oct 2026 (the owner: studios and retros should live in the main bar), which moved System to `⌘6` and Settings off `⌘5` to `open_settings`. Every other page is reached from the System strip, the title bar's menu, a link on the deck or the palette by name, and has no key. This row replaced `bridge_surfaces`, which numbered the rail's rows `⌘1` to `⌘9` until the rail went with #2301. The Operator became a page and the first tab on 5 Nov 2026 (the owner: it should not be an overlay), which moved every tab one digit on and took the row to `⌘9`. The digits switch screens even from a Job's message box, and the box's quick lines are `⇧⌘1` to `⇧⌘9`, which put the line in the draft and do not send it (10 Nov 2026, the owner). The native app does this; Electron still sends quick line n on `⌘n` from the box until it is ported."
+notes = "`⌘1` to `⌘9` are the places bar's tabs in the order it draws them, every drawn tab taking the next digit and a tab that is not drawn taking none: Cockpit, Jobs, Studios, Logbook, Reviews, Issues, Projects and System at most, and System opens the page last used there. A layout that hides a tab moves the digits behind it (26 Oct 2026, the owner: the digits follow what the bar draws). One row over the digits because the rule is the tab's place in the bar, not the number. Studios and Retros took `⌘4` and `⌘5` on 15 Oct 2026 (the owner: studios and retros should live in the main bar), which moved System to `⌘6` and Settings off `⌘5` to `open_settings`. Every other page is reached from the System strip, the title bar's menu, a link on the deck or the palette by name, and has no key. This row replaced `bridge_surfaces`, which numbered the rail's rows `⌘1` to `⌘9` until the rail went with #2301. The digits switch screens even from a Job's message box, and the box's quick lines are `⇧⌘1` to `⇧⌘9`, which put the line in the draft and do not send it (10 Nov 2026, the owner). The native app does this; Electron still sends quick line n on `⌘n` from the box until it is ported."
 
 [actions.open_settings]
 kind = "Action"
@@ -1242,7 +1275,66 @@ shortcut = "⌘O"
 scope = "anywhere"
 destructive = false
 confirms = false
-notes = "Asks for any file on this machine in a dialog main opens, and shows it in the side panel's code editor. Works from inside a field, as `⌘N` does. Added 19 Oct 2026 with the file panel."
+notes = "Opens the file finder `find_file` opens, from anywhere, including from inside a field. Classic asked for any file on this machine in a dialog main opened, and showed it in the side panel's code editor; the native Bridge answers it with the finder since 4 Dec 2026. Added 19 Oct 2026 with the file panel."
+
+[actions.find_file]
+kind = "Action"
+tier = "Global"
+verb = "Find a file"
+icon = "search"
+shortcut = "⌘P"
+scope = "anywhere"
+destructive = false
+confirms = false
+notes = "Opens the file finder from anywhere, including from inside a field: fuzzy over the files of every repository of the project in the title bar, or a whole path led by `/` or `~` anywhere on this Mac. Return opens the file over the place, or as a view tab of the Job in front. Settings keeps `⌘P` for its own project picker while it holds the keys. Added 4 Dec 2026 with the file viewer."
+
+[actions.file_save]
+kind = "Action"
+tier = "Contextual"
+verb = "Save"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌘S"
+scope = "file viewer"
+destructive = false
+confirms = false
+notes = "Writes the file viewer's text to the copy its head shows: your checkout, or a Job's copy, whose agent is told what changed. A file changed on disk since it was read is refused, and the viewer offers Reload. Its scope is the viewer, so the key means this only while the keys are inside it; `⌘S` is the API Client's own there. Native only, 4 Dec 2026."
+
+[actions.file_rendered]
+kind = "Action"
+tier = "Contextual"
+verb = "Show rendered"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⇧⌘M"
+scope = "file viewer"
+destructive = false
+confirms = false
+notes = "Shows a Markdown file rendered, or back as coloured text to edit. Only a Markdown file has the toggle. Native only, 4 Dec 2026."
+
+[actions.file_copy]
+kind = "Action"
+tier = "Contextual"
+verb = "Switch copy"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⇧⌘B"
+scope = "file viewer"
+destructive = false
+confirms = false
+notes = "Opens the copy switch in the file viewer's head: your checkout, on its branch, then each live Job of the repository on its own branch. A file outside every repository has no switch. Native only, 4 Dec 2026."
+
+[actions.file_start_job]
+kind = "Action"
+tier = "Contextual"
+verb = "Start a Job"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⇧⌘N"
+scope = "file viewer"
+destructive = false
+confirms = false
+notes = "Hands the edit made in your checkout to a new Job, which starts with it on its own copy, and puts your checkout back as it was read. Only in your checkout, and only once something is edited. Native only, 4 Dec 2026."
 
 [actions.dispatch_repository]
 kind = "Action"
@@ -1256,6 +1348,30 @@ destructive = false
 confirms = false
 notes = "In the Dispatch panel, chooses the repository whose chip carries that number: the first nine of the row, the rail's repository first, then the one the words name, then the ones picked last. Where none is chosen yet it also sends, as a press on the chip does. One row over the digits because the rule is the chip's place in the row. A modifier means this tier, so it works from inside the request. Read by the key's place on the keyboard, since Option changes the character a digit types. Added 15 Oct 2026 with the one Dispatch panel. In the native Bridge the rows are his projects, each once for every repository it holds, then every repository in no project, and the digit picks the row in that order (14 Nov 2026)."
 
+[actions.switch_project]
+kind = "Action"
+tier = "Global"
+verb = "Switch to a project"
+icon = ""
+icon_absent = "by design"
+shortcut = "⌃⌘1–⌃⌘9"
+scope = "anywhere"
+destructive = false
+confirms = false
+notes = "In the native Bridge, puts the window on the project at that place in the project switcher: his own projects first, then the copies of another Mac's, as the switcher lists them. Each of the first nine rows carries its key at its right edge. A digit with no project at its place does nothing. A modifier means this tier, so it works from inside a field. One row over the digits because the rule is the project's place in the switcher. Added 1 Dec 2026, decided by the owner, when the window lost All: it is always on one project, or on a repository in none where no project holds it."
+
+[actions.open_project_switcher]
+kind = "Action"
+tier = "Global"
+verb = "Open the project switcher"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌃⌘P"
+scope = "anywhere"
+destructive = false
+confirms = false
+notes = "In the native Bridge, opens the project switcher under the title bar's project with the keys in Find; open already, it puts the keys back in Find. Works from inside a field. Added 1 Dec 2026, decided by the owner, with `switch_project`. No registered glyph means the switcher."
+
 [actions.call_reply]
 kind = "Action"
 tier = "Contextual"
@@ -1267,98 +1383,6 @@ scope = "call"
 destructive = false
 confirms = false
 notes = "Puts the cursor in the reply on a call that takes one: a Session's own question, which offers Type something beside its options, or an item with no options. `Enter` in the field sends it and `Esc` leaves it. `t` is attest on a list; a call is not a list."
-
-[actions.call_yes]
-kind = "Action"
-tier = "Contextual"
-verb = "Yes"
-icon = "check"
-shortcut = "a"
-scope = "call"
-destructive = false
-confirms = false
-notes = "Says Yes to the Operator's pick on the item open in Your turn, the Operator's page (`operator_answer` with `yes`). The pick is drawn as the primary button with `A` on it. `a` and not `Enter`: `Enter` sends the answer picked with the digits, and on a go-ahead to file an issue the digits pick the Then, so `a` takes the pick as the Operator read it. Added 10 Nov 2026 with the native Operator page."
-
-[actions.call_ask]
-kind = "Action"
-tier = "Contextual"
-verb = "Ask the Operator"
-icon = "bot"
-shortcut = "/"
-scope = "call"
-destructive = false
-confirms = false
-notes = "Opens the chat with the Operator about the item open in Your turn, in place of the digest, with the keys in its box (`talk_to_operator` with `about` `turn:<n>`). `Esc` leaves the chat and gives the keys back to the item. `/` is search on a page with a search bar; the Operator's page has none. Added 10 Nov 2026 with the native Operator page."
-
-[actions.call_move_focus]
-kind = "Motion"
-tier = "Contextual"
-verb = "Move between calls"
-icon = ""
-shortcut = "j / k / ↓ / ↑"
-scope = "call"
-destructive = false
-confirms = false
-notes = "Opens the next or the previous item of Your turn, on the Operator's page, and closes the one that was open: one item is open at a time. Its own row for the reason `plan`'s is: the call scope is not a list. Added 10 Nov 2026 with the native Operator page."
-
-[actions.call_reorder]
-kind = "Action"
-tier = "Contextual"
-verb = "Move the call up or down"
-icon = "grip-vertical"
-shortcut = "⌥↑ ⌥↓"
-scope = "call"
-destructive = false
-confirms = false
-notes = "Moves the item open in Your turn one place up or down, as a drag does (`operator_turn_order`). The keys stay on the item it moved. Added 10 Nov 2026 with the native Operator page."
-
-[actions.call_always_here]
-kind = "Action"
-tier = "Contextual"
-verb = "Always here"
-icon = ""
-icon_absent = "undecided"
-shortcut = "h"
-scope = "call"
-destructive = false
-confirms = false
-notes = "Says Yes to the Operator's pick and keeps it as a rule in this project (`operator_answer` with `always_here`). Offered only where Fleet keeps a rule (`keeps`). `h` and not a digit: on a go-ahead to file an issue the digits pick the Then. Added 10 Nov 2026 with the native Operator page."
-
-[actions.call_always]
-kind = "Action"
-tier = "Contextual"
-verb = "Always"
-icon = ""
-icon_absent = "undecided"
-shortcut = "⇧a"
-scope = "call"
-destructive = false
-confirms = false
-notes = "Says Yes to the Operator's pick and keeps it as a rule everywhere (`operator_answer` with `always`). Offered only where Fleet keeps a rule (`keeps`). Shift on `a`, Yes's key: the same Yes, kept for good. Added 10 Nov 2026 with the native Operator page."
-
-[actions.call_send_changes]
-kind = "Action"
-tier = "Contextual"
-verb = "Send changes"
-icon = ""
-icon_absent = "undecided"
-shortcut = "c"
-scope = "call"
-destructive = false
-confirms = false
-notes = "On a plan in Your turn: opens the plan in its Job to suggest changes, in place of approving it. Nothing is answered: the item stays until its Job's list drops it. Added 10 Nov 2026 with the native Operator page."
-
-[actions.call_forget]
-kind = "Action"
-tier = "Contextual"
-verb = "Forget"
-icon = ""
-icon_absent = "undecided"
-shortcut = "f"
-scope = "call"
-destructive = false
-confirms = false
-notes = "On the Operator page: the rule selected in Every rule, or the rule or hold whose row has the keys, stops standing at once (`remove_operator_order`). An item it covered asks again, and a hold's Jobs write again. It asks nothing first: a rule is made again by the next Always, a hold by the next order. `f` as Logbook's Forget is. Added 10 Nov 2026 with the native Operator page's Holds."
 
 [actions.logbook_edit]
 kind = "Action"
@@ -1680,18 +1704,6 @@ destructive = false
 confirms = false
 notes = "Takes the chosen item off his list with no verdict, through `dismiss_items` for that one item. Native only, 14 Nov 2026."
 
-[actions.items_edit]
-kind = "Action"
-tier = "Contextual"
-verb = "Edit"
-icon = ""
-icon_absent = "undecided"
-shortcut = "e"
-scope = "review sheet"
-destructive = false
-confirms = false
-notes = "Opens the chosen draft's words in the sheet's answer bar, to fix before approving. `⌘↵` approves it with his words in place of the Job's through `answer_waiting` with `fixed`, or as written where he changed nothing; Esc shuts the box. Only a draft offers it. It took the place of the draft card's own Edit when the review sheet became the one place an ask is answered, the owner's decision of 19 Nov 2026. Native only, 21 Nov 2026."
-
 [actions.items_move]
 kind = "Motion"
 tier = "Contextual"
@@ -1750,6 +1762,44 @@ scope = "review sheet"
 destructive = false
 confirms = false
 notes = "Closes the In this build sheet and opens the thread of the chosen note's Job on the Jobs screen, as a Job from the command palette opens, ended or not. ⌥⌘O, since ⌘O is Open a file's and a bare O is typing in the note's box. Native only, 16 Nov 2026."
+
+# -------------------------------------------------------------- block text
+
+[actions.block_text_bold]
+kind = "Action"
+tier = "Contextual"
+verb = "Bold"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌘B"
+scope = "block text"
+destructive = false
+confirms = false
+notes = "Makes the selected words of a block document bold, or plain where they are bold already, by writing or taking away the Markdown's `**`. With nothing selected it holds for the next words typed at the caret. Heard only while the caret is in a draft's words in the review sheet, which are edited in place. Native only, 4 Dec 2026."
+
+[actions.block_text_italic]
+kind = "Action"
+tier = "Contextual"
+verb = "Italic"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌘I"
+scope = "block text"
+destructive = false
+confirms = false
+notes = "Makes the selected words italic, or plain where they are italic already, with the Markdown's `*`. With nothing selected it holds for the next words typed. Native only, 4 Dec 2026."
+
+[actions.block_text_code]
+kind = "Action"
+tier = "Contextual"
+verb = "Code"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌘E"
+scope = "block text"
+destructive = false
+confirms = false
+notes = "Marks the selected words as code, or plain where they are code already, with the Markdown's backticks. With nothing selected it holds for the next words typed. ⌘E is the In this build sheet's Good too: the caret's scope sits inside the sheet's and wins while it is in the words. Native only, 4 Dec 2026."
 
 # --------------------------------------------------------------------- kit
 
@@ -2028,6 +2078,78 @@ destructive = false
 confirms = false
 notes = "Sets how far back the Vitals page's graphs reach: 15 minutes, an hour, 6 hours or 24 hours, in that order: one key a span. Fleet keeps 24 hours. Native only, 28 Nov 2026."
 
+# ------------------------------------------------------------------ design
+
+[actions.open_design]
+kind = "Action"
+tier = "Global"
+verb = "Design"
+icon = "swatch-book"
+shortcut = "⌥⌘E"
+scope = "anywhere"
+destructive = false
+confirms = false
+notes = "Brings the Project place's Design tab to the front: the components a Job proposed that wait for his Approve, then the project's library from `.armada/catalogue/components.toml`, each drawn live on fixture data. A proposed component's Needs you row opens its page there. It has no place in the strip and is found by name in the palette as well. `⌥⌘E` held nothing in this registry or the native app on 4 Dec 2026; `⌥⌘D` is the Dock's. Native only."
+
+[actions.design_move]
+kind = "Motion"
+tier = "Contextual"
+verb = "Move between components"
+icon = ""
+shortcut = "← / → / ↑ / ↓"
+scope = "design"
+destructive = false
+confirms = false
+notes = "Moves the keys between the Design place's cards, which stand three across: left and right along the cards in order, up and down a column, from Needs your review into the library and back. Its own row because the place is a grid and not a list. Native only, 4 Dec 2026."
+
+[actions.design_open]
+kind = "Action"
+tier = "Contextual"
+verb = "Open the component"
+icon = ""
+icon_absent = "undecided"
+shortcut = "Enter"
+scope = "design"
+destructive = false
+confirms = false
+notes = "Opens the page of the component the keys are on: its states drawn live, where it is used, its code and its tokens, with Approve where a Job proposed it. Native only, 4 Dec 2026."
+
+[actions.design_back]
+kind = "Action"
+tier = "Contextual"
+verb = "Back to the components"
+icon = ""
+icon_absent = "undecided"
+shortcut = "Esc"
+scope = "design"
+destructive = false
+confirms = false
+notes = "Leaves a component's page for the grid, the keys on that component's card. In the find box it gives the keys back to the cards and keeps the words. Native only, 4 Dec 2026."
+
+[actions.design_find]
+kind = "Action"
+tier = "Contextual"
+verb = "Find a component"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌘F"
+scope = "design"
+destructive = false
+confirms = false
+notes = "Puts the caret in the Design place's find box, which narrows the cards by name and kind as he types. From a component's page it goes back to the grid first. Native only, 4 Dec 2026."
+
+[actions.rank_move]
+kind = "Action"
+tier = "Contextual"
+verb = "Move the row"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌥↑ / ⌥↓"
+scope = "design"
+destructive = false
+confirms = false
+notes = "Moves the rank row the keys are on one place up or down, the keys going with it, and every place is numbered again. The keys' half of the rank block's drag. Its scope is the Design place while the block is drawn only there. Native only, 4 Dec 2026."
+
 # ---------------------------------------------------------------- features
 
 [actions.features_move]
@@ -2145,6 +2267,30 @@ scope = "features"
 destructive = false
 confirms = false
 notes = "On the card of a note in the annotation layer: opens the page of the feature the note's element belongs to beside the card, and the next feature on a press while one is open, where the note maps to several. Fleet maps it from the file the element was drawn from, else from its component's name. The scope is `features` because the layer has none of its own and the key belongs to the feature page it opens; the card takes the scope's context while it has the keys. Esc closes the page before it closes the card. Native only, 17 Nov 2026."
+
+[actions.list_find]
+kind = "Action"
+tier = "Contextual"
+verb = "Find in the list"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌘F"
+scope = "features"
+destructive = false
+confirms = false
+notes = "Puts the caret in the Find box over a Job's Artifacts, Pull requests or Issues tab while the keys are in that tab. The box narrows the rows to those whose title or words hold what is typed, and keeps what is typed for the Job; Esc clears it and gives the keys back to the rows. Those tabs take the Features tab's keys, so the scope is `features`. Native only. Asked for by the owner on 4 Dec 2026."
+
+[actions.list_fold]
+kind = "Action"
+tier = "Contextual"
+verb = "Fold the group"
+icon = ""
+icon_absent = "undecided"
+shortcut = "Space"
+scope = "features"
+destructive = false
+confirms = false
+notes = "Folds the group heading the keys are on in a Job's Artifacts, Pull requests or Issues tab, or opens it again; Enter does the same on a heading. A folded group keeps its heading and hides its rows, and stays so for that Job and tab while the app runs. Native only. Asked for by the owner on 4 Dec 2026."
 
 [actions.message_kind]
 kind = "Action"

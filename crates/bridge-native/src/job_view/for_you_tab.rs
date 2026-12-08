@@ -400,7 +400,10 @@ impl JobView {
     pub(super) fn for_you_beyond_rows(&self, id: &str, cx: &gpui::App) -> Vec<&ForYouItem> {
         let Some(read) = self.for_you.read.get(id).and_then(Option::as_ref) else { return Vec::new() };
         let (things, _) = self.things(id, cx);
-        read.waiting.iter().filter(|item| !held_by_a_row(item, &things)).collect()
+        // An ask on the Needs you card is held there: the panel no longer lists it, so its row is not the only one.
+        let carded: Vec<String> = self.ask_queue(id, cx).into_iter().filter(|one| one.from.is_none()).map(|one| one.item.id).collect();
+        let on_card = |item: &ForYouItem| matches!(&item.opens, ForYouOpens::Waiting { id } if carded.iter().any(|one| super::ask_line::same_item(one, id)));
+        read.waiting.iter().filter(|item| !held_by_a_row(item, &things) && !on_card(item)).collect()
     }
 
     /// Those rows as Open draws them: the title, and Review, which presses as the tab's own does.
@@ -783,11 +786,11 @@ mod tests {
     }
 
     #[gpui::test]
-    /// A question Fleet also names for him is not listed twice; its one line in Needs you brings the thread to its card.
-    fn a_question_needs_you_already_lists_has_no_second_row_and_its_line_brings_the_thread_to_its_card(cx: &mut TestAppContext) {
+    /// A question Fleet also names for him is not listed twice: the Needs you card over the box holds it.
+    fn a_question_needs_you_already_holds_has_no_second_row_and_stands_on_the_needs_you_card(cx: &mut TestAppContext) {
         use super::super::parts_fold::{redraw, rooted_job};
         let (view, cx) = rooted_job(cx, "job-view", "mock-01", gpui::size(gpui::px(1440.), gpui::px(900.)), |_| {});
-        // The Job's first ask, so it is the one with a card in the thread.
+        // The Job's first ask, so it is the one in front of the Needs you card.
         let question = "Which colour does the stale chip take?";
         let row = ForYouItem {
             id: "ask:call-1".into(),
@@ -808,20 +811,19 @@ mod tests {
         redraw(cx);
         let find = |name: String, cx: &mut gpui::VisualTestContext| cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), gpui::Role::Button, &name).map(|one| one.bounds.center()));
         assert!(find(format!("Review {question}"), cx).is_none(), "the question is not drawn a second time as a row of its own");
-        // With the panel folded, its line stands in the thread and the right column's band.
+        // The Needs you card over the box holds it, with the panel folded, and going to it keeps it there with no sheet.
         cx.update(|window, cx| view.update(cx, |view, cx| view.set_needs(false, None, window, cx)));
         redraw(cx);
-        let at = find(question.to_string(), cx).expect("the question is one line");
-        cx.simulate_click(at, gpui::Modifiers::none());
+        let card = |cx: &mut gpui::VisualTestContext| cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), gpui::Role::Article, &format!("Question: {question}")).is_some());
+        assert!(card(cx), "the question stands on the Needs you card");
+        cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_ask("ask:call-1", window, cx)));
         redraw(cx);
         assert!(!view.read_with(cx, |view, _| view.review_open()), "the sheet stays shut");
-        let card = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), gpui::Role::Article, &format!("Question: {question}")).map(|one| one.bounds));
-        let thread = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), gpui::Role::Region, "Thread").map(|one| one.bounds));
-        assert!(card.zip(thread).is_some_and(|(card, thread)| thread.contains(&card.origin)), "the thread stands at the question's card");
+        assert!(card(cx), "the card still holds the question");
     }
 
     #[gpui::test]
-    fn the_review_button_on_a_ready_to_try_row_opens_the_review_panel_with_the_newest_build_chosen(cx: &mut TestAppContext) {
+    fn the_ready_to_try_row_opens_the_review_panel_with_the_newest_build_chosen(cx: &mut TestAppContext) {
         use super::super::parts_fold::{drawn, redraw};
         cx.update(|cx| {
             gpui_component::init(cx);
@@ -854,8 +856,8 @@ mod tests {
         });
         redraw(cx);
         let at = cx
-            .update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), gpui::Role::Button, "Review Ready to try").map(|one| one.bounds.center()))
-            .expect("the row has its Review button");
+            .update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), gpui::Role::Button, "Open Ready to try").map(|one| one.bounds.center()))
+            .expect("the Ready to try row stands in Open, and presses to the build");
         cx.simulate_click(at, gpui::Modifiers::none());
         redraw(cx);
         let chosen = view.read_with(cx, |view, _| view.review().filter(|review| review.open).and_then(|_| view.review_chosen()));

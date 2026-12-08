@@ -26,19 +26,32 @@ pub struct Focus {
 
 /// The walks about the view button, which open the Jobs list grouped by state as a first start does. The rest were
 /// written against the list grouped by project, where each Job they press stands in view.
-const BY_STATE: [&str; 4] = ["jobs-screens", "native-snooze", "jobs-ended-glyph", "jobs-view"];
+const BY_STATE: [&str; 5] = ["jobs-screens", "native-snooze", "jobs-ended-glyph", "jobs-view", "other-mac-quiet"];
+
+/// The walks that ask him to judge what mocks look like, which draw them in the hidden web view and not as the fixture.
+const REAL_PAGES: [&str; 1] = ["needs-quiz-and-takes"];
+
+/// Why a walk on the sheet's screen has no screen: the sheet handed in no door to make it.
+const NO_SHEET: &str = "no Start-a-Job sheet is handed in";
 
 impl Stage {
     pub fn new(walk: &Walk, window: &mut Window, cx: &mut App) -> Result<Stage, String> {
         crate::terminal::shells::hold_walk(cx);
-        // A walk draws a mock page as the fixture picture: no web view is opened.
+        // A walk draws a mock page as the fixture picture: no web view is opened. One that asks him to judge mocks draws them.
         crate::scene::mock_view::hold_walk(cx);
+        if REAL_PAGES.contains(&walk.name) {
+            crate::scene::mock_view::hold_pages(cx);
+        }
         // A walk starts with nothing kept; what it forgets here is only in memory, never in the owner's file.
         crate::drafts::forget_all(cx);
         crate::pairing::begin_mock(walk.scenario, cx);
         crate::graph::mock::begin(walk.scenario, cx);
+        crate::jobs::first_mate::begin_mock(walk.scenario, cx);
+        crate::jobs::lead::begin_mock(walk.scenario, cx);
         cx.set_global(crate::jobs::WalkGroup(if BY_STATE.contains(&walk.name) { crate::jobs::Group::State } else { crate::jobs::Group::Project }));
+        crate::job_view::keep_walk_arrangements(walk.scenario, cx);
         match walk.screen {
+            Screen::VoyageRowParity => super::voyage_row_parity::make(window, cx),
             Screen::Dispatch => {
                 super::strip_marks::leave(cx);
                 crate::titlebar::scenes::begin(cx);
@@ -46,10 +59,10 @@ impl Stage {
                 let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
                 let keys = list.read(cx).focus_handle().clone();
                 let jobs = cx.new(|cx| JobsScreen::new(list, None, window, cx));
-                let screen = cx.new(|cx| crate::dispatch::DispatchScreen::new(jobs, &records, window, cx));
-                let focus = Focus { keys, within: screen.read(cx).within.clone() };
+                let (screen, within) = crate::screens::dispatch_screen(jobs, &records, None, window, cx).ok_or(NO_SHEET)?;
+                let focus = Focus { keys, within };
                 window.focus(&focus.keys, cx);
-                Ok(Stage { view: screen.into(), focus })
+                Ok(Stage { view: screen, focus })
             }
             Screen::Jobs => {
                 super::strip_marks::leave(cx);
@@ -59,7 +72,7 @@ impl Stage {
                 let keys = list.read(cx).focus_handle().clone();
                 let threads = crate::mock::threads(walk.scenario)?;
                 // A reopen opens the Job that was open, as a restart does; its tabs and place are read by the Job view.
-                let reopened = crate::job_view::reopened_job(cx);
+                let reopened = crate::job_parts::place::reopened_job(cx);
                 let opens = list.clone();
                 let screen = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
                 if let Some(job) = reopened {
@@ -79,10 +92,10 @@ impl Stage {
                 let keys = list.read(cx).focus_handle().clone();
                 let threads = Some(crate::mock::threads(walk.scenario)?).filter(|threads| !threads.is_empty());
                 let jobs = cx.new(|cx| JobsScreen::new(list, threads, window, cx));
-                let screen = cx.new(|cx| crate::dispatch::DispatchScreen::new(jobs, &records, window, cx));
-                let focus = Focus { keys, within: screen.read(cx).within.clone() };
+                let (screen, within) = crate::screens::dispatch_screen(jobs, &records, None, window, cx).ok_or(NO_SHEET)?;
+                let focus = Focus { keys, within };
                 window.focus(&focus.keys, cx);
-                let stood = cx.new(|cx| super::stand_in::JobHeadStandIn::new(screen.into(), cx));
+                let stood = cx.new(|cx| super::stand_in::JobHeadStandIn::new(screen, cx));
                 Ok(Stage { view: stood.into(), focus })
             }
             Screen::JobsInApp => {
@@ -93,19 +106,24 @@ impl Stage {
                 let keys = list.read(cx).focus_handle().clone();
                 let threads = crate::mock::threads(walk.scenario)?;
                 let screen = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
-                let held = cx.new(|cx| crate::operator::OperatorScreen::mock_behind(screen, window, cx));
+                let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_behind(screen, window, cx));
                 let focus = Focus { keys, within: held.read(cx).within.clone() };
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: held.into(), focus })
             }
             Screen::Reviews => {
                 super::strip_marks::leave(cx);
-                crate::titlebar::scenes::begin(cx);
+                // The inbox narrows to the bar's project, and the mock's hold none of its pull requests' repositories.
+                if walk.name.starts_with("reviews") {
+                    crate::titlebar::scenes::begin_on_no_project(cx);
+                } else {
+                    crate::titlebar::scenes::begin(cx);
+                }
                 let jobs = crate::mock::jobs(walk.scenario)?;
                 let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&jobs, cx));
                 let keys = list.read(cx).focus_handle().clone();
                 let screen = cx.new(|cx| JobsScreen::new(list, None, window, cx));
-                let held = cx.new(|cx| crate::operator::OperatorScreen::mock_reviews(screen, window, cx));
+                let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_reviews(screen, window, cx));
                 let focus = Focus { keys, within: held.read(cx).within.clone() };
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: held.into(), focus })
@@ -117,62 +135,46 @@ impl Stage {
                 let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
                 let threads = crate::mock::threads(walk.scenario)?;
                 let jobs = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
-                let held = cx.new(|cx| crate::operator::OperatorScreen::mock_cockpit(jobs, window, cx));
-                let focus = Focus { keys: held.read(cx).page.read(cx).focus.clone(), within: held.read(cx).within.clone() };
+                let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_cockpit(jobs, window, cx));
+                let keys = held.read(cx).home_keys(cx).ok_or("the Cockpit drew no home")?;
+                let focus = Focus { keys, within: held.read(cx).within.clone() };
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: held.into(), focus })
             }
             Screen::App => {
                 super::strip_marks::leave(cx);
-                if walk.scenario == "project-filter" {
-                    crate::titlebar::scenes::begin_on_all(cx);
-                } else {
-                    crate::titlebar::scenes::begin(cx);
-                }
+                crate::titlebar::scenes::begin(cx);
                 let records = crate::mock::jobs(walk.scenario)?;
                 let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
+                // These walks open with the list on the bar's project, as a live window does.
+                if matches!(walk.name, "native-project-filter" | "native-move-job-to-project" | "first-mate" | "leads") {
+                    let project = crate::titlebar::scenes::opening_project(cx);
+                    list.update(cx, |list, cx| list.keep_to_project(project, cx));
+                }
                 let keys = list.read(cx).focus_handle().clone();
                 let threads = crate::mock::threads(walk.scenario)?;
                 let jobs = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
-                let held: gpui::AnyView = cx.new(|cx| crate::operator::OperatorScreen::mock_behind(jobs.clone(), window, cx)).into();
-                let screen = cx.new(|cx| crate::dispatch::DispatchScreen::new(jobs, &records, window, cx).over(held));
-                let focus = Focus { keys, within: screen.read(cx).within.clone() };
+                let held: gpui::AnyView = cx.new(|cx| crate::cockpit::CockpitScreen::mock_behind(jobs.clone(), window, cx)).into();
+                let (screen, within) = crate::screens::dispatch_screen(jobs, &records, Some(held), window, cx).ok_or(NO_SHEET)?;
+                let focus = Focus { keys, within };
                 // Settings over the whole, as main.rs stacks it, so ⌘, opens it and a note can be made on it.
-                let over = cx.new(|cx| crate::settings::SettingsScreen::mock(screen.into(), window, cx));
+                let over = cx.new(|cx| crate::settings::SettingsScreen::mock(screen, window, cx));
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: over.into(), focus })
             }
-            Screen::Operator => {
-                super::strip_marks::leave(cx);
-                // The page's own walk opens on All, as its first step says; the others open on the project the mock bar rests on.
-                if walk.name == "operator-page" {
-                    crate::titlebar::scenes::begin_on_all(cx);
-                } else {
-                    crate::titlebar::scenes::begin(cx);
-                }
-                let records = crate::mock::jobs(walk.scenario)?;
-                let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
-                // The page's own walk opens the Operator's session as a Job, so the Jobs screen holds its thread.
-                let threads = if walk.name == "operator-page" {
-                    Some(crate::operator::scenes::page_threads()?)
-                } else {
-                    None
-                };
-                let jobs = cx.new(|cx| JobsScreen::new(list, threads, window, cx));
-                let screen = cx.new(|cx| crate::operator::OperatorScreen::mock(jobs, window, cx));
-                let focus = Focus { keys: screen.read(cx).page.read(cx).focus.clone(), within: screen.read(cx).within.clone() };
-                window.focus(&focus.keys, cx);
-                Ok(Stage { view: screen.into(), focus })
-            }
             Screen::Settings => {
                 super::strip_marks::leave(cx);
+                // This walk hides the merge queue from a right press, so it needs the strip drawn.
+                if walk.name == crate::settings::walk::HIDDEN {
+                    crate::merge_strip::begin(cx);
+                }
                 crate::titlebar::scenes::begin(cx);
                 let jobs = crate::mock::jobs(walk.scenario)?;
                 let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&jobs, cx));
                 let keys = list.read(cx).focus_handle().clone();
                 let threads = crate::mock::threads(walk.scenario)?;
                 let screen = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
-                let held = cx.new(|cx| crate::operator::OperatorScreen::mock_behind(screen, window, cx));
+                let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_behind(screen, window, cx));
                 let over = cx.new(|cx| crate::settings::SettingsScreen::mock(held.into(), window, cx));
                 if walk.name == crate::settings::walk::NO_FUNNEL {
                     over.update(cx, |over, cx| over.without_funnel(cx));
@@ -216,6 +218,12 @@ impl Stage {
                 if walk.name == crate::settings::walk::REVIEW_RULE {
                     over.update(cx, |over, cx| over.with_review_rule(cx));
                 }
+                if walk.name == crate::settings::walk::REVIEW_CHECKS {
+                    over.update(cx, |over, cx| over.with_review_checks(cx));
+                }
+                if walk.name == crate::settings::walk::JUDGE_RULES {
+                    over.update(cx, |over, cx| over.with_judge_rules(cx));
+                }
                 if walk.name == crate::settings::walk::MERGE_PROJECT {
                     over.update(cx, |over, cx| over.with_mergeable_projects(cx));
                 }
@@ -234,6 +242,25 @@ impl Stage {
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: over.into(), focus })
             }
+            Screen::FeatureGallery => {
+                super::strip_marks::leave(cx);
+                let screen = cx.new(|cx| crate::features::gallery::Gallery::mock(window, cx));
+                let focus = Focus { keys: screen.read(cx).focus.clone(), within: screen.read(cx).within.clone() };
+                window.focus(&focus.keys, cx);
+                Ok(Stage { view: screen.into(), focus })
+            }
+            Screen::Ideas => {
+                super::strip_marks::leave(cx);
+                let screen = cx.new(|cx| crate::project_board::ProjectScreen::mock(None, window, cx));
+                screen.update(cx, |screen, cx| {
+                    screen.enter(window, cx);
+                    screen.open_ideas(window, cx);
+                });
+                let (keys, within) = screen.read(cx).ideas_focus(cx);
+                let focus = Focus { keys, within };
+                window.focus(&focus.keys, cx);
+                Ok(Stage { view: screen.into(), focus })
+            }
             Screen::Marks => {
                 crate::titlebar::scenes::begin(cx);
                 super::strip_marks::enter(cx);
@@ -244,13 +271,13 @@ impl Stage {
                 let threads = Some(crate::mock::threads(walk.scenario)?).filter(|threads| !threads.is_empty());
                 let screen = cx.new(|cx| JobsScreen::new(list, threads, window, cx));
                 // Inside the app's frame, as the Jobs screen always is, so Fleet's states raise its toasts.
-                let held = cx.new(|cx| crate::operator::OperatorScreen::mock_behind(screen.clone(), window, cx));
+                let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_behind(screen.clone(), window, cx));
                 // The stuck queue's Repair Job opens the dispatch sheet, so that walk has the sheet's screen over the Jobs.
                 if walk.name == "queue-stuck" {
-                    let sheet = cx.new(|cx| crate::dispatch::DispatchScreen::new(screen, &jobs, window, cx).over(held.into()));
-                    let focus = Focus { keys, within: sheet.read(cx).within.clone() };
+                    let (sheet, within) = crate::screens::dispatch_screen(screen, &jobs, Some(held.into()), window, cx).ok_or(NO_SHEET)?;
+                    let focus = Focus { keys, within };
                     window.focus(&focus.keys, cx);
-                    let stood = cx.new(|cx| super::stand_in::JobHeadStandIn::new(sheet.into(), cx));
+                    let stood = cx.new(|cx| super::stand_in::JobHeadStandIn::new(sheet, cx));
                     return Ok(Stage { view: stood.into(), focus });
                 }
                 let focus = Focus { keys, within: held.read(cx).within.clone() };
@@ -299,6 +326,13 @@ pub fn find(step: &Step, window: &Window, cx: &App) -> Result<Drawn, Missed> {
         })
 }
 
+/// Whether the caret, or words he selected, are drawn inside `aimed`: a step aimed at the words he works on, where the
+/// caret or the selection alone shows where.
+pub fn caret_in(aimed: &Drawn, window: &Window, cx: &App) -> bool {
+    let working = |drawn: &Drawn| drawn.role == gpui::Role::Caret || (drawn.role == gpui::Role::Mark && drawn.name == "Selection");
+    cx.try_global::<LabelBook>().is_some_and(|book| book.drawn(window.window_handle().window_id()).iter().any(|drawn| working(drawn) && aimed.bounds.contains(&drawn.bounds.center())))
+}
+
 /// Do what reaching `step` does. A press needs its target drawn first; a key goes to the screen.
 pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) -> Result<(), Missed> {
     match step.verb {
@@ -330,14 +364,14 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
         Verb::NoteKey => perform(&Step { verb: Verb::Key("alt-cmd-a"), ..*step }, focus, window, cx),
         Verb::Key(key) => {
             let keystroke = Keystroke::parse(key).map_err(|why| Missed(format!("the key {key} does not parse: {why}")))?;
-            if !focus.within.contains_focused(window, cx) && !crate::option_pictures::holds_keys(window, cx) {
+            if !focus.within.contains_focused(window, cx) && !crate::option_pictures::holds_keys(window, cx) && !crate::file_view::holds_keys(window, cx) {
                 window.focus(&focus.keys, cx);
             }
             strike(keystroke, window, cx);
             Ok(())
         }
         Verb::Keys(keys) => {
-            if !focus.within.contains_focused(window, cx) && !crate::option_pictures::holds_keys(window, cx) {
+            if !focus.within.contains_focused(window, cx) && !crate::option_pictures::holds_keys(window, cx) && !crate::file_view::holds_keys(window, cx) {
                 window.focus(&focus.keys, cx);
             }
             for key in keys {
@@ -443,19 +477,14 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
             let id = window.window_handle().window_id();
             let find_in = |cx: &App| -> Result<(Drawn, Drawn), Missed> {
                 let drawn = cx.try_global::<LabelBook>().map(|book| book.drawn(id).to_vec()).unwrap_or_default();
-                let card = drawn
-                    .iter()
-                    .rev()
-                    .find(|one| one.role == gpui::Role::Article && one.name == article)
-                    .cloned()
-                    .ok_or_else(|| Missed(format!("no article named \"{article}\"")))?;
-                let button = drawn
-                    .iter()
-                    .rev()
-                    .find(|one| one.role == gpui::Role::Button && one.name == on && card.bounds.contains(&one.bounds.center()))
-                    .cloned()
-                    .ok_or_else(|| Missed(format!("no button named \"{on}\" in \"{article}\"")))?;
-                Ok((card, button))
+                let mut cards = drawn.iter().rev().filter(|one| one.role == gpui::Role::Article && one.name == article).peekable();
+                if cards.peek().is_none() {
+                    return Err(Missed(format!("no article named \"{article}\"")));
+                }
+                // The Needs you card over the box takes the name of the thread card it holds, so the article meant is the one with the button.
+                cards
+                    .find_map(|card| drawn.iter().rev().find(|one| one.role == gpui::Role::Button && one.name == on && card.bounds.contains(&one.bounds.center())).map(|button| (card.clone(), button.clone())))
+                    .ok_or_else(|| Missed(format!("no button named \"{on}\" in \"{article}\"")))
             };
             let (_, button) = find_in(cx)?;
             let button = reveal(button, window, cx);
@@ -488,14 +517,25 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
         }
         Verb::Wheel(role, on, by) => {
             let role = role_named(role).ok_or_else(|| Missed(format!("no role named {role}")))?;
-            let drawn = cx
+            let at = cx
                 .try_global::<LabelBook>()
-                .and_then(|book| book.drawn(window.window_handle().window_id()).iter().rev().find(|drawn| drawn.role == role && drawn.name == on).cloned())
+                .and_then(|book| {
+                    let page = book.drawn(window.window_handle().window_id());
+                    let mut drawn = page.iter().rev().find(|drawn| drawn.role == role && drawn.name == on)?;
+                    // One scrolled wholly out of a short pane is pointed at where what holds it shows.
+                    while !shows(drawn) {
+                        match drawn.parent.and_then(|at| page.get(at)) {
+                            Some(holder) => drawn = holder,
+                            None => break,
+                        }
+                    }
+                    Some(drawn.shown.center())
+                })
                 .ok_or_else(|| Missed(format!("nothing named \"{on}\" to scroll")))?;
             window.dispatch_event(
                 PlatformInput::Scroll(gpui::ScrollEvent {
                     // The part a person can point at: a long list's middle can be under its pane's clip.
-                    position: drawn.shown.center(),
+                    position: at,
                     delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-(by as f32)))),
                     modifiers: Modifiers::default(),
                     touch_phase: gpui::TouchPhase::Moved,
@@ -530,13 +570,36 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
             }
             Ok(())
         }
+        Verb::Lead(role, on) => {
+            let role = role_named(role).ok_or_else(|| Missed(format!("no role named {role}")))?;
+            let region = cx
+                .try_global::<LabelBook>()
+                .and_then(|book| book.drawn(window.window_handle().window_id()).iter().rev().find(|drawn| drawn.role == role && drawn.name == on).cloned())
+                .ok_or_else(|| Missed(format!("nothing named \"{on}\" to scroll")))?;
+            let target = find(step, window, cx)?;
+            let by = f32::from(target.bounds.top() - region.bounds.top()) - 16.;
+            window.dispatch_event(
+                PlatformInput::Scroll(gpui::ScrollEvent {
+                    position: region.shown.center(),
+                    delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-by))),
+                    modifiers: Modifiers::default(),
+                    touch_phase: gpui::TouchPhase::Moved,
+                    source: gpui::ScrollSource::default(),
+                }),
+                cx,
+            );
+            Ok(())
+        }
         Verb::PressStart(role, on) => {
             let role = role_named(role).ok_or_else(|| Missed(format!("no role named {role}")))?;
             let drawn = cx
                 .try_global::<LabelBook>()
                 .and_then(|book| book.drawn(window.window_handle().window_id()).iter().rev().find(|drawn| drawn.role == role && drawn.name == on).cloned())
                 .ok_or_else(|| Missed(format!("nothing named \"{on}\" to press in")))?;
-            let at = point(drawn.bounds.left() + px(12.), drawn.bounds.top() + px(12.));
+            let drawn = reveal(drawn, window, cx);
+            // A table cell's words start past its 12 point padding, so a press there aims a little further in.
+            let inset = if role == gpui::Role::Cell { px(16.) } else { px(12.) };
+            let at = point(drawn.bounds.left() + inset, drawn.bounds.top() + inset);
             window.dispatch_event(
                 PlatformInput::MouseDown(MouseDownEvent { button: MouseButton::Left, position: at, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }),
                 cx,
@@ -554,7 +617,7 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
                 .ok_or_else(|| Missed(format!("nothing named \"{on}\" to select in")))?;
             let drawn = reveal(drawn, window, cx);
             // The last line, or the last in the shown part's upper two thirds, clear of what a pane lays over its
-            // foot (the subagents card) when the words run past the view.
+            // foot (a pinned card) when the words run past the view.
             let line = (drawn.bounds.bottom() - px(16.)).min(drawn.shown.top() + drawn.shown.size.height * (2. / 3.));
             // All of it runs from the first line's start to the last line's end; otherwise the left third of the last line.
             let from = point(drawn.bounds.left() + px(3.), if all { drawn.bounds.top() + px(12.) } else { line });
@@ -640,7 +703,7 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
             press(MouseButton::Left, at, window, cx);
             Ok(())
         }
-        Verb::Listen(name) => crate::job_view::listen_scene(name, cx).map_err(Missed),
+        Verb::Listen(name) => crate::screens::listen_scene(name, cx).map_err(Missed),
         Verb::Marks(name) => {
             // A scene is a jump: the keys go back to the screen first, so a chip or a card the scene
             // takes away does not leave them on nothing.
@@ -671,6 +734,10 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
                 "link-up" | "link-down" | "link-drops" => crate::terminal::shells::walk_link(&name["link-".len()..], cx).map_err(Missed),
                 other => crate::pairing::scene(other, cx).map_err(Missed),
             }
+        }
+        Verb::Asked(name) => {
+            let (job, item) = crate::mock::asked_mid_walk(name).map_err(Missed)?;
+            JobsList::mock_asked(job, item, cx).map_err(Missed)
         }
         Verb::PausedScope => {
             let role = role_named("button").expect("a button is a role");
@@ -726,32 +793,17 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
             Ok(())
         }
         Verb::Answer(name) if name.starts_with("toasts-") => super::toasts::scene(&name["toasts-".len()..], cx).map_err(Missed),
-        // The review sheet's Features vote with the Operator's read beside it, as the Operator page opens it.
-        Verb::Answer("review-operator-read") => {
-            let (reading, pick) = crate::mock_parts::FEATURES_OPERATOR_READ;
-            let item = ipc::ItemRef { session_id: ipc::SessionId::carried(crate::mock_parts::FEATURES_JOB.to_string()), item: format!("parts:{}", crate::mock_parts::FEATURES_ID) };
-            crate::job_view::open_over(window, cx, item, Some((reading.into(), Some(pick.into()))));
-            Ok(())
-        }
+        // What Fleet says of a Ready to try card's steps once Try it was pressed.
+        Verb::Answer(name) if name.starts_with("try-") => crate::screens::try_scene(name, cx).map_err(Missed),
         // A picture pasted into the sheet's open box, or a settled artifact opened in the sheet.
-        Verb::Answer(name) if name.starts_with("sheet-") => crate::job_view::walk_scene(name, window, cx).map_err(Missed),
+        Verb::Answer(name) if name.starts_with("sheet-") => crate::screens::walk_scene(name, window, cx).map_err(Missed),
         // The review sheet opened from the Jobs list, on the Features vote: every Job's asks, grouped by Job.
         Verb::Answer("review-all") => {
             let item = ipc::ItemRef { session_id: ipc::SessionId::carried(crate::mock_parts::FEATURES_JOB.to_string()), item: "agent-place".to_string() };
-            crate::job_view::open_over(window, cx, item, None);
+            crate::screens::open_over(window, cx, item);
             Ok(())
         }
-        Verb::Answer(name) => {
-            if let Some(page) = crate::operator::live(cx) {
-                // A name the page does not know is the dispatch screen's, where the whole app is in the walk.
-                match page.update(cx, |page, cx| page.scene(name, cx)) {
-                    Err(why) if why.starts_with("no Operator scene named") && crate::dispatch::screen::live(cx).is_some() => {}
-                    done => return done.map_err(Missed),
-                }
-            }
-            let screen = crate::dispatch::screen::live(cx).ok_or_else(|| Missed("no dispatch screen is drawn yet".into()))?;
-            screen.update(cx, |screen, cx| screen.scene(name, window, cx)).map_err(Missed)
-        }
+        Verb::Answer(name) => crate::screens::sheet_scene(name, window, cx).map_err(Missed),
         Verb::Typed(text) => {
             for ch in text.chars() {
                 let key = if ch == ' ' { "space".to_string() } else { ch.to_string() };
@@ -991,7 +1043,7 @@ fn holds(outer: gpui::Bounds<Pixels>, inner: gpui::Bounds<Pixels>) -> bool {
     outer.left() <= inner.left() && outer.right() >= inner.right() && outer.top() <= inner.top() && outer.bottom() >= inner.bottom()
 }
 
-/// A target drawn under something laid over its pane (the subagents card at the thread's foot) is wheeled up
+/// A target drawn under something laid over its pane (a pinned card at the thread's foot) is wheeled up
 /// clear of it, as a person scrolls a row out from under the card before pressing it. What lies over the
 /// point is anything drawn after it there that is neither around it nor inside it.
 fn uncover(target: Drawn, window: &mut Window, cx: &mut App) -> Drawn {
@@ -1113,7 +1165,7 @@ fn scroll_to(target: Drawn, window: &mut Window, cx: &mut App) -> Drawn {
     let along = |low: Pixels, high: Pixels, from: Pixels, to: Pixels, foot: Pixels| {
         if low < from { from - low + margin } else if high > to { to - high - foot } else { px(0.) }
     };
-    // Up from below, it stops a third of the view above the foot, clear of what a pane lays there (the subagents card).
+    // Up from below, it stops a third of the view above the foot, clear of what a pane lays there (a pinned card).
     let foot = margin.max(view.size.height / 3.);
     let by = point(along(t.left(), t.right(), view.left(), view.right(), margin), along(t.top(), t.bottom(), view.top(), view.bottom(), foot));
     if by == point(px(0.), px(0.)) {
@@ -1143,5 +1195,53 @@ fn strike(keystroke: Keystroke, window: &mut Window, cx: &mut App) {
     window.dispatch_keystroke(keystroke.clone(), cx);
     if lifts {
         window.dispatch_event(PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke }), cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{point, px, size, Bounds, Context, IntoElement, ParentElement, Render, Role, Styled, TestAppContext, Window};
+
+    use super::*;
+
+    /// Words he types in, with the caret drawn in them or beside them, or words selected there in its place.
+    struct Host {
+        caret_at: f32,
+        selected: bool,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (caret_at, selected) = (self.caret_at, self.selected);
+            crate::labels::label_root(gpui::div().size_full().child(
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |_, _, window, cx| {
+                        crate::labels::note(Role::TextInput, "Draft words", Bounds::new(point(px(10.), px(10.)), size(px(200.), px(40.))), None, window, cx);
+                        if selected {
+                            crate::labels::note(Role::Mark, "Selection", Bounds::new(point(px(caret_at), px(20.)), size(px(60.), px(16.))), None, window, cx);
+                        } else {
+                            crate::labels::note(Role::Caret, "Caret", Bounds::new(point(px(caret_at), px(20.)), size(px(2.), px(16.))), None, window, cx);
+                        }
+                    },
+                )
+                .size_full(),
+            ))
+        }
+    }
+
+    /// The walk draws no ring round the words the caret stands in, or words selected in them: they show where he works.
+    #[gpui::test]
+    fn the_caret_in_what_a_step_aims_at_is_found(cx: &mut TestAppContext) {
+        for (caret_at, selected, inside) in [(50., false, true), (400., false, false), (50., true, true), (400., true, false)] {
+            let (_, cx) = cx.add_window_view(|_, _| Host { caret_at, selected });
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            let found = cx.update(|window, cx| {
+                let aimed = cx.global::<LabelBook>().drawn(window.window_handle().window_id()).iter().find(|one| one.role == Role::TextInput).cloned().expect("the words");
+                caret_in(&aimed, window, cx)
+            });
+            assert_eq!(found, inside, "caret at {caret_at}, selected {selected}");
+        }
     }
 }

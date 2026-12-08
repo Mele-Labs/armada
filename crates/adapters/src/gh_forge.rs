@@ -235,6 +235,16 @@ impl Forge for GhForge {
         crate::pull_request_patch::read_commit(in_repo, commit)
     }
 
+    fn pull_request_file_at(
+        &self,
+        in_repo: &str,
+        pull_request: &str,
+        path: &str,
+        side: adapter_traits::FileSide,
+    ) -> Option<adapter_traits::FileAt> {
+        crate::pull_request_file::read(in_repo, pull_request, path, side)
+    }
+
     fn pull_request_comments(&self, in_repo: &str, number: u64) -> Option<Vec<adapter_traits::PullComment>> {
         crate::pull_request_comments::read(in_repo, number)
     }

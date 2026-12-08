@@ -7,7 +7,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { SessionState } from "./kit/components/compositions/SessionFrame/SessionFrame";
 
 import { Refused, call, getJson, refusal, whenUnpaired } from "./client";
-import type { LiveChange, OperatorDispatched, PhoneSession, SessionsBody } from "./gateway";
+import type { LiveChange, PhoneSession, SessionsBody } from "./gateway";
 import { keepMachine, machines, type Machine } from "./machines";
 import { homeWhenBack } from "./router";
 import { lampOf, rowStateOf, standingOf } from "./rowState";
@@ -71,16 +71,33 @@ export function onChange(listen: (origin: string, sessionId?: string) => void): 
 const tell = (origin: string, sessionId?: string) =>
   heard.forEach((listen) => listen(origin, sessionId));
 
-/** What a Mac's stream says of the Operator: what became of a dispatch, and that what waits for a sleeping Mac changed. */
-const operatorHeard = new Set<(origin: string, dispatched?: OperatorDispatched) => void>();
-export function onOperator(
-  listen: (origin: string, dispatched?: OperatorDispatched) => void,
-): () => void {
-  operatorHeard.add(listen);
-  return () => operatorHeard.delete(listen);
+/**
+ * One read per key at a time. A call while one runs is folded into a single read after it, which every
+ * such caller awaits: a burst of changes on a busy Mac makes two reads, not one per change piled on the Mac.
+ */
+export function oneAtATime(read: (key: string) => Promise<void>): (key: string) => Promise<void> {
+  const running = new Map<string, Promise<void>>();
+  const again = new Set<string>();
+  return (key) => {
+    const was = running.get(key);
+    if (was !== undefined) {
+      again.add(key);
+      return was;
+    }
+    const run = (async () => {
+      do {
+        again.delete(key);
+        await read(key);
+      } while (again.has(key));
+    })().finally(() => running.delete(key));
+    running.set(key, run);
+    return run;
+  };
 }
 
-export async function loadLists(origin: string): Promise<void> {
+export const loadLists = oneAtATime(readLists);
+
+async function readLists(origin: string): Promise<void> {
   const mac = macOf(origin);
   if (mac === undefined) return;
   const machine = mac.machine;
@@ -164,12 +181,7 @@ async function stream(origin: string): Promise<void> {
       void loadLists(origin);
       for await (const text of events(response.body, hear)) {
         const change = JSON.parse(text) as LiveChange;
-        if (change.change === "operator" || change.change === "queued") {
-          operatorHeard.forEach((listen) =>
-            listen(origin, change.change === "operator" ? change.dispatched : undefined),
-          );
-          continue;
-        }
+        if (change.change === "queued") continue;
         clearTimeout(reload);
         reload = setTimeout(() => void loadLists(origin), change.change === "resync" ? 0 : 250);
         tell(origin, change.change === "resync" ? undefined : change.session_id);
@@ -308,6 +320,8 @@ export type Line = {
 export type Home = {
   /** More than one Mac is paired, so each row names its Mac. */
   several: boolean;
+  /** Each project's first mate, pinned over the list when its project is picked. */
+  mates: Item[];
   /** Jobs blocked on him, over every project, listed above the projects. */
   needs: Item[];
   /** Jobs with built work to look at, over every project, listed under Needs you. */
@@ -315,33 +329,41 @@ export type Home = {
   /** Each project's other Jobs, in Fleet's order, a Job another started right under its starter. */
   repositories: {
     name: string;
-    /** The heading is a project's; else the repository's, for Jobs in no project, which only All shows. */
+    /** The heading is a project's; else the repository's, for Jobs in no project. */
     project: boolean;
     lines: Line[];
   }[];
+  /** Every project any Job is in, Needs you and Ready for you included, in the order they first appear. */
+  projects: string[];
+  /** Every repository with a Job in no project, in the order they first appear. */
+  lone: string[];
   /** Macs that need the owner: not paired any more, or not answering. */
   troubled: Mac[];
 };
 
+/** A Job as the list reads it: its mark and the words for it. */
+export function itemOf(mac: Mac, session: PhoneSession): Item {
+  const read = rowStateOf(session);
+  return {
+    mac,
+    session,
+    ...read,
+    ...(session.mark === undefined || session.mark.state === read.state
+      ? {}
+      : {
+          // Ready for him keeps the waiting state's bucket, so Needs you's scope still finds it; `readyOf` tells it apart.
+          state: session.mark.state === "ready" ? "waiting" : session.mark.state,
+        }),
+  };
+}
+
 export function homeOf({ macs }: Pick<Fleet, "macs">): Home {
-  const all: Item[] = macs
+  const every: Item[] = macs
     .filter((mac) => mac.paired)
-    .flatMap((mac) =>
-      mac.live.map((session) => {
-        const read = rowStateOf(session);
-        return {
-          mac,
-          session,
-          ...read,
-          ...(session.mark === undefined || session.mark.state === read.state
-            ? {}
-            : {
-                // Ready for him keeps the waiting state's bucket, so Needs you's scope still finds it; `readyOf` tells it apart.
-                state: session.mark.state === "ready" ? "waiting" : session.mark.state,
-              }),
-        };
-      }),
-    );
+    .flatMap((mac) => mac.live.map((session) => itemOf(mac, session)));
+  // A project's first mate is pinned over its list and never a row of it; its project is still one to pick.
+  const mates = every.filter((one) => one.session.first_mate === true);
+  const all = every.filter((one) => !mates.includes(one));
   /** Fleet's mark files a Job under Needs you or Ready for you, and the list lifts it out of its project. */
   // A Gateway that sends no mark: a row with the Needs you lamp (waiting, stuck, stopped and asking) is Needs you.
   const needs = all.filter((one) =>
@@ -409,11 +431,36 @@ export function homeOf({ macs }: Pick<Fleet, "macs">): Home {
       });
     else kept.lines.push(...lines);
   }
+  const projects = [
+    ...new Set(
+      every.flatMap((one) =>
+        one.session.project === undefined
+          ? []
+          : [
+              one.session.project,
+            ],
+      ),
+    ),
+  ];
+  const lone = [
+    ...new Set(
+      all.flatMap((one) =>
+        one.session.project === undefined && one.session.repository
+          ? [
+              one.session.repository,
+            ]
+          : [],
+      ),
+    ),
+  ];
   return {
     several: macs.length > 1,
+    mates,
     needs,
     ready,
     repositories,
+    projects,
+    lone,
     troubled: macs.filter((mac) => !mac.paired || mac.error !== undefined),
   };
 }

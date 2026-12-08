@@ -3,68 +3,24 @@
 //! `features_upserted`, so each feature's `added_at` is the moment it was kept and is never rewritten; the earliest across a
 //! project is when its library was seeded. `docs/concepts/feature-catalog.md`, *How the catalog grows*.
 //!
-//! **Once per project, and only for Armada's repository.** Fleet keeps it on its own tick, with the Operator on or off; the Operator's `seed_features` is the same act on his word. A project that holds any feature is refused, and so is one none of
-//! whose repositories holds the seed's marker paths. A path the repositories do not hold is left out and named.
+//! **Once per project, and only for Armada's repository.** Fleet keeps it on its own tick, for a project every repository
+//! of which is Armada's; a project's session's `seed_features` is the same act on his word, for a project any repository of
+//! which is. A project that holds any feature is refused, and so is one none of whose repositories holds the seed's marker
+//! paths. A path the repositories do not hold is left out and named.
+//!
+//! **Fleet's half.** `fleet_feature_library::seeding` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
+//! a repository or a project's session.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
-
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
-use ipc::{AreaSeed, FeatureSeed, FeaturesSeeded, SeedFeatures, UpsertFeatures, WireError};
-
+use ipc::{FeatureSeed, FeaturesSeeded, SeedFeatures, UpsertFeatures, WireError};
+use super::belonging::{all_here, Holder};
 use crate::daemon::Fleet;
 
-const ARMADA: &str = include_str!("seed/armada.toml");
+pub use fleet_feature_library::seeding::*;
 
-const SEEDED: &str = "fleet.feature_seeded";
-const NOT_FOR: &str = "fleet.seed_not_for_project";
-pub(crate) const PROJECT: &str = "fleet.feature_project";
-
-/// A seed as its file holds it.
-#[derive(Debug, serde::Deserialize)]
-pub(crate) struct Seed {
-    /// Paths that tell a repository is the one this seed describes. All of them are in one repository, or the seed is not for
-    /// the project.
-    pub(crate) marker: Vec<String>,
-    #[serde(default)]
-    pub(crate) areas: Vec<AreaSeed>,
-    #[serde(default)]
-    pub(crate) features: Vec<FeatureSeed>,
-    #[serde(default)]
-    pub(crate) glossary: Vec<GlossarySeed>,
-}
-
-/// A term of the seed's glossary, as its file holds it.
-#[derive(Debug, serde::Deserialize)]
-pub(crate) struct GlossarySeed {
-    pub(crate) term: String,
-    pub(crate) meaning: String,
-    #[serde(default)]
-    pub(crate) not: Vec<String>,
-}
-
-impl Seed {
-    /// Armada's own, read from the file compiled in.
-    pub(crate) fn armada() -> Result<Seed, toml::de::Error> {
-        toml::from_str(ARMADA)
-    }
-}
-
-/// The path of an entry point: `path` or `path:line`.
-fn path_of(entry: &str) -> &str {
-    entry.split(':').next().unwrap_or(entry)
-}
-
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The roots of the repositories `project` holds that Fleet serves, or `None` for a project Fleet does not hold.
     pub(super) fn seed_roots(&self, project: &str) -> Option<Vec<PathBuf>> {
         let held = self.projects_held();
@@ -73,10 +29,27 @@ where
     }
 
     /// Whether a repository of the project holds the seed's marker paths, so the seed describes it.
-    pub(crate) async fn seed_fits(&self, project: &str, seed: &Seed) -> bool {
+    pub async fn seed_fits(&self, project: &str, seed: &Seed) -> bool {
         let Some(roots) = self.seed_roots(project) else { return false };
         let marker = seed.marker.clone();
         tokio::task::spawn_blocking(move || roots.iter().any(|root| marker.iter().all(|path| root.join(path).exists()))).await.unwrap_or(false)
+    }
+
+    /// Whether the project is Armada's alone: it holds at least one repository, every one has a checkout on this Mac, and
+    /// each holds the seed's marker paths. **Fleet seeds only such a project by itself**, because a project that holds
+    /// Armada's repository beside its own, as one a Job's repository was joined to does, is not Armada's.
+    pub async fn seed_is_whole(&self, project: &str, seed: &Seed) -> bool {
+        let members: BTreeSet<String> = {
+            let held = self.projects_held();
+            let Some(one) = held.running().find(|one| one.id().as_str() == project) else { return false };
+            one.repositories().into_iter().map(|id| id.as_str().to_string()).collect()
+        };
+        let holders: Vec<Holder> = self.catalog_holders().into_iter().filter(|one| members.contains(&one.manifest)).collect();
+        if members.is_empty() || !all_here(&members, &holders) {
+            return false;
+        }
+        let marker = seed.marker.clone();
+        tokio::task::spawn_blocking(move || holders.iter().all(|one| marker.iter().all(|path| one.root.join(path).exists()))).await.unwrap_or(false)
     }
 
     /// `seed_features`. **Nothing is kept on a refusal.**
@@ -87,13 +60,15 @@ where
 
     /// The projects the seed does not fit, as this Fleet run found them.
     fn unseedable(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeSet<String>> {
-        self.operator_seat().sources.unseedable.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.unseedable_projects().lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Each running project that holds no feature and that the seed fits, seeded by Fleet itself, whether or not the Operator is
-    /// on. **A project the seed does not fit is remembered, so a tick does not look at its repositories again**; one that is
+    /// Each running project that holds no feature and is Armada's alone, seeded by Fleet itself. **A project that is not is remembered, so a tick does not look at its repositories again**; one that is
     /// seeded holds features and is passed over. What was left out is logged.
-    pub(crate) async fn projects_seeded(&self) {
+    pub async fn projects_seeded(&self) {
+        if !self.feature_catalog_on() {
+            return;
+        }
         let Ok(carried) = Seed::armada() else { return };
         let projects: Vec<String> = self.projects_held().running().map(|one| one.id().as_str().to_string()).collect();
         for id in projects {
@@ -103,7 +78,7 @@ where
             if self.store().lock().await.project_has_features(&id).unwrap_or(true) {
                 continue;
             }
-            if !self.seed_fits(&id, &carried).await {
+            if !self.seed_is_whole(&id, &carried).await {
                 self.unseedable().insert(id);
                 continue;
             }
@@ -120,10 +95,13 @@ where
         }
     }
 
-    /// Each running project whose glossary was never seeded and that the seed fits, given Armada's glossary, whether or not
+    /// Each running project whose glossary was never seeded and that is Armada's alone, given Armada's glossary, whether or not
     /// it holds features. **Once**: the project's seed is marked in the same write as its terms, and a term a Job already
     /// wrote is left as it is.
-    pub(crate) async fn glossaries_seeded(&self) {
+    pub async fn glossaries_seeded(&self) {
+        if !self.feature_catalog_on() {
+            return;
+        }
         let Ok(carried) = Seed::armada() else { return };
         if carried.glossary.is_empty() {
             return;
@@ -133,7 +111,7 @@ where
             if self.store().lock().await.glossary_seeded(&id).unwrap_or(true) || self.unseedable().contains(&id) {
                 continue;
             }
-            if !self.seed_fits(&id, &carried).await {
+            if !self.seed_is_whole(&id, &carried).await {
                 self.unseedable().insert(id);
                 continue;
             }

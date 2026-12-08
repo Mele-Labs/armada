@@ -1,0 +1,635 @@
+#!/usr/bin/env python3
+#
+# Copy a part of the native Bridge (`crates/bridge-native/src`) into another crate, with only the
+# files the part reaches. It reads what each file names, not what it does: no build, no cargo.
+#
+#   scripts/copy-part <start>... [--cut <module>]... [--into <crate folder>] [--write [--force]] [--json] [--why <file>]
+#
+#   <start>   a module to copy: a file (`job_view/composer.rs`), a folder module (`look`), or a
+#             module path (`job_view::composer`). Several are one part.
+#   --cut     a module whose references are not followed. Everything under it is cut too, except a
+#             start module inside it, which is copied with its own children (`--cut job_view` with
+#             `job_view/composer.rs` copies the composer and cuts its siblings).
+#   --into    the crate the part goes to; files land in `<into>/src/` at their own relative paths,
+#             so `crate::` and `super::` paths need no rewriting.
+#   --write   copy. Without it nothing is written: the dry run prints the report.
+#   --force   overwrite a file that differs at the destination. Without it that file is skipped,
+#             named, and the exit status is 1.
+#   --from    the crate copied from; `crates/bridge-native` when not given.
+#   --why     `--why src/<file>` prints the chain of references that pulled that file in, to choose a cut.
+#
+# The report: each file with its line count, then every name the part uses across a cut, by cut,
+# with its file:line sites, which is what a stand-in in the new crate has to provide. Then the
+# `mod` lines owed by parent modules that are not copied, the files `include_str!`/`include_bytes!`
+# read, the lines that need the source crate's `build.rs`, and the external crates the part uses,
+# with the spec lines from the source's Cargo.toml. Items defined in the crate root (`lib.rs`) are
+# always a crossing, under `lib.rs`: the root declares every module, so it is never copied.
+#
+# How a path is followed: `use` trees, `mod x;` (with `#[path]`), and inline paths starting
+# `crate::`, `self::`, `super::`, a child module, or a name the file imported. A path resolves to
+# the deepest module the crate's own `mod` declarations reach, from `lib.rs` down. Comments and
+# string literals are blanked first, so a path in a doc comment is never followed.
+
+import argparse
+import collections
+import json
+import os
+import re
+import shutil
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SOURCE = os.path.join(REPO, "crates", "bridge-native")
+STD = {"std", "core", "alloc"}
+ROOT_LABEL = "lib.rs"
+
+LEX = re.compile(r'//|/\*|"|\'|(?<![\w])b?r#*"')
+RAW = re.compile(r'b?r(#*)"')
+MOD = re.compile(r"(?<![\w:])mod\s+([A-Za-z_]\w*)\s*([;{])")
+USE = re.compile(r"(?<![\w:])use\s")
+CHAIN = re.compile(r"(?<![\w:.#])(::)?([A-Za-z_]\w*)((?:\s*::\s*[A-Za-z_]\w*)+)")
+TOKEN = re.compile(r"::|[{},*]|[A-Za-z_]\w*|\S")
+PATH_ATTR = re.compile(r'#\s*\[\s*path\s*=\s*"([^"]+)"\s*\]')
+INCLUDE = re.compile(r'\binclude_(?:str|bytes)!\s*\(\s*"([^"]+)"')
+OUT_DIR = re.compile(r'env!\s*\(\s*"OUT_DIR"')
+
+
+def blank(src):
+    """`src` with comments and the insides of string and char literals turned to spaces, newlines kept."""
+    out = list(src)
+    n = len(src)
+
+    def wipe(a, b):
+        for k in range(a, min(b, n)):
+            if out[k] != "\n":
+                out[k] = " "
+
+    i = 0
+    while True:
+        m = LEX.search(src, i)
+        if not m:
+            break
+        i = m.start()
+        tok = m.group(0)
+        if tok == "//":
+            j = src.find("\n", i)
+            j = n if j < 0 else j
+            wipe(i, j)
+            i = j
+        elif tok == "/*":
+            depth, j = 1, i + 2
+            while j < n and depth:
+                if src.startswith("/*", j):
+                    depth, j = depth + 1, j + 2
+                elif src.startswith("*/", j):
+                    depth, j = depth - 1, j + 2
+                else:
+                    j += 1
+            wipe(i, j)
+            i = j
+        elif tok == '"':
+            j = i + 1
+            while j < n and src[j] != '"':
+                j += 2 if src[j] == "\\" else 1
+            wipe(i + 1, j)
+            i = j + 1
+        elif tok == "'":
+            if i + 1 < n and src[i + 1] == "\\":
+                j = src.find("'", i + 3)
+                j = n if j < 0 else j
+                wipe(i + 1, j)
+                i = j + 1
+            elif i + 2 < n and src[i + 2] == "'":
+                wipe(i + 1, i + 2)
+                i += 3
+            else:
+                i += 1  # a lifetime
+        else:
+            hashes = RAW.match(src, i).group(1)
+            start = m.end()
+            end = src.find('"' + hashes, start)
+            end = n if end < 0 else end
+            wipe(start, end)
+            i = end + 1 + len(hashes)
+    return "".join(out)
+
+
+class Source:
+    """One file: its blanked code, its inline modules and `mod` declarations, read once."""
+
+    def __init__(self, path):
+        with open(path, encoding="utf-8") as f:
+            self.text = f.read()
+        self.code = blank(self.text)
+        self.line_starts = [0] + [m.end() for m in re.finditer("\n", self.text)]
+        self.lines = len(self.text.splitlines())
+        self.inline = []  # (start, end, name)
+        self.decls = []  # (scope, name, line, path attr, declaration text)
+        for m in MOD.finditer(self.code):
+            if m.group(2) == "{":
+                self.inline.append((m.start(), self._close(m.end() - 1), m.group(1)))
+        for m in MOD.finditer(self.code):
+            if m.group(2) != ";":
+                continue
+            before = max(self.code.rfind(c, 0, m.start()) for c in ";{}")
+            attrs = self.text[before + 1 : m.start()]
+            path = PATH_ATTR.search(attrs)
+            first = len(self.code[: m.start()]) - len(self.code[before + 1 : m.start()].lstrip())
+            decl = " ".join(self.text[first : m.end()].split())
+            self.decls.append((self.scope(m.start()), m.group(1), self.line(m.start()), path.group(1) if path else None, decl))
+
+    def _close(self, brace):
+        depth = 0
+        for k in range(brace, len(self.code)):
+            c = self.code[k]
+            if c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+                if depth == 0:
+                    return k
+        return len(self.code)
+
+    def line(self, pos):
+        lo, hi = 0, len(self.line_starts) - 1
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if self.line_starts[mid] <= pos:
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo + 1
+
+    def scope(self, pos):
+        """The inline modules `pos` sits in, outermost first."""
+        return tuple(name for start, end, name in sorted(self.inline) if start < pos < end)
+
+
+class Crate:
+    def __init__(self, root):
+        self.root = os.path.realpath(root)
+        self.src = os.path.join(self.root, "src")
+        self.sources = {}
+        top = next((f for f in ("lib.rs", "main.rs") if os.path.exists(os.path.join(self.src, f))), None)
+        if not top:
+            sys.exit(f"copy-part: {self.src} has no lib.rs or main.rs")
+        self.top = top
+        # module path -> (file relative to src, inline scope in that file, the declaring file, its line, its text)
+        self.modules = {(): (top, (), None, None, None)}
+        self.deps = read_deps(os.path.join(self.root, "Cargo.toml"))
+
+    def source(self, rel):
+        if rel not in self.sources:
+            self.sources[rel] = Source(os.path.join(self.src, rel))
+        return self.sources[rel]
+
+    def child(self, parent, name):
+        """The module `parent::name`, when the crate's `mod` declarations reach it; else None."""
+        path = parent + (name,)
+        if path in self.modules:
+            return self.modules[path]
+        if parent not in self.modules and not (parent and self.child(parent[:-1], parent[-1])):
+            return None
+        rel, scope = self.modules[parent][0], self.modules[parent][1]
+        src = self.source(rel)
+        if any(n == name and src.scope(start) == scope for start, _, n in src.inline):
+            found = (rel, scope + (name,), None, None, None)
+        else:
+            found = None
+            for dscope, dname, line, attr, text in src.decls:
+                if dscope != scope or dname != name:
+                    continue
+                here = os.path.dirname(rel)
+                stem = os.path.splitext(os.path.basename(rel))[0]
+                owns_dir = stem in ("mod", "lib", "main")
+                base = os.path.join(here, *scope) if owns_dir else os.path.join(here, stem, *scope)
+                if attr:
+                    candidates = [os.path.normpath(os.path.join(here if not scope else base, attr))]
+                else:
+                    candidates = [os.path.join(base, name + ".rs"), os.path.join(base, name, "mod.rs")]
+                for c in candidates:
+                    if os.path.exists(os.path.join(self.src, c)):
+                        found = (os.path.normpath(c), (), rel, line, "".join(f"mod {n} {{ " for n in scope) + text + " }" * len(scope))
+                        break
+                break
+        if found:
+            self.modules[path] = found
+        return found
+
+    def resolve(self, segs):
+        """The deepest module along `segs`, and the segments past it."""
+        mod = ()
+        for i, s in enumerate(segs):
+            if s == "*" or not self.child(mod, s):
+                return mod, list(segs[i:])
+            mod = mod + (s,)
+        return mod, []
+
+    def module_of(self, spec):
+        """A start or cut as given (a file, a folder, or `a::b`) as a module path the crate reaches."""
+        s = spec.strip().rstrip("/")
+        if s.startswith("src/"):
+            s = s[4:]
+        if "::" in s:
+            segs = [p for p in s.split("::") if p and p != "crate"]
+        else:
+            if s.endswith(".rs"):
+                s = s[:-3]
+            segs = [p for p in s.split("/") if p]
+            if segs and segs[-1] == "mod":
+                segs.pop()
+        mod, rest = self.resolve(segs)
+        if rest or not segs:
+            sys.exit(f"copy-part: `{spec}` is not a module the crate's `mod` lines reach (stopped at `{'::'.join(rest) or spec}`)")
+        return tuple(segs)
+
+
+def shown_path(path):
+    """`path` relative to the repository when it is inside it, else whole."""
+    rel = os.path.relpath(path, REPO)
+    return path if rel.startswith("..") else rel
+
+
+def first_item(rest):
+    """`rest` up to its first item: a lowercase segment with more after it is taken for a module, as Rust names them."""
+    for i, seg in enumerate(rest):
+        if not seg[:1].islower() or i == len(rest) - 1:
+            return rest[: i + 1]
+    return rest
+
+
+def read_deps(cargo):
+    """Each dependency's crate name (as code names it) -> [(section, spec line)], from the raw Cargo.toml."""
+    deps = {}
+    if not os.path.exists(cargo):
+        return deps
+    section = None
+    for raw in open(cargo, encoding="utf-8"):
+        line = raw.strip()
+        if line.startswith("["):
+            section = line.strip("[]")
+            continue
+        if not section or not section.endswith("dependencies") or section.startswith("build"):
+            continue
+        m = re.match(r'([A-Za-z0-9_-]+)\s*=', line)
+        if m:
+            deps.setdefault(m.group(1).replace("-", "_"), []).append((section, line))
+    return deps
+
+
+def use_leaves(code, start, end):
+    """The leaves of the use tree in `code[start:end]`: (path segments, local name, offset)."""
+    toks = [(m.group(0), start + m.start()) for m in TOKEN.finditer(code[start:end])]
+    leaves = []
+
+    def tree(i, prefix):
+        segs = list(prefix)
+        if i < len(toks) and toks[i][0] == "::":
+            i += 1
+        while i < len(toks):
+            t, at = toks[i]
+            if t == "{":
+                i += 1
+                while i < len(toks) and toks[i][0] != "}":
+                    i = tree(i, segs)
+                    if i < len(toks) and toks[i][0] == ",":
+                        i += 1
+                return i + 1
+            if t == "*":
+                leaves.append((segs + ["*"], None, at))
+                return i + 1
+            segs.append(t)
+            i += 1
+            if i < len(toks) and toks[i][0] == "::":
+                i += 1
+                continue
+            alias = None
+            if i + 1 < len(toks) and toks[i][0] == "as":
+                alias = toks[i + 1][0]
+                i += 2
+            if segs[-1] == "self":
+                segs = segs[:-1]
+            name = alias or (segs[-1] if segs else None)
+            leaves.append((segs, None if name == "_" else name, at))
+            return i
+        return i
+
+    i = 0
+    while i < len(toks):
+        if toks[i][0] in ("pub", "crate", "(", ")", "in", "super", "self") and i + 1 < len(toks) and toks[i + 1][0] in ("(", ")", "use"):
+            i += 1
+            continue
+        i = tree(i, [])
+    return leaves
+
+
+class Part:
+    def __init__(self, crate, starts, cuts):
+        self.crate, self.starts, self.cuts = crate, starts, cuts
+        self.files = {}  # rel -> module path
+        self.crossings = {}  # cut label -> name -> set of (rel, line)
+        self.externals = set()
+        self.assets = {}  # path relative to the crate -> first (rel, line)
+        self.build_rs = []
+        self.owed = {}  # declaring file -> [declaration]
+        self.via = {}  # file -> (the file that first reached it, at which line), breadth first
+        queue = collections.deque((self.file_of(s), None) for s in starts)
+        while queue:
+            (rel, mod), via = queue.popleft()
+            if rel in self.files:
+                continue
+            self.files[rel] = mod
+            self.via[rel] = via
+            queue.extend((t, (rel, line)) for t, line in self.read(rel, mod).items() if t[0] not in self.files)
+        for rel, mod in self.files.items():
+            info = crate.modules[mod]
+            if mod and info[2] not in self.files:
+                self.owed.setdefault(info[2], []).append(info[4])
+
+    def file_of(self, mod):
+        """The file module `mod` is written in, and that file's own module path."""
+        while self.crate.modules[mod][1]:
+            mod = mod[:-1]
+        return self.crate.modules[mod][0], mod
+
+    def cut_of(self, mod):
+        if any(mod[: len(s)] == s for s in self.starts):
+            return None
+        for c in self.cuts:
+            if mod[: len(c)] == c:
+                return c
+        return None
+
+    def cross(self, label, name, rel, line):
+        self.crossings.setdefault(label, {}).setdefault(name, set()).add((rel, line))
+
+    def place(self, segs, whole=False):
+        """Where an absolute path lands: ("file", (rel, module)), ("cut", (label, name)), or None (the root itself).
+        A name across a cut is the path below the cut to the first item, or all of it when `whole` (an import names one
+        item, which may sit behind a re-export the resolution cannot see through)."""
+        mod, rest = self.crate.resolve(segs)
+        cut = self.cut_of(mod)
+        if cut is not None:
+            below = list(mod[len(cut) :]) + (rest if whole else first_item(rest))
+            return "cut", ("/".join(cut), "::".join(below) or cut[-1])
+        if not mod:
+            return ("cut", (ROOT_LABEL, "::".join(rest if whole else first_item(rest)))) if rest and rest[0] != "*" else None
+        return "file", self.file_of(mod)
+
+    def read(self, rel, mod):
+        """Every file `rel` reaches, recording its crossings, crates and assets on the way."""
+        crate = self.crate
+        src = crate.source(rel)
+        code = src.code
+        reached = {}  # (file, module) -> first line naming it
+
+        def absolute(segs, scope_mod, aliases):
+            first = segs[0]
+            if first == "crate":
+                return list(segs[1:])
+            if first == "self":
+                return list(scope_mod) + list(segs[1:])
+            if first == "super":
+                base = list(scope_mod)
+                while segs and segs[0] == "super":
+                    segs = segs[1:]
+                    base = base[:-1]
+                return base + list(segs)
+            if first in ("Self",):
+                return None
+            for depth in range(len(scope_mod), len(mod) - 1, -1):
+                hit = aliases.get((tuple(scope_mod[:depth]), first))
+                if hit:
+                    return list(hit) + list(segs[1:])
+            if crate.child(tuple(scope_mod), first):
+                return list(scope_mod) + list(segs)
+            if first in crate.deps or first in STD:
+                if first in crate.deps:
+                    self.externals.add(first)
+                return None
+            return None
+
+        def follow(full, line, whole=False):
+            where = self.place(full, whole)
+            if where and where[0] == "file":
+                reached.setdefault(where[1], line)
+            elif where:
+                self.cross(*where[1], rel, line)
+            return where
+
+        # The file's own `mod` lines.
+        for dscope, name, line, _, _ in src.decls:
+            child = mod + dscope + (name,)
+            if not crate.child(mod + dscope, name):
+                continue
+            cut = self.cut_of(child)
+            if cut is not None:
+                self.cross("/".join(cut), "mod " + name, rel, line)
+            else:
+                reached.setdefault(self.file_of(child), line)
+
+        # Use trees, in order, so a later path can go through an earlier import. A name imported
+        # across a cut is recorded where it is used, below, and at its import only when unused.
+        aliases = {}  # (scope module, local name) -> absolute segments
+        imported = []  # (local name, absolute segments, import line) for names across a cut
+        spans = []
+        for m in USE.finditer(code):
+            end = code.find(";", m.end())
+            if end < 0:
+                continue
+            spans.append((m.start(), end))
+            scope_mod = mod + src.scope(m.start())
+            for segs, name, at in use_leaves(code, m.end(), end):
+                if not segs:
+                    continue
+                full = absolute(segs, scope_mod, aliases)
+                if full is None:
+                    continue
+                where = self.place(full, True)
+                if where and where[0] == "file":
+                    reached.setdefault(where[1], src.line(at))
+                elif where and name:
+                    imported.append((name, full, src.line(at)))
+                elif where:
+                    self.cross(*where[1], rel, src.line(at))
+                if name:
+                    aliases[(scope_mod, name)] = full
+
+        # Inline paths, outside the use statements.
+        rest = list(code)
+        for a, b in spans:
+            for k in range(a, b):
+                if rest[k] != "\n":
+                    rest[k] = " "
+        rest = "".join(rest)
+        for m in CHAIN.finditer(rest):
+            if m.group(1):
+                if m.group(2) in crate.deps:
+                    self.externals.add(m.group(2))
+                continue
+            segs = [m.group(2)] + [s.strip() for s in m.group(3).split("::") if s.strip()]
+            full = absolute(segs, mod + src.scope(m.start()), aliases)
+            if full is not None:
+                follow(full, src.line(m.start()))
+
+        for name, full, line in imported:
+            if not crate.resolve(full)[1]:
+                # A module can only be named with `::` after it, which the inline pass recorded; a bare
+                # word of the same spelling is a local.
+                follow(full, line) if not re.search(r"(?<![\w.])" + re.escape(name) + r"\s*::", rest) else None
+                continue
+            word = re.compile(r"(?<![\w.])" + re.escape(name) + r"\b")
+            sites = [src.line(m.start()) for m in word.finditer(rest) if not rest[m.end() :].lstrip().startswith("::")]
+            pathed = any(rest[m.end() :].lstrip().startswith("::") for m in word.finditer(rest))
+            for site in sites or ([] if pathed else [line]):
+                follow(full, site, True)
+
+        for m in INCLUDE.finditer(src.text):
+            if code[m.start() : m.start() + 7] != "include":
+                continue
+            asset = os.path.normpath(os.path.join(os.path.dirname(os.path.join("src", rel)), m.group(1)))
+            self.assets.setdefault(asset, (rel, src.line(m.start())))
+        for m in OUT_DIR.finditer(src.text):
+            if code[m.start() : m.start() + 4] != "env!":
+                continue
+            self.build_rs.append((rel, src.line(m.start())))
+        reached.pop((rel, mod), None)
+        return reached
+
+    def report(self):
+        crate = self.crate
+        files = sorted(self.files)
+        lines = {f: crate.source(f).lines for f in files}
+        assets = []
+        for path, (rel, line) in sorted(self.assets.items()):
+            inside = not path.startswith("..")
+            assets.append({"path": path, "from": f"src/{rel}:{line}", "copied": inside})
+        crates = []
+        for name in sorted(self.externals):
+            for section, spec in crate.deps[name]:
+                crates.append({"name": name, "section": section, "spec": spec})
+        return {
+            "from": shown_path(crate.root),
+            "start": ["::".join(s) for s in self.starts],
+            "cuts": ["::".join(c) for c in self.cuts],
+            "files": [{"path": f"src/{f}", "lines": lines[f]} for f in files],
+            "total_lines": sum(lines.values()),
+            "crossings": {
+                label: {name: [f"src/{r}:{l}" for r, l in sorted(sites)] for name, sites in sorted(names.items())}
+                for label, names in sorted(self.crossings.items())
+            },
+            "owed_mod_lines": {f"src/{k}": sorted(set(v)) for k, v in sorted(self.owed.items())},
+            "assets": assets,
+            "build_rs": [f"src/{r}:{l}" for r, l in sorted(set(self.build_rs))],
+            "crates": crates,
+        }
+
+
+def sites_text(sites):
+    by_file = {}
+    for s in sites:
+        path, line = s.rsplit(":", 1)
+        by_file.setdefault(path, []).append(int(line))
+    return "  ".join(f"{p.removeprefix('src/')}:{','.join(str(n) for n in sorted(ls))}" for p, ls in by_file.items())
+
+
+def print_report(r, written):
+    print(f"copy-part {' '.join(r['start'])}" + "".join(f" --cut {c}" for c in r["cuts"]) + f"   (from {r['from']})")
+    width = max((len(f"{f['lines']:,}") for f in r["files"]), default=1)
+    for f in r["files"]:
+        print(f"  {f['lines']:>{width},}  {f['path']}")
+    print(f"  {len(r['files'])} files, {r['total_lines']:,} lines")
+    if r["crossings"]:
+        print("\ncrossings, by cut (name  file:lines):")
+        for label, names in r["crossings"].items():
+            print(f"  {label}  ({len(names)} {'name' if len(names) == 1 else 'names'})")
+            pad = max(len(n) for n in names)
+            for name, sites in names.items():
+                print(f"    {name:<{pad}}  {sites_text(sites)}")
+    if r["owed_mod_lines"]:
+        print("\nmod lines owed by files not copied:")
+        for f, decls in r["owed_mod_lines"].items():
+            print(f"  {f}: " + "  ".join(decls))
+    if r["assets"]:
+        print("\nfiles read by include_str!/include_bytes!:")
+        for a in r["assets"]:
+            print(f"  {a['path']}  ({a['from']}{'' if a['copied'] else ', outside the crate, not copied'})")
+    if r["build_rs"]:
+        print("\nneeds the source crate's build.rs (OUT_DIR): " + "  ".join(s.removeprefix("src/") for s in r["build_rs"]))
+    if r["crates"]:
+        print("\ncrates:")
+        for c in r["crates"]:
+            print(f"  [{c['section']}] {c['spec']}")
+    if written is not None:
+        print()
+        for key, verb in (("copied", "copied"), ("same", "unchanged, already there"), ("skipped", "skipped, differs at the destination (--force overwrites)")):
+            for p in written[key]:
+                print(f"  {verb}: {p}")
+        print(f"  {len(written['copied'])} copied, {len(written['same'])} unchanged, {len(written['skipped'])} skipped")
+
+
+def write(part, report, into, force):
+    into = os.path.realpath(into)
+    forbidden = [part.crate.root, os.path.realpath(SOURCE)]
+    for f in forbidden:
+        if into == f or into.startswith(f + os.sep):
+            sys.exit(f"copy-part: refusing to write into {shown_path(f)}, the crate copied from")
+    pairs = [(os.path.join(part.crate.root, f["path"]), os.path.join(into, f["path"])) for f in report["files"]]
+    pairs += [(os.path.join(part.crate.root, a["path"]), os.path.join(into, a["path"])) for a in report["assets"] if a["copied"]]
+    done = {"copied": [], "same": [], "skipped": []}
+    for src, dst in pairs:
+        shown = shown_path(dst)
+        if os.path.exists(dst):
+            with open(src, "rb") as a, open(dst, "rb") as b:
+                if a.read() == b.read():
+                    done["same"].append(shown)
+                    continue
+            if not force:
+                done["skipped"].append(shown)
+                continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copyfile(src, dst)
+        done["copied"].append(shown)
+    return done
+
+
+def main(argv):
+    p = argparse.ArgumentParser(prog="copy-part", description="Copy a part of the native Bridge, and only what it reaches.")
+    p.add_argument("start", nargs="+", help="module to copy: a file, a folder module, or a::b")
+    p.add_argument("--cut", action="append", default=[], help="module whose references are not followed")
+    p.add_argument("--into", help="destination crate folder; files go to <into>/src/")
+    p.add_argument("--from", dest="source", default=SOURCE, help="crate copied from (crates/bridge-native)")
+    p.add_argument("--write", action="store_true", help="copy the files (dry run otherwise)")
+    p.add_argument("--force", action="store_true", help="overwrite files that differ at the destination")
+    p.add_argument("--json", action="store_true", help="print the report as JSON")
+    p.add_argument("--why", metavar="FILE", help="print the chain of references that reaches FILE, and nothing else")
+    a = p.parse_args(argv)
+    if a.write and not a.into:
+        p.error("--write needs --into")
+    crate = Crate(a.source)
+    starts = [crate.module_of(s) for s in a.start]
+    cuts = [crate.module_of(c) for c in a.cut]
+    part = Part(crate, starts, cuts)
+    if a.why:
+        rel = a.why.removeprefix("src/")
+        if rel not in part.files:
+            sys.exit(f"copy-part: {a.why} is not in the part")
+        chain = []
+        while part.via.get(rel):
+            rel, line = part.via[rel]
+            chain.append(f"src/{rel}:{line}")
+        print("\n".join([a.why] + [f"  <- {c}" for c in chain]))
+        return 0
+    report = part.report()
+    written = write(part, report, a.into, a.force) if a.write else None
+    if a.json:
+        if written is not None:
+            report["written"] = written
+        print(json.dumps(report, indent=1))
+    else:
+        print_report(report, written)
+    return 1 if written and written["skipped"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

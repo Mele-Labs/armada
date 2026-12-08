@@ -136,6 +136,23 @@
     ]
   },
   {
+    "id": "catalogue:dusk",
+    "title": "Dusk",
+    "tone": "dark",
+    "source": "house/dusk.css",
+    "flags": [],
+    "swatch": [
+      "#1A1822",
+      "#231F2E",
+      "#ECE8F3",
+      "#C1B4EC",
+      "#4FAF7C",
+      "#E97878",
+      "#E5A93D",
+      "#4FB8D9"
+    ]
+  },
+  {
     "id": "catalogue:everforest-dark-hard",
     "title": "Everforest Dark Hard",
     "tone": "dark",

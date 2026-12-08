@@ -10,7 +10,7 @@ use std::num::NonZeroU8;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Ask, CallProgress, Delivery, Fork, Model, Reading, Vcs, WorkProduct};
+use adapter_traits::{Ask, CallProgress, Fork, Model, Reading};
 use api::{Asides, Refusal};
 use ipc::{Aside, AsideList, AsideState, AskAside, Event, SendSessionMessage, SessionId, TellAside, WireError};
 use store::{aside_state, KeptAside, KeptHosting};
@@ -27,6 +27,8 @@ const NO_SUCH_ASIDE: &str = "fleet.no_such_aside";
 const ASIDE_NOT_ANSWERED: &str = "fleet.aside_not_answered";
 /// An aside told twice. A 409.
 const ASIDE_TOLD: &str = "fleet.aside_told";
+/// A Job on a harness whose conversation Fleet cannot copy. A 422.
+const ASIDE_CANNOT_FORK: &str = "fleet.aside_cannot_fork";
 
 /// Turns the copy may take, its reads and its answer together.
 const TURNS: NonZeroU8 = NonZeroU8::new(8).expect("eight is not zero");
@@ -152,18 +154,9 @@ fn told_words(kept: &KeptAside) -> String {
     )
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `ask_aside`. **Everything that can refuse is read before anything is kept**, so a refusal leaves no aside.
-    pub(crate) async fn aside_asked(self: Arc<Self>, ask: AskAside) -> Result<Aside, Refusal> {
+    pub async fn aside_asked(self: Arc<Self>, ask: AskAside) -> Result<Aside, Refusal> {
         let id = ask.session_id.as_str().trim().to_string();
         let question = ask.question.trim().to_string();
         if question.is_empty() {
@@ -171,6 +164,12 @@ where
         }
         let quote = ask.quote.map(|text| text.trim().to_string()).filter(|text| !text.is_empty());
         let (session, hosting) = self.asided_job(&id).await?;
+        // A side question runs on a copy of the conversation, and only the agent CLI's can be copied (armada-tnxp).
+        let harness = self.harness_of(&hosting);
+        if harness != adapters::HostedHarness::AgentCli {
+            let why = format!("a side question runs on a copy of the Job's conversation, and Fleet cannot copy a {} Job's", harness.name());
+            return Err(self.hosted_refusal(ASIDE_CANNOT_FORK, &why));
+        }
         let at = self.latest_fork_point(&id).await?;
         let cut = self.fork_cut(&id, &at).await?;
         let directory = match self.unset_up_directory(&id, &hosting).await {
@@ -283,7 +282,7 @@ where
     }
 
     /// `list_asides`. One that reads asking and that no turn of this process holds ended with the Fleet that ran it.
-    pub(crate) async fn asides_listed(&self, session: &SessionId) -> Result<AsideList, Refusal> {
+    pub async fn asides_listed(&self, session: &SessionId) -> Result<AsideList, Refusal> {
         let id = session.as_str().trim().to_string();
         self.asided_job(&id).await?;
         let kept = self.store().lock().await.asides_of(&id).map_err(|why| self.ledger_fault(why))?;
@@ -305,7 +304,7 @@ where
     }
 
     /// `tell_aside`: the answer goes to the Job as the owner's message, **once**, by the route a message of his takes.
-    pub(crate) async fn aside_told(self: Arc<Self>, tell: TellAside) -> Result<Aside, Refusal> {
+    pub async fn aside_told(self: Arc<Self>, tell: TellAside) -> Result<Aside, Refusal> {
         let id = tell.session_id.as_str().trim().to_string();
         self.asided_job(&id).await?;
         let kept = self.store().lock().await.aside_of(&id, &tell.aside_id).map_err(|why| self.ledger_fault(why))?;
@@ -349,16 +348,7 @@ where
     }
 }
 
-impl<H, V, W> Asides for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Asides for Fleet {
     async fn ask_aside(self: Arc<Self>, ask: AskAside) -> Result<Aside, Refusal> {
         self.aside_asked(ask).await
     }

@@ -17,6 +17,8 @@ use crate::HttpRequests;
 mod file;
 mod mapping;
 mod mcp;
+/// One tool called on a server started for the call: a plugin's resolver, as a tracker's `mcp` call is made.
+pub use mcp::call as call_tool;
 mod metric;
 mod running;
 mod writes;

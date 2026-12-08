@@ -3,7 +3,7 @@
 //! its tasks, each with Send to Job and Dismiss, and the keys that run down them are the registry's
 //! (`plan_judge`, `finding_move`, `judge_note_send`, `judge_note_dismiss`).
 //!
-//! **Only a press starts a reading, and a note reaches the agent only if the person sends it.** A
+//! **A press or a rule starts a reading, and a note reaches the agent only if the person sends it.** A
 //! note settled here reads as settled in this frame; a refusal takes it back and says Fleet's reason
 //! on the card. The reading itself rides on the Job's record, so nothing here holds a copy of it.
 
@@ -37,14 +37,22 @@ fn shortcut_of(id: &str) -> &'static str {
     ACTIONS.iter().find(|row| row.id == id).map_or("", |row| row.shortcut)
 }
 
-/// The reading of one artifact, going or kept: Fleet keeps one per kind and id.
-pub(super) fn reading_of<'a>(record: &'a SessionRecord, kind: JudgeKind, id: &str) -> Option<&'a JudgeReading> {
-    record.judge_readings.iter().find(|one| one.artifact.kind == kind && one.artifact.id == id)
+/// The readings of one artifact, going or kept: Fleet keeps one per kind, id and judge type, so each judge that read it has
+/// its own, in the order of the judges' names.
+pub(super) fn readings_of<'a>(record: &'a SessionRecord, kind: JudgeKind, id: &str) -> Vec<&'a JudgeReading> {
+    crate::judge_types::one_each(record.judge_readings.iter().filter(|one| one.artifact.kind == kind && one.artifact.id == id).collect())
 }
 
-/// The reading of the plan at `version`, going or kept.
-pub(super) fn plan_reading(record: &SessionRecord, version: u32) -> Option<&JudgeReading> {
-    reading_of(record, JudgeKind::Plan, &version.to_string())
+/// The readings of the plan at `version`, going or kept, one a judge.
+pub(super) fn plan_version_readings(record: &SessionRecord, version: u32) -> Vec<&JudgeReading> {
+    readings_of(record, JudgeKind::Plan, &version.to_string())
+}
+
+/// Whether a press still waits on the judge it asked: that judge's reading of the artifact is the one that stood at the
+/// press, or there is still none.
+pub(super) fn judging_in(answer: Option<&Answer>, readings: &[&JudgeReading]) -> bool {
+    let Some(Answer::Judging { judge, held }) = answer else { return false };
+    readings.iter().find(|one| crate::judge_types::judge_of(one) == judge.as_str()).map(|one| &one.id) == held.as_ref()
 }
 
 /// The readings of earlier plan versions that still hold a note nobody has sent or dismissed, oldest first.
@@ -63,9 +71,9 @@ pub(super) fn earlier_plan_readings(record: &SessionRecord, version: u32) -> Vec
 
 /// The readings the notes on plan `version` come from: its own, and the earlier versions' still open, which only the plan
 /// now recorded carries.
-pub(super) fn plan_readings(record: &SessionRecord, version: u32) -> (Option<&JudgeReading>, Vec<&JudgeReading>) {
+pub(super) fn plan_readings(record: &SessionRecord, version: u32) -> (Vec<&JudgeReading>, Vec<&JudgeReading>) {
     let current = record.plan.as_ref().is_some_and(|plan| plan.version == version);
-    (plan_reading(record, version), if current { earlier_plan_readings(record, version) } else { Vec::new() })
+    (plan_version_readings(record, version), if current { earlier_plan_readings(record, version) } else { Vec::new() })
 }
 
 /// The plan at `version`, as a judge is asked to read it.
@@ -91,6 +99,25 @@ pub(super) fn with_earlier(state: Press, earlier: Option<bool>) -> Press {
         (Press::Idle | Press::Clean | Press::Unread, Some(true)) => Press::Unread,
         (Press::Clean, Some(false)) => Press::Idle,
         (state, _) => state,
+    }
+}
+
+/// The press of several judges' readings: reading while one reads, notes waiting while one has some, clean only where
+/// every judge found nothing, and failed only where every one failed.
+pub(super) fn press_of_all(states: &[Press]) -> Press {
+    let all = |state: Press| !states.is_empty() && states.iter().all(|one| *one == state);
+    [Press::Reading, Press::Unread].into_iter().find(|state| states.contains(state)).or_else(|| [Press::Clean, Press::Failed].into_iter().find(|state| all(*state))).unwrap_or(Press::Idle)
+}
+
+/// What a press says of one judge's reading, naming the judge.
+pub(super) fn judged_said(state: Press, reading: &JudgeReading) -> String {
+    let name = crate::judge_types::name_of(reading);
+    match state {
+        Press::Reading => format!("Judge reading as {name}"),
+        Press::Unread => format!("Judged as {name}: notes waiting"),
+        Press::Clean => format!("Judged as {name}: nothing missed"),
+        Press::Failed => format!("{name}: {}", reading.failed.as_deref().unwrap_or("The Judge could not read it")),
+        Press::Idle => format!("Judged as {name}"),
     }
 }
 
@@ -160,17 +187,17 @@ impl<'a> Pinned<'a> {
         plan.groups.iter().flat_map(|group| std::iter::once(group.id.as_str()).chain(group.tasks.iter().map(|task| task.id.as_str()))).collect()
     }
 
-    /// Everything the plan card draws notes from: the current version's reading, then the earlier versions' open notes.
-    /// A note about a part the current plan still holds stands at that part; any other stands with the plan's own.
-    pub fn on_card(ix: usize, key: &'a str, reading: Option<&'a JudgeReading>, earlier: &[&'a JudgeReading], plan: &'a SessionPlan) -> Vec<Self> {
+    /// Everything the plan card draws notes from: each judge's reading of the current version, then the earlier versions'
+    /// open notes. A note about a part the current plan still holds stands at that part; any other stands with the plan's own.
+    pub fn on_card(ix: usize, key: &'a str, readings: &[&'a JudgeReading], earlier: &[&'a JudgeReading], plan: &'a SessionPlan) -> Vec<Self> {
         let carried = earlier.iter().map(|one| Self { ix, key, reading: *one, known: Self::parts_of(plan), carried: true, twin: false });
-        Self::new(ix, key, reading, plan).into_iter().chain(carried).collect()
+        readings.iter().filter_map(|one| Self::new(ix, key, Some(*one), plan)).chain(carried).collect()
     }
 
     /// The notes pinned to the recorded plan while it waits, read from the Job's record.
     pub fn of_plan(ix: usize, key: &'a str, record: &'a SessionRecord, plan: &'a SessionPlan) -> Vec<Self> {
-        let (reading, earlier) = plan_readings(record, plan.version);
-        Self::on_card(ix, key, reading, &earlier, plan)
+        let (readings, earlier) = plan_readings(record, plan.version);
+        Self::on_card(ix, key, &readings, &earlier, plan)
     }
 
     /// The notes of a reading of the whole Job: every one stands as a note on the whole.
@@ -183,7 +210,7 @@ impl<'a> Pinned<'a> {
         Self { twin: true, ..self }
     }
 
-    /// The plan version a carried note was raised on, as the card's band writes it.
+    /// The plan version a carried note was raised on, as its row writes it.
     fn raised_on(&self) -> Option<String> {
         self.carried.then(|| format!("v{}", self.reading.artifact.id))
     }
@@ -231,34 +258,34 @@ impl JobView {
 
     // ---- The press and its box -------------------------------------------------------------
 
-    /// The Judge's press, and the box it opens under it: on the plan card, or smaller in a row of the Job's lists.
+    /// The Judge's press, and the box it opens under it: on the plan card, or smaller in a row of the Job's lists. Where
+    /// several judges read the artifact, the press is the state of them all and its tooltip names each judge's.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn judge_press(&self, ix: usize, key: &str, artifact: JudgeArtifact, reading: Option<&JudgeReading>, earlier: &[&JudgeReading], page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn judge_press(&self, ix: usize, key: &str, artifact: JudgeArtifact, readings: &[&JudgeReading], earlier: &[&JudgeReading], page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
         let job = self.judge_job().unwrap_or_default();
         let plan = artifact.kind == JudgeKind::Plan;
         let (side, size) = if plan { (look.length(token::H_CONTROL), Size::Mark) } else { (look.length(token::H_CONTROL_SM), Size::Small) };
-        let judging = matches!(page.cards.answers.get(&format!("judge:{key}")), Some(Answer::Judging(held)) if *held == reading.map(|one| one.id.clone()));
-        let waiting = |note: &JudgeNote| reading.is_none_or(|one| how_of(page, one, note).is_none());
+        let judging = judging_in(page.cards.answers.get(&format!("judge:{key}")), readings);
+        let each: Vec<Press> = readings.iter().map(|one| press_of(Some(*one), false, |note| how_of(page, one, note).is_none())).collect();
         // Notes of earlier plan versions still waiting count as notes waiting.
         let open_earlier = |one: &JudgeReading| one.notes.iter().any(|note| how_of(page, one, note).is_none());
         let earlier_waiting = earlier.iter().any(|one| open_earlier(one));
         let earlier_unread = earlier.iter().any(|one| !one.read && open_earlier(one));
-        let state = with_earlier(press_of(reading, judging, waiting), earlier_waiting.then_some(earlier_unread));
-        let judged_as = reading.map(crate::judge_types::name_of);
-        let said = match (state, &judged_as) {
+        let state = with_earlier(if judging { Press::Reading } else { press_of_all(&each) }, earlier_waiting.then_some(earlier_unread));
+        let said = match (state, readings) {
             (Press::Reading, _) => "Judge reading".to_string(),
-            (Press::Unread, Some(name)) => format!("Judged as {name}: notes waiting"),
-            (Press::Unread, None) => "Notes waiting".to_string(),
-            (Press::Clean, Some(name)) => format!("Judged as {name}: nothing missed"),
-            (Press::Clean, None) => "Nothing missed".to_string(),
-            (Press::Failed, _) => reading.and_then(|one| one.failed.clone()).unwrap_or_else(|| "Send a judge to read it".to_string()),
-            (Press::Idle, Some(name)) => format!("Judged as {name}"),
-            (Press::Idle, None) => "Send a judge to read it".to_string(),
+            (Press::Unread, []) => "Notes waiting".to_string(),
+            (Press::Clean, []) => "Nothing missed".to_string(),
+            (_, []) => "Send a judge to read it".to_string(),
+            (Press::Failed, [one]) => one.failed.clone().unwrap_or_else(|| "Send a judge to read it".to_string()),
+            // Notes of an earlier version waiting make a clean reading's press read as notes waiting.
+            (state, [one]) => judged_said(state, one),
+            (_, all) => all.iter().zip(&each).map(|(one, state)| judged_said(*state, one)).collect::<Vec<_>>().join(". "),
         };
         let spot = page.keys.spot(&format!("judge-press:{key}"), cx);
         let edges = spot.bounds.clone();
         let open = self.judge.as_ref().is_some_and(|open| open.job == job && open.key == key);
-        let noted = earlier_waiting || reading.is_some_and(|one| one.state == JudgeState::Done && !one.notes.is_empty());
+        let noted = earlier_waiting || readings.iter().any(|one| one.state == JudgeState::Done && !one.notes.is_empty());
         let mark = match state {
             Press::Reading => glyph(look, "circle-dot", size, look.color(token::STEP_RUNNING))
                 .with_animation(SharedString::from(format!("judge-reading:{key}")), Animation::new(look.duration(token::DURATION_PULSE)).repeat().with_easing(gpui::pulsating_between(0.4, 1.)), |mark, delta| mark.opacity(delta))
@@ -641,13 +668,15 @@ impl JobView {
         let Open { job, key, artifact, area, sheet, .. } = open;
         let words = artifact.kind == JudgeKind::Excerpt;
         let prompt = area.read(cx).value().trim().to_string();
-        let held = self.record(&job, cx).and_then(|record| reading_of(record, artifact.kind, &artifact.id)).map(|one| one.id.clone());
+        // A box that names no type asks as Adversarial, so that is the judge whose new reading the press waits on.
+        let asked = judge.clone().unwrap_or_else(|| crate::judge_types::DEFAULT.to_string());
+        let held = self.record(&job, cx).and_then(|record| readings_of(record, artifact.kind, &artifact.id).into_iter().find(|one| crate::judge_types::judge_of(one) == asked)).map(|one| one.id.clone());
         // A row, or a plan in the review sheet, has no place in the thread's list: the list measures again.
         let ix = if artifact.kind == JudgeKind::Plan && !self.review_open() { self.plan_ix(&job, cx) } else { Some(super::acts::SHEET) };
         let mark = format!("judge:{key}");
         if let Some(page) = self.pages.get_mut(&job) {
             page.cards.boxes.remove(&format!("judge:{key}:Judge"));
-            page.cards.answers.insert(mark.clone(), Answer::Judging(held));
+            page.cards.answers.insert(mark.clone(), Answer::Judging { judge: asked, held });
             page.cards.said.remove(&key);
             // The selection's bar goes with the press: there is nothing left to give focus back to.
             match page.keys.spot_of(&format!("judge-press:{key}")).filter(|_| !words) {
@@ -699,10 +728,11 @@ impl JobView {
         Some(held.items.len() + at)
     }
 
-    /// Open the plan at its notes: the card comes into view and the first note waiting takes focus. In the review sheet the
-    /// notes already stand in view.
+    /// Open the plan at its notes: the card comes into view, the chip of the first note waiting opens where none is open, and
+    /// that note takes focus. In the review sheet the card already stands in view.
     pub(super) fn show_notes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.judge_job() else { return };
+        self.open_first_notes(&job, cx);
         if !self.review_open() {
             match self.plan_ix(&job, cx) {
                 Some(ix) => {
@@ -731,16 +761,17 @@ impl JobView {
         });
     }
 
-    /// Open a row at its notes, which stand under it: the first note still waiting takes focus.
+    /// Open a row at its notes, which stand under it: the first note still waiting of any judge takes focus, else the first.
     pub(super) fn show_row_notes(&mut self, artifact: &JudgeArtifact, window: &mut Window, cx: &mut Context<Self>) {
         if super::judge_cards::in_thread(artifact.kind) {
             return self.show_card_notes(artifact, window, cx);
         }
         let Some(job) = self.shown.clone() else { return };
         let Some(page) = self.pages.get(&job) else { return };
-        let Some(reading) = self.record(&job, cx).and_then(|record| reading_of(record, artifact.kind, &artifact.id)) else { return };
-        let first = reading.notes.iter().find(|note| how_of(page, reading, note).is_none()).or_else(|| reading.notes.first());
-        if let Some(spot) = first.and_then(|note| page.keys.spot_of(&format!("finding:{}:{}", reading.id, note.id))) {
+        let Some(record) = self.record(&job, cx) else { return };
+        let notes: Vec<(&JudgeReading, &JudgeNote)> = readings_of(record, artifact.kind, &artifact.id).into_iter().flat_map(|one| one.notes.iter().map(move |note| (one, note))).collect();
+        let first = notes.iter().find(|(one, note)| how_of(page, one, note).is_none()).or_else(|| notes.first());
+        if let Some(spot) = first.and_then(|(one, note)| page.keys.spot_of(&format!("finding:{}:{}", one.id, note.id))) {
             window.focus(&spot.focus, cx);
         }
         cx.notify();
@@ -841,8 +872,8 @@ impl JobView {
     /// Judge tab, and a row's under the row while the Ledger or Subagents tab is in front.
     pub(super) fn judge_read(&mut self, job: &SharedString, cx: &mut Context<Self>) {
         let Some(record) = self.record(job, cx) else { return };
-        let whole = self.pages.get(job).is_some_and(|page| page.judge.is_some()).then(|| super::judge_tab::whole_reading(record, job)).flatten();
-        let plan = record.plan.as_ref().and_then(|plan| plan_reading(record, plan.version));
+        let whole = if self.pages.get(job).is_some_and(|page| page.judge.is_some()) { super::judge_tab::whole_readings(record, job) } else { Vec::new() };
+        let plan = record.plan.as_ref().map(|plan| plan_version_readings(record, plan.version)).unwrap_or_default();
         let earlier = record.plan.as_ref().map(|plan| earlier_plan_readings(record, plan.version)).unwrap_or_default();
         let rows_drawn = matches!(self.zone_shown(), Some(super::side::Zone::Ledger | super::side::Zone::Pulls | super::side::Zone::Subagents));
         // A reading of a card or of words in the thread has its notes in the thread, which is drawn while the Job is.
@@ -868,55 +899,222 @@ impl JobView {
 
     // ---- The notes -------------------------------------------------------------------------
 
-    /// The notes about the plan as a whole: this version's, then each earlier version's still waiting.
-    pub(super) fn plan_notes(&self, at: &[Pinned], page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let lists: Vec<AnyElement> = at.iter().filter_map(|one| self.notes_list(one, one.whole(), "Findings on the plan".to_string(), page, look, cx)).collect();
-        (!lists.is_empty()).then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).children(lists).into_any_element())
+    /// The quiet line over the track for the notes on the plan as a whole: its words and its chip, and those notes under it
+    /// once the chip is open.
+    pub(super) fn whole_plan_notes(&self, at: &[Pinned], page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let first = at.first()?;
+        let key = whole_key(first.key);
+        let chip = self.notes_chip_of(first.ix, &key, "the whole plan", &tally(at, &[None], page), page, look, cx)?;
+        let indent = super::plan_track::text_start(look);
+        let lists: Vec<AnyElement> = if page.cards.opened.contains(&key) {
+            at.iter().filter_map(|one| self.listed(one, one.whole(), format!("Findings on the plan from {}", crate::judge_types::name_of(one.reading)), true, page, look, cx)).collect()
+        } else {
+            Vec::new()
+        };
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_1))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(look.length(token::SPACE_2))
+                        .pl(indent)
+                        .text_size(look.length(token::TEXT_XS))
+                        .line_height(look.length(token::LEADING_SM))
+                        .text_color(look.color(token::FG_MUTED))
+                        .child("On the whole plan")
+                        .child(chip),
+                )
+                .children((!lists.is_empty()).then(|| div().flex().flex_col().gap(look.length(token::SPACE_1)).min_w_0().pl(indent).mb(look.length(token::SPACE_2)).children(lists)))
+                .into_any_element(),
+        )
     }
 
-    /// A list of notes under one part of the plan: each a claim with its acts, or, acted on, one muted line.
-    pub(super) fn notes_list(&self, at: &Pinned, notes: Vec<&JudgeNote>, label: String, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        if notes.is_empty() {
-            return None;
-        }
-        let label = match at.raised_on() {
-            Some(raised) => format!("{label} from plan {raised}"),
-            None => label,
+    /// The chip on a group's row in the track, where notes on the group or its tasks were written.
+    pub(super) fn notes_chip(&self, at: &[Pinned], group: &SessionPlanGroup, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let first = at.first()?;
+        self.notes_chip_of(first.ix, &group_key(first.key, &group.id), &group.title, &tally(at, &parts_of(group), page), page, look, cx)
+    }
+
+    /// A chip of notes: a dot in each judge's hue and how many wait, on the amber of a note waiting; or, every one answered,
+    /// a muted count of them. A press opens the notes, and the keys pass to the first.
+    #[allow(clippy::too_many_arguments)]
+    fn notes_chip_of(&self, ix: usize, key: &str, subject: &str, tally: &Tally, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let said = match (tally.waiting, tally.answered) {
+            (0, 0) => return None,
+            (0, answered) => format!("{answered} answered"),
+            (1, _) => "1 note".to_string(),
+            (waiting, _) => format!("{waiting} notes"),
         };
-        let rows = notes.into_iter().map(|note| match how_of(page, at.reading, note) {
-            None => self.finding_row(at, note, page, look, cx),
-            Some(how) => self.settled_row(at, note, how, look),
-        });
+        let waiting = tally.waiting > 0;
+        let hue = look.color(token::STATUS_AWAITING_REVIEW);
+        let spot = page.keys.spot(key, cx);
+        let (press_key, enter_key) = (key.to_string(), key.to_string());
+        let (press_first, enter_first) = (tally.first.clone(), tally.first.clone());
+        let judges: Vec<String> = tally.judges.iter().map(|one| crate::judge_types::name_of(one)).collect();
+        let dots: Vec<_> = tally.judges.iter().map(|one| div().flex_none().size(look.length(token::SPACE_2)).rounded_full().bg(judge_hue(one, look))).collect();
         Some(
             labelled(
                 div()
-                    .id(SharedString::from(format!("notes:{}:{}:{label}", at.key, at.reading.id)))
+                    .id(SharedString::from(key.to_string()))
+                    .track_focus(&spot.focus)
+                    .flex_none()
                     .flex()
-                    .flex_col()
-                    .self_stretch()
-                    .min_w_0()
-                    .gap(look.length(token::SPACE_2))
-                    .children(rows),
-                Role::List,
-                label,
+                    .items_center()
+                    .gap(look.length(token::SPACE_1))
+                    .px(look.length(token::SPACE_2))
+                    .rounded_full()
+                    .border(look.length(token::BORDER_WIDTH))
+                    .text_size(look.length(token::TEXT_2XS))
+                    .line_height(look.length(token::LEADING_2XS))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                    .whitespace_nowrap()
+                    .cursor_pointer()
+                    .map(|chip| {
+                        if waiting {
+                            chip.border_color(hue).bg(look.color(token::STATUS_AWAITING_REVIEW_BG)).text_color(hue)
+                        } else {
+                            chip.border_color(look.color(token::BORDER_DEFAULT)).text_color(look.color(token::FG_MUTED)).hover(|style| style.text_color(look.color(token::FG_DEFAULT)))
+                        }
+                    })
+                    .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+                    .when(waiting, |chip| chip.tooltip(tip(format!("From {}", judges.join(" and ")))))
+                    .children(dots)
+                    .child(SharedString::from(said.clone()))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        // The row under the chip opens on its own press; this one is the chip's.
+                        cx.stop_propagation();
+                        this.flip_notes(ix, &press_key, press_first.clone(), window, cx);
+                    }))
+                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") && !event.keystroke.modifiers.modified() {
+                            cx.stop_propagation();
+                            this.flip_notes(ix, &enter_key, enter_first.clone(), window, cx);
+                        }
+                    })),
+                Role::Button,
+                format!("{said} on {subject}"),
             )
             .into_any_element(),
         )
     }
 
-    fn finding_row(&self, at: &Pinned, note: &JudgeNote, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let found = Found { key: format!("finding:{}:{}{}", at.reading.id, note.id, if at.twin { ":judged" } else { "" }), reading: at.reading.id.clone(), note: note.id.clone() };
+    /// Open a chip's notes or shut them, kept with the card's other folds so a redraw keeps it. Opened, the keys pass to its
+    /// first note waiting; shut, they stay on the chip, as the notes are no longer drawn.
+    fn flip_notes(&mut self, ix: usize, key: &str, first: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(job) = self.judge_job() else { return };
+        if let Some(page) = self.pages.get_mut(&job) {
+            let open = !page.cards.opened.remove(key);
+            if open {
+                page.cards.opened.insert(key.to_string());
+            }
+            let to = first.filter(|_| open).unwrap_or_else(|| key.to_string());
+            let spot = page.keys.spot(&to, cx);
+            window.focus(&spot.focus, cx);
+        }
+        self.card_changed(ix, cx);
+    }
+
+    /// Open the chip that holds the first note waiting, the whole plan's before any group's, where no note is drawn yet: so
+    /// Read the notes has a note to give the keys to.
+    fn open_first_notes(&mut self, job: &SharedString, cx: &mut Context<Self>) {
+        let Some(page) = self.pages.get(job) else { return };
+        if !page.keys.found_all().is_empty() {
+            return;
+        }
+        let Some(card) = self.thread(job, cx).and_then(|held| held.head.plan.clone()) else { return };
+        let Some(record) = self.record(job, cx) else { return };
+        let Some(plan) = record.plan.as_ref().filter(|plan| plan.version == card.version) else { return };
+        let pinned = Pinned::of_plan(0, &card.id, record, plan);
+        let chips = std::iter::once((whole_key(&card.id), vec![None])).chain(plan.groups.iter().map(|group| (group_key(&card.id, &group.id), parts_of(group))));
+        let Some(key) = chips.into_iter().find(|(_, parts)| tally(&pinned, parts, page).waiting > 0).map(|(key, _)| key) else { return };
+        if let Some(page) = self.pages.get_mut(job) {
+            page.cards.opened.insert(key);
+        }
+    }
+
+    /// A list of notes: each a claim with its acts, or, acted on, one muted line. `judged` draws the judge's column, where
+    /// several judges' notes stand together; elsewhere the caller's own head names the judge.
+    pub(super) fn notes_list(&self, at: &Pinned, notes: Vec<&JudgeNote>, label: String, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        self.listed(at, notes, label, false, page, look, cx)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn listed(&self, at: &Pinned, notes: Vec<&JudgeNote>, label: String, judged: bool, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        if notes.is_empty() {
+            return None;
+        }
+        let label = match at.raised_on() {
+            Some(raised) => format!("{label}, raised on plan {raised}"),
+            None => label,
+        };
+        let id = format!("notes:{}:{}:{label}", at.key, at.reading.id);
+        let rows: Vec<AnyElement> = notes
+            .into_iter()
+            .map(|note| match how_of(page, at.reading, note) {
+                None => self.finding_row(at, note, judged, page, look, cx),
+                Some(how) => self.settled_row(at, note, how, look),
+            })
+            .collect();
+        Some(labelled(div().id(SharedString::from(id)).flex().flex_col().self_stretch().min_w_0().gap(look.length(token::SPACE_1)).children(rows), Role::List, label).into_any_element())
+    }
+
+    /// Open a note or fold it, or show what it says in full: kept by its key with the card's other folds, so a redraw keeps it.
+    fn flip_note(&mut self, ix: usize, key: &str, cx: &mut Context<Self>) {
+        let Some(job) = self.judge_job() else { return };
+        if let Some(page) = self.pages.get_mut(&job) {
+            if !page.cards.opened.remove(key) {
+                page.cards.opened.insert(key.to_string());
+            }
+        }
+        self.card_changed(ix, cx);
+    }
+
+    /// A note waiting: folded, one line of its claim, its answers shown while the pointer or the keys are on it; opened, the
+    /// claim whole, what was expected and found, who it hurts and the files it cites, then its answers.
+    fn finding_row(&self, at: &Pinned, note: &JudgeNote, judged: bool, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let found = Found { key: finding_key(at, note), reading: at.reading.id.clone(), note: note.id.clone() };
         let spot = page.keys.spot(&found.key, cx);
         page.keys.found(found.clone());
-        let hue = look.color(token::STATUS_AWAITING_REVIEW);
+        let focused = page.keys.held_focus(&found.key);
+        let hover = SharedString::from(format!("note-row:{}", found.key));
         let (ix, plan_key) = (at.ix, at.key.to_string());
-        let claim_row = |label: &'static str, value: AnyElement| {
-            div()
-                .flex()
-                .items_start()
-                .gap(look.length(token::SPACE_3))
-                .child(div().flex_none().w(look.length(token::SPACE_12)).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(label))
-                .child(div().flex_1().min_w_0().child(value))
+        let (open_key, all_key) = (format!("note:{}", found.key), format!("note-all:{}", found.key));
+        let open = page.cards.opened.contains(&open_key);
+        let whole = page.cards.opened.contains(&all_key);
+        // The claim's first line sits level with the buttons, however many lines it wraps to.
+        let line_pad = (look.length(token::H_CONTROL) - look.length(token::LEADING_SM)) * 0.5;
+        let judge_wide = look.length(token::SPACE_12) * 2.;
+        // Folded, Send to Job and Dismiss are two icons side by side: all the claim gives up for them.
+        let acts_wide = look.length(token::H_CONTROL_SM) * 2. + look.length(token::SPACE_1);
+        // What opens under the claim starts past the chevron, where the judge's column does, so it has the row's width.
+        let indent = look.length(token::H_CONTROL_SM) + look.length(token::SPACE_2);
+        let icon_act = |id: &'static str, said: &'static str, icon: &'static str, how: JudgeNoteHow, shortcut: &'static str| {
+            let (found, plan_key) = (found.clone(), plan_key.clone());
+            let lit = SharedString::from(format!("{id}-lit:{}", found.key));
+            labelled(
+                div()
+                    .id(SharedString::from(format!("{id}:{}", found.key)))
+                    .group(lit.clone())
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(look.length(token::H_CONTROL_SM))
+                    .rounded(look.length(token::RADIUS_SM))
+                    .cursor_pointer()
+                    .tooltip(tip(format!("{said} ({shortcut})")))
+                    .child(glyph(look, icon, Size::Small, look.color(token::FG_MUTED)).group_hover(lit, |style| style.text_color(look.color(token::FG_DEFAULT))))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.judge_settle(ix, &plan_key, &found, how, window, cx);
+                    })),
+                Role::Button,
+                said,
+            )
         };
         let act = |id: &'static str, said: &'static str, tone: Tone, hint: &'static str, how: JudgeNoteHow, shortcut: &'static str| {
             let (found, plan_key) = (found.clone(), plan_key.clone());
@@ -936,107 +1134,255 @@ impl JobView {
             Some(raised) => format!("Finding raised on plan {raised}: {}", note.claim),
             None => format!("Finding: {}", note.claim),
         };
+        let flip = |key: &String| {
+            let key = key.clone();
+            cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
+                cx.stop_propagation();
+                this.flip_note(ix, &key, cx);
+            })
+        };
+        let chevron = labelled(
+            div()
+                .id(SharedString::from(format!("note-fold:{}", found.key)))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .w(look.length(token::H_CONTROL_SM))
+                .h(look.length(token::H_CONTROL))
+                .rounded(look.length(token::RADIUS_SM))
+                .cursor_pointer()
+                .child(super::rows::chevron(look, open))
+                .on_click(flip(&open_key)),
+            Role::Button,
+            format!("{} {}", if open { "Close" } else { "Open" }, note.claim),
+        );
+        let judge = judged.then(|| {
+            let judge = crate::judge_types::name_of(at.reading);
+            labelled(
+                div()
+                    .id(SharedString::from(format!("note-judge:{}", found.key)))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .w(judge_wide)
+                    .h(look.length(token::H_CONTROL))
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_SM))
+                    .text_color(look.color(token::FG_MUTED))
+                    .child(div().flex_none().size(look.length(token::SPACE_2)).rounded_full().bg(judge_hue(at.reading, look)))
+                    .child(div().min_w_0().truncate().child(SharedString::from(judge.clone()))),
+                Role::Group,
+                format!("From {judge}"),
+            )
+        });
+        let claim = div()
+            .id(SharedString::from(format!("claim:{}", found.key)))
+            .flex_1()
+            .min_w_0()
+            .py(line_pad)
+            .text_size(look.length(token::TEXT_SM))
+            .line_height(look.length(token::LEADING_SM))
+            .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+            .text_color(look.color(token::STATUS_AWAITING_REVIEW))
+            .cursor_pointer()
+            .when(!open, |claim| claim.truncate().tooltip(tip(note.claim.clone())))
+            .child(SharedString::from(note.claim.clone()))
+            .on_click(flip(&open_key));
+        let mark = raised.map(|raised| {
+            labelled(
+                div()
+                    .id(SharedString::from(format!("raised:{}", found.key)))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .h(look.length(token::H_CONTROL))
+                    .font_family(mono(look))
+                    .text_size(look.length(token::TEXT_2XS))
+                    .text_color(look.color(token::FG_SUBTLE))
+                    .tooltip(tip(format!("Raised on plan {raised}")))
+                    .child(SharedString::from(raised.clone())),
+                Role::Group,
+                format!("Raised on plan {raised}"),
+            )
+        });
+        let acts = labelled(
+            div()
+                .id(SharedString::from(format!("finding-acts:{}", found.key)))
+                .flex_none()
+                .flex()
+                .items_center()
+                // Folded, the answers are two icons waiting unseen at the row's end until the pointer or the keys come to
+                // the note, when the claim gives up their width; the rest of the time the claim has the row's width. They
+                // stay in the tree, so VoiceOver and the keys still reach them.
+                .when(!open, |acts| {
+                    acts.absolute()
+                        .top_0()
+                        .right(look.length(token::SPACE_2))
+                        .w(acts_wide)
+                        .h(look.length(token::H_CONTROL))
+                        .justify_end()
+                        .gap(look.length(token::SPACE_1))
+                        .child(icon_act("finding-send", "Send to Job", "send", JudgeNoteHow::Sent, shortcut_of("judge_note_send")))
+                        .child(icon_act("finding-dismiss", "Dismiss", "ban", JudgeNoteHow::Dismissed, shortcut_of("judge_note_dismiss")))
+                })
+                .when(!open && !focused, |acts| acts.opacity(0.).group_hover(hover.clone(), |style| style.opacity(1.)))
+                // Opened, they are words under what the note says, so the claim has the card's width to wrap in.
+                .when(open, |row| {
+                    row.gap(look.length(token::SPACE_2))
+                        .pl(indent)
+                        .child(act("finding-send", "Send to Job", Tone::Secondary, "Goes to the Job as your message", JudgeNoteHow::Sent, shortcut_of("judge_note_send")))
+                        .child(act("finding-dismiss", "Dismiss", Tone::Ghost, "Leaves it unsent", JudgeNoteHow::Dismissed, shortcut_of("judge_note_dismiss")))
+                }),
+            Role::Group,
+            "Answers",
+        );
+        let (beside, under) = if open { (None, Some(acts)) } else { (Some(acts), None) };
+        let head = div()
+            .id(SharedString::from(format!("note-head:{}", found.key)))
+            .flex()
+            .items_start()
+            .gap(look.length(token::SPACE_2))
+            .min_w_0()
+            .when(!open && focused, |head| head.pr(acts_wide + look.length(token::SPACE_2)))
+            .when(!open, |head| head.group_hover(hover.clone(), |style| style.pr(acts_wide + look.length(token::SPACE_2))))
+            .child(chevron)
+            .children(judge)
+            .child(claim)
+            .children(mark)
+            .children(beside);
+        let body = open.then(|| self.note_body(at, note, &found.key, &all_key, whole, indent, look, cx));
         labelled(
             div()
                 .id(SharedString::from(found.key.clone()))
+                .group(hover)
                 .track_focus(&spot.focus)
+                .relative()
                 .flex()
                 .flex_col()
-                .gap(look.length(token::SPACE_3))
+                .gap(look.length(token::SPACE_2))
                 .min_w_0()
-                .p(look.length(token::SPACE_3))
+                .pl(look.length(token::SPACE_1))
+                .pr(look.length(token::SPACE_2))
+                .when(open, |row| row.pb(look.length(token::SPACE_2)))
                 .rounded(look.length(token::RADIUS_MD))
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(hue.opacity(0.45))
-                .bg(look.color(token::STATUS_AWAITING_REVIEW_BG))
-                .focus_visible(|style| style.border_color(hue))
-                .in_focus(|style| style.border_color(hue))
+                .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                .focus(|style| style.bg(look.color(token::BG_HOVER)))
                 .on_mouse_down(MouseButton::Left, {
                     let focus = spot.focus.clone();
                     move |_, window, cx| {
                         window.focus(&focus, cx);
                     }
                 })
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(look.length(token::SPACE_2))
-                        .min_w_0()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .gap(look.length(token::SPACE_2))
-                                .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_MUTED)).child("You should know"))
-                                .children(raised.map(|raised| {
-                                    labelled(
-                                        div()
-                                            .id(SharedString::from(format!("raised:{}", found.key)))
-                                            .flex_none()
-                                            .font_family(mono(look))
-                                            .text_size(look.length(token::TEXT_2XS))
-                                            .text_color(look.color(token::FG_SUBTLE))
-                                            .tooltip(tip(format!("Raised on plan {raised}")))
-                                            .child(SharedString::from(raised.clone())),
-                                        Role::Group,
-                                        format!("Raised on plan {raised}"),
-                                    )
-                                })),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(look.length(token::SPACE_2))
-                                .min_w_0()
-                                .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(hue).child(SharedString::from(note.claim.clone())))
-                                .children(note.r#where.as_ref().filter(|place| !at.names_itself(place)).map(|place| {
-                                    claim_row(
-                                        "Where",
-                                        labelled(
-                                            div()
-                                                .id(SharedString::from(format!("cites:{}", found.key)))
-                                                // A path is never broken inside its name: one line, cut short, whole on hover (`ConcernCites`).
-                                                .min_w_0()
-                                                .truncate()
-                                                .tooltip(tip(place.clone()))
-                                                .text_size(look.length(token::TEXT_XS))
-                                                .line_height(look.length(token::LEADING_SM))
-                                                .font_family(mono(look))
-                                                .text_color(look.color(token::FG_DEFAULT))
-                                                .child(SharedString::from(place.clone())),
-                                            Role::List,
-                                            "Cites",
-                                        )
-                                        .into_any_element(),
-                                    )
-                                })),
-                        ),
-                )
-                .child(
-                    labelled(
-                        div()
-                            .id(SharedString::from(format!("finding-acts:{}", found.key)))
-                            .flex()
-                            // Classic's row holds both at its smaller button size; native's wrap where a narrow pane can't.
-                            .flex_wrap()
-                            .items_center()
-                            .gap(look.length(token::SPACE_2))
-                            .pt(look.length(token::SPACE_3))
-                            .border_t(look.length(token::BORDER_WIDTH))
-                            .border_color(hue.opacity(0.3))
-                            .child(act("finding-send", "Send to Job", Tone::Secondary, "Goes to the Job as your message", JudgeNoteHow::Sent, shortcut_of("judge_note_send")))
-                            .child(act("finding-dismiss", "Dismiss", Tone::Ghost, "Leaves it unsent", JudgeNoteHow::Dismissed, shortcut_of("judge_note_dismiss"))),
-                        Role::Group,
-                        "Answers",
-                    ),
-                ),
+                .child(head)
+                .children(body)
+                .children(under),
             Role::Group,
             name,
         )
         .into_any_element()
+    }
+
+    /// What an opened note says under its claim, from `indent` in: Expected, Found and Who it hurts, each held to two lines
+    /// until Read all, then the files it cites.
+    #[allow(clippy::too_many_arguments)]
+    fn note_body(&self, at: &Pinned, note: &JudgeNote, key: &str, all_key: &str, whole: bool, indent: gpui::Pixels, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let ix = at.ix;
+        let fields: Vec<(&'static str, &String)> = [("Expected", &note.expected), ("Found", &note.found), ("Who it hurts", &note.impact)]
+            .into_iter()
+            .filter_map(|(label, value)| value.as_ref().filter(|value| !value.trim().is_empty()).map(|value| (label, value)))
+            .collect();
+        let rows = fields.iter().map(|(label, value)| {
+            labelled(
+                div()
+                    .id(SharedString::from(format!("note-{label}:{key}")))
+                    .flex()
+                    .items_start()
+                    .gap(look.length(token::SPACE_3))
+                    .min_w_0()
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_SM))
+                    .child(div().flex_none().w(look.length(token::SPACE_12) * 2.).text_color(look.color(token::FG_MUTED)).child(*label))
+                    .child(div().flex_1().min_w_0().text_color(look.color(token::FG_DEFAULT)).when(!whole, |value| value.line_clamp(2).text_ellipsis()).child(SharedString::from((*value).clone()))),
+                Role::Group,
+                format!("{label}: {value}"),
+            )
+        });
+        let read_all = (!fields.is_empty()).then(|| {
+            let said = if whole { "Show less" } else { "Read all" };
+            let all_key = all_key.to_string();
+            labelled(
+                div()
+                    .id(SharedString::from(format!("note-read-all:{key}")))
+                    .flex_none()
+                    .self_start()
+                    .text_size(look.length(token::TEXT_2XS))
+                    .line_height(look.length(token::LEADING_2XS))
+                    .text_color(look.color(token::ACCENT))
+                    .cursor_pointer()
+                    .hover(|style| style.underline())
+                    .child(said)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.flip_note(ix, &all_key, cx);
+                    })),
+                Role::Button,
+                said,
+            )
+        });
+        // The place it says it is, as the note gives it, then each file it cites, once each.
+        let mut cites: Vec<&String> = note.r#where.iter().filter(|place| !at.names_itself(place)).collect();
+        for cite in &note.cites {
+            if !cites.contains(&cite) {
+                cites.push(cite);
+            }
+        }
+        let chips = (!cites.is_empty()).then(|| {
+            labelled(
+                div()
+                    .id(SharedString::from(format!("cites:{key}")))
+                    .flex()
+                    .flex_wrap()
+                    .gap(look.length(token::SPACE_1))
+                    .min_w_0()
+                    .children(cites.iter().enumerate().map(|(nth, path)| {
+                        labelled(
+                            div()
+                                .id(SharedString::from(format!("cite:{key}:{nth}")))
+                                // A path is never broken inside its name: one line, cut short, whole on hover (`ConcernCites`).
+                                .min_w_0()
+                                .max_w_full()
+                                .truncate()
+                                .px(look.length(token::SPACE_2))
+                                .rounded(look.length(token::RADIUS_SM))
+                                .border(look.length(token::BORDER_WIDTH))
+                                .border_color(look.color(token::BORDER_DEFAULT))
+                                .bg(look.color(token::BG_SUNKEN))
+                                .font_family(mono(look))
+                                .text_size(look.length(token::TEXT_2XS))
+                                .line_height(look.length(token::LEADING_SM))
+                                .text_color(look.color(token::FG_DEFAULT))
+                                .tooltip(tip((*path).clone()))
+                                .child(SharedString::from((*path).clone())),
+                            Role::ListItem,
+                            (*path).clone(),
+                        )
+                    })),
+                Role::List,
+                "Cites",
+            )
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .min_w_0()
+            .pl(indent)
+            .children(rows)
+            .children(read_all)
+            .children(chips)
+            .into_any_element()
     }
 
     /// A note acted on, as one muted line: a mark with its tooltip, then the claim.
@@ -1072,45 +1418,51 @@ impl JobView {
         .into_any_element()
     }
 
-    /// What a group holds: notes about the group itself, then each task a note names, in the plan's order, by its words.
+    /// What a group's chip opens to: the notes on the group itself, then each task a note names, in the plan's order, under
+    /// a muted line of the task's words. Every note stands; the press already asked for them.
     pub(super) fn group_findings(&self, at: &[Pinned], group: &SessionPlanGroup, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let own: Vec<AnyElement> = at.iter().filter_map(|one| self.notes_list(one, one.at(&group.id), format!("Findings on {}", group.title), page, look, cx)).collect();
-        let tasks: Vec<_> = group
+        let first = at.first()?;
+        if !page.cards.opened.contains(&group_key(first.key, &group.id)) {
+            return None;
+        }
+        let list = |one: &Pinned, notes: Vec<&JudgeNote>, subject: &str| self.listed(one, notes, format!("Findings on {subject} from {}", crate::judge_types::name_of(one.reading)), true, page, look, cx);
+        let own: Vec<AnyElement> = at.iter().filter_map(|one| list(one, one.at(&group.id), &group.title)).collect();
+        let tasks: Vec<AnyElement> = group
             .tasks
             .iter()
-            .map(|task| (task, at.iter().map(|one| (one, one.at(&task.id))).filter(|(_, found)| !found.is_empty()).collect::<Vec<_>>()))
-            .filter(|(_, found)| !found.is_empty())
+            .filter_map(|task| {
+                let lists: Vec<AnyElement> = at.iter().filter_map(|one| list(one, one.at(&task.id), &task.text)).collect();
+                (!lists.is_empty()).then(|| {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(look.length(token::SPACE_1))
+                        .min_w_0()
+                        .child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .pl(look.length(token::SPACE_1))
+                                .pt(look.length(token::SPACE_1))
+                                .text_size(look.length(token::TEXT_2XS))
+                                .line_height(look.length(token::LEADING_2XS))
+                                .text_color(look.color(token::FG_MUTED))
+                                .child(SharedString::from(task.text.clone())),
+                        )
+                        .children(lists)
+                        .into_any_element()
+                })
+            })
             .collect();
         if own.is_empty() && tasks.is_empty() {
             return None;
         }
-        let tasks: Vec<AnyElement> = tasks
-            .into_iter()
-            .map(|(task, found)| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(look.length(token::SPACE_1))
-                    .min_w_0()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(look.length(token::SPACE_2))
-                            .min_w_0()
-                            .child(glyph(look, "circle-dashed", Size::Small, look.color(token::FG_SUBTLE)))
-                            .child(div().min_w_0().child(SharedString::from(task.text.clone()))),
-                    )
-                    .children(found.into_iter().filter_map(|(one, notes)| self.notes_list(one, notes, format!("Findings on {}", task.text), page, look, cx)))
-                    .into_any_element()
-            })
-            .collect();
         Some(
             div()
-                .id(SharedString::from(format!("anchored:{}:{}", at.first().map_or("", |one| one.key), group.id)))
+                .id(SharedString::from(format!("anchored:{}:{}", first.key, group.id)))
                 .flex()
                 .flex_col()
-                .gap(look.length(token::SPACE_2))
+                .gap(look.length(token::SPACE_1))
                 .min_w_0()
                 .mt(look.length(token::SPACE_1))
                 .mb(look.length(token::SPACE_2))
@@ -1119,51 +1471,69 @@ impl JobView {
                 .into_any_element(),
         )
     }
+}
 
-    /// One line of the plain view, what a group gives, and the notes it holds. A group with none is its line alone;
-    /// one with some has a mark at the line's end, in a column of its own, that shuts them.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn gives_row(&self, text: String, group: &SessionPlanGroup, at: &[Pinned], page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let held: Vec<(&Pinned, &JudgeNote)> = at.iter().flat_map(|one| std::iter::once(one.at(&group.id)).chain(group.tasks.iter().map(move |task| one.at(&task.id))).flatten().map(move |note| (one, note))).collect();
-        let Some(first) = at.first().filter(|_| !held.is_empty()) else { return div().child(SharedString::from(text)).into_any_element() };
-        let live = held.iter().any(|(one, note)| how_of(page, one.reading, note).is_none());
-        let shut_key = format!("{}:gives-shut:{}", first.key, group.id);
-        let shut = page.cards.opened.contains(&shut_key);
-        let ix = first.ix;
-        let mark = live.then(|| {
-            labelled(
-                div()
-                    .id(SharedString::from(format!("gives-notes:{}", group.id)))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(look.length(token::H_CONTROL_SM))
-                    .rounded(look.length(token::RADIUS_MD))
-                    .cursor_pointer()
-                    .hover(|style| style.bg(look.color(token::BG_HOVER)))
-                    .tooltip(tip("Notes from the judge"))
-                    .child(glyph(look, "scan-search", Size::Mark, look.color(token::FG_MUTED)))
-                    .on_click(cx.listener(move |this, _, _, cx| this.flip_in_card(ix, &shut_key, cx))),
-                Role::Button,
-                format!("Findings on {text}"),
-            )
-        });
-        div()
-            .flex()
-            .flex_col()
-            .min_w_0()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_2))
-                    .child(div().flex_1().min_w_0().child(SharedString::from(text.clone())))
-                    .child(div().flex_none().w(look.length(token::H_CONTROL_SM)).children(mark)),
-            )
-            .children((!shut || !live).then(|| self.group_findings(at, group, page, look, cx)).flatten())
-            .into_any_element()
+/// The key a group's chip keeps its open state under, with the card's other folds.
+fn group_key(card: &str, group: &str) -> String {
+    format!("notes-open:{card}:{group}")
+}
+
+/// The key the whole plan's chip keeps its open state under.
+fn whole_key(card: &str) -> String {
+    format!("notes-whole:{card}")
+}
+
+/// The parts of the plan a group's chip counts the notes of: the group, then its tasks.
+fn parts_of(group: &SessionPlanGroup) -> Vec<Option<&str>> {
+    std::iter::once(Some(group.id.as_str())).chain(group.tasks.iter().map(|task| Some(task.id.as_str()))).collect()
+}
+
+/// What a chip says of the notes behind it: how many wait and how many are answered, the judges with one waiting, and
+/// the first waiting in the order the chip opens to them.
+struct Tally<'a> {
+    waiting: usize,
+    answered: usize,
+    judges: Vec<&'a JudgeReading>,
+    first: Option<String>,
+}
+
+/// The notes on `parts`, each judge's in turn on each part; `None` is the plan as a whole.
+fn tally<'a>(at: &[Pinned<'a>], parts: &[Option<&str>], page: &Page) -> Tally<'a> {
+    let mut tally = Tally { waiting: 0, answered: 0, judges: Vec::new(), first: None };
+    for part in parts {
+        for one in at {
+            let notes = match part {
+                None => one.whole(),
+                Some(id) => one.at(id),
+            };
+            for note in notes {
+                if how_of(page, one.reading, note).is_some() {
+                    tally.answered += 1;
+                    continue;
+                }
+                tally.waiting += 1;
+                tally.first.get_or_insert_with(|| finding_key(one, note));
+                let judge = crate::judge_types::judge_of(one.reading);
+                if !tally.judges.iter().any(|seen| crate::judge_types::judge_of(seen) == judge) {
+                    tally.judges.push(one.reading);
+                }
+            }
+        }
     }
+    tally
+}
+
+/// The key a note's row is focused and moved through by.
+fn finding_key(at: &Pinned, note: &JudgeNote) -> String {
+    format!("finding:{}:{}{}", at.reading.id, note.id, if at.twin { ":judged" } else { "" })
+}
+
+/// A judge's own hue: a chart hue picked by the judge's id, so a judge keeps its colour on every card and two judges tell
+/// apart. Orange and amber are left out: a note waiting is amber already.
+pub(super) fn judge_hue(reading: &JudgeReading, look: &Look) -> gpui::Hsla {
+    let series = [token::CHART_1, token::CHART_3, token::CHART_5, token::CHART_6];
+    let at = crate::judge_types::judge_of(reading).bytes().fold(0usize, |sum, byte| sum.wrapping_mul(31).wrapping_add(usize::from(byte))) % series.len();
+    look.color(series[at])
 }
 
 #[cfg(test)]
@@ -1271,7 +1641,7 @@ mod tests {
         let earlier = plan_reading_of(2, &["n1", "n2:g1", "n3:gone", "!n4"]);
         let plan = plan(r#"{"id":"g1","agent":"a","title":"G","paths":[],"tasks":[{"id":"t1","text":"T","state":"open"}]}"#);
         // The current version has no reading at all: its earlier notes still stand.
-        let on_card = Pinned::on_card(0, "plan:v3", None, &[&earlier], &plan);
+        let on_card = Pinned::on_card(0, "plan:v3", &[], &[&earlier], &plan);
         assert_eq!(on_card.len(), 1);
         let carried = &on_card[0];
         assert_eq!(carried.raised_on().as_deref(), Some("v2"));
@@ -1280,11 +1650,56 @@ mod tests {
         assert_eq!(carried.reading.id, "r2");
         // The current reading comes first and is never marked.
         let current = plan_reading_of(3, &["!c1", "c2"]);
-        let on_card = Pinned::on_card(0, "plan:v3", Some(&current), &[&earlier], &plan);
+        let on_card = Pinned::on_card(0, "plan:v3", &[&current], &[&earlier], &plan);
         assert_eq!(on_card.len(), 2);
         assert_eq!(on_card[0].raised_on(), None);
         assert_eq!(on_card[0].whole().len(), 2, "this version's own settled note stays as a muted line");
         assert_eq!(on_card[1].raised_on().as_deref(), Some("v2"));
+    }
+
+    /// `reading` as judge type `judge`, named `name`, with its own id.
+    fn as_judge(mut reading: JudgeReading, judge: &str, name: &str) -> JudgeReading {
+        reading.id = format!("{}-{judge}", reading.id);
+        reading.judge = Some(judge.to_string());
+        reading.judge_name = Some(name.to_string());
+        reading
+    }
+
+    #[test]
+    fn each_judges_reading_of_the_plan_pins_its_own_notes() {
+        let code = as_judge(plan_reading_of(3, &["c1", "c2:g1"]), "code", "Code");
+        let adversarial = as_judge(plan_reading_of(3, &["a1"]), "adversarial", "Adversarial");
+        let record = record_of(vec![code, adversarial, plan_reading_of(2, &["!e1"])]);
+        let readings = plan_version_readings(&record, 3);
+        assert_eq!(readings.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["r3-adversarial", "r3-code"], "one a judge, in the order of their names, and no other version's");
+        let plan = plan(r#"{"id":"g1","agent":"a","title":"G","paths":[],"tasks":[]}"#);
+        let on_card = Pinned::on_card(0, "plan:v3", &readings, &[], &plan);
+        let whole: Vec<Vec<&str>> = on_card.iter().map(|one| one.whole().iter().map(|note| note.id.as_str()).collect()).collect();
+        assert_eq!(whole, [vec!["a1"], vec!["c1"]], "neither judge's notes hide the other's");
+        assert_eq!(on_card[1].at("g1").len(), 1, "and each stands at the part it is about");
+    }
+
+    #[test]
+    fn several_judges_make_one_press_that_waits_on_notes_before_it_says_clean() {
+        assert_eq!(press_of_all(&[Press::Clean, Press::Unread]), Press::Unread, "one judge's notes waiting is the press's dot");
+        assert_eq!(press_of_all(&[Press::Unread, Press::Reading]), Press::Reading, "one judge reading is the press reading");
+        assert_eq!(press_of_all(&[Press::Clean, Press::Clean]), Press::Clean, "nothing missed only where no judge missed anything");
+        assert_eq!(press_of_all(&[Press::Clean, Press::Failed]), Press::Idle, "a failed judge leaves no check");
+        assert_eq!(press_of_all(&[Press::Failed, Press::Failed]), Press::Failed);
+        assert_eq!(press_of_all(&[]), Press::Idle);
+    }
+
+    #[test]
+    fn a_press_waits_on_the_judge_it_asked_and_not_on_another() {
+        let code = as_judge(reading(DONE), "code", "Code");
+        let adversarial = as_judge(reading(DONE), "adversarial", "Adversarial");
+        let asked = |judge: &str, held: Option<&str>| Answer::Judging { judge: judge.to_string(), held: held.map(str::to_string) };
+        let both = [&adversarial, &code];
+        assert!(judging_in(Some(&asked("code", Some("r1-code"))), &both), "Code's reading is still the one it held");
+        assert!(!judging_in(Some(&asked("code", None)), &both), "Code read for the first time: its reading came");
+        assert!(judging_in(Some(&asked("security", None)), &both), "a judge with no reading yet is still reading, whoever else has read");
+        assert!(!judging_in(Some(&asked("adversarial", Some("an-older-one"))), &both), "Adversarial's new reading answers it");
+        assert!(!judging_in(None, &both));
     }
 
     #[test]
@@ -1307,5 +1722,129 @@ mod tests {
         assert!(!pinned.names_itself("crates/api/src/auth/tokens.rs:41"));
         let plan = Pinned::whole_job(0, "plan:v2", &one).expect("a finished reading");
         assert!(!plan.names_itself("#2418"));
+    }
+
+    /// `plan-two-judges`' first Job, its plan waiting with Adversarial's and Code's notes, read whole in the review sheet, in a
+    /// window tall enough for the track.
+    fn two_judges_plan(cx: &mut gpui::TestAppContext) -> &mut gpui::VisualTestContext {
+        two_judges_view(cx, |_| {}).1
+    }
+
+    /// The plan asks first, so it is a line on the Needs you card: Read it opens its track in the sheet.
+    fn two_judges_view(cx: &mut gpui::TestAppContext, tune: impl FnOnce(&mut Vec<SessionRecord>)) -> (Entity<JobView>, &mut gpui::VisualTestContext) {
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "plan-two-judges", "mock-01", gpui::size(gpui::px(1440.), gpui::px(6000.)), tune);
+        press(cx, Role::Button, "Read it");
+        (view, cx)
+    }
+
+    fn press(cx: &mut gpui::VisualTestContext, role: Role, name: &str) {
+        let at = cx
+            .update(|window, cx| cx.global::<crate::labels::LabelBook>().drawn(window.window_handle().window_id()).iter().rev().find(|one| one.role == role && one.name == name).map(|one| one.bounds))
+            .unwrap_or_else(|| panic!("{name} was not drawn"));
+        cx.simulate_click(at.center(), gpui::Modifiers::none());
+        super::super::parts_fold::redraw(cx);
+    }
+
+    const WIRE: &str = "The plan adds a field to the wire without a protocol bump or a default for an older Fleet";
+
+    /// The notes drawn and waiting, by their claims.
+    fn waiting_drawn(cx: &mut gpui::VisualTestContext) -> Vec<String> {
+        super::super::parts_fold::drawn_like(cx, Role::Group, "Finding: ")
+    }
+
+    #[gpui::test]
+    fn a_group_with_notes_shows_its_count_and_no_note_until_its_chip_is_pressed(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, drawn_like};
+        let (view, cx) = two_judges_view(cx, |_| {});
+        let group = "Chip reads the stale state";
+        assert!(drawn(cx, Role::Button, &format!("7 notes on {group}")), "the group's own notes and its tasks' still waiting, counted on its row");
+        assert!(drawn(cx, Role::Button, "1 note on Write it down"));
+        assert!(drawn(cx, Role::Button, "2 notes on the whole plan"), "the whole plan's line carries a chip of its own");
+        assert!(waiting_drawn(cx).is_empty() && drawn_like(cx, Role::Group, "Finding dismissed").is_empty(), "no note stands until its chip opens");
+        assert!(drawn_like(cx, Role::Group, "Notes from").is_empty(), "and no judge has a band");
+
+        press(cx, Role::Button, &format!("7 notes on {group}"));
+        let waiting = waiting_drawn(cx);
+        assert_eq!(waiting.len(), 7, "the chip opens to its own notes: {waiting:?}");
+        assert!(drawn(cx, Role::Group, "Finding: The tooltip names a figure no row carries yet"), "a task's notes stand under its words");
+        assert!(drawn(cx, Role::Group, "Finding dismissed: A row refreshed mid-press shows the old colour"), "a settled note stands as its muted line");
+        assert!(drawn(cx, Role::Group, "From Adversarial") && drawn(cx, Role::Group, "From Code"), "each note names its judge in its column");
+        let (opened, first, order) = cx.update(|window, cx| {
+            let page = view.read(cx).pages.get(&SharedString::from("mock-01")).expect("the Job's page");
+            let first = page.keys.found_focused(window).map(|at| page.keys.found_all()[at].note.clone());
+            let order: Vec<String> = page.keys.found_all().into_iter().map(|one| one.note).collect();
+            (page.cards.opened.iter().any(|key| key.contains(":step:g1")), first, order)
+        });
+        assert!(!opened, "the press on the chip leaves the row folded");
+        assert_eq!(first.as_deref(), Some("a2"), "the keys pass to the first note, of {order:?}");
+
+        press(cx, Role::Button, &format!("7 notes on {group}"));
+        assert!(waiting_drawn(cx).is_empty(), "a second press shuts it");
+    }
+
+    #[gpui::test]
+    fn a_pressed_chip_shows_every_note_with_none_folded(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, drawn_like};
+        let cx = two_judges_plan(cx);
+        press(cx, Role::Button, "7 notes on Fleet reports how far behind");
+        assert_eq!(waiting_drawn(cx).len(), 7);
+        assert!(drawn(cx, Role::Group, "Finding: A fetch that fails leaves the old count with no mark that it is old"));
+        assert!(drawn(cx, Role::Group, "Finding: behind_by is a u32 that git can overflow on a long-lived fork"), "past three a judge's notes still stand");
+        assert!(drawn_like(cx, Role::Button, "").iter().all(|name| !name.contains("more note")), "no row folds the rest");
+        assert!(drawn(cx, Role::Button, "Send to Job"), "each note keeps its answers in the tree while they are unseen");
+    }
+
+    #[gpui::test]
+    fn the_whole_plan_line_opens_to_its_notes(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::drawn;
+        let cx = two_judges_plan(cx);
+        assert!(!drawn(cx, Role::Group, &format!("Finding: {WIRE}")));
+        press(cx, Role::Button, "2 notes on the whole plan");
+        assert!(drawn(cx, Role::Group, &format!("Finding: {WIRE}")), "Code's note on the whole plan");
+        assert!(drawn(cx, Role::Group, "Finding: The plan never says what the chip shows while Fleet is still counting how far behind the branch is"), "and Adversarial's");
+        assert_eq!(waiting_drawn(cx).len(), 2, "and no group's");
+    }
+
+    #[gpui::test]
+    fn a_group_whose_notes_are_all_answered_keeps_a_muted_chip(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::drawn;
+        let (_view, cx) = two_judges_view(cx, |jobs| {
+            let one = jobs.iter_mut().find(|one| one.id.as_str() == "mock-01").expect("the Job");
+            let settled = one.judge_readings.iter().flat_map(|reading| &reading.notes).find(|note| note.id == "a6").and_then(|note| note.settled.clone());
+            let code = one.judge_readings.iter_mut().find(|reading| reading.id == "reading-plan-code").expect("Code's reading");
+            code.notes.iter_mut().find(|note| note.id == "c10").expect("the note on Write it down").settled = settled;
+        });
+        assert!(drawn(cx, Role::Button, "1 answered on Write it down"));
+        press(cx, Role::Button, "1 answered on Write it down");
+        assert!(drawn(cx, Role::Group, "Finding dismissed: The page describes amber without the tooltip's words"), "the answered note can still be read");
+    }
+
+    #[gpui::test]
+    fn a_note_is_one_line_until_it_opens(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::drawn;
+        let cx = two_judges_plan(cx);
+        press(cx, Role::Button, "2 notes on the whole plan");
+        assert!(drawn(cx, Role::Group, &format!("Finding: {WIRE}")), "the note waits");
+        assert!(drawn(cx, Role::Button, &format!("Open {WIRE}")), "folded, with a press that opens it");
+        assert!(!drawn(cx, Role::Button, "Read all"), "nothing opened yet");
+        assert!(!drawn(cx, Role::ListItem, "crates/ipc/src/protocol.rs"), "its cites wait inside it");
+
+        press(cx, Role::Button, &format!("Open {WIRE}"));
+        assert!(drawn(cx, Role::Button, &format!("Close {WIRE}")), "open, the press folds it again");
+        assert!(drawn_starting(cx, Role::Group, "Expected: behind_by arrives"), "what was expected");
+        assert!(drawn_starting(cx, Role::Group, "Who it hurts: After an update"), "and who it hurts");
+        assert!(drawn(cx, Role::ListItem, "crates/ipc/src/protocol.rs"), "each cited file is a chip");
+        assert!(drawn(cx, Role::Button, "Send to Job"), "its answers stay");
+
+        press(cx, Role::Button, "Read all");
+        assert!(drawn(cx, Role::Button, "Show less"), "Read all shows every line");
+
+        press(cx, Role::Button, &format!("Close {WIRE}"));
+        assert!(drawn(cx, Role::Button, &format!("Open {WIRE}")), "folded again");
+        assert!(!drawn(cx, Role::Button, "Show less"));
+    }
+
+    fn drawn_starting(cx: &mut gpui::VisualTestContext, role: Role, prefix: &str) -> bool {
+        !super::super::parts_fold::drawn_like(cx, role, prefix).is_empty()
     }
 }

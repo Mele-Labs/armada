@@ -18,8 +18,9 @@ use crate::labels::labelled;
 use crate::scene::{Clock, Fit, Lens};
 use super::parts_card::{effective_part, part_key, stand_of};
 use super::review::{page_of_item, Item, Kind, Verdict};
+use super::row_tabs::RowKind;
 use super::JobView;
-use crate::look::{token, Look};
+use crate::look::{token, ActiveLook as _, Look};
 
 /// How wide prose stands in the panel: sixteen of `--space-12`, about 760 points.
 pub(super) fn measure(look: &Look) -> Pixels {
@@ -98,7 +99,8 @@ impl JobView {
             .into_iter()
             .filter(|one| {
                 let parts: Vec<_> = one.parts.iter().map(|part| effective_part(part, &part_key(&one.id, &part.id), page)).collect();
-                opened == Some(one.id.as_str()) || stand_of(&parts, one.state) == Stand::Asking
+                // An archived artifact asks nothing, even where a part folded away before Fleet withdrew it still reads open.
+                opened == Some(one.id.as_str()) || (one.archived.is_none() && stand_of(&parts, one.state) == Stand::Asking)
             })
             .filter_map(|one| self.artifact_item(job, &one.id))
             .collect()
@@ -167,10 +169,15 @@ impl JobView {
         }
     }
 
-    /// Read the document `page` of the shown Job in the review panel, with its live page: one press, as a page part is read. A
-    /// page the Job holds no card or artifact for opens nothing.
+    /// Read the document `page` of the shown Job: a page the thread holds a card for reads in a tab of the Job beside the
+    /// thread, its margin at its right, and while it asks him to approve it, in the review panel with its margin beside it; any
+    /// other the Job holds as an artifact reads in the review panel. A page the Job holds no card or artifact for opens nothing.
     pub(super) fn open_document(&mut self, page: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
+        let asks = self.sheet_item(&job, &format!("document:{page}"), cx).is_some();
+        if !asks && self.thread(&job, cx).is_some_and(|held| super::review::document_card(&held.items, page).is_some()) {
+            return self.open_document_tab(page, window, cx);
+        }
         if self.artifact_item(&job, page).is_none() && self.document_item(&job, page, cx).is_none() {
             return;
         }
@@ -208,12 +215,54 @@ impl JobView {
     }
 
     /// The live page filling the detail, where the chosen item is a document or an artifact whose only part is a page: the whole
-    /// of the detail between its head and its answer bar, edge to edge, which the page scrolls inside.
-    pub(super) fn review_page_stage(&self, item: &Item, cx: &gpui::App) -> Option<AnyElement> {
+    /// of the detail between its head and its answer bar, edge to edge, which the page scrolls inside. A page that asks has its
+    /// talk over it and the held comments' bar under it, as its tab does.
+    pub(super) fn review_page_stage(&self, item: &Item, cx: &Context<Self>) -> Option<AnyElement> {
+        if item.kind == Kind::Draft {
+            return self.draft_sheet_stage(&item.job, &item.id, cx);
+        }
         let alone = item.kind == Kind::Document || self.page_alone(item);
         let (page, revision, _) = self.panel_pages_of(item, cx).into_iter().next().filter(|_| alone)?;
+        if ipc::blocks::is_block_document(&page) {
+            return Some(self.blocks_sheet_stage(&item.job, &page, &item.key(), cx));
+        }
         let live = self.panel_page(&item.job, &page, revision, cx)?;
-        Some(div().id(SharedString::from(format!("review-page:{}", item.key()))).relative().flex_1().min_w_0().min_h_0().child(div().absolute().inset_0().child(live)).into_any_element())
+        let view = div().id(SharedString::from(format!("review-page:{}", item.key()))).relative().flex_1().min_w_0().min_h_0().child(div().absolute().inset_0().child(live));
+        let job = SharedString::from(item.job.clone());
+        let name = super::reader::reader_id(RowKind::Document, &page);
+        let held = self.sheet_margin_page(&item.job, cx).filter(|one| *one == page).and_then(|_| self.reader_of(&job, &name));
+        let Some(held) = held else { return Some(view.into_any_element()) };
+        Some(self.margin_page(&job, &name, held, view, Vec::new(), cx.look(), cx))
+    }
+
+    /// The page the sheet shows of Job `job` with its margin: the page its chosen item asks him to approve, where the Job's thread
+    /// holds the page's card or Fleet keeps it as a page. Fleet lists every page as an artifact of its one page part, and that
+    /// artifact stands for the page's own item in the sheet, so a page alone that still asks is one too.
+    pub(super) fn sheet_margin_page(&self, job: &str, cx: &gpui::App) -> Option<String> {
+        let item = self.review_chosen().filter(|item| self.review_open() && item.job == job)?;
+        let page = match item.kind {
+            // A document written as blocks takes notes wherever it is read, a page he is only asked to read among them.
+            Kind::Document => page_of_item(&item.id).filter(|page| item.id.starts_with("document:") || ipc::blocks::is_block_document(page))?.to_string(),
+            // Fleet lists a page as the artifact of its one page part, and one only to read opens so from his Artifacts: as a
+            // document's item, one written as blocks takes notes however it stands.
+            Kind::Artifact if self.page_alone(&item) => {
+                let page = self.panel_pages_of(&item, cx).into_iter().next()?.0;
+                (self.artifact_verdict(&item) == Some(None) || ipc::blocks::is_block_document(&page)).then_some(page)?
+            }
+            _ => return None,
+        };
+        // The card of a page asking again can be older than the newest part of the thread Bridge holds (1 Dec: N did nothing on
+        // it), so Fleet's artifact of the page stands for it.
+        let held = self.thread(job, cx).is_some_and(|held| super::review::document_card(&held.items, &page).is_some());
+        let kept = self.artifact_of(job, &page).is_some_and(|one| one.form == ipc::ArtifactForm::Page);
+        (held || kept).then_some(page)
+    }
+
+    /// The sheet's page's reader, as the Job and the reader's name, where the sheet shows a page with its margin.
+    pub(super) fn sheet_reader(&self, cx: &gpui::App) -> Option<(SharedString, String)> {
+        let item = self.review_chosen()?;
+        let page = self.sheet_margin_page(&item.job, cx)?;
+        Some((SharedString::from(item.job), super::reader::reader_id(RowKind::Document, &page)))
     }
 
     /// Whether the item is an artifact whose only part is a page, which the panel draws as the page alone: the answer bar
@@ -330,6 +379,19 @@ impl JobView {
     /// the parts on past it.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn drawing_in_place(&self, key: &str, held: &str, text: &str, room: Pixels, tall: Pixels, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        self.zoomed_in_place(&format!("drawing:{key}"), held, text, room, tall, Fit::Column, look, cx)
+    }
+
+    /// A scene zoomed where it stands by the one zoomer, in a box `id` as wide as `room` and as tall as its shape asks up to
+    /// `tall`: a drawing part, or a take drawn large in the sheet or the Needs you card. None where nothing holds the zoomer.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn zoomed_in_place(&self, id: &str, held: &str, text: &str, room: Pixels, tall: Pixels, fit: Fit, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        self.zoomed_scored(id, held, text, room, tall, fit, None, look, cx)
+    }
+
+    /// The same, with a score vote's marks on the take's named parts.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn zoomed_scored(&self, id: &str, held: &str, text: &str, room: Pixels, tall: Pixels, fit: Fit, score: Option<std::rc::Rc<crate::scene::Score>>, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let detail = self.detail_zoom.as_ref()?;
         let raw: ipc::RawScene = ipc::decode("a drawing part's scene", text.as_bytes()).ok()?;
         let scene = crate::scene::read(held, &raw)?;
@@ -346,9 +408,12 @@ impl JobView {
         let lens = Lens { zoom: zoom.scale, pan: (zoom.pan.x, zoom.pan.y) };
         Some(
             labelled(
-                zoomer::bind(div().id(SharedString::from(format!("drawing:{key}"))).relative().w_full().h(high).overflow_hidden(), cx, |_, _, _, _| {})
+                zoomer::bind(div().id(SharedString::from(id.to_string())).relative().w_full().h(high).overflow_hidden(), cx, |_, _, _, _| {})
                     .child(zoom.probe())
-                    .child(div().absolute().inset_0().child(crate::scene::view(SharedString::from(held.to_string()), scene, Fit::Column, Clock::default(), lens)))
+                    .child(div().absolute().inset_0().child(match score {
+                        Some(score) => crate::scene::view_scored(SharedString::from(held.to_string()), scene, fit, lens, score).into_any_element(),
+                        None => crate::scene::view(SharedString::from(held.to_string()), scene, fit, Clock::default(), lens).into_any_element(),
+                    }))
                     .children(readout.map(|readout| zoomer::corner(look, readout, |this: &mut JobView, _, cx| zoomer::refit(this, cx), cx))),
                 gpui::Role::Group,
                 "Drawing",
@@ -372,7 +437,12 @@ impl JobView {
         if artifact_in(&item).is_some_and(|artifact| self.parts_typing(artifact, window, cx)) {
             return false;
         }
-        if !self.review_zooms(&item, cx) {
+        // Over the takes, ← and → switch the take drawn large, so only ⌘0, ⌘= and ⌘- reach its zoom.
+        let takes = self.ask_of(&item) == super::review::Ask::Takes;
+        if takes && !event.keystroke.modifiers.platform {
+            return false;
+        }
+        if !takes && !self.review_zooms(&item, cx) {
             return false;
         }
         zoomer::keyed(self, &event.keystroke, window, cx)
@@ -470,6 +540,21 @@ mod tests {
             assert_eq!((chosen.kind, chosen.artifact.as_deref()), (Kind::Artifact, Some(ID)), "the row stands for the artifact it names");
             let review = view.review().expect("review");
             assert!(review.groups.iter().all(|group| group.job == JOB), "this Job's items alone");
+        });
+    }
+
+    /// An artifact archived while its takes still read open asks nothing: the Needs you card drew one Fleet no longer waited on,
+    /// whose Dismiss Fleet refused (3 Dec). Opened by name it still stands.
+    #[gpui::test]
+    fn an_archived_artifact_asks_nothing(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "artifact-parts", JOB, size(px(1400.), px(900.)), |_| {});
+        let asks = |view: &JobView, opened| view.artifact_items(JOB, opened).iter().any(|item| artifact_in(item) == Some(ID));
+        assert!(view.read_with(cx, |view, _| asks(view, None)), "the artifact asks while it is not archived");
+        let archived = ipc::decode::<ipc::ArtifactArchived>("archived", br#"{"by":"agent","at":"2026-12-03T20:00:00Z"}"#).expect("an archive decodes");
+        view.update(cx, |view, _| view.mock_archived(JOB, ID, archived));
+        view.read_with(cx, |view, _| {
+            assert!(!asks(view, None), "archived, it asks nothing");
+            assert!(asks(view, Some(ID)), "opened by name, it still stands");
         });
     }
 
@@ -738,33 +823,32 @@ mod tests {
     }
 
     #[gpui::test]
-    fn edit_on_a_draft_opens_its_words_in_the_bar_and_approves_them_with_his_fixes(cx: &mut gpui::TestAppContext) {
+    fn the_draft_s_card_offers_no_edit_since_reading_it_whole_reaches_its_words(cx: &mut gpui::TestAppContext) {
+        let row = r#"[{"id":"draft:dra-1","text":"Release note for 0.42","since":"2026-11-10T22:02:00Z","source":"draft"}]"#;
+        let (_view, cx) = rooted_job(cx, "drafts", "draft-job", size(px(1400.), px(900.)), |jobs| {
+            let held = ipc::decode::<Vec<ipc::WaitingItem>>("waiting", row.as_bytes()).expect("a waiting row");
+            jobs.iter_mut().find(|one| one.id.as_str() == "draft-job").expect("the job").waiting_for.extend(held);
+        });
+        redraw(cx);
+        // While it asks, its card stands in Needs you and the thread keeps one line for it.
+        assert!(drawn(cx, Role::Article, "Draft: Release note for 0.42"), "the draft's card stands");
+        assert!(drawn(cx, Role::Button, "Approve"), "it asks");
+        assert!(drawn(cx, Role::Button, "Read it whole"), "Read it whole reaches it where its words are edited");
+        assert!(!drawn(cx, Role::Button, "Edit"), "no Edit on the card");
+        assert!(!drawn(cx, Role::TextInput, "Draft text"), "and no box of its raw words");
+    }
+
+    #[gpui::test]
+    fn a_draft_bar_has_no_edit_box_since_its_words_are_edited_in_place(cx: &mut gpui::TestAppContext) {
         let (view, cx) = draft_opened(cx);
         assert_eq!(view.read_with(cx, |view, _| view.review_chosen().map(|item| item.kind)), Some(Kind::Draft));
-        let (edit, approve) = (bounds_of(cx, Role::Button, "Edit"), bounds_of(cx, Role::Button, "Approve"));
-        assert!(approve.right() <= edit.left(), "Edit stands after Approve in the bar");
-        assert!((edit.size.height - approve.size.height).abs() < px(1.) && (edit.center().y - approve.center().y).abs() < px(1.), "one height and one line: {edit:?} {approve:?}");
+        assert!(drawn(cx, Role::Button, "Approve"), "Approve stands in the bar");
+        assert!(!drawn(cx, Role::Button, "Edit"), "no Edit in the bar");
         assert!(!drawn(cx, Role::Button, "Discuss"), "no Discuss");
         cx.simulate_keystrokes("e");
         redraw(cx);
-        assert!(drawn(cx, Role::TextInput, "Draft text"), "E opens the draft's words in the bar");
-        let area = view.read_with(cx, |view, _| view.review().and_then(|review| review.edit.as_ref()).map(|(_, area)| area.clone())).expect("the box");
-        assert_eq!(area.read_with(cx, |area, _| area.value().to_string()), "Armada 0.42 draws each tool call on a row of its own.", "holding the draft as the Job wrote it");
-        cx.simulate_keystrokes("escape");
-        redraw(cx);
-        assert!(!drawn(cx, Role::TextInput, "Draft text"), "Esc shuts the box");
-        assert!(view.read_with(cx, |view, _| view.review_open()), "and leaves the sheet");
-        cx.simulate_keystrokes("e");
-        redraw(cx);
-        let area = view.read_with(cx, |view, _| view.review().and_then(|review| review.edit.as_ref()).map(|(_, area)| area.clone())).expect("the box again");
-        area.update_in(cx, |area, window, cx| area.set_value("Armada 0.42 draws each call on its own row.", window, cx));
-        redraw(cx);
-        cx.simulate_keystrokes("cmd-enter");
-        redraw(cx);
-        view.read_with(cx, |view, _| {
-            let answer = view.pages.get("draft-job").and_then(|page| page.cards.answers.get("draft:dra-1").cloned());
-            assert_eq!(answer, Some(super::super::acts::Answer::Fixed("Armada 0.42 draws each call on its own row.".into())), "approved with his words in place of the Job's");
-        });
+        assert!(!drawn(cx, Role::TextInput, "Draft text"), "E opens no box of the draft's words");
+        assert!(view.read_with(cx, |view, _| view.review_open()), "and leaves the sheet up");
     }
 
     #[test]
@@ -1056,29 +1140,17 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_plain_page_opened_from_the_artifacts_tab_is_the_live_page_filling_the_panels_detail_and_no_tab_opens(cx: &mut gpui::TestAppContext) {
+    fn a_plain_page_opened_from_the_artifacts_tab_opens_in_a_tab_of_its_job_and_the_panel_stays_shut(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "reader", "draft-job", size(px(1400.), px(900.)), |_| {});
         let page = view
             .read_with(cx, |view, _| view.artifacts_of("draft-job").iter().find(|one| one.form == ipc::ArtifactForm::Page && one.parts.is_empty()).map(|one| one.id.clone()))
             .expect("the Job holds a page with no parts");
-        let before = view.read_with(cx, |view, _| view.arrangement().into_owned());
         view.update_in(cx, |view, window, cx| assert!(view.open_named(&page, window, cx)));
         redraw(cx);
-        let chosen = view.read_with(cx, |view, _| view.review_chosen()).expect("the panel is up with the page picked");
-        assert_eq!((chosen.kind, super::page_of_item(&chosen.id)), (Kind::Document, Some(page.as_str())));
-        let revision: u32 = chosen.revision.as_deref().and_then(|word| word.trim_start_matches('r').parse().ok()).expect("its revision");
-        assert!(view.read_with(cx, |view, cx| view.panel_page("draft-job", &page, revision, cx).is_some()), "it holds the page's live view");
-        let live = bounds_of(cx, Role::Region, "Page");
-        // Opened, the page is read, so it has no answer bar: it runs down to the detail's own bottom.
-        assert!(!drawn(cx, Role::Toolbar, "Answer"), "a page he read asks nothing");
-        let (head, detail) = (bounds_of(cx, Role::Heading, &chosen.name), bounds_of(cx, Role::Region, &chosen.name));
-        assert!(live.top() - head.bottom() <= px(2.) && detail.bottom() - live.bottom() <= px(2.), "alone in the detail, it takes all of it under the head: {head:?} {live:?} {detail:?}");
-        assert_eq!(view.read_with(cx, |view, _| view.arrangement().into_owned()), before, "no page tab opened");
-        assert!(view.read_with(cx, |view, _| view.row_tabs.get("draft-job").is_none_or(|tabs| tabs.pages.is_empty())), "no tab holds the page");
-        assert!(view.read_with(cx, |view, _| view.mock_seen_posts().iter().any(|one| one.artifact == page && one.revision == revision)), "Fleet is told he opened it, as the reader tells it");
-        cx.simulate_keystrokes("escape");
-        redraw(cx);
-        assert!(!view.read_with(cx, |view, _| view.review_open()), "Esc closes the panel");
+        // A page whose card stands in the thread reads in a tab beside the thread, with its margin, in place of the panel.
+        assert!(!view.read_with(cx, |view, _| view.review_open()), "the panel stays shut");
+        assert!(view.read_with(cx, |view, _| view.row_tab_list("draft-job").iter().any(|tab| tab.kind == super::super::row_tabs::RowKind::Document && tab.key == page)), "a tab holds the page");
+        assert!(drawn(cx, Role::Region, "Page"), "and draws it live");
     }
 
     #[gpui::test]

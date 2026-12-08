@@ -13,19 +13,19 @@ use ipc::{CheckoutBlocked, ClearBlocked};
 use tokio::process::Child;
 
 /// The wrapper's own stdout and stderr, from its latest start.
-pub(crate) const START_LOG: &str = "restart-build.start.log";
+pub const START_LOG: &str = "restart-build.start.log";
 /// A `git pull` of `main` still running after this is stopped.
 const PULL_WITHIN: Duration = Duration::from_secs(2 * 60);
 
 /// What stops `main` at `root` fast-forwarding. Runs git, so call it off the async runtime.
-pub(crate) fn blocked_in(root: &str) -> Option<CheckoutBlocked> {
+pub fn blocked_in(root: &str) -> Option<CheckoutBlocked> {
     adapters::main_blocked(root).map(|blocked| CheckoutBlocked { behind: blocked.behind, files: blocked.files })
 }
 
 /// Move the blocking files out of the way as `how` says, then fast-forward `main`. **Nothing to
 /// clear is no work**: a checkout off `main`, level with it, or with no file in the way is left for
 /// the wrapper to report. Errors with git's line. Runs git, so call it off the async runtime.
-pub(crate) fn cleared(root: &Path, how: ClearBlocked, now: SystemTime) -> Result<(), String> {
+pub fn cleared(root: &Path, how: ClearBlocked, now: SystemTime) -> Result<(), String> {
     let root = root.to_string_lossy();
     let Some(blocked) = adapters::main_blocked(&root) else {
         return Ok(());
@@ -46,7 +46,7 @@ pub(crate) fn cleared(root: &Path, how: ClearBlocked, now: SystemTime) -> Result
 /// Wait on the wrapper in the background. Where it exits non-zero and `status` still holds `mark`,
 /// Fleet's own line, write the failure the wrapper never did: `build`, the recorded commit, and the
 /// last line it printed.
-pub(crate) fn watch(mut child: Child, support: PathBuf, status: PathBuf, mark: String, build: &'static str) {
+pub fn watch(mut child: Child, support: PathBuf, status: PathBuf, mark: String, build: &'static str) {
     drop(tokio::spawn(async move {
         let Ok(exit) = child.wait().await else {
             return;

@@ -5,7 +5,7 @@
 Since 24 Nov 2026. `docs/concepts/feature-catalog.md`, *Librarian*.
 **Additive only**: three operations and routes, one optional field on an existing type; no event kind.
 There is no number to bump: the protocol ID moves with `crates/ipc/src`, the operation files and the route table.
-Only the native Bridge reads it; `classic-final:packages/protocol` mirrors no feature type, and Classic draws nothing of it.
+Only the native Bridge reads it; `classic-final:packages/protocol` mirrors no feature type, and the Electron Bridge draws nothing of it.
 
 | Where | Side | Carries |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Only the native Bridge reads it; `classic-final:packages/protocol` mirrors no fe
 Where none is left the press is a 409 `fleet.librarian_share_spent`, and Bridge shows Fleet's sentence in the Docs card's header line.
 Its other refusals are 404 `fleet.feature_unknown`, 422 `fleet.feature_project`, `fleet.feature_no_repository` and `fleet.no_doc_to_check`, and 500 `fleet.doc_check_failed`; Dismiss and Start a Job are a 409 `fleet.doc_not_flagged` where no disagreement stands.
 
-**All three are the person's**, as `answer_retire` is: the Operator through the door, Bridge on the port, and a 403 `api.the_persons_own` from inside a Job.
+**All three are the person's**, as `answer_retire` is: Bridge on the port, and a 403 `api.the_persons_own` from inside a Job.
 Start a Job's brief is Fleet's, written from what it kept, so Bridge sends only which doc.
 
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.

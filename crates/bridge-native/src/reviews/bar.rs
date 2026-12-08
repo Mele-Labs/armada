@@ -9,16 +9,17 @@ use super::inbox::verdict_hue;
 use super::model::{self, Page, PullState, Verdict};
 use super::panes::{grey, place_line};
 use super::{panel, ReviewsScreen};
-use crate::job_view::pulls::state_chip;
+use crate::job_parts::pulls::state_chip;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
 use crate::titlebar::parts::{icon_button, mono, tip, Btn, Weight};
 
-/// The head's state chip hue: the registry's open pull request, and grey once it is a draft or ended.
+/// The head's state chip hue: the registry's open and merged pull request, and grey once it is a draft, closed or gone.
 fn pull_hue(state: PullState) -> Token {
     match state {
         PullState::Open => token::STEP_RUNNING,
         PullState::Draft | PullState::Closed => token::STATUS_NOT_STARTED,
+        PullState::Merged => token::STEP_ADVANCED,
         PullState::Gone => token::FG_MUTED,
     }
 }
@@ -107,7 +108,7 @@ impl ReviewsScreen {
         let since = match (page.ended, page.kept) {
             (Some(ended), _) => {
                 let (icon, said) = ended.said();
-                Some(labelled(chip(state_chip(look, "mine-ended".into(), icon, said.into(), said, token::FG_MUTED)), Role::Status, said).into_any_element())
+                Some(labelled(chip(state_chip(look, "mine-ended".into(), icon, ended.tip(), said, token::FG_MUTED)), Role::Status, said).into_any_element())
             }
             (None, true) => Some(div().flex_none().w(look.length(token::SPACE_12) * 2.).child(grey("mine-since-wait", "Reading what came since", &[1.], token::BORDER_DEFAULT, look)).into_any_element()),
             (None, false) => mine.since().map(|since| {
@@ -225,12 +226,36 @@ impl ReviewsScreen {
                 Role::Button,
                 format!("Discard draft on {place}"),
             );
+            // A line in no hunk is one the forge will not take a comment on: he picks the file, or discards it.
+            let off_diff = draft.off_diff().then(|| {
+                let (on_file, id) = (draft.on_file, draft.id.clone());
+                let said = match on_file {
+                    true => format!("{place} is not in this pull request's diff. It will be posted on the file."),
+                    false => format!("{place} is not in this pull request's diff, so the forge will not take it on that line."),
+                };
+                let (label, flip) = if on_file { ("Back to the line", false) } else { ("Post on the file", true) };
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .child(labelled(
+                        div().id(SharedString::from(format!("draft-off-diff-{}", draft.id))).flex_1().min_w_0().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::RUN_FAILED)).child(SharedString::from(said.clone())),
+                        Role::Status,
+                        said,
+                    ))
+                    .child(labelled(
+                        Btn::new(SharedString::from(format!("draft-file-{}", draft.id)), label, Weight::Secondary).draw(look, cx).on_click(cx.listener(move |this, _, _, cx| this.post_draft_on_file(&id, flip, cx))),
+                        Role::Button,
+                        format!("{label} for the draft on {place}"),
+                    ))
+            });
             drafts = drafts.child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(look.length(token::SPACE_1))
                     .child(div().flex().items_center().child(div().flex_1().child(place_line(format!("draft-place-{}", draft.id), place.clone(), look))).child(discard))
+                    .children(off_diff)
                     .child(labelled(
                         div().id(SharedString::from(format!("draft-box-{}", draft.id))).key_context(crate::keymap::TEXT_BOX).w_full().text_size(look.length(token::TEXT_SM)).child(Textarea::new(&boxed.state)),
                         Role::TextInput,

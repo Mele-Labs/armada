@@ -38,7 +38,7 @@ ipc = { path = "../ipc" }
 # builds a `Router` or binds a listener.
 api = { path = "../api" }
 verification = { path = "../verification" }
-fleet = { path = "../fleet" }
+fleet = { path = "../fleet", features = ["test-support"] }
 # **The CI reader Reach's Scan is asserted through.** It reads held text and
 # opens nothing, and a workflow's directory is its to name — gate rule six.
 adapters = { path = "../adapters" }

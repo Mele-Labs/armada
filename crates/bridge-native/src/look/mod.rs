@@ -54,6 +54,8 @@ pub struct Look {
     id: String,
     tone: Tone,
     resolved: Resolved,
+    /// What was laid over the defaults, so a document's own keys can be laid over it again (`laid_over`).
+    layer: BTreeMap<String, String>,
 }
 
 impl Global for Look {}
@@ -126,7 +128,22 @@ impl Look {
         if !resolved.unresolved.is_empty() {
             resolved.fill_from(&Resolved::of(&base));
         }
-        Look { id: id.to_string(), tone, resolved }
+        Look { id: id.to_string(), tone, resolved, layer }
+    }
+
+    /// This theme with `keys` laid over it, each a token's name and its value, such as `--accent` and `#4A9EDB`: a
+    /// document's own keys over the theme it is read in.
+    pub fn laid_over(&self, keys: BTreeMap<String, String>) -> Look {
+        let mut layer = self.layer.clone();
+        layer.extend(keys);
+        Look::build(&self.id, self.tone, layer)
+    }
+
+    /// This look with every length `by` times its own: a miniature drawn in the same tokens.
+    pub fn scaled(&self, by: f32) -> Look {
+        let mut look = self.clone();
+        look.resolved.lengths.values_mut().for_each(|one| *one *= by);
+        look
     }
 
     /// `dark`, `light`, a catalogue id or a mod's name: what is drawn, which may not be what was chosen.
@@ -299,7 +316,7 @@ mod tests {
 
     #[test]
     fn every_catalogue_entry_is_a_theme_and_says_its_tone() {
-        assert_eq!(catalogue().len(), 39);
+        assert_eq!(catalogue().len(), 40);
         for entry in catalogue() {
             let look = Look::catalogue(&entry.id).unwrap_or_else(|| panic!("{} has no block", entry.id));
             assert_eq!(look.tone(), entry.tone, "{}", entry.id);

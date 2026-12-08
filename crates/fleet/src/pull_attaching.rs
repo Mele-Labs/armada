@@ -9,29 +9,20 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, FollowedPull, WorkProduct};
+use adapter_traits::FollowedPull;
 use store::{AttachmentState, Holder, HolderKind, KeptAttachment};
 
 use crate::daemon::Fleet;
 use crate::pull_requesting::PR;
 use crate::repositories::Served;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Attach each followed pull request no Session holds to the Session working its branch: the
     /// one the pool confirms, else the one that stood on the branch first, and **only a Session
     /// whose branch row still stands**, so a branch given back is nobody's. **Never a second
     /// Session, and never a pull request a Session already holds**, in any state: a merged one a
     /// Session took again is the pull reading's to settle, not this.
-    pub(crate) async fn pulls_attached(self: &Arc<Self>, served: &Served, followed: &[FollowedPull]) {
+    pub async fn pulls_attached(self: &Arc<Self>, served: &Served, followed: &[FollowedPull]) {
         let manifest = served.manifest().id().as_str().to_string();
         let now = self.now().as_str().to_string();
         let mut changed = Vec::new();
@@ -69,6 +60,7 @@ where
                         ("state".to_string(), "open".to_string()),
                         ("branch".to_string(), branch.to_string()),
                         ("address".to_string(), pull.url.as_written().to_string()),
+                        (crate::pull_requesting::CLAIMED.to_string(), "true".to_string()),
                     ]
                     .into(),
                     since: now.clone(),

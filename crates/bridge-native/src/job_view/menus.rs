@@ -1,5 +1,5 @@
 //! The menus a row opens: a right press on it, the ContextMenu key or Shift+F10 while it has focus.
-//! A Fleet notice offers Teach and the three mutes; a command, a check and a draft offer Teach.
+//! A Fleet notice offers Teach and the mutes; a command, a check and a draft offer Teach.
 //! The menu opens at the pointer for a press and under the row for a key, and focus returns to
 //! the row when it shuts.
 
@@ -11,6 +11,7 @@ use ipc::{Instant, Notice, NoticeScope, SetNoticeMute};
 use super::keys::Spot;
 use super::{JobView, Page};
 use crate::dropdown::{under, Entry};
+pub(super) use crate::job_parts::words::disable_label;
 
 /// What a menu runs when an entry is chosen.
 pub(super) type Pick = Rc<dyn Fn(&mut JobView, &'static str, &mut Window, &mut Context<JobView>)>;
@@ -32,65 +33,11 @@ fn opens_menu(event: &KeyDownEvent) -> bool {
     key == "menu" || (key == "f10" && event.keystroke.modifiers.shift)
 }
 
-/// The mute choices and the id each carries.
-const MUTES: [(&str, &str); 3] = [("job", "For job"), ("repo", "For repo"), ("hour", "For 1 hour")];
+/// The mute choices and the id each carries. For every job switches the notice off in Settings, where Hidden and off
+/// brings it back.
+const MUTES: [(&str, &str); 4] = [("job", "For job"), ("repo", "For repo"), ("hour", "For 1 hour"), ("every", "For every job")];
 
-/// What each notice is called in the menu's heading, which reads "Disable <name>" (`NOTICE_NAMES`).
-pub(super) fn disable_label(word: &str) -> Option<&'static str> {
-    Some(match word {
-        "behind_base" => "Disable slot behind notice",
-        "pr_checks_failed" => "Disable checks failed",
-        "pr_conflicts" => "Disable conflicts",
-        "pr_dropped" => "Disable left the queue",
-        "pr_unmergeable" => "Disable unmergeable",
-        "pr_merged" => "Disable merged",
-        "pr_auto_merge" => "Disable auto-merge on",
-        "pr_ready_to_merge" => "Disable ready to merge",
-        "pr_queued" => "Disable in the queue",
-        "pr_handed" => "Disable pull request handed over",
-        "pr_comments" => "Disable review comments",
-        "slot_free" => "Disable slot free",
-        "slot_kept" => "Disable slot kept",
-        "build_moved" => "Disable build moved",
-        "write_clash" => "Disable write clash",
-        "slot_stranded" => "Disable slot stranded",
-        "main_red" => "Disable main red",
-        "rail_nudge" => "Disable rail nudge",
-        "rail_step" => "Disable step instructions",
-        "stop_nudge" => "Disable stop nudge",
-        "usage_trip" => "Disable usage notice",
-        "limit_wake" => "Disable limit wake",
-        "sign_in_wake" => "Disable sign-in wake",
-        "plan_approved" => "Disable plan approved",
-        "auto_land_refused" => "Disable auto land refused",
-        "retro_note" => "Disable retro note",
-        "reply_claim" => "Disable reply claim",
-        "context_handoff" => "Disable context handoff",
-        "walk_failed" => "Disable walk failed",
-        "workflow_changed" => "Disable workflow changed",
-        "delivery_asked" => "Disable delivery question",
-        "delivery_chosen" => "Disable delivery chosen",
-        "watch_saw" => "Disable watch",
-        "taught" => "Disable taught",
-        "issue_lost" => "Disable issue lost",
-        "document_sketch" => "Disable document sketch",
-        "task_marked" => "Disable task mark",
-        "lifecycle_rule" => "Disable rule",
-        "lifecycles_clear" => "Disable nothing holds it open",
-        "operator" => "Disable operator",
-        "started_job_ended" => "Disable ended by its starter",
-        "gate_closed" => "Disable a gate closed",
-        "gate_hold" => "Disable a gate holds",
-        "claims" => "Disable claims",
-        "wire_changed" => "Disable wire change",
-        "red_streak" => "Disable red streak",
-        "review_checks" => "Disable review tool findings",
-        "secret_commands" => "Disable secret commands",
-        _ => return None,
-    })
-}
-
-/// The entries a Fleet notice's menu holds: Teach first, then a heading and the three mutes when
+/// The entries a Fleet notice's menu holds: Teach first, then a heading and the mutes when
 /// the notice names a kind that can be turned off.
 pub(super) fn notice_entries(word: Option<&str>) -> Vec<Entry> {
     let mut entries = vec![Entry::Act { id: "teach", label: "Teach".into(), icon: Some("graduation-cap"), danger: false }];
@@ -150,6 +97,12 @@ impl JobView {
         Rc::new(move |this, id, window, cx| {
             if id == "teach" {
                 this.teach_open(Teach { kind: "notice", text: text.clone(), at: at.clone(), ids: word.iter().cloned().collect() }, window, cx);
+                return;
+            }
+            if id == "every" {
+                if let Some(word) = word.as_deref().filter(|word| notice_of(word).is_some()) {
+                    crate::hiding::set_notice(word, false, cx);
+                }
                 return;
             }
             let Some(job) = this.shown.clone() else { return };
@@ -218,10 +171,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_notice_that_names_a_kind_offers_teach_then_the_three_mutes() {
+    fn a_notice_that_names_a_kind_offers_teach_then_the_mutes() {
         let entries = notice_entries(Some("pr_checks_failed"));
         let ids: Vec<_> = entries.iter().filter_map(|entry| match entry { Entry::Act { id, .. } => Some(*id), _ => None }).collect();
-        assert_eq!(ids, ["teach", "job", "repo", "hour"]);
+        assert_eq!(ids, ["teach", "job", "repo", "hour", "every"]);
         assert!(matches!(entries[2], Entry::Label("Disable checks failed")));
     }
 
@@ -233,7 +186,7 @@ mod tests {
 
     #[test]
     fn every_notice_word_is_read_and_has_a_name() {
-        for word in ["behind_base", "gate_hold", "pr_merged", "operator", "claims", "wire_changed", "red_streak", "review_checks", "secret_commands"] {
+        for word in ["behind_base", "gate_hold", "pr_merged", "operator", "claims", "wire_changed", "red_streak", "review_checks", "secret_commands", "account_sign_in", "uat_asks", "check_bay", "standing_rule"] {
             assert!(notice_of(word).is_some(), "{word}");
             assert!(disable_label(word).is_some(), "{word}");
         }

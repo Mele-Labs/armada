@@ -17,10 +17,11 @@ use std::rc::Rc;
 use gpui::{canvas, point, Anchor, AnimationExt as _, Focusable, Bounds, DismissEvent, Pixels};
 
 use super::bar::{chord, icon_button, Weight};
-use crate::capture::{self, ringed, Capture, CaptureEvent, Held, Words};
+use crate::capture::{self, Capture, CaptureEvent, Held, Words};
+use crate::shared_picture::{self, Spot};
 use crate::dropdown::{Dropdown, Entry, Picked};
 use super::fleet::WalkFleet;
-use super::stage::{find, gone, perform, Stage};
+use super::stage::{caret_in, find, gone, perform, Stage};
 use super::{Verb, Walk};
 use crate::labels::{label_root, labelled};
 use crate::look::{token, ActiveLook};
@@ -121,6 +122,8 @@ pub struct WalkWindow {
     held: Vec<HeldNote>,
     /// Notes on their way to Fleet: they left the bar the moment Send notes was pressed.
     sending: bool,
+    /// Fleet took his notes: the banner under the bar says so, with End walk, until he holds another note.
+    notes_sent: bool,
     /// The menu beside Send notes, while it is open.
     menu: Option<(Entity<Dropdown>, Subscription, Subscription)>,
     caret_at: Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -149,6 +152,7 @@ impl WalkWindow {
             capture: None,
             held: Vec::new(),
             sending: false,
+            notes_sent: false,
             menu: None,
             caret_at: Rc::default(),
             stage_at: Rc::default(),
@@ -194,7 +198,7 @@ impl WalkWindow {
                     let rebuilt = this.update_in(cx, |this, window, cx| match {
                         crate::toasts::at_rest(cx);
                         if step.verb == Verb::Reopen {
-                            crate::job_view::hand_over_place(cx);
+                            crate::screens::hand_over_place(cx);
                         }
                         Stage::new(&part, window, cx)
                     } {
@@ -220,13 +224,13 @@ impl WalkWindow {
                 }
                 if let Verb::InPage(aim) | Verb::InPageSelect(aim) = step.verb {
                     // The page answers on its own time, so the step waits here for the element to be found and pressed.
-                    let asked = cx.update(|_, cx| crate::job_view::page_in_front(cx).map(|page| page.update(cx, |page, cx| page.aim(aim.target(), aim.press, cx))));
+                    let asked = cx.update(|_, cx| crate::screens::aim_page(aim.target(), aim.press, cx));
                     let mut found = match asked {
                         Ok(Some(answer)) => answer.recv().await.unwrap_or(false),
                         _ => false,
                     };
                     if found && matches!(step.verb, Verb::InPageSelect(_)) {
-                        let selecting = cx.update(|_, cx| crate::job_view::page_in_front(cx).map(|page| page.update(cx, |page, cx| page.select(cx))));
+                        let selecting = cx.update(|_, cx| crate::screens::select_page(cx));
                         found = match selecting {
                             Ok(Some(answer)) => answer.recv().await.unwrap_or(false),
                             _ => false,
@@ -351,17 +355,35 @@ impl WalkWindow {
         cx.notify();
         let done = if and_approve { "Notes sent and approved" } else { "Notes sent" };
         let take = self.taken();
-        let sent = |this: &mut Self| this.sending = false;
+        // He stays in the walk: the banner says the Job has the notes, in place of a word in the bar.
+        let sent = |this: &mut Self| {
+            this.sending = false;
+            this.notes_sent = true;
+            this.said = None;
+        };
         let refused = move |this: &mut Self| {
             this.sending = false;
             this.held.splice(0..0, back);
         };
         self.send(cx, done, sent, refused, move || {
+            // The notes of one step of one take were held over one window: it goes once, every ring on it.
+            let (mut placed, mut spots, mut steps) = (Vec::new(), Vec::new(), Vec::new());
+            for (at, note) in held.iter().enumerate() {
+                if let Some((picture, scale)) = note.picture.clone() {
+                    placed.push(at);
+                    spots.push(Spot { picture, scale, ring: note.ring, number: at + 1 });
+                    steps.push((note.take.as_ref().map(|take| take.0.clone()), note.step));
+                }
+            }
+            let mut pictures: Vec<Option<String>> = vec![None; held.len()];
+            for (at, picture) in placed.into_iter().zip(shared_picture::together(&spots, |a, b| steps[a] == steps[b], ink, on_ink)) {
+                pictures[at] = picture;
+            }
             let notes = held
                 .into_iter()
-                .enumerate()
-                .map(|(at, note)| super::fleet::NoteOn {
-                    picture: note.picture.and_then(|(picture, scale)| ringed(&picture, note.ring, scale, at + 1, ink, on_ink)),
+                .zip(pictures)
+                .map(|(note, picture)| super::fleet::NoteOn {
+                    picture,
                     said: note.said,
                     take: note.take,
                     walk: note.walk,
@@ -586,6 +608,7 @@ impl WalkWindow {
             picture: noted.picture.clone(),
         });
         self.said = Some(Said { text: format!("Note {} held", self.held.len()).into(), fault: false });
+        self.notes_sent = false;
         cx.notify();
     }
 
@@ -602,16 +625,16 @@ impl WalkWindow {
         cx.spawn(async move |this, cx| {
             let answer = cx.background_executor().spawn(async move { call() }).await;
             let _ = this.update(cx, |this, cx| {
-                this.said = Some(match answer {
+                match answer {
                     Ok(()) => {
+                        this.said = Some(Said { text: done.into(), fault: false });
                         sent(this);
-                        Said { text: done.into(), fault: false }
                     }
                     Err(why) => {
+                        this.said = Some(Said { text: why.into(), fault: true });
                         refused(this);
-                        Said { text: why.into(), fault: true }
                     }
-                });
+                }
                 cx.notify();
             });
         })
@@ -751,7 +774,8 @@ impl WalkWindow {
                 // box; the window's root would take them otherwise, and the next step would type into nothing.
                 .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default())
                 .child(top)
-                .child(line),
+                .child(line)
+                .children(self.notes_sent.then(|| sent_banner(cx))),
             Role::Toolbar,
             format!("Walk {}", self.walk.title),
         )
@@ -810,6 +834,44 @@ impl WalkWindow {
                 "More ways to send",
             ))
     }
+}
+
+/// Under the bar once Fleet took his notes: they reached the Job, he may go on marking steps, and End walk closes the walk as
+/// closing its window does.
+fn sent_banner(cx: &mut Context<WalkWindow>) -> impl IntoElement {
+    let look = cx.look();
+    const SAID: &str = "Notes sent to the Job. Keep marking steps, or end the walk.";
+    let ink = look.color(token::STATUS_COMPLETED_SUCCESS);
+    let end = labelled(
+        crate::card::press::pressed(
+            crate::card::press::press("walk-end", "End walk".into(), None, None, crate::card::press::Weight::Plain, look)
+                .h(look.length(token::H_CONTROL_SM))
+                .focusable()
+                .tab_stop(true)
+                .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new("Closes the walk").build(window, cx)),
+            cx,
+            |_, window, _| window.remove_window(),
+        ),
+        Role::Button,
+        "End walk",
+    );
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(look.length(token::SPACE_2))
+        .h(look.length(token::SPACE_8) + look.length(token::SPACE_2) + look.length(token::SPACE_1))
+        .px(look.length(token::SPACE_3))
+        .bg(look.color(token::STATUS_COMPLETED_SUCCESS_BG))
+        .border_b(look.length(token::BORDER_WIDTH))
+        .border_color(look.color(token::BORDER_SUBTLE))
+        .child(labelled(
+            div().id("walk-sent-mark").flex_none().flex().tooltip(|window, cx| gpui_component::tooltip::Tooltip::new("Notes sent").build(window, cx)).child(gpui::svg().path(crate::assets::icon_path("circle-check")).size(look.length(token::SPACE_4)).text_color(ink)),
+            Role::Image,
+            "Notes sent",
+        ))
+        .child(labelled(div().id("walk-sent").flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_DEFAULT)).child(SAID), Role::Status, SAID))
+        .child(end)
 }
 
 /// Send notes while the notes are on their way: the same accent, a turning mark, and no press.
@@ -922,15 +984,16 @@ impl Render for WalkWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let bar = self.render_bar(cx);
         // The app draws below the bar: its sheets and dialogs start there, so the step stays readable.
-        // The bar is two rows, each as `render_bar`'s `row` sets it.
+        // The bar is two rows, each as `render_bar`'s `row` sets it, and three while the notes sent banner stands.
         let barred = {
             let look = cx.look();
-            (look.length(token::SPACE_8) + look.length(token::SPACE_2) + look.length(token::SPACE_1)) * 2.
+            (look.length(token::SPACE_8) + look.length(token::SPACE_2) + look.length(token::SPACE_1)) * if self.notes_sent { 3. } else { 2. }
         };
         let viewport = window.viewport_size();
         crate::room::set(window, Bounds::new(point(px(0.), barred), gpui::size(viewport.width, viewport.height - barred)), cx);
         let look = cx.look();
-        let ring = if self.playing || self.capture.is_some() { None } else { find(&self.walk.steps[self.at], window, cx).ok() };
+        // Where the caret or his selection stands in what the step aims at, it shows where he works: no ring is drawn round it.
+        let ring = if self.playing || self.capture.is_some() { None } else { find(&self.walk.steps[self.at], window, cx).ok().filter(|aimed| !caret_in(aimed, window, cx)) };
         let gap = look.length(token::FOCUS_RING_WIDTH) * 2.;
         let stage_at = Rc::clone(&self.stage_at);
         let chrome = |element: AnyElement| gpui::deferred(element).with_priority(crate::room::WALK_CHROME);
@@ -976,6 +1039,7 @@ impl Render for WalkWindow {
                 )
                 // An option's still opened large covers the app below the bar, whichever panel it was pressed in.
                 .children(crate::option_pictures::over(window, cx))
+                .children(crate::file_view::over(window, cx))
                 // A target its pane has scrolled out of sight shows nothing; its clipped bounds turn inside out and would draw as a stray line.
                 .children(ring.filter(|drawn| drawn.shown.size.width > px(0.) && drawn.shown.size.height > px(0.)).map(|drawn| {
                     let shown = drawn.shown;
@@ -994,5 +1058,191 @@ impl Render for WalkWindow {
                 .children(self.capture.as_ref().map(|(capture, _)| chrome(capture.clone().into_any_element())))
                 .children(self.menu.as_ref().map(|(menu, ..)| chrome(menu.clone().into_any_element()))),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{size, Modifiers, TestAppContext, VisualTestContext};
+
+    const SENT: &str = "Notes sent to the Job. Keep marking steps, or end the walk.";
+
+    fn drawn(cx: &mut VisualTestContext, role: Role, name: &str) -> Option<Bounds<Pixels>> {
+        cx.update(|window, cx| cx.try_global::<crate::labels::LabelBook>().and_then(|book| book.find(window.window_handle().window_id(), role, name)).map(|one| one.bounds))
+    }
+
+    fn settle(cx: &mut VisualTestContext) {
+        for _ in 0..3 {
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        }
+    }
+
+    #[gpui::test]
+    fn send_notes_keeps_him_in_the_walk_with_a_banner_and_end_walk_ends_it(cx: &mut TestAppContext) {
+        cx.update(crate::init_app);
+        let (port, asked) = crate::refusal::tests::refusing(200, "{}");
+        let walk = super::super::named("native-walk-builds").expect("the walk");
+        let fleet = WalkFleet { job: "tool-edit".into(), url: "armada://walk/stripMarks".into(), port };
+        let (walking, cx) = cx.add_window_view(|window, cx| WalkWindow::new(walk, Some(fleet), Vec::new(), window, cx));
+        cx.simulate_resize(size(px(1100.), px(820.)));
+        settle(cx);
+        walking.update(cx, |this, cx| {
+            this.held.push(HeldNote {
+                said: "The strip is too small".into(),
+                take: None,
+                walk: walk.name,
+                of: walk.steps.len() as u32,
+                step: 1,
+                role: "button".into(),
+                name: "Strip marks".into(),
+                ring: Bounds::default(),
+                picture: None,
+            });
+            cx.notify();
+        });
+        settle(cx);
+        let send = drawn(cx, Role::Button, "Send notes").expect("Send notes stands while a note is held");
+        cx.simulate_click(send.center(), Modifiers::none());
+        let mut banner = None;
+        for _ in 0..100 {
+            settle(cx);
+            banner = drawn(cx, Role::Status, SENT);
+            if banner.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(banner.is_some(), "the banner says the notes reached the Job");
+        assert_eq!(asked.try_recv().ok().as_deref(), Some("POST /sessions/notes"), "the notes went to Fleet");
+        assert!(walking.read_with(cx, |this, _| this.held.is_empty()), "and left the bar");
+        assert!(drawn(cx, Role::Image, "Notes sent").is_some(), "beside the circle-check");
+        assert!(drawn(cx, Role::Toolbar, &format!("Walk {}", walk.title)).is_some(), "he is still in the walk");
+        let end = drawn(cx, Role::Button, "End walk").expect("End walk stands on the banner");
+        cx.simulate_click(end.center(), Modifiers::none());
+        cx.run_until_parked();
+        assert!(cx.windows().is_empty(), "End walk closes the walk as closing its window does");
+    }
+
+    /// Play `name` step by step as `walk::check` does, in its window size, and say where it stops with what was drawn.
+    fn plays(cx: &mut TestAppContext, name: &str) {
+        plays_through(cx, name, usize::MAX);
+    }
+
+    /// Plays the walk's first `steps` steps, as Fleet's headless check plays them.
+    fn plays_through(cx: &mut TestAppContext, name: &str, steps: usize) {
+        cx.update(crate::init_app);
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let walk = super::super::named(name).expect("the walk");
+        let (walking, cx) = cx.add_window_view(|window, cx| WalkWindow::new(walk, None, Vec::new(), window, cx));
+        cx.simulate_resize(size(px(1100.), px(820.)));
+        for at in 0..walk.steps.len().min(steps) {
+            settle(cx);
+            for _ in 0..600 {
+                if !walking.read_with(cx, |walking, _| walking.playing()) {
+                    break;
+                }
+                cx.executor().advance_clock(std::time::Duration::from_millis(100));
+                settle(cx);
+            }
+            let read = cx.update(|window, cx| {
+                window.draw(cx).clear(cx);
+                walking.read(cx).reading(window, cx)
+            });
+            let why = if read.at != at { Some(format!("stopped at step {}: {:?}", read.at + 1, read.fault)) } else { read.fault.or(read.missing) };
+            if let Some(why) = why {
+                let seen: Vec<String> = cx.update(|window, cx| {
+                    cx.global::<crate::labels::LabelBook>()
+                        .drawn(window.window_handle().window_id())
+                        .iter()
+                        .filter(|one| matches!(one.role, Role::Group | Role::Tree | Role::TabList | Role::Region) || one.name.starts_with("Note for the job"))
+                        .map(|one| format!("{:?} {:?} at {:?} shown {:?}", one.role, one.name, one.bounds, one.shown))
+                        .collect()
+                });
+                panic!("{name} step {}: {why}\ndrawn:\n{}", at + 1, seen.join("\n"));
+            }
+            if at + 1 < walk.steps.len() {
+                cx.update(|window, cx| window.dispatch_action(Box::new(Next), cx));
+            }
+        }
+    }
+
+    #[gpui::test]
+    fn the_pull_request_tab_fixes_walk_plays_up_to_its_search(cx: &mut TestAppContext) {
+        // The test platform does not pass ⌘F on from a text box as the real one does, so the search
+        // steps, from the one that shows the file list's field, are played by Fleet's headless check alone.
+        plays_through(cx, "native-pr-tab-fixes", 39);
+    }
+
+    #[gpui::test]
+    fn the_calmer_reviewers_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-pr-reviewers-calm");
+    }
+
+    #[gpui::test]
+    fn the_review_tools_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-pr-review-tools");
+    }
+
+    #[gpui::test]
+    fn the_retro_failed_why_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "retro-failed-why");
+    }
+
+    #[gpui::test]
+    fn the_harness_picker_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "harness-picker");
+    }
+
+    #[gpui::test]
+    fn the_usage_pacing_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "usage-pacing");
+    }
+
+    #[gpui::test]
+    fn the_usage_pacing_curve_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "usage-pacing-curve");
+    }
+
+    #[gpui::test]
+    fn the_pull_request_panes_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-pr-panes");
+    }
+
+    #[gpui::test]
+    fn the_block_draft_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-blocks-draft");
+    }
+
+    #[gpui::test]
+    fn the_block_review_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-blocks-review");
+    }
+
+    #[gpui::test]
+    fn the_side_job_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-side-job");
+    }
+
+    #[gpui::test]
+    fn the_ready_to_try_work_repo_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-ready-to-try-work-repo");
+    }
+
+    #[gpui::test]
+    fn the_ways_look_walk_opens_its_job_with_a_question_asked_in_pictures(cx: &mut TestAppContext) {
+        // Look and choose is drawn in the waiting amber; a second hover on it panicked as the Job opened.
+        plays(cx, "native-ways-look");
+    }
+
+    #[gpui::test]
+    fn the_withdrawn_build_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "ready-to-try-withdrawn");
+    }
+
+    #[gpui::test]
+    fn the_cockpit_home_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "cockpit-home");
     }
 }

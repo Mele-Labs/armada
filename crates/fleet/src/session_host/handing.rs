@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotHeld, Vcs, WorkProduct};
+use adapter_traits::SlotHeld;
 use api::{HostedSessions, Refusal};
 use ipc::{
     ChangeSlotPool, ChosenHold, HoldKept, HoldMoved, ManifestId, ReleaseSessionHolds, SessionHoldsReleased,
@@ -16,7 +16,6 @@ use store::{AttachmentState, Holder, KeptAttachment, KeptSession, SessionState};
 
 use super::NO_SUCH_SESSION;
 use crate::daemon::Fleet;
-use crate::leasing::pool_of;
 
 /// The ledger kinds a release acts on. Artifacts and the links between Sessions stay.
 const HELD_KINDS: [&str; 3] = ["slot", "branch", "pr"];
@@ -36,21 +35,12 @@ struct Leased {
     branch: Option<String>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Give back or hand over the standing rows of [`HELD_KINDS`] the person chose, every one where he
     /// named none. **The target and the choice are checked before anything moves**, so a refusal
     /// changes nothing. A slot is moved before its rows, takes the `branch` row of what it has checked
     /// out with it, and where the pool would not move it keeps both.
-    pub(crate) async fn session_holds_released(
+    pub async fn session_holds_released(
         &self,
         asked: ReleaseSessionHolds,
     ) -> Result<SessionHoldsReleased, Refusal> {
@@ -251,7 +241,7 @@ where
         if slots.is_empty() {
             return Vec::new();
         }
-        let (vcs, pool) = (Arc::clone(self.vcs()), pool_of(served));
+        let (vcs, pool) = (Arc::clone(self.vcs()), self.slot_pool(served));
         let readings = tokio::task::spawn_blocking(move || vcs.slot_pool(&pool)).await.unwrap_or_default();
         readings
             .into_iter()
@@ -277,7 +267,7 @@ where
         let manifest = ManifestId::from(served.manifest().id());
         let holder = match &leased.holder {
             SlotHeld::Hosted(by) if by == id && !hosted => {
-                let (vcs, pool, slot, by) = (Arc::clone(self.vcs()), pool_of(served), leased.slot, by.clone());
+                let (vcs, pool, slot, by) = (Arc::clone(self.vcs()), self.slot_pool(served), leased.slot, by.clone());
                 let parked = tokio::task::spawn_blocking(move || vcs.park_hosted_slot(&pool, slot, &by))
                     .await
                     .map_err(|why| why.to_string())?
@@ -307,7 +297,7 @@ where
             SlotHeld::Session(said) => said.clone(),
             _ => return Err(String::from("No job holds it now.")),
         };
-        let (vcs, pool, slot, to) = (Arc::clone(self.vcs()), pool_of(served), leased.slot, to.to_string());
+        let (vcs, pool, slot, to) = (Arc::clone(self.vcs()), self.slot_pool(served), leased.slot, to.to_string());
         tokio::task::spawn_blocking(move || vcs.hand_session_slot(&pool, slot, &from, &to))
             .await
             .map_err(|why| why.to_string())?

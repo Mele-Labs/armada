@@ -8,7 +8,7 @@
 use std::future::Future;
 
 use ipc::{
-    ForgetReviewSearch, ManifestId, OpenReviewWalk, PullRequestFilePatch, PullRequestFilePatches, PullRequestPage, PullReviewLists,
+    ForgetReviewSearch, ManifestId, OpenReviewWalk, PullRequestFilePatch, PullRequestFilePatches, PullRequestPage, PullRequestSide, PullReviewLists, RepositoryFile,
     PullThreadResolved, RememberedPlace, RememberedPlaces, ResolvePullThread, ReviewRun, ReviewRuns, ReviewTools,
     ReviewWalk, SaveReviewTool, SaveWalkPlace, StartReviewRun, StartReviewSearch, WalkPlaceFound, WritePullRequest,
     PullRequestNote, PullRequestNotes, SavePullRequestNote, SendPullRequestNotes,
@@ -16,6 +16,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait PullRequestPanel: Send + Sync + 'static {
     /// `get_pull_request_detail` — the conversation, checks, files and commits
     /// as the forge shows them. [`Refusal::Fault`] where it would not answer.
@@ -38,6 +39,17 @@ pub trait PullRequestPanel: Send + Sync + 'static {
         number: u64,
         path: String,
     ) -> impl Future<Output = Result<PullRequestFilePatch, Refusal>> + Send;
+
+    /// `get_pull_request_file_content` — one file whole at the pull request's head or its base, as
+    /// text or as a picture. [`Refusal::Unacceptable`] for a file not at that side, over 8 MiB, or
+    /// neither text nor a picture; [`Refusal::Fault`] where the forge would not answer.
+    fn get_pull_request_file_content(
+        &self,
+        manifest_id: ManifestId,
+        number: u64,
+        path: String,
+        side: PullRequestSide,
+    ) -> impl Future<Output = Result<RepositoryFile, Refusal>> + Send;
 
     /// `get_pull_request_patches` — every file's patch, in the forge's order.
     /// [`Refusal::Fault`] where the forge would not answer.
@@ -113,6 +125,58 @@ pub trait PullRequestPanel: Send + Sync + 'static {
         manifest_id: ManifestId,
         start: StartReviewRun,
     ) -> impl Future<Output = Result<ReviewRun, Refusal>> + Send;
+
+    /// `stop_review_run` — end a queued or running run of a pull request, give its bay back and
+    /// keep it stopped. Answers the run as it ended, or as it stands where it had already ended.
+    /// [`Refusal::Unacceptable`] where no run of that kind and name was ever kept.
+    fn stop_review_run(
+        &self,
+        manifest_id: ManifestId,
+        stop: ipc::StopReviewRun,
+    ) -> impl Future<Output = Result<ReviewRun, Refusal>> + Send;
+
+    /// `waive_check_finding` — the owner clears one finding a Job's review tools left, with a line of
+    /// reason. [`Refusal::Unacceptable`] for a repository, pull request or finding that is not so, a
+    /// tool still going, or a blank or over-long reason.
+    fn waive_check_finding(
+        &self,
+        waive: ipc::WaiveCheckFinding,
+    ) -> impl Future<Output = Result<ipc::CheckFindingMarked, Refusal>> + Send;
+
+    /// `send_back_check_finding` — the owner gives the Job one more round for one finding, and the
+    /// Job is told. Refused as `waive_check_finding` is.
+    fn send_back_check_finding(
+        self: std::sync::Arc<Self>,
+        back: ipc::SendBackCheckFinding,
+    ) -> impl Future<Output = Result<ipc::CheckFindingMarked, Refusal>> + Send;
+
+    /// `rule_on_dispute` — agreeing waives the finding with the Job's reason, not agreeing sends it
+    /// back. Refused as `waive_check_finding` is, and for a finding the Job did not dispute.
+    fn rule_on_dispute(
+        self: std::sync::Arc<Self>,
+        ruling: ipc::RuleOnDispute,
+    ) -> impl Future<Output = Result<ipc::CheckFindingMarked, Refusal>> + Send;
+
+    /// `release_check_cap` — the review runs held past a pull request's cap go on, until its next
+    /// push. [`Refusal::Unacceptable`] for a repository that is not served or a head the forge will not say.
+    fn release_check_cap(
+        self: std::sync::Arc<Self>,
+        release: ipc::ReleaseCheckCap,
+    ) -> impl Future<Output = Result<ipc::ChecksStarted, Refusal>> + Send;
+
+    /// `run_asked_checks` — the ticked Ask me checks of a pull request's ask start now, and every other check of the
+    /// ask is skipped. [`Refusal::Unacceptable`] for a repository that is not served or a pull request with no ask open.
+    fn run_asked_checks(
+        self: std::sync::Arc<Self>,
+        run: ipc::RunAskedChecks,
+    ) -> impl Future<Output = Result<ipc::CheckAskAnswered, Refusal>> + Send;
+
+    /// `skip_asked_checks` — the Ask me checks named, or every one, are skipped, and the ask shrinks or goes.
+    /// [`Refusal::Unacceptable`] for a repository that is not served or a pull request with no ask open.
+    fn skip_asked_checks(
+        self: std::sync::Arc<Self>,
+        skip: ipc::SkipAskedChecks,
+    ) -> impl Future<Output = Result<ipc::CheckAskAnswered, Refusal>> + Send;
 
     /// `get_review_runs` — every run kept or going for a pull request, newest first.
     fn get_review_runs(

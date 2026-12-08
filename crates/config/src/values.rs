@@ -13,18 +13,19 @@
 use std::path::Path;
 
 use core_model::rule::{ActKind, Autonomy, AutonomyDefaults};
-use core_model::{AgentStarts, AutoMerge, Board, BoardBlock, Layer, Look, PrMode, ReviewMode, Reviews, ReviewsNamed, TrackerNamed, Values, WalkReview, DeliverySetting};
+use core_model::{AgentStarts, AutoMerge, FEWEST_JOBS_AT_ONCE, FEWEST_VERSIONS, MOST_JOBS_AT_ONCE, MOST_VERSIONS, SHIPPED_JOBS_AT_ONCE, SHIPPED_VERSIONS, Board, BoardBlock, Layer, Look, Places, PrMode, ReviewMode, Reviews, ReviewsNamed, TrackerNamed, Values, WalkReview, DeliverySetting};
 use serde_yaml_ng::{Mapping, Value};
 
 use crate::error::{Fault, LoadError, Refusal};
 use crate::settings::{SHIPPED_THEME, SPACINGS};
 use crate::yaml::{self, Table};
 
-const KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "tracker", "reviews", "agent_starts", "delivery", "workflows_off", "review_on_new_pr"];
+const KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "tracker", "reviews", "agent_starts", "jobs_at_once", "preview", "versions", "delivery", "workflows_off", "review_on_new_pr", "review_harness"];
 /// Kit's keys: a tracker and the workflows switched off are a Project's, so Kit's block refuses it as it does any key it has no word for.
-const KIT_KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "reviews", "agent_starts", "delivery"];
-const LOOK: &[&str] = &["layout", "theme", "density", "board", "metrics"];
+const KIT_KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "reviews", "agent_starts", "jobs_at_once", "preview", "versions", "delivery"];
+const LOOK: &[&str] = &["layout", "theme", "density", "board", "places", "metrics"];
 const BOARD: &[&str] = &["blocks"];
+const PLACES: &[&str] = &["order", "first"];
 const BLOCK: &[&str] = &["kind", "x", "y", "w", "h", "view"];
 const REVIEWS: &[&str] = &["plans", "pull_requests", "walks"];
 const REVIEW_MODES: &[(&str, ReviewMode)] =
@@ -51,7 +52,7 @@ const AUTO_MERGES_LEGAL: &[&str] = &["never", "checks-pass", "always"];
 
 /// The `values:` block at `key`, refusing every fault with its key. **A key not set is not held**,
 /// and a refused one reads as not set, since a file with any refusal does not load. **`tracker` is read
-/// only where `with_tracker`**, which is a Project's file and not Kit's, and so are `workflows_off` and `review_on_new_pr`.
+/// only where `with_tracker`**, which is a Project's file and not Kit's, and so are `workflows_off`, `review_on_new_pr` and `review_harness`.
 pub(crate) fn read_block(key: &str, root: &Value, with_tracker: bool, out: &mut Vec<Refusal>) -> Values {
     let Some(mut table) = Table::open(key, root, out) else { return Values::default() };
     let pr_mode = table
@@ -76,6 +77,29 @@ pub(crate) fn read_block(key: &str, root: &Value, with_tracker: bool, out: &mut 
     let agent_starts = table
         .optional("agent_starts")
         .and_then(|value| yaml::word(&table.at("agent_starts"), value, AGENT_STARTS, AGENT_STARTS_LEGAL, AGENT_STARTS_LEGAL, out));
+    let jobs_at_once = table.optional("jobs_at_once").and_then(|value| {
+        let at = table.at("jobs_at_once");
+        let held = yaml::positive(&at, value, out)?;
+        match u8::try_from(held).ok().filter(|held| (FEWEST_JOBS_AT_ONCE..=MOST_JOBS_AT_ONCE).contains(held)) {
+            Some(held) => Some(held),
+            None => {
+                out.push(Refusal::new(&at, Fault::WrongType { wanted: "a number of Jobs from 1 to 8", found: "a number outside that range" }));
+                None
+            }
+        }
+    });
+    let preview = table.optional("preview").and_then(|value| yaml::flag(&table.at("preview"), value, out));
+    let versions = table.optional("versions").and_then(|value| {
+        let at = table.at("versions");
+        let held = yaml::positive(&at, value, out)?;
+        match u8::try_from(held).ok().filter(|held| (FEWEST_VERSIONS..=MOST_VERSIONS).contains(held)) {
+            Some(held) => Some(held),
+            None => {
+                out.push(Refusal::new(&at, Fault::WrongType { wanted: "a number of versions from 1 to 6", found: "a number outside that range" }));
+                None
+            }
+        }
+    });
     let delivery = table
         .optional("delivery")
         .and_then(|value| yaml::word(&table.at("delivery"), value, DELIVERIES, DELIVERIES_LEGAL, DELIVERIES_LEGAL, out));
@@ -94,6 +118,12 @@ pub(crate) fn read_block(key: &str, root: &Value, with_tracker: bool, out: &mut 
             .unwrap_or_default(),
         None => Vec::new(),
     };
+    let review_harness = with_tracker
+        .then(|| table.optional("review_harness"))
+        .flatten()
+        .and_then(|value| yaml::text(&table.at("review_harness"), value, out))
+        .map(|harness| harness.trim().to_string())
+        .filter(|harness| !harness.is_empty());
     table.close(if with_tracker { KEYS } else { KIT_KEYS }, out);
     Values {
         pr_mode,
@@ -103,9 +133,13 @@ pub(crate) fn read_block(key: &str, root: &Value, with_tracker: bool, out: &mut 
         tracker,
         reviews,
         agent_starts,
+        jobs_at_once,
+        preview,
+        versions,
         delivery,
         workflows_off,
         review_on_new_pr,
+        review_harness,
     }
 }
 
@@ -138,10 +172,12 @@ fn read_look(key: &str, root: &Value, out: &mut Vec<Refusal>) -> Look {
     });
     let board_at = table.at("board");
     let board = table.optional("board").map(|value| read_board(&board_at, value, out));
+    let places_at = table.at("places");
+    let places = table.optional("places").map(|value| read_places(&places_at, value, out));
     let metrics_at = table.at("metrics");
     let metrics = table.optional("metrics").map(|value| crate::metrics::read_metrics(&metrics_at, value, out)).unwrap_or_default();
     table.close(LOOK, out);
-    Look { layout, theme, density, board, metrics }
+    Look { layout, theme, density, board, places, metrics }
 }
 
 /// The `look.board:` block, `blocks:` a list. **An empty list is a board with no block drawn**, not a refusal, and is
@@ -158,6 +194,24 @@ fn read_board(key: &str, root: &Value, out: &mut Vec<Refusal>) -> Board {
     };
     table.close(BOARD, out);
     Board { blocks }
+}
+
+/// The `look.places:` block: `order:` a list of place ids and `first:` the one the window opens on. **An empty `order`
+/// is a window with no place**, not a refusal, and is kept as one: only a project that wrote no `places:` has none.
+/// Ids are Bridge's words, kept as written, so one this build does not know survives; an empty one is refused.
+fn read_places(key: &str, root: &Value, out: &mut Vec<Refusal>) -> Places {
+    let Some(mut table) = Table::open(key, root, out) else { return Places::default() };
+    let order_at = table.at("order");
+    let order = match table.optional("order") {
+        Some(Value::Sequence(items)) if items.is_empty() => Vec::new(),
+        Some(value) => yaml::list(&order_at, value, out)
+            .map(|items| items.into_iter().filter_map(|(at, item)| yaml::text(&at, item, out)).collect())
+            .unwrap_or_default(),
+        None => Vec::new(),
+    };
+    let first = table.optional("first").and_then(|value| yaml::text(&table.at("first"), value, out));
+    table.close(PLACES, out);
+    Places { order, first }
 }
 
 fn read_block_of_board(key: &str, root: &Value, out: &mut Vec<Refusal>) -> Option<BoardBlock> {
@@ -210,6 +264,14 @@ pub(crate) fn block_value(values: &Values) -> Option<Value> {
         kept.insert(text("blocks"), Value::Sequence(blocks));
         look.insert(text("board"), Value::Mapping(kept));
     }
+    if let Some(places) = &values.look.places {
+        let mut kept = Mapping::new();
+        kept.insert(text("order"), Value::Sequence(places.order.iter().map(|id| text(id)).collect()));
+        if let Some(first) = &places.first {
+            kept.insert(text("first"), text(first));
+        }
+        look.insert(text("places"), Value::Mapping(kept));
+    }
     if !values.look.metrics.is_empty() {
         look.insert(text("metrics"), crate::metrics::metrics_value(&values.look.metrics));
     }
@@ -243,6 +305,15 @@ pub(crate) fn block_value(values: &Values) -> Option<Value> {
     if let Some(starts) = values.agent_starts {
         block.insert(text("agent_starts"), text(starts.as_wire()));
     }
+    if let Some(places) = values.jobs_at_once {
+        block.insert(text("jobs_at_once"), Value::Number(places.into()));
+    }
+    if let Some(preview) = values.preview {
+        block.insert(text("preview"), Value::Bool(preview));
+    }
+    if let Some(versions) = values.versions {
+        block.insert(text("versions"), Value::Number(versions.into()));
+    }
     if let Some(delivery) = values.delivery {
         block.insert(text("delivery"), text(delivery.as_wire()));
     }
@@ -251,6 +322,9 @@ pub(crate) fn block_value(values: &Values) -> Option<Value> {
     }
     if !values.review_on_new_pr.is_empty() {
         block.insert(text("review_on_new_pr"), Value::Sequence(values.review_on_new_pr.iter().map(|id| text(id)).collect()));
+    }
+    if let Some(harness) = &values.review_harness {
+        block.insert(text("review_harness"), text(harness));
     }
     (!block.is_empty()).then_some(Value::Mapping(block))
 }
@@ -294,13 +368,17 @@ pub fn shipped_values() -> Values {
         pr_mode: Some(PrMode::Ready),
         auto_merge: Some(AutoMerge::Never),
         review_model: None,
-        look: Look { layout: None, theme: Some(SHIPPED_THEME.to_string()), density: Some("default".to_string()), board: None, metrics: Vec::new() },
+        look: Look { layout: None, theme: Some(SHIPPED_THEME.to_string()), density: Some("default".to_string()), board: None, places: None, metrics: Vec::new() },
         tracker: None,
         reviews: ReviewsNamed::default(),
         agent_starts: Some(AgentStarts::AtOnce),
+        jobs_at_once: Some(SHIPPED_JOBS_AT_ONCE),
+        preview: Some(false),
+        versions: Some(SHIPPED_VERSIONS),
         delivery: None,
         workflows_off: Vec::new(),
         review_on_new_pr: Vec::new(),
+        review_harness: None,
     }
 }
 
@@ -360,6 +438,12 @@ pub struct ResolvedValues {
     pub reviews: ResolvedReviews,
     /// Whether a Job an agent or the Operator starts begins at once. **The shipped word is `AtOnce`.**
     pub agent_starts: ResolvedValue<AgentStarts>,
+    /// How many Jobs a Job runs at once below it. **The shipped number is 2.**
+    pub jobs_at_once: ResolvedValue<u8>,
+    /// Whether a Job offers its branch for the person to try before it lands. **The shipped word is false.**
+    pub preview: ResolvedValue<bool>,
+    /// How many versions of one change a Job makes side by side. **The shipped number is 1.**
+    pub versions: ResolvedValue<u8>,
     /// How a Job lands its work. **`None` is the question**: no layer sets it and the default has no word for it.
     pub delivery: ResolvedValue<DeliverySetting>,
     /// One for each kind of act, in the order of the kinds.
@@ -432,6 +516,9 @@ pub fn resolve(layers: &Layers) -> ResolvedValues {
             walks: nearest(layers, |values| values.reviews.walks),
         },
         agent_starts: nearest(layers, |values| values.agent_starts),
+        jobs_at_once: nearest(layers, |values| values.jobs_at_once),
+        preview: nearest(layers, |values| values.preview),
+        versions: nearest(layers, |values| values.versions),
         delivery: nearest(layers, |values| values.delivery),
         autonomy: ActKind::ALL
             .iter()

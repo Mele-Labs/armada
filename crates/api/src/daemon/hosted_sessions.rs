@@ -34,6 +34,7 @@ pub struct SealedPage {
     pub policy: String,
 }
 
+#[api_twin::twin]
 pub trait HostedSessions: Send + Sync + 'static {
     /// `start_session`. The row exists and holds no slot and no branch; no
     /// process starts until the first message.
@@ -52,8 +53,7 @@ pub trait HostedSessions: Send + Sync + 'static {
         async move { self.start_session(start).await }
     }
 
-    /// `dispatch_job`: the person's work, started as a Job or held by the Operator, and what Bridge sends into the
-    /// Job sent after it.
+    /// `dispatch_job`: the person's work, started as a Job, and what Bridge sends into the Job sent after it.
     fn dispatch_job(
         self: Arc<Self>,
         dispatch: ipc::DispatchJob,
@@ -121,6 +121,17 @@ pub trait HostedSessions: Send + Sync + 'static {
         self.send_session_message(sent)
     }
 
+    /// [`Self::send_session_message_aiming`] with the item of the Job's waiting list on his screen as he sent
+    /// (`SendSessionMessageBody::on_screen`). A host that reads no screen takes the message and leaves it.
+    fn send_session_message_on_screen(
+        self: Arc<Self>,
+        sent: SendSessionMessage,
+        aim: Option<ipc::ModAim>,
+        _on_screen: Option<String>,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send {
+        self.send_session_message_aiming(sent, aim)
+    }
+
     /// `edit_session_message`: new words for a message the person sent. A turn still held changes in
     /// place; one already written is corrected, the row marked and the agent told. **Answers at once**,
     /// the reply the thread's.
@@ -181,73 +192,12 @@ pub trait HostedSessions: Send + Sync + 'static {
         free: ipc::FreeSlot,
     ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
 
-    /// `move_in_line`: the person moves a Job waiting to start, over the Operator's order.
-    /// [`Refusal::Unacceptable`] while the Operator is off, where the Job is not waiting, or where
-    /// the place names a Job not waiting in its line.
+    /// `move_in_line`: the person moves a Job waiting to start. [`Refusal::Unacceptable`] while the line is first come,
+    /// first served, which it always is since the Operator was deleted.
     fn move_in_line(
         self: Arc<Self>,
         moved: ipc::MoveInLine,
     ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
-
-    /// `talk_to_operator`: one message in the box. [`Refusal::Unacceptable`] while the Operator is
-    /// off, at the day's ceiling, or where the call came back with nothing.
-    fn talk_to_operator(
-        self: Arc<Self>,
-        talk: ipc::operator_talk::TalkToOperator,
-    ) -> impl Future<Output = Result<ipc::operator_talk::OperatorSaid, Refusal>> + Send;
-
-    /// `operator_talk`: the conversation so far.
-    fn operator_talk(self: Arc<Self>) -> impl Future<Output = Result<ipc::operator_talk::OperatorTalk, Refusal>> + Send;
-
-    /// `operator_in_front`: Bridge's window came to the front. Answers at once; coming back after time
-    /// away sets when he last looked and rewrites the page's top line.
-    fn operator_in_front(self: Arc<Self>) -> impl Future<Output = Result<ipc::operator_page::OperatorInFront, Refusal>> + Send;
-
-    /// `operator_page`: Your turn and the digest beside it.
-    fn operator_page(self: Arc<Self>) -> impl Future<Output = Result<ipc::operator_page::OperatorPage, Refusal>> + Send;
-
-    /// `operator_answer`: one press on an item of Your turn. [`Refusal::NotFound`] where no open item has
-    /// the id, [`Refusal::Unacceptable`] where the answer is not offered on it or the Operator is off.
-    fn operator_answer(
-        self: Arc<Self>,
-        press: ipc::operator_page::OperatorAnswerPress,
-    ) -> impl Future<Output = Result<ipc::operator_page::OperatorAnswered, Refusal>> + Send;
-
-    /// `operator_turn_order`: Your turn as he dragged it.
-    fn operator_turn_order(
-        self: Arc<Self>,
-        order: ipc::operator_page::OperatorTurnOrder,
-    ) -> impl Future<Output = Result<ipc::operator_page::OperatorPage, Refusal>> + Send;
-
-    /// `operator_later`: one item goes last for the rest of the local day. [`Refusal::NotFound`] where no
-    /// open item has the id.
-    fn operator_later(
-        self: Arc<Self>,
-        later: ipc::operator_page::OperatorLater,
-    ) -> impl Future<Output = Result<ipc::operator_page::OperatorPage, Refusal>> + Send;
-
-    /// `report_bridge_error`: an error Bridge showed the person, handed to the Operator. Never refused for
-    /// the Operator being off: it is let go and `repeated` is `false`.
-    fn report_bridge_error(
-        self: Arc<Self>,
-        error: ipc::operator_errors::ReportBridgeError,
-    ) -> impl Future<Output = Result<ipc::operator_errors::BridgeErrorTaken, Refusal>> + Send;
-
-    /// `confirm_operator_order`: the person presses to have an order stand. [`Refusal::Unacceptable`]
-    /// while the Operator is off, or where the form names what Fleet does not know.
-    fn confirm_operator_order(
-        self: Arc<Self>,
-        confirm: ipc::operator_talk::ConfirmOperatorOrder,
-    ) -> impl Future<Output = Result<ipc::operator_talk::OperatorOrders, Refusal>> + Send;
-
-    /// `operator_orders`: the standing orders in force now.
-    fn operator_orders(self: Arc<Self>) -> impl Future<Output = Result<ipc::operator_talk::OperatorOrders, Refusal>> + Send;
-
-    /// `remove_operator_order`: one press. [`Refusal::Unacceptable`] where it is not standing.
-    fn remove_operator_order(
-        self: Arc<Self>,
-        remove: ipc::operator_talk::RemoveOperatorOrder,
-    ) -> impl Future<Output = Result<ipc::operator_talk::OperatorOrders, Refusal>> + Send;
 
     /// `dismiss_waiting`: the person drops one item for good. [`Refusal::IllegalMove`] where
     /// nothing holds the item.
@@ -279,6 +229,29 @@ pub trait HostedSessions: Send + Sync + 'static {
         self: Arc<Self>,
         convert: ipc::ConvertDraftToDocument,
     ) -> impl Future<Output = Result<ipc::DraftDocument, Refusal>> + Send;
+
+    /// `quiz`: the Job sends one round of a quiz and ends its turn. `caller` places a hosted session as `add_part`'s does.
+    /// [`Refusal::Unacceptable`] for a round that breaks a rule, naming each, or a call that places no job.
+    fn send_quiz_round(
+        self: Arc<Self>,
+        caller: Option<crate::Caller>,
+        send: ipc::SendQuizRound,
+    ) -> impl Future<Output = Result<ipc::QuizRoundSent, Refusal>> + Send;
+
+    /// `answer_quiz_round`: the person sends a round back, and the job is told in one message. [`Refusal::NotFound`] for a
+    /// round the job has none of, [`Refusal::IllegalMove`] for one answered already, [`Refusal::Unacceptable`] for an
+    /// answer to no question of it.
+    fn answer_quiz_round(
+        self: Arc<Self>,
+        said: ipc::AnswerQuizRound,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+
+    /// `discuss_quiz_question`: the person's words on one question, kept as a margin thread on its row of the quiz's page.
+    /// [`Refusal::NotFound`] for a round or question the job has none of, [`Refusal::Unacceptable`] for no words.
+    fn discuss_quiz_question(
+        self: Arc<Self>,
+        said: ipc::DiscussQuizQuestion,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
 
     /// `reopen_waiting`: the person lets an item he closed wait again. [`Refusal::IllegalMove`] where no
     /// closed item has that id, [`Refusal::Unacceptable`] where it would not wait again.
@@ -364,6 +337,13 @@ pub trait HostedSessions: Send + Sync + 'static {
         stopped: StopSession,
     ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
 
+    /// `send_now`: cuts the running turn off so his queued messages go as the next turn. Nothing
+    /// is written with no turn running or nothing of his queued.
+    fn send_now(
+        &self,
+        asked: ipc::SendNow,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+
     /// `retry_handoff`: runs the hand off that failed again, and answers the new Job.
     fn retry_handoff(
         self: std::sync::Arc<Self>,
@@ -397,6 +377,21 @@ pub trait HostedSessions: Send + Sync + 'static {
     fn snooze_session(
         self: std::sync::Arc<Self>,
         asked: ipc::SnoozeSession,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+
+    /// `wait_on_job`: a live Job waits on another, pausing when its turn ends until the condition holds. A Job's
+    /// agent sets its own, placed by `caller`; Bridge's call names the Job.
+    fn wait_on_job(
+        self: std::sync::Arc<Self>,
+        caller: Option<crate::Caller>,
+        asked: ipc::WaitOnJob,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+
+    /// `clear_wait`: drops a live Job's wait, resuming it where the wait paused it.
+    fn clear_wait(
+        self: std::sync::Arc<Self>,
+        caller: Option<crate::Caller>,
+        asked: ipc::ClearWait,
     ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
 
     /// `prioritise_session`: makes a Job the one prioritised, or clears it from the Job that holds it.
@@ -436,6 +431,40 @@ pub trait HostedSessions: Send + Sync + 'static {
         &self,
         id: SessionId,
     ) -> impl Future<Output = Result<Vec<ipc::JobArtifact>, Refusal>> + Send;
+
+    /// `get_artifact`: one artifact of a Job in the asking Job's project, with what it holds. `caller` places the Job
+    /// asking as `archive_artifact`'s does. [`Refusal::Unacceptable`] for a Job in another project or in none.
+    fn get_artifact(
+        &self,
+        caller: Option<crate::Caller>,
+        asked: ipc::GetArtifact,
+    ) -> impl Future<Output = Result<ipc::ArtifactRead, Refusal>> + Send;
+
+    /// `get_project_artifacts`: every live artifact of a project's Jobs, newest first.
+    fn get_project_artifacts(
+        &self,
+        project: String,
+    ) -> impl Future<Output = Result<Vec<ipc::ProjectArtifact>, Refusal>> + Send;
+
+    fn search_project_artifacts(
+        &self, _caller: Option<crate::Caller>, _query: ipc::SearchProjectArtifacts,
+    ) -> impl Future<Output = Result<Vec<ipc::ProjectArtifactHit>, Refusal>> + Send {
+        async { Ok(Vec::new()) }
+    }
+
+    fn get_project_asset(
+        &self, caller: Option<crate::Caller>, asset: ipc::ProjectAssetPath,
+    ) -> impl Future<Output = Result<(String, Vec<u8>), Refusal>> + Send;
+
+    fn share_project_file_set(
+        &self, caller: Option<crate::Caller>, share: ipc::ShareProjectFileSet,
+    ) -> impl Future<Output = Result<ipc::ProjectArtifactLink, Refusal>> + Send;
+
+    fn organise_project_artifact(
+        &self, _caller: Option<crate::Caller>, _command: ipc::OrganiseProjectArtifact,
+    ) -> impl Future<Output = Result<ipc::ProjectArtifactTree, Refusal>> + Send {
+        async { Ok(ipc::ProjectArtifactTree { placements: Vec::new() }) }
+    }
 
     /// `archive_artifact`: the agent, or the person where `by` is `Owner`, folds away a stale artifact, taking
     /// one that waits on him off his list with no verdict. `caller` places a hosted session as `withdraw_sketch`'s
@@ -648,6 +677,12 @@ pub trait HostedSessions: Send + Sync + 'static {
     /// `order_waiting`: the Job's open asks it placed first, each with why, replacing the order before.
     /// [`Refusal::Unacceptable`] naming each id that is not an open ask now, or for a blank id or why.
     fn order_waiting(self: Arc<Self>, order: ipc::OrderWaiting) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+    /// `later_waiting`: the person puts one open ask off for later, to the end of the Job's order. The person's alone.
+    /// [`Refusal::Unacceptable`] for an id that is not an open ask now, or a call from inside a Job.
+    fn later_waiting(self: Arc<Self>, later: ipc::LaterWaiting) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+    /// `join_talk`: the talk a project's first mate's next replies join. [`Refusal::Unacceptable`] for a caller that is
+    /// not a project's session, or an item not on its waiting list now.
+    fn join_talk(self: Arc<Self>, join: ipc::JoinTalk) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
     /// `order_for_you`: the rows placed first, replacing the order before. [`Refusal::Unacceptable`] naming each
     /// id that is not a row now.
     fn order_for_you(self: Arc<Self>, order: ipc::OrderForYou) -> impl Future<Output = Result<ipc::ForYou, Refusal>> + Send;
@@ -717,6 +752,24 @@ pub trait HostedSessions: Send + Sync + 'static {
         id: SessionId,
         path: String,
     ) -> impl Future<Output = Result<ipc::RepositoryFile, Refusal>> + Send;
+
+    /// `read_file`: a file in his checkout, a Job's copy or anywhere on this Mac, with its version.
+    fn read_file(
+        &self,
+        manifest_id: Option<ipc::ManifestId>,
+        session_id: Option<SessionId>,
+        path: String,
+    ) -> impl Future<Output = Result<ipc::FileRead, Refusal>> + Send;
+
+    /// `save_file`: a file written where it is still the version read. A save in a Job's copy tells its
+    /// agent, which needs the Arc.
+    fn save_file(self: Arc<Self>, save: ipc::SaveFile) -> impl Future<Output = Result<ipc::FileSaved, Refusal>> + Send;
+
+    /// `start_job_with_edit`: an edit in his checkout handed to a new Job, and his file put back to HEAD.
+    fn start_job_with_edit(
+        self: Arc<Self>,
+        start: ipc::StartJobWithEdit,
+    ) -> impl Future<Output = Result<ipc::JobWithEdit, Refusal>> + Send;
 
     /// `get_session_branch_patch`: the Job's worktree against where its branch met the base.
     fn get_session_branch_patch(

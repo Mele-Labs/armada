@@ -42,7 +42,7 @@ The owner decided it on 10 Oct 2026, `.claude/decisions/2026-10-10-settings-json
 | A save while the file is refused | Refused too, naming the fault, and nothing is written. A save starts from the file as it stands, so it can never replace the file with what happens to be in force |
 | What wins over it | An environment variable such as `ARMADA_MODEL`; and a repository's own value, as before |
 
-**A person's Bridge preferences are keys too**: theme, spacing (`spacing.density`, Compact, Default or Roomy), layout, key bindings, time format, the fields a Job's row draws (`bridge.rowView`), how a Job's thread reads and what its quick bar offers (`thread.look`, one value Bridge owns, of which Fleet reads `learn`, `quickOff`, `quickOffFor` and the lines of `quick` and `forgotten` to write a Job's quick replies) and whether *Where things are* opens.
+**A person's Bridge preferences are keys too**: theme, spacing (`spacing.density`, Compact, Default or Roomy), how code in a diff reads (`code.textSize`, `code.lineHeight` and `code.tabWidth`, 12 px on 20 px lines with a tab four columns wide as they ship), layout, key bindings, time format, the fields a Job's row draws (`bridge.rowView`), how a Job's thread reads and what its quick bar offers (`thread.look`, one value Bridge owns, of which Fleet reads `learn`, `quickOff`, `quickOffFor` and the lines of `quick` and `forgotten` to write a Job's quick replies) and whether *Where things are* opens.
 A mod's on-off switch is not, and stays in Fleet's store.
 The binding rules are `../contracts/configuration.md`, *The Machine tier is one file*.
 
@@ -139,10 +139,30 @@ Accepting records what settings.json held for `models.session`; a value that was
 A hand edit of `models.session` away from what the phase expects settles it.
 `get_model_downshift` and `model_downshift.changed` serve it; `docs/practices/protocol.md`, *The Job model steps down*.
 
+### Fleet paces the week
+
+**The weekly window is spent evenly or the lower Jobs wait.** The pace is `plan.paceShare` (100 percent) times the fraction of the week elapsed, read from the `seven_day` window's `resets_at`.
+The week is ahead of pace when the percent used is past the pace plus `plan.paceMargin` (5 points).
+Fleet works it out where it bands the windows and serves it as `pace` on `get_plan_usage`: the pace, whether it is ahead, and when it is back on pace at the current rate or at the reset, whichever comes first.
+It paces only the machine's own agent CLI. The five-hour window is not paced.
+
+**While ahead, Fleet holds what it starts itself in the lowest Jobs.** Lowest is every Job except the prioritised one and the one on screen.
+A held notice is kept and told when the week is back on pace or at the reset, in the same words and by the same tick as a notice held for the plan's limit; none is dropped.
+A turn a person starts, by a message, a press or an answer, is never held, and a running turn is never cut.
+A message from another Job is delivered by the agent CLI and is not held.
+
+A held Job's row says so, and the ring in the title bar turns to the warning tone with a tick at the pace point.
+
 **`models.review` is the model an agent run about a pull request runs on.** It ships as the Job model and is its own setting after that, so the step down of Jobs leaves reviews where they were.
 It is live: a run started after a change takes it.
 It has no environment variable.
 `docs/concepts/pull-review.md`, *Agent runs*.
+
+**`models.reviewHarness` is the agent CLI such a run is asked on**, the agent CLI or Codex where it is installed, so a change one agent wrote can be read by the other.
+A run from the Reviews tab, or a review tool's front matter, may name its own, and a project names its own as `values.review_harness`, which beats this one.
+On Codex, `models.review` is used only where it is a Codex model; otherwise the run takes Codex's first.
+**`models.judgeHarness` is the same choice for the Judge pressed on a Job's work**, on the same model.
+Both are live and ship as the agent CLI, and one named but not installed refuses the run with `fleet.review_harness_not_installed`.
 
 **What follows `models.session`.** It is live.
 A Job process started after the change takes it, and a process already running keeps its own until it ends and the next message starts another.

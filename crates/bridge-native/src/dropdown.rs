@@ -11,7 +11,7 @@ mod submenu;
 
 use crate::assets::icon_path;
 use crate::labels::labelled;
-use crate::look::{token, ActiveLook};
+use crate::look::{token, ActiveLook, Token};
 
 /// One line of a menu.
 #[derive(Clone)]
@@ -42,6 +42,8 @@ pub struct Row {
     pub id: &'static str,
     pub label: SharedString,
     pub icon: Option<&'static str>,
+    /// The hue the glyph is drawn in where it marks a state, such as a tracker mod's; the row's ink where `None`.
+    pub tone: Option<Token>,
     /// Quiet mono words after the label, such as `Not set up`.
     pub detail: Option<SharedString>,
     /// A second line under the label, quiet and mono, such as a project's repository. It is part of the
@@ -65,11 +67,18 @@ pub struct Row {
 
 impl Row {
     pub fn new(id: &'static str, label: impl Into<SharedString>) -> Row {
-        Row { id, label: label.into(), icon: None, detail: None, under: None, key: None, ticked: None, member: false, attention: false, off: None, keep: false, beside: submenu::Beside::default() }
+        Row { id, label: label.into(), icon: None, tone: None, detail: None, under: None, key: None, ticked: None, member: false, attention: false, off: None, keep: false, beside: submenu::Beside::default() }
     }
 
     pub fn icon(mut self, icon: &'static str) -> Row {
         self.icon = Some(icon);
+        self
+    }
+
+    /// A state's glyph, in its hue.
+    pub fn mark(mut self, icon: &'static str, tone: Token) -> Row {
+        self.icon = Some(icon);
+        self.tone = Some(tone);
         self
     }
 
@@ -158,6 +167,8 @@ pub struct Dropdown {
     tips: Vec<(&'static str, SharedString)>,
     /// Two more rows' worth of room, for names that run long, such as a branch's.
     wide: bool,
+    /// The entry Esc picks in place of shutting the menu: a step of a picker that goes back to the one before.
+    back: Option<&'static str>,
 }
 
 impl EventEmitter<Picked> for Dropdown {}
@@ -178,22 +189,28 @@ impl Dropdown {
     /// A menu at `at` named `name`; `cursor_first` puts the keys on its first entry, as a menu
     /// opened from the keyboard does.
     pub fn new(name: impl Into<SharedString>, entries: Vec<Entry>, at: Point<Pixels>, corner: Anchor, cursor_first: bool, cx: &mut Context<Self>) -> Self {
-        let mut this = Dropdown { entries, at, corner, cursor: None, name: name.into(), focus: cx.focus_handle(), query: String::new(), pointed: None, tips: Vec::new(), wide: false };
+        let mut this = Dropdown { entries, at, corner, cursor: None, name: name.into(), focus: cx.focus_handle(), query: String::new(), pointed: None, tips: Vec::new(), wide: false, back: None };
         if cursor_first {
             this.cursor = this.first();
         }
         this
     }
 
-    /// The item `id` says `words` in its tooltip.
-    pub fn tip(mut self, id: &'static str, words: impl Into<SharedString>) -> Self {
-        self.tips.push((id, words.into()));
-        self
-    }
-
     /// Room for names that run long: a branch shows whole where it would have been cut.
     pub fn wide(mut self) -> Self {
         self.wide = true;
+        self
+    }
+
+    /// A tooltip for each item named, said while it can be picked as well as while it is off.
+    pub fn tips(mut self, tips: Vec<(&'static str, SharedString)>) -> Self {
+        self.tips = tips;
+        self
+    }
+
+    /// Esc answers `id` as a picked entry, then shuts: the step of a picker that goes back to the one before.
+    pub fn back_on_escape(mut self, id: &'static str) -> Self {
+        self.back = Some(id);
         self
     }
 
@@ -386,7 +403,12 @@ impl Dropdown {
                 Some(at) => self.pick(at, cx),
                 None => return,
             },
-            "escape" => cx.emit(DismissEvent),
+            "escape" => {
+                if let Some(id) = self.back {
+                    cx.emit(Picked::Entry { id, keep: false });
+                }
+                cx.emit(DismissEvent)
+            }
             _ => return,
         }
         cx.stop_propagation();
@@ -503,6 +525,8 @@ impl Dropdown {
                 let role = if row.ticked.is_some() { Role::MenuItemCheckBox } else { Role::MenuItem };
                 let (id, label) = (row.id, row.label.clone());
                 let live = row.off.is_none();
+                let tip = row.off.clone().or_else(|| self.tips.iter().find(|(tipped, _)| *tipped == id).map(|(_, words)| words.clone()));
+                let tone = row.tone.filter(|_| live).map_or(ink, |tone| look.color(tone));
                 let name: SharedString = match &row.under {
                     Some(under) => format!("{label}, {under}").into(),
                     None => label.clone(),
@@ -532,7 +556,7 @@ impl Dropdown {
                         .when(live && self.cursor == Some(at), |line| line.bg(look.color(token::BG_HOVER)))
                         .when(live && !self.opens_beside(at), |line| line.hover(|style| style.bg(look.color(token::BG_HOVER))).cursor_pointer())
                         .when(has_icons, |line| {
-                            line.child(div().flex_none().size(glyph).children(row.icon.map(|icon| svg().path(icon_path(icon)).size(glyph).text_color(ink))))
+                            line.child(div().flex_none().size(glyph).children(row.icon.map(|icon| svg().path(icon_path(icon)).size(glyph).text_color(tone))))
                         })
                         .child(div().flex_1().min_w_0().flex().flex_col().child(div().truncate().child(label.clone())).children(under))
                         .children(row.detail.clone().map(|detail| {
@@ -559,7 +583,7 @@ impl Dropdown {
                                 mark.child(svg().path(icon_path("check")).size(glyph).text_color(look.color(token::ACCENT)))
                             }))
                         })
-                        .when_some(row.off.clone(), |line, why| line.tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(why.clone()).build(window, cx)))
+                        .when_some(tip, |line, why| line.tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(why.clone()).build(window, cx)))
                         .map(|line| self.dress(line, row, &look, glyph, at, cx))
                         .when(live, |line| line.on_click(cx.listener(move |this, _, _, cx| this.pick(at, cx)))),
                     role,

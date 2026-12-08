@@ -30,14 +30,15 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use adapter_traits::{
-    AgentHarness, Ask, CallProgress, ComparedPatches, Delivery, Environment, Model, ModelClient, PatchedFile,
+    Ask, CallProgress, ComparedPatches, Environment, Model, ModelClient, PatchedFile,
     PullRequestDiff, Reading,
-    ReviewBay, SlotPool, Vcs, WorkProduct,
+    ReviewBay, SlotPool,
 };
 use api::Refusal;
 use ipc::{
     ManifestId, COMMENT_AT_MOST, COMMENT_SENTENCES_AT_MOST, ReviewFinding, ReviewImpact, ReviewLink, ReviewPlace, ReviewResult, ReviewRun,
-    ReviewRunKind, ReviewRunState, ReviewRuns, ReviewStep, ReviewStepSource, ReviewTheme, ReviewTourStop, StartReviewRun, WalkPlace,
+    ReviewRunKind, ReviewRunState, ReviewRuns, ReviewStep, ReviewStepSource, ReviewTheme, ReviewTourStop, StartReviewRun, StopReviewRun,
+    WalkPlace,
 };
 use serde::Deserialize;
 use store::KeptReviewRun;
@@ -48,9 +49,9 @@ use crate::judging::{watched, JudgeBudget};
 /// A name no definition has, or one of the wrong kind. A 422.
 const UNKNOWN_TOOL: &str = "fleet.review_unknown_tool";
 /// A question with nothing in it, or too long to be one. A 422.
-pub(crate) const BLANK: &str = "fleet.review_blank";
+pub const BLANK: &str = "fleet.review_blank";
 /// The forge would not give the pull request. A 500.
-pub(crate) const UNREADABLE: &str = "fleet.review_pull_request_unreadable";
+pub const UNREADABLE: &str = "fleet.review_pull_request_unreadable";
 /// A fix asked for with no finding to fix. A 422.
 const FIX_NEEDS_A_FINDING: &str = "fleet.review_fix_needs_a_finding";
 /// A fix of a finding on the base's lines, which no suggestion can replace. A 422.
@@ -58,11 +59,13 @@ const FIX_ON_OLD_LINES: &str = "fleet.review_fix_on_old_lines";
 /// A fix of a finding in a file the pull request does not change, or on no range of lines. A 422.
 const FIX_OFF_THE_CHANGE: &str = "fleet.review_fix_off_the_change";
 /// A run on a repository that was only linked, with no clone to run in. A 422.
-pub(crate) const REPOSITORY_NOT_ADDED: &str = "fleet.repository_not_added";
+pub const REPOSITORY_NOT_ADDED: &str = "fleet.repository_not_added";
 /// A range on a fix, or from something that is not a commit, or from the head itself. A 422.
 const RANGE_INVALID: &str = "fleet.review_range_invalid";
 /// A range from a commit the forge no longer has, as after a force-push. A 409.
 const RANGE_BASE_GONE: &str = "fleet.review_range_base_gone";
+/// A stop for a kind and name no run was ever kept under. A 422.
+const RUN_UNKNOWN: &str = "fleet.review_run_unknown";
 /// How the store's `head` column holds a ranged run's key: `<since>..<head>`. A range is then a
 /// key of its own beside the whole pull request's at the same head, with no column added.
 const RANGE: &str = "..";
@@ -73,7 +76,7 @@ const READ_TURNS: NonZeroU8 = NonZeroU8::new(40).expect("forty is not zero");
 /// How much of the diff is put in the prompt. The rest is in the checkout to read.
 const DIFF_AT_MOST: usize = 200_000;
 /// A question longer than this is a document and not a question.
-pub(crate) const QUESTION_AT_MOST: usize = 2_000;
+pub const QUESTION_AT_MOST: usize = 2_000;
 /// The most findings one tool may produce. More than this is noise, not a review.
 const FINDINGS_AT_MOST: usize = 50;
 /// The most stops a tour may have. A longer one is the diff again, not a way through it. Fewer
@@ -83,6 +86,12 @@ const STOPS_AT_MOST: usize = 10;
 /// makes before it gives up: ten minutes.
 const BAY_PAUSE: Duration = Duration::from_secs(1);
 const BAY_ASKS: u32 = 600;
+/// How long a stop waits for the run's own task to end it, a tenth of a second at a time.
+const STOP_WAITS: u32 = 50;
+
+/// The stop each going run listens for, by [`key_of`]. Set by `stop_review_run`; the run's own
+/// task takes it out when the run ends, so a stop never outlives what it stops.
+pub type Stops = tokio::sync::Mutex<std::collections::BTreeMap<String, tokio::sync::watch::Sender<bool>>>;
 
 /// What a run needs in order to ask. See `Fleet::reviewing`.
 #[derive(Clone)]
@@ -137,7 +146,7 @@ fn shape_of(kind: ReviewRunKind, id: &str) -> Shape {
 }
 
 /// A question as it is kept: lower cased, its words single spaced.
-pub(crate) fn words_of(question: &str) -> String {
+pub fn words_of(question: &str) -> String {
     question.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }
 
@@ -173,6 +182,7 @@ fn state_word(state: ReviewRunState) -> &'static str {
         ReviewRunState::Running => "running",
         ReviewRunState::Done => "done",
         ReviewRunState::Failed => "failed",
+        ReviewRunState::Stopped => "stopped",
     }
 }
 
@@ -181,11 +191,12 @@ fn state_of(word: &str) -> ReviewRunState {
         "queued" => ReviewRunState::Queued,
         "running" => ReviewRunState::Running,
         "done" => ReviewRunState::Done,
+        "stopped" => ReviewRunState::Stopped,
         _ => ReviewRunState::Failed,
     }
 }
 
-pub(crate) fn key_of(run: &ReviewRun) -> String {
+pub fn key_of(run: &ReviewRun) -> String {
     format!(
         "{}#{}@{}:{}:{}",
         run.manifest_id.as_str(),
@@ -197,7 +208,7 @@ pub(crate) fn key_of(run: &ReviewRun) -> String {
 }
 
 /// The store's `head` for a run: the head alone, or `<since>..<head>` for a range.
-pub(crate) fn head_column(run: &ReviewRun) -> String {
+pub fn head_column(run: &ReviewRun) -> String {
     match &run.since {
         Some(since) => format!("{since}{RANGE}{}", run.head),
         None => run.head.clone(),
@@ -205,7 +216,7 @@ pub(crate) fn head_column(run: &ReviewRun) -> String {
 }
 
 /// The range a stored `head` names: where it starts, if it is a range, and the head.
-pub(crate) fn range_of(column: &str) -> (Option<String>, String) {
+pub fn range_of(column: &str) -> (Option<String>, String) {
     match column.split_once(RANGE) {
         Some((since, head)) => (Some(since.to_string()), head.to_string()),
         None => (None, column.to_string()),
@@ -231,7 +242,7 @@ fn diff_of_range(files: Vec<PatchedFile>) -> PullRequestDiff {
 
 /// The run a stored row is. A result that will not read back is a failed run, since a row that
 /// says `done` with nothing to show would be worse than one that says why.
-pub(crate) fn run_of(row: &KeptReviewRun) -> ReviewRun {
+pub fn run_of(row: &KeptReviewRun) -> ReviewRun {
     let mut state = state_of(&row.state);
     let mut failed = row.failed.clone();
     let result = match (&row.result, state) {
@@ -262,7 +273,7 @@ pub(crate) fn run_of(row: &KeptReviewRun) -> ReviewRun {
     }
 }
 
-pub(crate) fn row_of(run: &ReviewRun, label: &str, bay: Option<&(u32, String)>) -> KeptReviewRun {
+pub fn row_of(run: &ReviewRun, label: &str, bay: Option<&(u32, String)>) -> KeptReviewRun {
     KeptReviewRun {
         manifest_id: run.manifest_id.as_str().to_string(),
         number: run.number,
@@ -301,20 +312,20 @@ struct Plan {
     diff: Option<PullRequestDiff>,
     /// What a change-set run stands on, and nothing else's.
     sets: Option<crate::review_change_sets::SetsAsked>,
+    /// The model the run or its tool's front matter names, where its agent takes it. Absent runs it on
+    /// the agent's own: `models.review`, or Codex's first.
+    model: Option<String>,
+    /// The effort a tool's front matter names. Absent thinks at the model's own.
+    effort: Option<String>,
+    /// The agent asked: the run's, the tool's, else `models.reviewHarness`. `crate::review_harness`.
+    harness: adapters::HostedHarness,
+    /// True once a person pressed Stop: `stop_review_run`.
+    stop: tokio::sync::watch::Receiver<bool>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every run kept or going for one pull request, newest first.
-    pub(crate) async fn review_runs_read(
+    pub async fn review_runs_read(
         &self,
         manifest_id: ManifestId,
         number: u64,
@@ -334,7 +345,7 @@ where
 
     /// The repository a run reads in, **refused where it was only linked** for a pull request link:
     /// it has no clone for an agent to read in, so the person adds it first.
-    pub(crate) fn served_for_review(&self, manifest_id: &ManifestId) -> Result<crate::repositories::Served, Refusal> {
+    pub fn served_for_review(&self, manifest_id: &ManifestId) -> Result<crate::repositories::Served, Refusal> {
         let served = self.served_named(Some(manifest_id))?;
         match served.repository().linked_to() {
             Some(slug) => Err(Refusal::Unacceptable(
@@ -347,14 +358,34 @@ where
     /// Press a run. **Answers at once**: with a kept result as it stands, with the run already
     /// going for this key, or with a new one still queued, whose work goes on a task of its own
     /// so a caller that stops waiting does not stop the run.
-    pub(crate) async fn review_run_started(
+    pub async fn review_run_started(
         self: Arc<Self>,
         manifest_id: ManifestId,
         start: StartReviewRun,
     ) -> Result<ReviewRun, Refusal> {
+        self.review_run_begun(manifest_id, start, false).await
+    }
+
+    /// [`Self::review_run_started`] for a press of the owner's: **the Job that holds the pull request is told the
+    /// tool's end** as it is of a rule's tools, the set being kept before the run can end. `crate::check_sets`.
+    pub async fn review_run_started_by_hand(
+        self: Arc<Self>,
+        manifest_id: ManifestId,
+        start: StartReviewRun,
+    ) -> Result<ReviewRun, Refusal> {
+        self.review_run_begun(manifest_id, start, true).await
+    }
+
+    async fn review_run_begun(
+        self: Arc<Self>,
+        manifest_id: ManifestId,
+        start: StartReviewRun,
+        by_hand: bool,
+    ) -> Result<ReviewRun, Refusal> {
         let served = self.served_for_review(&manifest_id)?;
         let unacceptable = |code: &'static str, said: String| Refusal::Unacceptable(self.pr_refusal(code, said));
         // What is asked, as a key and a label, before anything is read or spent.
+        let (mut model, mut effort, mut tool_harness) = (None, None, None);
         let (name, label, asking, shape) = match start.kind {
             ReviewRunKind::Ask => {
                 let question = start.name.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -413,9 +444,22 @@ where
                         format!("no {} is defined as `{}`", kind_word(kind), start.name),
                     ));
                 };
+                // A harness is one Fleet runs; there is one today, so a file naming another cannot run.
+                let harnesses = &self.models().harnesses;
+                if let Some(harness) = def.harness.as_ref().filter(|harness| !harnesses.is_empty() && !harnesses.contains(harness)) {
+                    return Err(unacceptable(
+                        UNKNOWN_TOOL,
+                        format!("`{}` names the harness `{harness}`, and Fleet runs {}", def.id, harnesses.join(", ")),
+                    ));
+                }
+                tool_harness = def.harness.clone();
+                model = def.model.clone().filter(|named| !named.trim().is_empty());
+                effort = def.effort.clone();
                 (def.id.clone(), def.id.clone(), def.prompt.clone(), shape_of(kind, &def.id))
             }
         };
+        let harness = self.review_harness(start.harness.as_deref(), tool_harness.as_deref(), served.manifest().id())?;
+        let model = crate::review_harness::model_on(harness, start.model.clone().or(model), &self.models_on());
         let place = match shape {
             Shape::Walk => Some(self.walk_place_required(start.place.as_ref())?),
             _ => None,
@@ -429,8 +473,8 @@ where
             }
         }
         self.review_runs_swept(&served, &manifest_id, start.number).await;
-        // A kept result answers, with no run, unless a press said again.
-        if !start.again {
+        // A kept result answers, with no run, unless a press said again or named its own agent.
+        if !(start.again || start.harness.is_some() || start.model.is_some()) {
             let rows = self
                 .store()
                 .lock()
@@ -446,7 +490,11 @@ where
                         && range_of(&row.head).0 == start.since
                 })
             {
-                return Ok(run_of(kept));
+                let answered = run_of(kept);
+                if by_hand {
+                    self.check_sets_kept_for_hand_run(&answered).await;
+                }
+                return Ok(answered);
             }
         }
         // The head the forge says now, and what the model is told about the pull request. A fix
@@ -456,7 +504,7 @@ where
         let since = start.since.clone();
         // A range reads the change since `since` as the forge compares it, in place of the diff.
         let (facts, page, diff, compared) = self
-            .forge_asked(served.root(), move |vcs: &V, root: &str| {
+            .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| {
                 let named = number.to_string();
                 let diff = fixing.then(|| vcs.pull_request_diff(root, &named)).flatten();
                 let page = vcs.pull_request_page(root, &named);
@@ -533,11 +581,21 @@ where
                 row.head == head_column(&run)
                     && (row.kind.as_str(), row.name.as_str()) == (kind_word(run.kind), run.name.as_str())
             });
-            return Ok(going.map_or(run, run_of));
+            let going = going.map_or(run, run_of);
+            if by_hand {
+                self.check_sets_kept_for_hand_run(&going).await;
+            }
+            return Ok(going);
         }
+        let (stop, stopping) = tokio::sync::watch::channel(false);
+        self.review_stops().lock().await.insert(key.clone(), stop);
         self.review_run_moved(&run, &label, None).await;
+        // Kept before the run is spawned, so no end of it comes before the set that tells it.
+        if by_hand {
+            self.check_sets_kept_for_hand_run(&run).await;
+        }
         let plan = Plan {
-            pool: crate::leasing::pool_of(&served),
+            pool: self.slot_pool(&served),
             label,
             asking,
             shape,
@@ -547,6 +605,10 @@ where
             finding,
             diff,
             sets,
+            model,
+            effort,
+            harness,
+            stop: stopping,
         };
         let fleet = Arc::clone(&self);
         let started = run.clone();
@@ -554,9 +616,48 @@ where
         Ok(run)
     }
 
+    /// Stop the run of this kind and name going on the pull request, at any head, and answer it as
+    /// it ended. **The run's own task ends it**, so its bay goes back the way every run's does; this
+    /// waits for that, and answers a run that ended first as it stands.
+    pub async fn review_run_stopped(&self, manifest_id: ManifestId, stop: StopReviewRun) -> Result<ReviewRun, Refusal> {
+        self.served_named(Some(&manifest_id))?;
+        let rows = || async {
+            self.store()
+                .lock()
+                .await
+                .review_runs(manifest_id.as_str(), stop.number)
+                .map_err(|why| self.refusal(crate::adrift::Adrift::Writing(why)))
+        };
+        let kind = kind_word(stop.kind);
+        let ours = |row: &&KeptReviewRun| (row.kind.as_str(), row.name.as_str()) == (kind, stop.name.as_str());
+        let mut stopping = Vec::new();
+        for row in rows().await?.iter().filter(ours).filter(|row| matches!(row.state.as_str(), "queued" | "running")) {
+            let key = key_of(&run_of(row));
+            if let Some(stop) = self.review_stops().lock().await.get(&key) {
+                stop.send_replace(true);
+                stopping.push(key);
+            }
+        }
+        for _ in 0..STOP_WAITS {
+            let going = self.review_going().lock().await;
+            if stopping.iter().all(|key| !going.contains(key)) {
+                break;
+            }
+            drop(going);
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        // Newest first, so the first of ours is the run he pressed Stop on.
+        rows().await?.iter().find(ours).map(run_of).ok_or_else(|| {
+            Refusal::Unacceptable(self.pr_refusal(
+                RUN_UNKNOWN,
+                format!("no {kind} `{}` was run on pull request {}", stop.name, stop.number),
+            ))
+        })
+    }
+
     /// Keep a run and tell everybody who is listening. **A store that will not take it does not
     /// stop the run**: the event still goes, and a reader that asks again finds what was kept.
-    pub(crate) async fn review_run_moved(&self, run: &ReviewRun, label: &str, bay: Option<&(u32, String)>) {
+    pub async fn review_run_moved(&self, run: &ReviewRun, label: &str, bay: Option<&(u32, String)>) {
         let _ = self.store().lock().await.keep_review_run(&row_of(run, label, bay));
         self.publish(ipc::Event::ReviewRunChanged { run: run.clone() });
         self.check_sets_drawn_for(run).await;
@@ -564,7 +665,7 @@ where
 
     /// Rows the store says are going that no task of this process holds died with the process
     /// that did: they end failed, and a bay they held is given back.
-    pub(crate) async fn review_runs_swept(&self, served: &crate::repositories::Served, manifest_id: &ManifestId, number: u64) {
+    pub async fn review_runs_swept(&self, served: &crate::repositories::Served, manifest_id: &ManifestId, number: u64) {
         let rows = self
             .store()
             .lock()
@@ -577,7 +678,7 @@ where
                 continue;
             }
             if let (Some(slot), Some(holder)) = (row.slot, row.holder.clone()) {
-                let (pool, vcs) = (crate::leasing::pool_of(served), Arc::clone(self.vcs()));
+                let (pool, vcs) = (self.slot_pool(served), Arc::clone(self.vcs()));
                 let _ = tokio::task::spawn_blocking(move || vcs.release_review_bay(&pool, slot, &holder)).await;
             }
             run.state = ReviewRunState::Failed;
@@ -591,10 +692,16 @@ where
     /// ends**, so nothing is left going.
     async fn review_run_driven(self: Arc<Self>, mut run: ReviewRun, key: String, plan: Plan) {
         let outcome = self.review_run_worked(&mut run, &plan).await;
+        let stopped = *plan.stop.borrow();
         match outcome {
             Ok((result, cost)) => {
                 run.state = ReviewRunState::Done;
                 run.result = Some(result);
+                run.cost_micros = cost;
+            }
+            // Whatever it ended on once Stop was pressed, a person decided, and nothing failed.
+            Err((_, cost)) if stopped => {
+                run.state = ReviewRunState::Stopped;
                 run.cost_micros = cost;
             }
             Err((said, cost)) => {
@@ -605,6 +712,7 @@ where
         }
         run.finished_at = Some(self.clock().now().as_str().to_string());
         self.review_run_moved(&run, &plan.label, None).await;
+        self.review_stops().lock().await.remove(&key);
         self.review_going().lock().await.remove(&key);
         self.check_sets_settled_by(&run).await;
     }
@@ -616,19 +724,20 @@ where
         plan: &Plan,
     ) -> Result<(ReviewResult, Option<u64>), (String, Option<u64>)> {
         let spent = |said: String| (said, None);
-        let reviewing = self.reviewing().map_err(|why| spent(format!("no agent could be asked: {why:?}")))?;
+        let reviewing = self.reviewing_on(plan.harness).map_err(spent)?;
         let root = plan.pool.repo_root().to_string();
         let number = run.number;
         let diff = match plan.diff.clone() {
             Some(diff) => diff,
             None => self
-                .forge_asked(&root, move |vcs: &V, root: &str| vcs.pull_request_diff(root, &number.to_string()))
+                .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_diff(root, &number.to_string()))
                 .await
                 .ok_or_else(|| spent(format!("the forge would not give the diff of pull request {number}")))?,
         };
 
         let holder = format!("review-{}", self.mint().ulid().as_str().to_lowercase());
-        let (slot, path, bay_head) = self.review_bay_taken(&plan.pool, run.number, &holder).await.map_err(spent)?;
+        let stopped = || *plan.stop.borrow();
+        let (slot, path, bay_head) = self.review_bay_taken_unless(&plan.pool, run.number, &holder, stopped).await.map_err(spent)?;
         run.state = ReviewRunState::Running;
         let bay = (slot, holder.clone());
         self.review_run_moved(run, &plan.label, Some(&bay)).await;
@@ -653,10 +762,25 @@ where
                 None => None,
             };
             let prompt = brief(plan, run, &diff.patch, &diff.files, before.as_deref(), told.as_ref());
-            let ask = Ask::put(reviewing.model.clone(), &prompt, reviewing.environment.clone())
+            let thinking = plan.effort.as_deref().and_then(crate::tuning::effort_of);
+            let model = match (&plan.model, thinking) {
+                (Some(named), _) => adapter_traits::Model::named_at(named, thinking)
+                    .map_err(|why| spent(format!("the model `{named}` is not one: {why:?}")))?,
+                (None, Some(_)) => adapter_traits::Model::named_at(reviewing.model.as_str(), thinking)
+                    .map_err(|why| spent(format!("the review model is not one: {why:?}")))?,
+                (None, None) => reviewing.model.clone(),
+            };
+            let ask = Ask::put(model, &prompt, reviewing.environment.clone())
                 .and_then(|ask| Ok(ask.reading(Reading::checkout(&path, READ_TURNS)?)))
                 .map_err(|why| spent(format!("the question could not be put: {why:?}")))?;
-            let (answered, micros) = asked_and_costed(&reviewing, &ask).await;
+            let mut stop = plan.stop.clone();
+            let stopping = async move {
+                // A sender gone is a run already ended, never a stop.
+                if stop.wait_for(|stopped| *stopped).await.is_err() {
+                    std::future::pending::<()>().await;
+                }
+            };
+            let (answered, micros) = asked_and_costed_until(&reviewing, &ask, stopping).await;
             let answer = answered.map_err(|why| (format!("the agent did not answer: {why}"), micros))?;
             let result = match &told {
                 Some(told) => {
@@ -686,13 +810,28 @@ where
     }
 
     /// A bay with the pull request's head in it. A full pool waits, and says `queued` while it does.
-    pub(crate) async fn review_bay_taken(
+    pub async fn review_bay_taken(
         &self,
         pool: &SlotPool,
         number: u64,
         holder: &str,
     ) -> Result<(u32, String, String), String> {
+        self.review_bay_taken_unless(pool, number, holder, || false).await
+    }
+
+    /// [`Self::review_bay_taken`], giving up between asks once `stopped` says so. **Never during
+    /// an ask**: a lease dropped half way would hold a bay nobody gives back.
+    async fn review_bay_taken_unless(
+        &self,
+        pool: &SlotPool,
+        number: u64,
+        holder: &str,
+        stopped: impl Fn() -> bool + Send + Sync,
+    ) -> Result<(u32, String, String), String> {
         for _ in 0..BAY_ASKS {
+            if stopped() {
+                return Err("it was stopped before a bay was free".to_string());
+            }
             let (vcs, pool, holding) = (Arc::clone(self.vcs()), pool.clone(), holder.to_string());
             let leased = tokio::task::spawn_blocking(move || vcs.lease_review_bay(&pool, number, &holding))
                 .await
@@ -708,9 +847,18 @@ where
 
 /// One call to the model, and what the vendor billed for it in millionths of a dollar. Absent where
 /// the call ended without saying, which is not a cost of zero.
-pub(crate) async fn asked_and_costed(
+pub async fn asked_and_costed(
     reviewing: &Reviewing,
     ask: &Ask,
+) -> (Result<String, crate::judging::CallFailed>, Option<u64>) {
+    asked_and_costed_until(reviewing, ask, std::future::pending::<()>()).await
+}
+
+/// [`asked_and_costed`], ended with its process when `stopping` resolves.
+async fn asked_and_costed_until(
+    reviewing: &Reviewing,
+    ask: &Ask,
+    stopping: impl std::future::Future<Output = ()> + Send,
 ) -> (Result<String, crate::judging::CallFailed>, Option<u64>) {
     let cost: Arc<StdMutex<Option<f64>>> = Arc::default();
     let told = Arc::clone(&cost);
@@ -724,7 +872,7 @@ pub(crate) async fn asked_and_costed(
         ask,
         reviewing.budget,
         &telling,
-        std::future::pending::<()>(),
+        stopping,
     )
     .await;
     let micros = cost
@@ -737,7 +885,7 @@ pub(crate) async fn asked_and_costed(
     (answered, micros)
 }
 
-pub(crate) fn short(sha: &str) -> &str {
+pub fn short(sha: &str) -> &str {
     sha.get(..8).unwrap_or(sha)
 }
 
@@ -809,7 +957,7 @@ fn comment_rule() -> String {
     )
 }
 
-pub(crate) const PLACE: &str = "a place is {\"path\": \"<a file in the list above>\", \"side\": \"right\" or \"left\", \
+pub const PLACE: &str = "a place is {\"path\": \"<a file in the list above>\", \"side\": \"right\" or \"left\", \
                      \"start\": <first line>, \"end\": <last line, at least start>}, with right numbering the \
                      lines of the new file and left those of the old";
 
@@ -904,20 +1052,10 @@ struct FixOut {
     why: String,
 }
 
-/// The one JSON object in an answer: from the first `{` to the last `}`, which sees through a
-/// code fence or a sentence the model could not help adding.
-pub(crate) fn object_in(answer: &str) -> Result<&str, String> {
-    match (answer.find('{'), answer.rfind('}')) {
-        (Some(from), Some(to)) if from < to => Ok(&answer[from..=to]),
-        _ => Err("it holds no JSON object".to_string()),
-    }
-}
+/// Reading a model's answer: below Fleet, so a subsystem in a crate of its own reads one the same way.
+pub use fleet_context::answer::{object_in, said};
 
-pub(crate) fn said<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, String> {
-    ipc::decode::<T>("answer", json.as_bytes()).map_err(|why| why.why)
-}
-
-pub(crate) fn nothing(what: &str, text: &str) -> Result<(), String> {
+pub fn nothing(what: &str, text: &str) -> Result<(), String> {
     match text.trim().is_empty() {
         true => Err(format!("{what} is empty")),
         false => Ok(()),
@@ -927,7 +1065,7 @@ pub(crate) fn nothing(what: &str, text: &str) -> Result<(), String> {
 /// A comment that runs past [`COMMENT_AT_MOST`] characters, cut at the last whole word that fits
 /// with an ellipsis after it, so a finding that is a little long is kept rather than refusing the
 /// run. One that fits is only trimmed.
-pub(crate) fn cut_to_limit(text: &str) -> String {
+pub fn cut_to_limit(text: &str) -> String {
     let text = text.trim();
     if text.chars().count() <= COMMENT_AT_MOST {
         return text.to_string();
@@ -944,7 +1082,7 @@ pub(crate) fn cut_to_limit(text: &str) -> String {
 
 /// A text with more than `at_most` sentences, cut after the last one that fits, so a finding that
 /// says a sentence too much is kept rather than refusing the run. One that fits is only trimmed.
-pub(crate) fn cut_to_sentences(text: &str, at_most: usize) -> String {
+pub fn cut_to_sentences(text: &str, at_most: usize) -> String {
     let text = text.trim();
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     let is_end = |c: char| matches!(c, '.' | '!' | '?');
@@ -965,7 +1103,7 @@ pub(crate) fn cut_to_sentences(text: &str, at_most: usize) -> String {
 
 /// A finding's comment as the rule has it: something to say, and at most
 /// [`COMMENT_SENTENCES_AT_MOST`] sentences. Its length is [`cut_to_limit`]'s, before this.
-pub(crate) fn comment_holds(comment: &str, what: &str) -> Result<(), String> {
+pub fn comment_holds(comment: &str, what: &str) -> Result<(), String> {
     let comment = comment.trim();
     nothing(&format!("the comment of {what}"), comment)?;
     let sentences = sentences_in(comment);
@@ -979,7 +1117,7 @@ pub(crate) fn comment_holds(comment: &str, what: &str) -> Result<(), String> {
 
 /// How many sentences a text has: each `.`, `!` or `?` followed by a space or the end ends one, a
 /// run of them once, and words after the last end are one more.
-pub(crate) fn sentences_in(text: &str) -> usize {
+pub fn sentences_in(text: &str) -> usize {
     let chars: Vec<char> = text.trim().chars().collect();
     let ends = |c: &char| matches!(c, '.' | '!' | '?');
     let closed = chars
@@ -990,7 +1128,7 @@ pub(crate) fn sentences_in(text: &str) -> usize {
     closed + usize::from(chars.last().is_some_and(|last| !ends(last)))
 }
 
-pub(crate) fn place_holds(place: &ReviewPlace, changed: &[String], what: &str) -> Result<(), String> {
+pub fn place_holds(place: &ReviewPlace, changed: &[String], what: &str) -> Result<(), String> {
     if !changed.iter().any(|file| *file == place.path) {
         return Err(format!("{what} names `{}`, which the pull request does not change", place.path));
     }
@@ -1004,7 +1142,7 @@ pub(crate) fn place_holds(place: &ReviewPlace, changed: &[String], what: &str) -
 }
 
 /// A file the checkout holds, named relative to its root and staying inside it.
-pub(crate) fn file_in(checkout: &Path, path: &str) -> Option<PathBuf> {
+pub fn file_in(checkout: &Path, path: &str) -> Option<PathBuf> {
     let relative = Path::new(path);
     let inside = !path.trim().is_empty()
         && relative.is_relative()
@@ -1214,8 +1352,8 @@ fn read_answer(
 }
 
 /// Only what a test of this module needs to reach.
-#[cfg(test)]
-pub(crate) fn answer_read(
+#[cfg(any(test, feature = "test-support"))]
+pub fn answer_read(
     shape: &str,
     answer: &str,
     changed: &[String],
@@ -1238,8 +1376,8 @@ pub(crate) fn answer_read(
 }
 
 /// A fix's lines at the head, and its answer read against them.
-#[cfg(test)]
-pub(crate) fn fix_answer_read(answer: &str, checkout: &Path, at: &ReviewPlace) -> Result<ReviewResult, String> {
+#[cfg(any(test, feature = "test-support"))]
+pub fn fix_answer_read(answer: &str, checkout: &Path, at: &ReviewPlace) -> Result<ReviewResult, String> {
     let before = lines_at(checkout, at)?;
     read_answer(Shape::Fix, answer, &[], checkout, None, None, Some((at, &before)))
 }

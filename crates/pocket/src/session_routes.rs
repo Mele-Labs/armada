@@ -10,11 +10,11 @@ use axum::response::{IntoResponse, Response};
 use ipc::{
     AnswerSessionAsk, ForkFrom, CallAnswer, DispatchJob, DispatchKind, DispatchMessage, DispatchOn, DispatchThen, JobDispatched,
     ManifestId, ManifestSummary, QuestionAnswer, Queued, SendSessionMessage, SessionList, SessionOrigin, SessionRecord,
-    SessionMode, SessionRow, SessionState, SessionThread, SessionUpload, SessionVoice, StartSession, WireError,
+    SessionMode, SessionRow, SessionState, SessionThread, SessionUpload, SessionVoice, StartSession, SubProjects, WireError,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::phone_sessions::{held_ask, PhoneSession};
+use crate::phone_sessions::{held_ask, PhoneLead, PhoneSession};
 use crate::reads::{json, port, projects, read, refusal, repositories, required, NOT_ANSWERING, NOT_READABLE};
 use crate::{fleet_client, Gateway};
 
@@ -50,6 +50,8 @@ pub async fn sessions(State(gateway): State<Gateway>) -> Response {
     };
     let labels = repositories(&gateway).await;
     let named = projects(&gateway).await;
+    // Each open sub project's orchestrator is a lead. A Fleet that will not list them costs the marks, not the list.
+    let subs = read::<SubProjects>(&gateway, "/sub_projects", "a sub project list").await.ok().flatten().map(|all| all.sub_projects).unwrap_or_default();
     let rows: Vec<PhoneSession> = list
         .iter()
         .filter(|record| record.state == SessionState::Live)
@@ -59,7 +61,12 @@ pub async fn sessions(State(gateway): State<Gateway>) -> Response {
                 .as_ref()
                 .and_then(|id| labels.get(id.as_str()))
                 .map(String::as_str);
-            PhoneSession::of(record, repository, &named, gateway.pairing.now())
+            let mut row = PhoneSession::of(record, repository, &named, gateway.pairing.now());
+            row.lead = subs
+                .iter()
+                .find(|sub| sub.ended_at.is_none() && sub.orchestrator.as_ref() == Some(&record.id))
+                .map(|sub| PhoneLead::of(&sub.goal, record));
+            row
         })
         .collect();
     json(&Sessions { sessions: rows })
@@ -271,10 +278,10 @@ pub async fn dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
     (status, format!("The Job started, but your message did not reach it. {why}")).into_response()
 }
 
-/// What the phone sends the Operator: the words, a repository, a hint, and the Mac to dispatch on.
+/// What the phone dispatches: the words, a repository, a hint, and the Mac to dispatch on.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Operating {
+struct PhoneDispatch {
     text: String,
     repository: String,
     #[serde(default)]
@@ -290,8 +297,6 @@ struct Handled {
     #[serde(skip_serializing_if = "Option::is_none")]
     session: Option<PhoneSession>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    operator: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     parked: Option<String>,
 }
 
@@ -299,8 +304,8 @@ struct Handled {
 /// on the Mac `mac` names where it names another. 200 with what the dispatch came to; 202 with the `Queued`
 /// act where that Mac is asleep and the send waits for it. A Job needs a shared project, this Mac's own or the copy
 /// held from another, which the Gateway finds, since the phone knows no project.
-pub async fn operator_dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
-    let Ok(operating) = ipc::decode::<Operating>("a dispatch", &body) else {
+pub async fn phone_dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
+    let Ok(operating) = ipc::decode::<PhoneDispatch>("a dispatch", &body) else {
         return refusal(StatusCode::BAD_REQUEST, UNREADABLE_REQUEST);
     };
     let list = match manifests(&gateway).await {
@@ -368,7 +373,6 @@ pub async fn operator_dispatch(State(gateway): State<Gateway>, body: Bytes) -> R
         200 => match ipc::decode::<JobDispatched>("a dispatch answer", &answer.body) {
             Ok(done) => json(&Handled {
                 session: done.session.map(|record| PhoneSession::of(&record, Some(manifest.repository.as_str()), &named, gateway.pairing.now())),
-                operator: done.operator,
                 parked: done.parked,
             }),
             Err(_) => refusal(StatusCode::BAD_GATEWAY, NOT_READABLE),
@@ -388,6 +392,7 @@ pub async fn operator_dispatch(State(gateway): State<Gateway>, body: Bytes) -> R
 /// A `StartSession` for a Manifest with nothing else chosen.
 fn starting(manifest_id: ManifestId) -> StartSession {
     StartSession {
+        harness: None,
         project: None,
         manifest_id,
         title: None,

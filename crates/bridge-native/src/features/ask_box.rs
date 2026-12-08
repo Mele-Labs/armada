@@ -126,6 +126,10 @@ pub struct AskBox {
     move_focus: FocusHandle,
     task: Option<Task<()>>,
     read: Option<Task<()>>,
+    /// Drawn as its icon alone while the keys are elsewhere and nothing stands under it: the screen holding it is too narrow.
+    compact: bool,
+    /// The icon's stop while the box is drawn as one.
+    glance: FocusHandle,
     _subs: Vec<Subscription>,
 }
 
@@ -212,7 +216,17 @@ impl AskBox {
             move_focus: cx.focus_handle().tab_stop(true),
             task: None,
             read: None,
+            compact: false,
+            glance: cx.focus_handle().tab_stop(true),
             _subs: subs,
+        }
+    }
+
+    /// Whether the box shrinks to its icon while the keys are elsewhere.
+    pub fn set_compact(&mut self, compact: bool, cx: &mut Context<Self>) {
+        if self.compact != compact {
+            self.compact = compact;
+            cx.notify();
         }
     }
 
@@ -565,6 +579,36 @@ impl AskBox {
 
     // ---- drawing ---------------------------------------------------------------------------------
 
+    /// The box on a narrow screen: its icon, which gives the keys to the box on a press, Enter or Space.
+    fn glance_icon(&self, look: &Look, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let ring = ring_colour(look);
+        let focused = self.glance.is_focused(window);
+        let icon = div()
+            .id("project-ask")
+            .track_focus(&self.glance)
+            .flex_none()
+            .size(look.length(token::H_CONTROL))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(look.length(token::RADIUS_LG))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(if focused { ring } else { look.color(token::BORDER_DEFAULT) })
+            .bg(look.color(token::BG_RAISED))
+            .cursor_pointer()
+            .hover(|style| style.bg(look.color(token::BG_HOVER)))
+            .tooltip(tip("Ask the librarian"))
+            .on_click(cx.listener(|this, _, window, cx| this.input.update(cx, |state, cx| state.focus(window, cx))))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                    this.input.update(cx, |state, cx| state.focus(window, cx));
+                    cx.stop_propagation();
+                }
+            }))
+            .child(glyph("sparkles", look.length(token::SPACE_4), look.color(token::ASK_FEATURES)));
+        labelled(icon, Role::Button, "Ask the librarian").into_any_element()
+    }
+
     fn file_chip(&self, at: usize, file: &str, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let ring = ring_colour(look);
         let name = short_name(file);
@@ -749,8 +793,12 @@ impl AskBox {
 }
 
 impl Render for AskBox {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = cx.look().clone();
+        let keys_in = self.input.read(cx).focus_handle(cx).is_focused(window);
+        if self.compact && !keys_in && !self.waiting && self.reply.is_none() && !self.examples.open && self.files.is_empty() && self.moving.is_none() {
+            return self.glance_icon(&look, window, cx);
+        }
         let mark = if self.waiting {
             spinner("ask-waiting", look.length(token::SPACE_4), look.color(token::ASK_FEATURES), cx).into_any_element()
         } else {
@@ -796,6 +844,7 @@ impl Render for AskBox {
                 "Ask the librarian",
             ))
             .children(under)
+            .into_any_element()
     }
 }
 

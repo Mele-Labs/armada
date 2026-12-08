@@ -85,7 +85,20 @@ enum Ask {
 /// `ask` off the main thread. Where `headline` names a press, a refusal also raises the failure toast; the sheet
 /// still says why on its own line.
 fn request<T: DeserializeOwned + Send + 'static>(port: u16, ask: Ask, what: &'static str, headline: Option<&'static str>, cx: &App) -> Task<Result<T, String>> {
-    let answer: Task<Result<T, Failed>> = cx.background_spawn(async move {
+    let answer = answer_of::<T>(port, ask, what, cx);
+    cx.spawn(async move |cx| {
+        answer.await.map_err(|failed| {
+            if let (Some(headline), Failed::Refused(refusal)) = (headline, &failed) {
+                cx.update(|cx| crate::toasts::tell_refused(headline, refusal.clone(), cx));
+            }
+            failed.to_string()
+        })
+    })
+}
+
+/// `ask` off the main thread, answered with the refusal whole for a caller that raises it itself.
+fn answer_of<T: DeserializeOwned + Send + 'static>(port: u16, ask: Ask, what: &'static str, cx: &App) -> Task<Result<T, Failed>> {
+    cx.background_spawn(async move {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
         let (method, route, sent) = match &ask {
             Ask::Get(path) => ("GET", path.clone(), None),
@@ -98,14 +111,6 @@ fn request<T: DeserializeOwned + Send + 'static>(port: u16, ask: Ask, what: &'st
         }?;
         let bytes = crate::refusal::answered(method, &route, sent, status, bytes)?;
         ipc::decode::<T>(what, &bytes).map_err(|why| Failed::from(why.to_string()))
-    });
-    cx.spawn(async move |cx| {
-        answer.await.map_err(|failed| {
-            if let (Some(headline), Failed::Refused(refusal)) = (headline, &failed) {
-                cx.update(|cx| crate::toasts::tell_refused(headline, refusal.clone(), cx));
-            }
-            failed.to_string()
-        })
     })
 }
 
@@ -167,6 +172,22 @@ impl Wire {
         }
     }
 
+    /// The valid tracker mods, named as `tracker.provider` names them: a built-in one without its `built-in:`.
+    pub fn tracker_mods(&self, cx: &App) -> Vec<String> {
+        match self {
+            Wire::Live(fleet) => fleet
+                .read(cx)
+                .held()
+                .mods
+                .iter()
+                .flatten()
+                .filter(|row| row.kind == Some(ipc::ModKind::Tracker) && row.valid && row.enabled)
+                .map(|row| row.name.strip_prefix("built-in:").unwrap_or(&row.name).to_string())
+                .collect(),
+            Wire::Mock(_) => Vec::new(),
+        }
+    }
+
     /// `GET /mods/validate?name=`: the `layout.json` Fleet checked for a layout mod, `None` where it did not pass.
     pub fn layout_text(&self, name: &str, cx: &App) -> Task<Option<String>> {
         let Some(port) = self.port(cx) else { return Task::ready(None) };
@@ -198,12 +219,15 @@ impl Wire {
 
     /// `POST /repositories/link`: the repository a pull request link names, read through without adding it. Fleet
     /// answers a served one as it is, else makes an unlisted stub.
-    pub fn link_repository(&self, owner: String, name: String, cx: &App) -> Task<Result<RepositorySummary, String>> {
+    pub fn link_repository(&self, owner: String, name: String, cx: &App) -> Task<Result<RepositorySummary, Failed>> {
         if let Wire::Mock(_) = self {
-            return Task::ready(Err(format!("The walk's Fleet serves no {owner}/{name}")));
+            return Task::ready(Err(Failed::Unanswered(format!("The walk's Fleet serves no {owner}/{name}"))));
         }
         let said = body(&ipc::LinkRepository { owner, name });
-        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post("/repositories/link".into(), said), "RepositorySummary", None, cx))
+        match self.port(cx) {
+            Some(port) => answer_of(port, Ask::Post("/repositories/link".into(), said), "RepositorySummary", cx),
+            None => Task::ready(Err(Failed::Unanswered("Fleet is not connected".into()))),
+        }
     }
 
     /// `POST /repositories/create`: a new folder under `parent`, started as a git repository.

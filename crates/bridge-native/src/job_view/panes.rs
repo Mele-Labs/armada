@@ -14,7 +14,8 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use ipc::{CheckOutput, PullRequestFilePatches, SessionCheckState, SessionRow, ThreadItem};
 
 use super::head::{below_left, drawn};
-use super::plan::task_look as task_state_look;
+use super::plan_track::{first_sentence, rows_of, FlowRow, Hooks, Row, Stand, Track};
+use super::workflow::{stretches_of, Stretch, StretchState};
 use super::rows::{age, clock, glyph, mono, tip, Size};
 use super::{JobView, ViewPane, ViewTab};
 use crate::assets::icon_path;
@@ -32,12 +33,18 @@ const SOURCE_IDS: [&str; 16] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"
 /// What the panes hold between draws, by Job.
 #[derive(Default)]
 pub(super) struct Panes {
-    /// Plan groups unfolded, as `{job}/{group}`.
-    plan_open: HashSet<String>,
+    /// Plan rows unfolded, and a waiting plan's editor opened by Suggest, by key.
+    pub(super) plan_open: HashSet<String>,
     /// The source each Job's Changes reads, by its value (`useKept("changes:<id>")`).
     changes_from: HashMap<SharedString, String>,
     /// Each pull request's patches as Fleet answered, by `{manifest}#{number}`: kept while it is read again.
     pub(super) patches: HashMap<String, Result<PullRequestFilePatches, String>>,
+    /// Each pull request file's patch split into lines, by `{manifest}#{number}\0{path}`, kept while its patch is the same.
+    pub(super) parsed: std::cell::RefCell<HashMap<String, super::pr_files::Parsed>>,
+    /// Each pull request file read whole, by `{manifest}#{number}\0{side}\0{path}` (`pr_whole`).
+    pub(super) contents: HashMap<String, super::pr_whole::Content>,
+    /// The reads of those still being made ready off the main thread, by the same key.
+    pub(super) reading: HashMap<String, Task<()>>,
     /// Each Job's branch against where it met the base, as Fleet answered, by the Job's id: kept while it is read again.
     branch_patches: HashMap<String, Result<ipc::SessionBranchPatch, String>>,
     /// The tests that reach each pull request's changed files, by `{manifest}#{number}`: None where the map holds no edge.
@@ -51,14 +58,22 @@ pub(super) struct Panes {
     /// Folders pressed open or shut, by `{job}\0{query}\0{path}`; a new search starts from the defaults.
     folders: HashMap<String, bool>,
     search: Option<Search>,
-    /// The file or Check panel over the Job, while one is open.
+    /// The file or Check panel over the Job, while one is open: one of these at a time.
     panel: Option<Panel>,
+    /// Each pull request open in a tab of its own, in the order opened.
+    pulls: Vec<Panel>,
+    /// The pull request the panel's acts work on, as `(job, tab id)`: the one last opened, brought forward, pressed
+    /// or focused in, or the one its tab is drawing.
+    pull_at: std::cell::RefCell<Option<PullAt>>,
     /// The Jobs whose Ledger lists every command it ran, not the first few.
     pub(super) commands_all: HashSet<SharedString>,
     /// Closed items pressed to reopen, as `{job}\0{item}`, until Fleet's record no longer holds them.
     pub(super) reopened: HashSet<String>,
     /// A pull request's act out with Fleet, by `{job}#{number}`: its button spins and the others wait.
     pub(super) pull_pending: HashMap<String, super::pulls::PullAct>,
+    /// What each pull request's page and each issue's tracker said of it, read as the pointer came onto its row, by
+    /// `pr:{manifest}#{number}` or `issue:{key}`, with when it was asked. A read that failed holds none.
+    pub(super) card_reads: HashMap<String, (std::time::Instant, Option<super::side_card::Read>)>,
     /// The running Ticket lifecycle's states, by repository; none where it has none or the read was refused.
     pub(super) tickets: HashMap<String, Vec<ipc::LifecycleStateDefinition>>,
     /// The System tab's reads and its poll.
@@ -73,6 +88,9 @@ struct Search {
     _typed: Subscription,
 }
 
+/// Which pull request's tab: its Job and its tab id.
+pub(super) type PullAt = (SharedString, String);
+
 struct Panel {
     job: SharedString,
     /// The id of its view tab in the thread's pane, as `panel:check:{name}`.
@@ -82,6 +100,8 @@ struct Panel {
     /// The issue a pull request's panel was opened from, which its Back returns to (`useBack`).
     came_from: Option<super::issues::IssueItem>,
     of: Of,
+    /// A pull request's panel hears the keys going into it, which makes it the one its acts work on.
+    _focused: Option<Subscription>,
 }
 
 enum Of {
@@ -94,6 +114,8 @@ enum Of {
     Watch(Box<super::watching::WatchPanel>),
     /// What a rule did on each instance, by its id in the Job's copy.
     Rule { job: SharedString, rule: String },
+    /// The retro of a Job that said it is done (`retro_pane`).
+    Retro { job: SharedString },
     /// A mod, by its folder name, opened from a row of the mods a Job made (`ModPanel`).
     Mod { name: String, title: String, kind: ipc::ModKind },
 }
@@ -166,22 +188,6 @@ fn branch_sections(patch: &str) -> Vec<&str> {
         starts.insert(0, 0);
     }
     starts.iter().enumerate().map(|(ix, start)| &patch[*start..starts.get(ix + 1).copied().unwrap_or(patch.len())]).filter(|section| !section.trim().is_empty()).collect()
-}
-
-/// A plan group's mark, from its tasks (`groupState`).
-fn group_state(tasks: &[ipc::SessionPlanTask]) -> ipc::PlanTaskState {
-    use ipc::PlanTaskState::*;
-    if tasks.iter().all(|task| task.state == Done) {
-        Done
-    } else if tasks.iter().any(|task| task.state == Failed) {
-        Failed
-    } else if tasks.iter().any(|task| task.state == Working) {
-        Working
-    } else if tasks.iter().all(|task| matches!(task.state, Done | HandedIn)) {
-        HandedIn
-    } else {
-        Open
-    }
 }
 
 /// One entry of the Files tree: a folder holds children, a file none.
@@ -329,6 +335,9 @@ impl JobView {
             return;
         };
         for zone in self.zones_shown() {
+            if let Some(tab) = super::side_list::Tab::of(zone) {
+                self.keep_list_find(&id, tab, window, cx);
+            }
             match zone {
                 super::side::Zone::Changes => self.want_patches(&id, window, cx),
                 super::side::Zone::Files => {
@@ -345,6 +354,10 @@ impl JobView {
                 super::side::Zone::Bays | super::side::Zone::System => self.read_pool(window, cx),
                 _ => {}
             }
+        }
+        // The retro beside the thread lists its items in the same layout, so its Find box is made as it opens.
+        if let Some(job) = self.retro_panel() {
+            self.keep_list_find(&job, super::side_list::Tab::Retro, window, cx);
         }
         // The System tab's 5 s read runs only while that tab is in front; this stops it otherwise.
         self.want_system(window, cx);
@@ -481,63 +494,154 @@ impl JobView {
 
     // ---- bodies ------------------------------------------------------------------------------------
 
-    /// Plan: each group a line that unfolds to its tasks (`PlanBody` over `PlanRevisionView`, with no
-    /// earlier version, so every group is quiet). No plan, no body.
+    /// Plan, which took in Spine, Done and Open: the workflow with its picker at the head, the Brief folded to one line,
+    /// then the plan's track, live once he approved it, or the thread's card with its answers while it waits on him, or the
+    /// workflow's steps where the Job has no plan, each row with
+    /// its menu; what has not landed and what Fleet is to do; and Everything made, folded at the foot. A done step opens to
+    /// the gate that closed after it and what it made. With neither a plan nor a workflow's steps, the head and the Brief, then
+    /// what has not landed and Everything made, as Open and Done drew them for any Job; with none of them, no body.
     pub(super) fn pane_plan(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let plan = self.record(id, cx)?.plan.as_ref()?;
-        if plan.groups.is_empty() {
-            return None;
-        }
-        let groups = plan.groups.iter().map(|group| {
-            let key = format!("{id}/{}", group.id);
-            let open = self.panes.plan_open.contains(&key);
-            let (mark, ink, said) = task_state_look(group_state(&group.tasks));
-            let row = labelled(
-                div()
-                    .id(SharedString::from(format!("pane-plan:{}", group.id)))
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_2))
-                    .px(look.length(token::SPACE_2))
-                    .py(look.length(token::SPACE_1))
-                    .rounded(look.length(token::RADIUS_MD))
-                    .cursor_pointer()
-                    .text_color(look.color(token::FG_MUTED))
-                    .hover(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
-                    .tooltip(tip(if open { "Hide tasks" } else { "Show tasks" }))
-                    .child(glyph(look, if open { "chevron-down" } else { "chevron-right" }, Size::Small, look.color(token::FG_MUTED)))
-                    .child(div().id(SharedString::from(format!("pane-plan-mark:{}", group.id))).flex_none().child(glyph(look, mark, Size::Small, look.color(ink))).tooltip(tip(said)))
-                    .child(div().flex_1().min_w_0().child(SharedString::from(group.title.clone())))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if !this.panes.plan_open.remove(&key) {
-                            this.panes.plan_open.insert(key.clone());
-                        }
-                        cx.notify();
-                    })),
-                Role::Button,
-                group.title.clone(),
-            );
-            let tasks = open.then(|| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(look.length(token::SPACE_1))
-                    .pl(look.length(token::SPACE_6) + look.length(token::SPACE_2))
-                    .line_height(look.length(token::LEADING_XS))
-                    .children(group.tasks.iter().map(|task| {
-                        let (icon, ink, said) = task_state_look(task.state);
-                        div()
-                            .flex()
-                            .items_start()
-                            .gap(look.length(token::SPACE_2))
-                            .text_color(look.color(token::FG_MUTED))
-                            .child(div().id(SharedString::from(format!("pane-task:{}", task.id))).flex_none().pt(look.length(token::SPACE_1) / 2.).child(glyph(look, icon, Size::Small, look.color(ink))).tooltip(tip(said)))
-                            .child(div().flex_1().min_w_0().child(SharedString::from(task.text.clone())))
-                    }))
-            });
-            div().flex().flex_col().gap(look.length(token::SPACE_1)).child(row).children(tasks)
+        let job = self.record(id, cx)?;
+        let work = self.work(job, cx);
+        let plan = job.plan.as_ref().filter(|plan| !plan.groups.is_empty());
+        let brief = self.plan_brief(id, job, look, cx);
+        let scope = format!("pane:{id}");
+        // A plan's Job on a stepped workflow has no rows to carry its steps' acts, so they stand on the head's line.
+        let stepped = plan.is_some() && work.stepped();
+        let head = work.head().then(|| {
+            let acts = if stepped { self.flow_head(&scope, &work, job.hosted.is_some(), look, cx) } else { Vec::new() };
+            div().flex().items_center().gap(look.length(token::SPACE_2)).min_w_0().children(self.workflow_named(&work, look, cx)).children(acts)
         });
-        Some(labelled(div().id("pane-plan").flex().flex_col().gap(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_XS)).children(groups), Role::List, "Plan").into_any_element())
+        let column = div().id("pane-plan").flex().flex_col().gap(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_XS));
+        let pressed = |key: &str| self.panes.plan_open.contains(key);
+        let flip: Rc<dyn Fn(&mut JobView, &str, &mut Context<JobView>)> = Rc::new(|this, key, cx| {
+            if !this.panes.plan_open.remove(key) {
+                this.panes.plan_open.insert(key.to_string());
+            }
+            cx.notify();
+        });
+        // A workflow with no step set, or no workflow, and no plan: no track, but a Mod Job's mods, a report or a stacked
+        // branch still show here, as Done and Open showed them for any Job.
+        if plan.is_none() && !work.stepped() {
+            let open = self.open_work(id, job, look, cx);
+            let (_, toggle, made) = self.done_parts(id, look, cx);
+            let made = made.map(|made| self.everything_made(&scope, toggle, made, flip.clone(), look, cx));
+            let any = head.is_some() || brief.is_some() || open.is_some() || made.is_some();
+            return any.then(|| labelled(column.children(head).children(brief).children(open).children(made), Role::Region, "Plan").into_any_element());
+        }
+        let mut column = column.children(head).children(brief);
+        match plan {
+            Some(plan) => {
+                let rows = rows_of(plan, plan.approved);
+                let landed = rows.iter().any(|row| matches!(row, Row::Landed));
+                let (said, ink) = match (plan.approved, landed) {
+                    (false, _) => ("Plan to approve", token::STEP_WAITING),
+                    (true, false) => ("Plan approved \u{b7} working", token::STEP_RUNNING),
+                    (true, true) => ("Landed", token::STEP_ADVANCED),
+                };
+                let done: Vec<&ipc::SessionPlanGroup> = rows.iter().filter_map(|row| if let Row::Step { group, stand: Stand::Done, .. } = row { Some(*group) } else { None }).collect();
+                let headline = plan.headline.clone().filter(|line| !line.trim().is_empty()).unwrap_or_else(|| first_sentence(&plan.summary));
+                // A gate that closed after a done step heads what it opens to, with the fact Fleet saw close it and when.
+                let gates: Vec<Stretch> = if plan.approved { stretches_of(&plan.groups, plan.held.as_ref()) } else { Vec::new() };
+                let under = |group: &ipc::SessionPlanGroup| -> Option<AnyElement> {
+                    let opened = done.iter().any(|one| one.id == group.id) && pressed(&format!("{scope}:step:{}", group.id));
+                    if !opened {
+                        return None;
+                    }
+                    let key = format!("{scope}:gate:{}", group.id);
+                    let gate = gates.iter().find(|one| one.groups.last().is_some_and(|last| last.id == group.id)).and_then(|one| self.gate_closed(one.gate.as_ref(), &key, look, cx));
+                    let made = self.made_by(id, group, &done, look, cx);
+                    (gate.is_some() || made.is_some()).then(|| div().flex().flex_col().children(gate).children(made).into_any_element())
+                };
+                // A plan waiting on him is the thread's card, answers and all, so it reads the same everywhere.
+                if !plan.approved {
+                    column = column.child(self.plan_on_tab(id, plan, look, cx));
+                    column = column.children(self.open_work(id, job, look, cx));
+                    return Some(labelled(column, Role::Region, "Plan").into_any_element());
+                }
+                let track = self.plan_track(Track { scope: scope.clone(), plan, live: plan.approved, changes: None, ground: token::BG_BASE }, Hooks { pressed: &pressed, flip: flip.clone(), beside: &|_| None, under: &under, menu: true }, look, cx);
+                column = column
+                    .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(ink)).child(said))
+                    .children((!headline.is_empty()).then(|| {
+                        div()
+                            .text_size(look.length(token::TEXT_BASE))
+                            .line_height(look.length(token::LEADING_BASE))
+                            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                            .text_color(look.color(token::FG_DEFAULT))
+                            .child(SharedString::from(headline))
+                    }))
+                    .child(track);
+            }
+            None => {
+                let can = job.hosted.is_some();
+                let last = work.steps.len().saturating_sub(1);
+                let steps: Vec<FlowRow> = work
+                    .steps
+                    .iter()
+                    .enumerate()
+                    .map(|(step, name)| {
+                        let state = work.state(step);
+                        let skipped = work.skipped.contains(&step) && step != last;
+                        let stand = match state {
+                            StretchState::Done => Stand::Done,
+                            StretchState::Now => Stand::Now,
+                            StretchState::Next => Stand::Open,
+                        };
+                        FlowRow { step, name: name.clone(), stand, skipped, skip: can && step != last, jump: can && state == StretchState::Next && !skipped }
+                    })
+                    .collect();
+                column = column.child(self.flow_track(&scope, &steps, token::BG_BASE, look, cx));
+            }
+        }
+        column = column.children(self.open_work(id, job, look, cx));
+        let (_, toggle, made) = self.done_parts(id, look, cx);
+        column = column.children(made.map(|made| self.everything_made(&scope, toggle, made, flip.clone(), look, cx)));
+        Some(labelled(column, Role::Region, "Plan").into_any_element())
+    }
+
+    /// Everything the Job made, Done's list taken in by the Plan tab: one line at its foot that a press, Enter or Space opens
+    /// to the list, By step or By kind.
+    fn everything_made(&self, scope: &str, toggle: AnyElement, made: AnyElement, flip: Rc<dyn Fn(&mut JobView, &str, &mut Context<JobView>)>, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let key = format!("{scope}:made");
+        let open = self.panes.plan_open.contains(&key);
+        let (by_press, by_key, press_key, key_key) = (flip.clone(), flip, key.clone(), key.clone());
+        let line = div()
+            .id(SharedString::from(key.clone()))
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .min_h(look.length(token::H_ROW))
+            .px(look.length(token::SPACE_1))
+            .rounded(look.length(token::RADIUS_MD))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(gpui::transparent_black())
+            .text_size(look.length(token::TEXT_XS))
+            .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+            .text_color(look.color(token::FG_MUTED))
+            .cursor_pointer()
+            .focusable()
+            .tab_stop(true)
+            .hover(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
+            .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+            .aria_expanded(open)
+            .child(glyph(look, if open { "chevron-down" } else { "chevron-right" }, Size::Small, look.color(token::FG_SUBTLE)))
+            .child("Everything made")
+            .on_click(cx.listener(move |this, _, _, cx| by_press(this, press_key.as_str(), cx)))
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                let keys = &event.keystroke;
+                if matches!(keys.key.as_str(), "enter" | "space") && !keys.modifiers.modified() {
+                    cx.stop_propagation();
+                    by_key(this, key_key.as_str(), cx);
+                }
+            }));
+        let body = open.then(|| {
+            labelled(
+                div().id(SharedString::from(format!("{key}:list"))).flex().flex_col().gap(look.length(token::SPACE_2)).pl(look.length(token::SPACE_4)).child(div().flex().child(toggle)).child(made),
+                Role::Group,
+                "Everything made",
+            )
+        });
+        div().flex().flex_col().gap(look.length(token::SPACE_1)).pt(look.length(token::SPACE_2)).child(labelled(line, Role::Button, "Everything made")).children(body).into_any_element()
     }
 
     /// Checks: the runs of Checks the agent ran, newest first, each opening its Check (`ChecksLayer`).
@@ -758,36 +862,162 @@ impl JobView {
     // ---- panels ------------------------------------------------------------------------------------
 
     fn open_panel(&mut self, of: Of, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(of, Of::Pull(_)) {
+            self.open_pull_tab(of, window, cx);
+            return;
+        }
         let Some(job) = self.shown.clone() else { return };
         let (tab_id, title, icon) = self.panel_tab_of(&of, &job, cx);
+        // Every panel, the retro too, opens as a tab beside the thread (the owner's ruling, 4 Dec 2026).
+        let pane = ViewPane::Thread;
         let focus = cx.focus_handle();
-        // A panel opened from another, as a pull request from an issue, gives the keys back where the first was opened from.
+        // A panel opened from another gives the keys back where the first was opened from.
         let open = self.panes.panel.take();
         let gone = open.as_ref().map(|open| (open.job.clone(), open.tab_id.clone()));
-        // Opened from a panel of another kind, the one it was on is the way back; from one of its own kind, that one's way back stands (`openInPanel`).
-        let came_from = match (open.as_ref().map(|open| &open.of), &of) {
-            (Some(Of::Issue(issue)), Of::Pull(_)) => Some(issue.item.clone()),
-            (Some(Of::Pull(_)), Of::Pull(_)) => open.as_ref().and_then(|open| open.came_from.clone()),
-            _ => None,
-        };
         let back = match open {
             Some(open) => open.back,
             None => window.focused(cx),
         };
         window.focus(&focus, cx);
-        self.panes.panel = Some(Panel { job: job.clone(), tab_id: tab_id.clone(), focus, back, came_from, of });
+        self.panes.panel = Some(Panel { job: job.clone(), tab_id: tab_id.clone(), focus, back, came_from: None, of, _focused: None });
         // One panel is open at a time: the tab of the one it replaces goes, unless it is the same thing again.
         if let Some((old_job, old_id)) = gone.filter(|(old_job, old_id)| !(*old_job == job && *old_id == tab_id)) {
             self.close_view_tab(&old_job, &old_id, window, cx);
         }
         let weak = cx.weak_entity();
-        let view = cx.new(|_| super::panel_tab::PanelTab::new(weak.clone()));
+        let view = cx.new(|_| super::panel_tab::PanelTab::new(weak.clone(), None));
         let closed_id = tab_id.clone();
         let closed: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |window, cx| {
             weak.update(cx, |this, cx| this.panel_gone(&closed_id, window, cx)).ok();
         });
         let tab = ViewTab { id: tab_id, title, glyph: icon, view: view.into(), menu: Vec::new(), closing: None, closed: Some(closed), renamed: None };
+        self.open_view_tab_in(&job, pane, tab, true, cx);
+    }
+
+    /// A pull request opens in a tab of its own beside any other open one. Opened while an issue's panel is open, it
+    /// takes that panel's place, with Back to the issue in its first line (`openInPanel`).
+    fn open_pull_tab(&mut self, of: Of, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(job) = self.shown.clone() else { return };
+        let (tab_id, title, icon) = self.panel_tab_of(&of, &job, cx);
+        let focus = cx.focus_handle();
+        let issue = self.panes.panel.take_if(|open| matches!(open.of, Of::Issue(_)));
+        let came_from = issue.as_ref().and_then(|open| match &open.of {
+            Of::Issue(issue) => Some(issue.item.clone()),
+            _ => None,
+        });
+        let back = match &issue {
+            Some(open) => open.back.clone(),
+            None => window.focused(cx),
+        };
+        window.focus(&focus, cx);
+        let at: PullAt = (job.clone(), tab_id.clone());
+        let focused = cx.on_focus_in(&focus, window, {
+            let at = at.clone();
+            move |this, _, _| this.hold_pull(at.clone())
+        });
+        self.panes.pulls.push(Panel { job: job.clone(), tab_id: tab_id.clone(), focus, back, came_from, of, _focused: Some(focused) });
+        self.hold_pull(at.clone());
+        if let Some(issue) = issue {
+            self.close_view_tab(&issue.job, &issue.tab_id, window, cx);
+        }
+        let weak = cx.weak_entity();
+        let view = cx.new(|_| super::panel_tab::PanelTab::new(weak.clone(), Some(at.clone())));
+        let closed: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |window, cx| {
+            weak.update(cx, |this, cx| this.pull_gone(&at, window, cx)).ok();
+        });
+        let tab = ViewTab { id: tab_id, title, glyph: icon, view: view.into(), menu: Vec::new(), closing: None, closed: Some(closed), renamed: None };
         self.open_view_tab_in(&job, ViewPane::Thread, tab, true, cx);
+    }
+
+    /// Bring the shown Job's open pull request tab `id` forward as it was left, and say whether there is one.
+    pub(super) fn front_pull(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(job) = self.shown.clone() else { return false };
+        let Some(focus) = self.panes.pulls.iter().find(|open| open.job == job && open.tab_id == id).map(|open| open.focus.clone()) else { return false };
+        self.hold_pull((job.clone(), id.to_string()));
+        self.front_view_tab(&job, id, cx);
+        window.focus(&focus, cx);
+        cx.notify();
+        true
+    }
+
+    /// The pull request the panel's acts work on is now `at`.
+    pub(super) fn hold_pull(&self, at: PullAt) {
+        self.panes.pull_at.replace(Some(at));
+    }
+
+    /// The pull request the panel's acts work on, where one is open.
+    pub(super) fn held_pull_at(&self) -> Option<PullAt> {
+        self.panes.pull_at.borrow().clone()
+    }
+
+    /// Every pull request open in a tab.
+    pub(super) fn pull_tabs(&self) -> Vec<PullAt> {
+        self.panes.pulls.iter().map(|open| (open.job.clone(), open.tab_id.clone())).collect()
+    }
+
+    /// Every open pull request's panel.
+    pub(super) fn pull_panels_mut(&mut self) -> impl Iterator<Item = &mut super::pr_panel::PullPanel> {
+        self.panes.pulls.iter_mut().filter_map(|open| match &mut open.of {
+            Of::Pull(panel) => Some(panel.as_mut()),
+            _ => None,
+        })
+    }
+
+    /// Run `act` with pull request `at` as the one the panel's acts work on, as when its answer or its timer comes in,
+    /// then give back the one held before, unless `act` moved it.
+    pub(super) fn with_pull<R>(&mut self, at: Option<PullAt>, act: impl FnOnce(&mut Self) -> R) -> R {
+        let was = self.panes.pull_at.replace(at.clone());
+        let done = act(self);
+        if *self.panes.pull_at.borrow() == at {
+            let back = was.filter(|was| self.panes.pulls.iter().any(|open| open.job == was.0 && open.tab_id == was.1));
+            self.panes.pull_at.replace(back);
+        }
+        done
+    }
+
+    /// Draw with pull request `at` as the one the panel's acts work on: its tab draws its own.
+    fn drawing_pull<R>(&self, at: PullAt, draw: impl FnOnce(&Self) -> R) -> R {
+        let was = self.panes.pull_at.replace(Some(at));
+        let drawn = draw(self);
+        self.panes.pull_at.replace(was);
+        drawn
+    }
+
+    /// A pull request's tab has closed: its panel is let go, and the keys go back where it was opened from if they were in it.
+    fn pull_gone(&mut self, at: &PullAt, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ix) = self.panes.pulls.iter().position(|open| open.job == at.0 && open.tab_id == at.1) else { return };
+        let gone = self.panes.pulls.remove(ix);
+        if self.held_pull_at().as_ref() == Some(at) {
+            let next = self.panes.pulls.iter().rev().find(|open| open.job == at.0).map(|open| (open.job.clone(), open.tab_id.clone()));
+            self.panes.pull_at.replace(next);
+        }
+        if let Some(back) = gone.back.filter(|_| gone.focus.contains_focused(window, cx) || window.focused(cx).is_none()) {
+            window.focus(&back, cx);
+        }
+        cx.notify();
+    }
+
+    /// Close the pull request the panel's acts work on: its tab goes and the keys go back where it was opened from.
+    pub(super) fn close_pull(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(at) = self.held_pull_at() else { return };
+        self.close_view_tab(&at.0, &at.1, window, cx);
+        self.pull_gone(&at, window, cx);
+    }
+
+    /// The keys a pull request's panel takes first: Escape clears its search, shuts its merge line or its list of notes, else closes it, then its own.
+    pub(super) fn pull_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.key == "escape" && self.files_searching(window, cx) && self.clear_files_search(window, cx) {
+            cx.stop_propagation();
+        } else if event.keystroke.key == "escape" && self.shut_queue_card(cx) {
+            cx.stop_propagation();
+        } else if self.notes_key(event, window, cx) {
+            cx.stop_propagation();
+        } else if event.keystroke.key == "escape" {
+            self.close_pull(window, cx);
+            cx.stop_propagation();
+        } else if self.pull_panel_key(event, window, cx) {
+            cx.stop_propagation();
+        }
     }
 
     /// A panel's tab: its id, which names the thing so a second press on it brings the same tab forward, the title
@@ -797,18 +1027,30 @@ impl JobView {
         match of {
             Of::File { path, .. } => (format!("panel:file:{path}"), file_name(path).into(), "file"),
             Of::Check { name, .. } => (format!("panel:check:{name}"), format!("Check {name}").into(), "shield-check"),
-            Of::Pull(panel) => (format!("panel:pull:{}", panel.pull.number), format!("Pull request #{}", panel.pull.number).into(), "git-pull-request"),
+            Of::Pull(panel) => (super::pr_panel::pull_tab_id(&panel.pull), format!("Pull request #{}", panel.pull.number).into(), "git-pull-request"),
             Of::Issue(issue) => (format!("panel:issue:{}:{}", issue.item.manifest.as_ref().map_or("", |id| id.as_str()), issue.item.reference), format!("Issue {}", issue.item.label()).into(), "ticket"),
             Of::Bay(bay) => (format!("panel:bay:{}:{}", bay.manifest.as_str(), bay.slot), format!("Bay slot-{}", bay.slot).into(), "layout-grid"),
             Of::ClashFile(clash) => (format!("panel:clash:{}", clash.path), file_name(&clash.path).into(), "file"),
             Of::Watch(watch) => (format!("panel:watch:{}", watch.watch), format!("Watch {}", watch.name).into(), "radar"),
             Of::Rule { rule, .. } => (format!("panel:rule:{rule}"), format!("Rule: {}", self.rule_label(job, rule, cx)).into(), "scroll-text"),
+            Of::Retro { .. } => ("panel:retro".into(), "Retro".into(), "scroll-text"),
             Of::Mod { name, title, .. } => (format!("panel:mod:{name}"), title.clone().into(), "box"),
         }
     }
 
     /// A file of the Job's repository, read-only, as Fleet reads it (`GET /sessions/repository_file`).
     /// A path a call named may be absolute, `~/` led or the repository's own; Fleet places each.
+    /// The Job shown and its repository, where a file pressed in its thread opens in the viewer: on mock data only,
+    /// until Fleet answers the viewer.
+    pub(super) fn file_viewer_of(&self, cx: &App) -> Option<(String, String)> {
+        if self.fleet.is_some() || !cx.has_global::<crate::file_view::files::Source>() {
+            return None;
+        }
+        let job = self.shown.clone()?;
+        let repository = self.record(&job, cx)?.manifest_id.clone()?;
+        Some((job.to_string(), repository.as_str().to_string()))
+    }
+
     pub(super) fn open_file(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
         if self.fleet.is_none() {
             let read = crate::mock::repository_file(&path)
@@ -955,6 +1197,19 @@ impl JobView {
         self.open_panel(Of::Rule { job, rule }, window, cx);
     }
 
+    /// A Job's retro, opened from its done card's row.
+    pub(super) fn open_retro_panel(&mut self, job: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_panel(Of::Retro { job }, window, cx);
+    }
+
+    /// The Job whose retro is the open panel.
+    fn retro_panel(&self) -> Option<SharedString> {
+        match self.panes.panel.as_ref() {
+            Some(Panel { of: Of::Retro { job }, .. }) => Some(job.clone()),
+            _ => None,
+        }
+    }
+
     /// A mod's panel, opened from its row (`openMod`).
     pub(super) fn open_mod(&mut self, name: String, title: String, kind: ipc::ModKind, window: &mut Window, cx: &mut Context<Self>) {
         self.open_panel(Of::Mod { name, title, kind }, window, cx);
@@ -1000,28 +1255,35 @@ impl JobView {
         }
     }
 
-    /// The issue the open panel was opened from, where it was.
+    /// The issue the held pull request was opened from, where it was.
     pub(super) fn panel_came_from(&self) -> Option<&super::issues::IssueItem> {
-        self.panes.panel.as_ref()?.came_from.as_ref()
+        self.held_pull()?.came_from.as_ref()
     }
 
+    fn held_pull(&self) -> Option<&Panel> {
+        let (job, id) = self.held_pull_at()?;
+        self.panes.pulls.iter().find(|open| open.job == job && open.tab_id == id)
+    }
+
+    /// The pull request the panel's acts work on.
     pub(super) fn pull_panel(&self) -> Option<&super::pr_panel::PullPanel> {
-        match self.panes.panel.as_ref() {
+        match self.held_pull() {
             Some(Panel { of: Of::Pull(panel), .. }) => Some(panel),
             _ => None,
         }
     }
 
     pub(super) fn pull_panel_mut(&mut self) -> Option<&mut super::pr_panel::PullPanel> {
-        match self.panes.panel.as_mut() {
+        let (job, id) = self.held_pull_at()?;
+        match self.panes.pulls.iter_mut().find(|open| open.job == job && open.tab_id == id) {
             Some(Panel { of: Of::Pull(panel), .. }) => Some(panel),
             _ => None,
         }
     }
 
-    /// The open pull request panel with the focus its sheet keeps.
+    /// The held pull request panel with the focus its sheet keeps.
     pub(super) fn pull_panel_focus(&self) -> Option<(FocusHandle, &super::pr_panel::PullPanel)> {
-        match self.panes.panel.as_ref() {
+        match self.held_pull() {
             Some(Panel { of: Of::Pull(panel), focus, .. }) => Some((focus.clone(), panel)),
             _ => None,
         }
@@ -1048,13 +1310,24 @@ impl JobView {
 
     pub(super) fn panel_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
+        let plain = !event.keystroke.modifiers.modified();
+        let retro = self.retro_panel();
         if key == "escape" {
-            self.close_panel(window, cx);
-            cx.stop_propagation();
-        } else if self.pull_panel().is_some() {
-            if self.pull_panel_key(event, window, cx) {
-                cx.stop_propagation();
+            // In the retro's Find box, or on its chips or Group menu, Esc is the list's before it closes the tab.
+            if retro.as_ref().is_some_and(|job| self.list_holds_escape(job, super::side_list::Tab::Retro, window, cx)) {
+                return;
             }
+            // Esc unticks the retro's items first, and a second Esc closes it.
+            if !retro.as_ref().is_some_and(|job| self.retro_clear(job, cx)) {
+                self.close_panel(window, cx);
+            }
+            cx.stop_propagation();
+        } else if let Some(job) = retro.as_ref().filter(|_| key == "enter" && event.keystroke.modifiers.platform && !event.keystroke.modifiers.alt && !event.keystroke.modifiers.control) {
+            self.retro_together(job, window, cx);
+            cx.stop_propagation();
+        } else if let Some((job, item)) = retro.as_ref().filter(|_| key == "space" && plain).and_then(|job| self.retro_focused(job, window, cx).map(|item| (job, item))) {
+            self.retro_tick(job, &item, cx);
+            cx.stop_propagation();
         } else if matches!(key, "[" | "]") && !event.keystroke.modifiers.modified() && self.issue_panel().is_some() {
             self.issue_panel_key(cx);
             cx.stop_propagation();
@@ -1072,11 +1345,11 @@ impl JobView {
 
     /// The panel a pane's row opened, as the body of its tab beside the thread. `width` is the pane's, as last drawn.
     /// The subtitle (a file's path, a manifest) is its first line; the tab's own title is the panel's.
-    pub(super) fn render_panel_tab(&self, width: Pixels, window: &mut Window, cx: &Context<Self>) -> AnyElement {
-        let Some(panel) = self.panes.panel.as_ref() else { return div().into_any_element() };
-        if matches!(panel.of, Of::Pull(_)) {
-            return self.render_pull_panel(width, cx).unwrap_or_else(|| div().into_any_element());
+    pub(super) fn render_panel_tab(&self, width: Pixels, pull: Option<PullAt>, window: &mut Window, cx: &Context<Self>) -> AnyElement {
+        if let Some(at) = pull {
+            return self.drawing_pull(at, |this| this.render_pull_panel(width, cx)).unwrap_or_else(|| div().into_any_element());
         }
+        let Some(panel) = self.panes.panel.as_ref() else { return div().into_any_element() };
         let look = cx.look();
         let look = &look;
         let (title, subtitle, body): (SharedString, Option<SharedString>, AnyElement) = match &panel.of {
@@ -1101,6 +1374,7 @@ impl JobView {
             }
             Of::Watch(watch) => (format!("Watch {}", watch.name).into(), None, self.watch_body(watch, look, cx)),
             Of::Rule { job, rule } => (format!("Rule: {}", self.rule_label(job, rule, cx)).into(), None, self.rule_body(job, rule, look, cx)),
+            Of::Retro { job } => ("Retro".into(), None, self.retro_body(job, look, window, cx)),
             Of::Mod { name, title, kind } => (title.clone().into(), None, self.mod_body(name, title, *kind, look, cx)),
         };
         let subtitle = subtitle.map(|path| {
@@ -1350,17 +1624,6 @@ mod tests {
     fn an_empty_branch_patch_has_no_sections() {
         assert!(branch_sections("").is_empty());
         assert!(branch_sections("\n").is_empty());
-    }
-
-    #[test]
-    fn a_group_mark_reads_its_tasks() {
-        use ipc::PlanTaskState::*;
-        let task = |state| ipc::SessionPlanTask { id: "t".into(), text: "x".into(), state, seen: false, marked: None, stale: None, changed_at: None };
-        assert_eq!(group_state(&[task(Done), task(Done)]), Done);
-        assert_eq!(group_state(&[task(Done), task(Failed), task(Working)]), Failed);
-        assert_eq!(group_state(&[task(Open), task(Working)]), Working);
-        assert_eq!(group_state(&[task(Done), task(HandedIn)]), HandedIn);
-        assert_eq!(group_state(&[task(Open), task(Done)]), Open);
     }
 
     #[test]

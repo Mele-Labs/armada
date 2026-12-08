@@ -14,6 +14,8 @@
 #   scripts/preview --restart [--dry-run] [--adopt]  then `scripts/restart --from .armada/preview`
 #   scripts/preview --restart --keep-only --picked <file>  build and keep main plus the branches
 #       the file names, one a line, and swap nothing; an empty file is main alone
+#   scripts/preview --restart --keep-only --train  build and keep the train, the offered branches, and
+#       swap nothing; a round that fails is told to the Jobs it names, as a preview's is
 #   scripts/preview [--restart] --push-as <name>  after the merge, push the preview commit
 #       to `preview/<name>` on origin (forced) so another Mac can build exactly it
 #   scripts/preview [--restart] --at <sha> [--ref <ref>]  merge nothing: land the preview on
@@ -91,13 +93,13 @@ NEVER = ("main", "preview")
 PUSHED = "preview/"
 # Exit code of `--at` when the ref has moved to a newer commit: scripts/restart-build reads it.
 SUPERSEDED = 75
-# What `git clean` keeps: the build directories, the native Bridge and
-# phone app build stamps `scripts/restart` compares sources against, the test
+# What `git clean` keeps: the build directories, the native Bridge's, the new
+# Mac app's and the phone app's build stamps `scripts/restart` compares sources against, the test
 # list Fleet's build script writes (a recompile of Fleet when it goes), and the
 # notes the owner pins from the Bridge he runs here, which the annotation layer
 # writes under the checkout.
-KEEP = ("/target", "node_modules", "/crates/bridge-native/target",
-        "/apps/pocket/dist", "/crates/fleet/src/tests/mods.inc", "/.armada/annotations")
+KEEP = ("/target", "node_modules", "/crates/bridge-native/target", "/crates/armada-mac/target",
+        "/apps/pocket/dist", "/crates/fleet/tests/*/mods.inc", "/.armada/annotations")
 
 
 def git(cwd, *args, check=True):
@@ -264,11 +266,12 @@ def support_dir():
     return os.path.join(os.path.expanduser("~"), "Library", "Application Support", "Armada")
 
 
-def offers():
-    """`Armada/preview-offered`: [(branch, tip sha, about)] in file order, oldest offer first.
+def offers(app=None):
+    """`Armada/preview-offered`: [(branch, tip sha, about, affects Fleet)] in oldest-first order.
     A branch offered twice keeps its latest offer. No file is no offers."""
     try:
-        with open(os.path.join(support_dir(), "preview-offered")) as f:
+        filename = f"preview-offered-{app}" if app else "preview-offered"
+        with open(os.path.join(support_dir(), filename)) as f:
             lines = f.read().splitlines()
     except FileNotFoundError:
         return []
@@ -276,11 +279,37 @@ def offers():
     for line in lines:
         if not line.strip() or line.startswith("#"):
             continue
-        fields = line.split("\t", 3) + [""] * 4
+        fields = line.split("\t", 4) + [""] * 5
         if fields[0].strip() and fields[1].strip():
             found.pop(fields[0].strip(), None)
-            found[fields[0].strip()] = (fields[1].strip(), fields[3].strip())
-    return [(branch, tip, about) for branch, (tip, about) in found.items()]
+            found[fields[0].strip()] = (fields[1].strip(), fields[3].strip(), fields[4] == "true")
+    return [(branch, tip, about, fleet) for branch, (tip, about, fleet) in found.items()]
+
+
+def on_running_wire(wt):
+    """Whether the tree speaks the running Fleet's wire. Main moves under every offer, so a Classic preview with no
+    Fleet change of its own still needs a new Fleet once main's wire has moved past the running one."""
+    try:
+        with open(os.path.join(support_dir(), "builds", "current", "build.toml")) as f:
+            running = re.search(r'^protocol_id = "([^"]*)"$', f.read(), re.M)
+    except OSError:
+        return False
+    tree = subprocess.run([os.path.join(wt, "scripts", "protocol-id"), wt], capture_output=True, text=True)
+    return bool(running) and tree.returncode == 0 and tree.stdout.strip() == running.group(1)
+
+
+def installed_fleet():
+    """Fleet's own preview inputs, while the installed build still matches their record."""
+    try:
+        with open(os.path.join(support_dir(), "restart-commit")) as f:
+            running = f.read().strip()
+        with open(os.path.join(support_dir(), "preview-fleet-held")) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return []
+    if not lines or lines[0] != running:
+        return []
+    return [(branch, tip, "", True) for line in lines[2:] if "\t" in line for branch, tip in [line.split("\t", 1)]]
 
 
 class Chosen:
@@ -289,14 +318,21 @@ class Chosen:
     offers the default read."""
     def __init__(self, held):
         self.picked, self.notes, self.remarks, self.held, self.offered = [], [], [], held, None
+        self.fleet = set()
+        self.prerequisites = set()
 
 
-def offered_in_flight(root, base, skip, held):
+def offered_in_flight(root, base, skip, held, app=None):
     """The default: the branches a Job offered and Fleet checked, each at the tip it offered."""
     chosen = Chosen(held)
-    asked = offers()
+    asked = offers(app)
     chosen.offered = len(asked)
-    for branch, tip, about in asked:
+    if app and app != "fleet":
+        own = {branch for branch, _, _, _ in asked}
+        prerequisites = [entry for entry in installed_fleet() if entry[0] not in own]
+        chosen.prerequisites = {entry[0] for entry in prerequisites}
+        asked = prerequisites + asked
+    for branch, tip, about, fleet in asked:
         if never(branch):
             continue
         short = tip[:10]
@@ -311,16 +347,18 @@ def offered_in_flight(root, base, skip, held):
             if exists(root, branch) and out(root, "rev-parse", f"refs/heads/{branch}") != full:
                 chosen.remarks.append(f"{branch}: previewing the offered {short}; the branch has moved since")
             chosen.picked.append((branch, full, about))
+            if fleet:
+                chosen.fleet.add(branch)
     return chosen
 
 
-def in_flight(root, base, only, skip, every=False):
+def in_flight(root, base, only, skip, every=False, app=None):
     """What the run takes. By default the offered branches; with `--all` every live slot branch ahead
     of main, oldest commit first, stranded ones noted; with `--only` the named slot branches, and a
     named branch no slot here holds at its tip on origin, so a Mac with no Job on it can preview it."""
     held = slots(root)
     if only is None and not every:
-        return offered_in_flight(root, base, skip, held)
+        return offered_in_flight(root, base, skip, held, app)
     chosen = Chosen(held)
     live = {b for _, _, b, why in held if not why}
     stranded = {b: why for _, _, b, why in held if why and b not in live}
@@ -385,7 +423,7 @@ def prepare(root, wt, base):
         if os.path.exists(wt) and os.listdir(wt):
             sys.exit(f"preview: {wt} exists and is not a worktree; remove it and run again")
         os.makedirs(os.path.dirname(wt), exist_ok=True)
-        git(root, "worktree", "add", "-q", "-B", "preview", wt, base)
+        git(root, "worktree", "add", "-q", "-B", os.path.basename(wt), wt, base)
 
 
 def settle(wt, final):
@@ -395,7 +433,7 @@ def settle(wt, final):
     and the builds that compare mtimes have nothing to restart for."""
     git(wt, "merge", "--abort", check=False)
     git(wt, "reset", "-q", "--hard")
-    git(wt, "checkout", "-q", "-B", "preview", final)
+    git(wt, "checkout", "-q", "-B", os.path.basename(wt), final)
     git(wt, "clean", "-xdffq", *[a for k in KEEP for a in ("-e", k)])
 
 
@@ -476,17 +514,17 @@ def merge_tree(wt, cur, branch):
     sys.exit(f"preview: git merge-tree {cur} {branch} failed in {wt}: {(done.stderr or done.stdout).strip()}")
 
 
-def merge_pass(root, only, skip, dropped=None, every=False):
+def merge_pass(root, only, skip, dropped=None, every=False, app=None):
     """Merge once; returns the worktree, the base, the table's rows and {branch: sha merged}.
     `dropped` is {branch: why}: branches a restart showed it cannot take.
     The merge commits are built on the side from `cur` and the worktree moves
     to the last of them once, at the end."""
     dropped = dropped or {}
-    wt = os.path.join(root, ".armada", "preview")
+    wt = os.path.join(root, ".armada", f"preview-{app}" if app else "preview")
     git(root, "fetch", "--quiet", "origin", check=False)
     base = base_of(root)
     prepare(root, wt, base)
-    chosen = in_flight(root, base, only, skip, every)
+    chosen = in_flight(root, base, only, skip, every, app)
     held = chosen.held
     tips = {branch: rev for branch, rev, _ in chosen.picked}
     abouts = {branch: about for branch, _, about in chosen.picked if about}
@@ -532,6 +570,11 @@ def merge_pass(root, only, skip, dropped=None, every=False):
         f.write(text)
     sys.stdout.write(text)
     sys.stdout.flush()
+    if app:
+        with open(os.path.join(wt, "PREVIEW-FLEET.txt"), "w") as f:
+            f.writelines(f"{tips[branch]}\n" for branch in chosen.fleet if branch in tips)
+        with open(os.path.join(wt, "PREVIEW-PREREQUISITES.txt"), "w") as f:
+            f.writelines(f"{branch}\n" for branch in chosen.prerequisites)
     return wt, base, rows, tips
 
 
@@ -861,14 +904,16 @@ def write_broke(wt, rows, tips, output, left_out, changed, name="preview-broke")
         f.write("\n".join(lines) + "\n\n")
 
 
-def restart(root, wt, dry_run, adopt, keep_only=False):
+def restart(root, wt, dry_run, adopt, keep_only=False, app=None, with_fleet=False):
     """Run the restart script with its output flowing on as it always did, and
     return its exit code with all it said, for the errors to be read from. A
     kept-only build reads what it held from `snapshot-held`, so the running
     build's own record is left as it is."""
-    script = os.environ.get("ARMADA_PREVIEW_RESTART") or os.path.join(root, "scripts", "restart")
+    scripts = os.path.dirname(os.path.abspath(__file__)) if app else os.path.join(root, "scripts")
+    script = os.environ.get("ARMADA_PREVIEW_RESTART") or os.path.join(scripts, "restart")
     command = ([script, "--from", wt] + (["--dry-run"] if dry_run else []) + (["--adopt"] if adopt else [])
-               + (["--keep-only"] if keep_only else []))
+               + (["--keep-only"] if keep_only else []) + (["--app", app] if app else [])
+               + (["--with-fleet"] if with_fleet else []))
     print("running " + " ".join(command), flush=True)
     env = dict(os.environ)
     if keep_only:
@@ -896,6 +941,7 @@ def restart(root, wt, dry_run, adopt, keep_only=False):
 
 def main():
     ap = argparse.ArgumentParser(prog="scripts/preview", description=__doc__.strip() if __doc__ else None)
+    ap.add_argument("--app", choices=("classic", "mac", "pocket", "fleet"), help="assemble one app's offered branches")
     ap.add_argument("--all", action="store_true", help="every live slot branch ahead of main, not only the offered ones")
     ap.add_argument("--only", action="append", metavar="BRANCH", help="include only these slot branches, offered or not")
     ap.add_argument("--skip", action="append", metavar="BRANCH", help="leave these out")
@@ -906,10 +952,16 @@ def main():
     ap.add_argument("--adopt", action="store_true", help="with --restart: restart Fleet with a Drone working, adopting it")
     ap.add_argument("--keep-only", action="store_true", help="with --restart: build and keep it, and swap nothing")
     ap.add_argument("--picked", metavar="FILE", help="include only the branches this file names, one a line")
+    ap.add_argument("--train", action="store_true", help="with --keep-only: the train's build, whose failures are told")
     ap.add_argument("--push-as", metavar="NAME", help="push the preview commit to preview/NAME on origin")
     ap.add_argument("--at", metavar="SHA", help="land the preview on exactly this commit and merge nothing")
     ap.add_argument("--ref", metavar="REF", help="with --at: where on origin to fetch the commit from")
     args = ap.parse_args()
+    if args.app and (args.all or args.only or args.skip or args.picked or args.at or args.watch is not None
+                     or args.push_as or args.keep_only):
+        sys.exit("preview: --app assembles the scoped offers in that app's own worktree")
+    if args.app and args.restart and args.app not in ("classic", "fleet", "pocket"):
+        sys.exit("preview: this app's scoped install is not available")
     if args.push_as is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", args.push_as):
         sys.exit("preview: --push-as takes a name of letters, digits, dots, dashes and underscores")
     if args.push_as is not None and (args.watch is not None or args.keep_only):
@@ -936,6 +988,10 @@ def main():
         sys.exit("preview: --dry-run is for --restart")
     if args.keep_only and not args.restart:
         sys.exit("preview: --keep-only is for --restart")
+    if args.train and not args.keep_only:
+        sys.exit("preview: --train is for --restart --keep-only")
+    if args.train and (args.all or args.only or args.picked or args.skip):
+        sys.exit("preview: --train builds the offered branches, so it cannot be combined with --all, --only, --skip or --picked")
     if args.all and (args.only or args.picked):
         sys.exit("preview: --all takes every slot branch, so it cannot be combined with --only or --picked")
     if args.picked and args.only:
@@ -952,13 +1008,13 @@ def main():
         log = os.path.join(os.path.expanduser("~"), "Library", "Logs", "Armada", "restart.log")
         os.execv(detach, [detach, log, sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
     root = repo_root()
-    if args.restart:
+    if args.restart and not args.app:
         pull_main(root, args.dry_run)
 
     if args.at:
         wt, base, rows, tips = land_at(root, args.at, args.ref)
     else:
-        wt, base, rows, tips = merge_pass(root, only, skip, every=args.all)
+        wt, base, rows, tips = merge_pass(root, only, skip, every=args.all, app=args.app)
     if args.push_as is not None and not args.restart:
         push_preview(root, wt, args.push_as, args.dry_run)
     if args.watch is not None:
@@ -974,10 +1030,35 @@ def main():
         except KeyboardInterrupt:
             return 0
     if args.restart:
+        if args.app:
+            if any(state.startswith("skipped") for _, state, _ in rows):
+                sys.exit("preview: the app's offers did not merge")
+            try:
+                with open(os.path.join(support_dir(), "restart-commit")) as f:
+                    running = f.read().strip()
+            except OSError:
+                running = ""
+            with open(os.path.join(wt, "PREVIEW-FLEET.txt")) as f:
+                fleet_tips = f.read().splitlines()
+            with_fleet = args.app == "fleet" or any(
+                not running or git(root, "merge-base", "--is-ancestor", tip, running, check=False).returncode != 0
+                for tip in fleet_tips) or (args.app == "classic" and not on_running_wire(wt))
+            if with_fleet and not args.dry_run:
+                write_held(root, wt, base, rows, tips)
+            code, _ = restart(root, wt, args.dry_run, args.adopt, app=args.app, with_fleet=with_fleet)
+            if code == 0 and not args.dry_run:
+                with open(os.path.join(wt, "PREVIEW-PREREQUISITES.txt")) as f:
+                    prerequisites = set(f.read().splitlines())
+                app_rows = [row for row in rows if row[0] not in prerequisites]
+                write_held(root, wt, base, app_rows, tips, f"preview-{args.app}-held")
+                if with_fleet:
+                    fleet_rows = rows if args.app == "fleet" else [row for row in rows if tips[row[0]] in fleet_tips]
+                    write_held(root, wt, base, fleet_rows, tips, "preview-fleet-held")
+            return code
         dropped = {}
-        # A preview build that fails is told to the Jobs it names; a kept-only build, a dry run and another Mac's
-        # commit, which holds no branches, are not.
-        telling = not (args.dry_run or args.keep_only or args.at)
+        # A preview build that fails is told to the Jobs it names, and so is the train's; a kept-only build of his
+        # picks, a dry run and another Mac's commit, which holds no branches, are not.
+        telling = not (args.dry_run or (args.keep_only and not args.train) or args.at)
         if telling:
             os.makedirs(support_dir(), exist_ok=True)
             open(os.path.join(support_dir(), "preview-broke"), "w").close()

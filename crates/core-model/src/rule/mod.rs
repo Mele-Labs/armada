@@ -25,6 +25,7 @@ mod failure;
 mod ids;
 mod narrowing;
 mod occurrence;
+mod patterns;
 mod select;
 mod when;
 
@@ -37,7 +38,8 @@ pub use declared::{MalformedRule, Rule, RuleParts, UnknownName};
 pub use engine::{Engine, PlannedAct};
 pub use failure::{OnFailure, OverTheCap, Retries, Then};
 pub use ids::{AutonomyId, BlankWords, RuleId, Words};
-pub use narrowing::{Narrowing, ReviewToolPick};
+pub use narrowing::{Narrowing, ReviewToolPick, ReviewTrigger};
 pub use occurrence::{Happening, Occurrence, OccurrenceKey, RanOnce};
+pub use patterns::Patterns;
 pub use select::{Among, Condition, JobCondition, JobFacts, Quantity, Target};
 pub use when::{Gate, JobEvent, When};

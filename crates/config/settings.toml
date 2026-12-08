@@ -123,9 +123,11 @@ lifetime = "Live"
 merge_strategy = "n/a — single layer"
 peer_polarity = "n/a — single layer"
 owner = "Fleet"
-read_by = "fleet"
+read_by = "armada, fleet"
 notes = """
 **Enforced per Job, on its own volume.** `admit_next` and the Board's `waiting_on_resources` both fold `Fleet::room_for` (the bound and memory) with `Fleet::volume_is_short`, which reads free space under the Job's own repository root, where its worktree is cut. A short volume holds back only the Jobs on it (#987). `get_capacity` still reads the one volume Fleet watches (#1025).
+
+**A running Job's lease is held to it too.** `armada worktree lease` reads free space under the repository root and refuses a slot under the floor, naming both and what to give back, since a slot leased clones a warm build and builds in it. On 6 Dec 2026 one Job's leases took the disk to 120 MB with nothing refused (armada-vbrq).
 
 **Bytes, and not a share, which is why it is its own row.** The row above is a percentage and a percentage cannot carry this: a tenth of a 4 TB volume reserves 400 GB against a worktree that needs three, and a tenth of a 60 GB volume leaves less than one build. What a Job costs in disk is absolute — a cut worktree plus its build output — so it is held against a number of gigabytes.
 
@@ -148,11 +150,11 @@ peer_polarity = "n/a — single layer"
 owner = "Fleet"
 read_by = "fleet"
 notes = """
-**Enforced** by `fleet::sweeping::keep_sweeping`, which reads free space under each served repository's root at start and every minute after, so a Fleet started on a short disk reclaims before admission holds every Job. Under this floor it drops build output in a fixed order and re-reads free space after each folder, stopping once there are twenty gibibytes more than the floor: incremental caches of folders not built in the last hour, oldest first; whole folders of checkouts whose HEAD the base already has; whole folders of free slots, least recently built first; whole folders of held slots not built in six hours; last, the main checkout's and the preview's incremental caches. `adapters::leasing::disk` holds the order. The main checkout's and the preview's build folders are never removed whole, since the running Fleet and Bridge come from them and every refresh builds on them (armada-nk57). A folder a build is writing to is never touched, and neither is anything that is not a `target` holding Cargo's `CACHEDIR.TAG` or beside a `Cargo.toml`.
+**Enforced** by `fleet::sweeping::keep_sweeping`, which reads free space under each served repository's root at start and every minute after, so a Fleet started on a short disk reclaims before admission holds every Job. Under this floor it first removes the loose `.o` files in each profile's `deps/` that no binary names (`adapters::leasing::disk::prune_repository`; debug builds on macOS leave a set per incremental rebuild), then drops build output in a fixed order and re-reads free space after each folder, stopping once there are twenty gibibytes more than the floor: incremental caches of folders not built in the last hour, oldest first; whole folders of checkouts whose HEAD the base already has; whole folders of free slots, least recently built first; whole folders of held slots not built in six hours; last, the main checkout's and the preview's incremental caches. `adapters::leasing::disk` holds the order. The main checkout's and the preview's build folders are never removed whole, since the running Fleet and Bridge come from them and every refresh builds on them (armada-nk57). A folder a build is writing to is never touched, and neither is anything that is not a `target` holding Cargo's `CACHEDIR.TAG` or beside a `Cargo.toml`.
 
 **Why it is not the hold floor.** `disk-headroom-floor-for-spawning` refuses new Jobs; this one only drops what rebuilds. Measured on 13 Nov 2026, build output was most of what grew: `crates/bridge-native/target` held 306 GB across the slots and the Jobs' worktrees under `/tmp` another 82 GB, and the sweep read neither. At 50 GB an hour the hold floor leaves half an hour, so reclaiming starts at twice that.
 
-**Zero never reclaims.** Read live, every minute, so a save applies within one.
+**Zero never reclaims.** Read live, every minute, so a save applies within one. The Vitals page's Cleanup (`clean_disk`) runs the same pass whatever the free space, stopping at this floor plus twenty gibibytes.
 
 **The value lives in settings.json under `limits.diskReclaimFloorGib`** (live). The owner set 100 GiB on 13 Nov 2026, `.armada/documents/disk-reclaim-policy.html`, and lowered it to 60 GiB on 19 Nov 2026 (armada-nk57): on a 926 GiB disk with about 115 GiB free, 100 GiB plus the twenty-gibibyte margin sat over what was free, once the preview kept its 42 GiB of build output.
 """
@@ -167,7 +169,7 @@ peer_polarity = "n/a — single layer"
 owner = "Fleet"
 read_by = "adapters"
 notes = """
-**Enforced.** Fleet's sweep reads it from settings.json at each trim (`fleet::sweeping`); a release of a pool slot and `armada clean` giving back a Job's slot use `adapters::leasing::TRIM_AFTER_DAYS`, the shipped number. Each drops every file under each build folder of the checkout that no build has written for this long, and the incremental session directories that leave empty. Cargo never deletes a stale artifact, and on 6 Oct 2026 24 checkouts grew `target/` to 50 GB each, about 800 GB in all, until the disk filled. A slot stays warm: what a recent build wrote is kept.
+**Enforced.** Fleet's sweep, a release of a pool slot and `armada worktree release` read it from settings.json at each trim (`fleet::sweeping::slot_trim_of`, armada-i5fa). Each drops every file under a `target/` that no build has written for this long, and the incremental session directories that leave empty. Cargo never deletes a stale artifact, and on 6 Oct 2026 24 checkouts grew `target/` to 50 GB each, about 800 GB in all, until the disk filled. A slot stays warm: what a recent build wrote is kept.
 
 **The value lives in settings.json under `limits.slotBuildTrimAfterDays`** (live since 28 Nov 2026, when the Vitals page made every load knob his or an agent's to change: the next trim reads it), since the owner's decision of 10 Oct 2026 — `docs/concepts/machine.md`, *settings.json*.
 """
@@ -182,7 +184,7 @@ peer_polarity = "n/a — single layer"
 owner = "Fleet"
 read_by = "adapters"
 notes = """
-**Enforced.** Fleet's sweep reads it from settings.json at each trim; a release and `armada clean` use `adapters::leasing::CEILING_GIB`, the shipped number. When a `target/` is still larger than this after its stale files are dropped, its incremental caches go, which are most of its bytes and cost the next change a full compile of its own crates and no third-party one. Still larger, the whole directory is removed. That costs a cold rebuild, which is why it is the last step and not the first, and Fleet says so on its console each time.
+**Enforced.** Fleet's sweep, a release of a pool slot and `armada worktree release` read it from settings.json at each trim. When a `target/` is still larger than this after its stale files are dropped, its incremental caches go, which are most of its bytes and cost the next change a full compile of its own crates and no third-party one. Still larger, the whole directory is removed. That costs a cold rebuild, which is why it is the last step and not the first, and Fleet says so on its console each time.
 
 **A `target/` with a cargo build running in it is never touched.** Cargo holds a lock on each profile directory for the length of a build; the trim takes every one first and keeps them until it is done, so a build that starts meanwhile waits on the trim rather than losing files under it.
 
@@ -199,9 +201,22 @@ peer_polarity = "n/a — single layer"
 owner = "Fleet"
 read_by = "adapters"
 notes = """
-**Enforced**, as `timeouts.buildSweepSeconds` in settings.json, read at each minute's look, so a save moves the next trim. Every interval `fleet::sweeping::keep_sweeping` applies the same trim to every build folder (a `target` holding Cargo's `CACHEDIR.TAG` or beside a `Cargo.toml`, up to three levels down, so `crates/bridge-native/target` too) of every checkout of each served repository: the main checkout, each pool slot held or free, `.armada/bases`, `.armada/land`, `.armada/preview`, `.armada/worktrees`, `.claude/worktrees`, and every worktree git lists for it, wherever it sits. It also sheds free slots' builds by age: a free slot unbuilt for two hours loses its incremental caches, and for a day the whole folder. It reaches the checkouts nothing releases or cleans. The sweep wakes every minute for `disk-reclaim-floor`, so the interval is kept to the nearest minute. The first sweep is one interval after Fleet starts.
+**Enforced**, as `timeouts.buildSweepSeconds` in settings.json, read at each minute's look, so a save moves the next trim. Every interval `fleet::sweeping::keep_sweeping` applies the same trim to every build folder (a `target` holding Cargo's `CACHEDIR.TAG` or beside a `Cargo.toml`, up to three levels down, so `crates/bridge-native/target` too) of every checkout of each served repository: the main checkout, each pool slot held or free, `.armada/bases`, `.armada/land`, `.armada/preview`, `.armada/worktrees`, `.claude/worktrees`, and every worktree git lists for it, wherever it sits. It also sheds free slots' builds by age: a free slot unbuilt for two hours loses its incremental caches, and for a day the whole folder. And it removes the loose `.o` files in each profile's `deps/` that no binary of the profile names, in every build folder, held slots and the preview too. It reaches the checkouts nothing releases or cleans. The sweep wakes every minute for `disk-reclaim-floor`, so the interval is kept to the nearest minute. The first sweep is one interval after Fleet starts.
 
 **The value lives in settings.json under `timeouts.buildSweepSeconds`** (live since 28 Nov 2026), since the owner's decision of 10 Oct 2026 — `docs/concepts/machine.md`, *settings.json*.
+"""
+
+[settings.warm-build-interval-minutes]
+name = "Warm build interval"
+scope = "Machine"
+default = "30 minutes"
+lifetime = "Live"
+merge_strategy = "n/a — single layer"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+**Enforced**, as `timeouts.warmBuildMinutes` in settings.json, read at each reading of main. Fleet keeps one warm build of the base per repository that declares `setup.seed`, in a detached checkout at `.armada/warm`, and every lease clones the slot's seed paths from it — `docs/concepts/manifest.md`, *Seeding a worktree's build*. When main moves, Fleet moves that checkout and runs each `setup.seed.warm` command there, one warm-up at a time on the machine, behind every Check, each command given as long as `timeouts.walkBuildMinutes`. This is the least time between the starts of two warm-ups of one repository: moves inside it fold into one run at the tip then current. Measured on nothing; a warm-up is a whole build, and a slot cloned from the last one rebuilds only what differs.
 """
 
 [settings.fleet-health-check-resource-poll-interval]
@@ -463,6 +478,40 @@ Live: read when the row is drawn and when a call is made, so a change shows on t
 **The value lives in settings.json under `features.workflows`** (live), `docs/concepts/machine.md`, *settings.json*.
 """
 
+[settings.check-bay]
+name = "Check pushes in the Check bay"
+scope = "Machine"
+default = "false"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+Whether each commit a Job pushes is checked once in the Check bay, a worktree Fleet holds for the repository with its build output kept warm, and whether a Job is refused builds in its own slot, other than builds of `crates/armada-mac`. It ships off, and it applies only to a repository whose root `armada.yml` names a `check_bay:`.
+
+Live: read when a push is seen and when a Job asks for a build.
+
+**The value lives in settings.json under `features.checkBay`** (live), `docs/concepts/machine.md`, *settings.json*.
+"""
+
+[settings.train]
+name = "Board checked pushes onto the train"
+scope = "Machine"
+default = "false"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+Whether a commit the Check bay passes on a branch a Job offered for the preview boards the train: the offer moves to that commit, keeping what the Job said of it. While it is on, an offered branch that moves stays on the preview list at its last passed commit until the bay rules on the new one. A couple of minutes after the set of cars last changed, Fleet builds the train, the offered branches merged on main, into a kept snapshot at utility priority, and swaps nothing: the owner swaps onto it. A round that fails leaves out the car its errors name, goes again, and tells that car's Job. Each car's tests run in the test lane, the ones its Job chose else the ones the test map suggests, and the owner's Looks good and Keep pass over a car until they pass; he can switch a car off, so the next build leaves it out. It ships off, and does nothing while `features.checkBay` is off or the repository names no `check_bay:`.
+
+Live: read when the bay passes a commit, when a Job offers, when he answers a card or keeps a build, and on each sweep of the preview offers.
+
+**The value lives in settings.json under `features.train`** (live), `docs/concepts/machine.md`, *settings.json*.
+"""
+
 [settings.workflows-switched-off]
 name = "Workflows switched off"
 scope = "Machine"
@@ -499,6 +548,74 @@ DECIDED 21 Oct 2026 (owner): off by default, after six review jobs started in an
 Live: read when a dispute is settled, when a notice is sent and at each pass of the reader.
 
 **The value lives in settings.json under `features.disputeReviews`** (live), `docs/concepts/machine.md`, *settings.json*.
+"""
+
+[settings.quizzes]
+name = "Quizzes"
+scope = "Machine"
+default = "on"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+DECIDED 2 Dec 2026 (owner): he can switch off parts of Armada that are half built or noisy, and find them again on one Settings page.
+
+**Off means two things and no more.** `quiz` is refused with `fleet.quizzes_off` and a sentence saying quizzes are switched off, so the Job asks in its reply; and Bridge draws no question card and no Quiz in the ask tools. Nothing is deleted: a round kept while it was on stays kept, and is drawn again once it is on.
+
+Live: read when `quiz` is called and when Bridge draws. **The value lives in settings.json under `features.quizzes`** (live), `docs/concepts/machine.md`, *settings.json*.
+"""
+
+[settings.job-story-switch]
+name = "Job story"
+scope = "Machine"
+default = "on"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+DECIDED 2 Dec 2026 (owner), with `quizzes`.
+
+**Off means Fleet builds no story.** A message of his is not queued to be sorted and none waiting is read; no question is marked due or read; no ask moves to built or handed; and a note left on a screen is not filed as an ask. Bridge draws no Story tab. Nothing is deleted: what was sorted stays, and sorting starts again with the next message once it is on.
+
+Live: read on each pass of the notice loop and as each message is delivered. **The value lives in settings.json under `features.jobStory`** (live), `docs/concepts/job-story.md`.
+"""
+
+[settings.feature-catalog-switch]
+name = "Feature catalog"
+scope = "Machine"
+default = "on"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+DECIDED 2 Dec 2026 (owner), with `quizzes`.
+
+**Off means Fleet keeps and hands no catalog.** `hand_over_features` answers empty text, so no Job is handed a page; the librarian does not run, by itself or on a press; no project or glossary is seeded and no Job's writes are filed under features; and `all_done` does not wait for a Job's feature sections. Bridge draws no Project place and no Features ask tool. Nothing is deleted: the library stays as it was, and is kept again once it is on.
+
+Live: read on each pass of the notice loop and when a call is made. **The value lives in settings.json under `features.featureCatalog`** (live), `docs/concepts/feature-catalog.md`.
+"""
+
+[settings.notices-switched-off]
+name = "Notices switched off"
+scope = "Machine"
+default = "none"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+DECIDED 2 Dec 2026 (owner), with `quizzes`.
+
+**One notice off for every Job.** A notice whose word is in the list is sent to no Job, as a mute holds it back: the slot it skipped is not marked told, so switching it on again resumes it. A mute (`set_notice_mute`) still turns one off for a Job, a repository or an hour.
+
+**The value lives in settings.json under `features.noticesOff`** (live), a list of the words of `crates/ipc/src/notices.rs`, such as `["pr_checks_failed"]`. A word that is no notice is ignored, and a value that is not a list reads as none off.
 """
 
 [settings.librarian]
@@ -560,6 +677,25 @@ The model an agent run about one pull request runs on: an explanation, a review 
 Live: a run started after a change takes it. A run reads, never writes: it goes through the same read-only client as the Judge. Its spend is recorded on the run and shown beside it. No environment variable.
 
 **The value lives in settings.json under `models.review`** (live), `docs/concepts/machine.md`, *settings.json*.
+"""
+
+[settings.review-harness]
+name = "Review agent"
+scope = "Manifest → Machine"
+default = "the agent CLI"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "adapters, fleet"
+notes = """
+Which agent CLI an agent run about a pull request runs on: the agent CLI Jobs run on, or Codex where it is installed. So a change one agent wrote can be read by the other. A run started from the Reviews tab may name its own agent and model, and a review tool may name its own. A project names its own in its `values:` block as `review_harness`, a project's alone (Kit's `values.yml` refuses it); this is what a run in a repository no project names one for takes. A repository in two projects that name different agents takes this one.
+
+`review-model` is one agent's model. Where it names a model of the other agent, a run on Codex takes Codex's first model instead. Named but not installed, a run is refused with `fleet.review_harness_not_installed`; a run that names an agent Fleet does not know is refused with `fleet.review_harness_unknown`, and a setting naming one is read as the agent CLI.
+
+Codex holds a review to less than the agent CLI does: a read-only sandbox that reads the whole disk, no refusal of `.armada/`, and no turn cap. Read from Codex's documentation and not yet measured. Review searches, asides and issue questions stay on the agent CLI.
+
+**The value lives in settings.json under `models.reviewHarness`** (live), `docs/concepts/machine.md`, *settings.json*.
 """
 
 [settings.model-selection-heuristic-parameters]
@@ -691,6 +827,23 @@ notes = """
 The top-level `when_base_moves:` key in the root `armada.yml`: a list of Commands from `commands:` that Fleet runs, in order, in the repository's own checkout each time that checkout stands at a new commit of the base branch. Each name resolves as a `setup.requires` entry does, so an undeclared, destructive or server name is refused, and an empty list is refused. A workspace's file that names it is refused.
 
 One run at a time per repository, at background priority behind every Check: a move during a run queues one more run, at the newest commit, and moves seen meanwhile are folded into it. A checkout held on another commit runs nothing until it reaches the base's tip. A failed Command is logged on Fleet's console and ends that run; it blocks no Job.
+
+Read when Fleet starts, so a save that changes it is reported as waiting for a restart.
+"""
+
+[settings.manifest-check-bay]
+name = "Commands the Check bay runs on each push"
+scope = "Manifest only"
+default = "none"
+lifetime = "Daemon start"
+merge_strategy = "n/a — single layer"
+peer_polarity = "n/a — single layer"
+owner = "Manifest"
+read_by = "fleet"
+notes = """
+The top-level `check_bay:` key in the root `armada.yml`: a list of Commands from `commands:` that Fleet's Check bay runs, in order, on each commit a Job pushes, in one Fleet-held worktree per repository whose build output stays warm. Each name resolves as a `setup.requires` entry does, so an undeclared, destructive or server name is refused, and an empty list is refused. A workspace's file that names it is refused. A repository that names none has no Check bay.
+
+Read only while the `features.checkBay` machine setting is on. A red run goes back to the Job that pushed, with the file and line of each error.
 
 Read when Fleet starts, so a save that changes it is reported as waiting for a restart.
 """
@@ -1044,6 +1197,21 @@ Member of the Kit set is load-bearing here, and is why the value lives where it 
 **The value lives in settings.json under `models.judge`** (live; `ARMADA_JUDGE_MODEL` still wins), since the owner's decision of 10 Oct 2026 — `docs/concepts/machine.md`, *settings.json*.
 """
 
+[settings.judge-harness]
+name = "Judge agent"
+scope = "Machine"
+default = "the agent CLI"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "adapters, fleet"
+notes = """
+Which agent CLI the Judge reads a Job's work on when it is pressed: the agent CLI, or Codex where it is installed. Its model is `review-model`, or the Job's frozen review model, read as `review-harness` reads it. Named but not installed, a press is refused with `fleet.review_harness_not_installed`. Step judges have no live model call yet, so they do not read it.
+
+**The value lives in settings.json under `models.judgeHarness`** (live), `docs/concepts/machine.md`, *settings.json*.
+"""
+
 [settings.job-proposer-model]
 name = "Job proposer model"
 scope = "Kit → Manifest"
@@ -1078,42 +1246,6 @@ Overridden by ARMADA_RETRO_MODEL, resolved at the composition root, and nothing 
 **The value lives in settings.json under `models.retro`** (live; `ARMADA_RETRO_MODEL` still wins), since the owner's decision of 10 Oct 2026 — `docs/concepts/machine.md`, *settings.json*.
 """
 
-[settings.operator-model]
-name = "Operator model"
-scope = "Machine"
-default = "sonnet"
-lifetime = "Live"
-merge_strategy = "REPLACE"
-peer_polarity = "Member of the Kit set"
-owner = "Fleet"
-read_by = "adapters, fleet"
-notes = """
-DECIDED 4 Nov 2026 (owner), with the design page *Helm becomes the Operator*: sonnet, its own row so no other setting moves it, and it never follows the proposer's cheap tier. The replay of 4 Nov ran 120 of a week's arrivals through the call on both tiers: Fleet's rules would have refused 4 of this tier's rulings against 14 of the cheap tier's, at about 17 times the cheap tier's price a call. `docs/spikes/operator-replay.md`.
-
-The default model of each project's Operator session, read when a session starts. A project that sets its own model in its Operator settings starts on that instead, and a change there hands its live session on at once. The adapter states the default and a test holds it to the roster and above the Judge's. The one-shot calls this row once priced went with the Policy.
-
-**The value lives in settings.json under `models.operator`** (live), `docs/concepts/machine.md`, *settings.json*.
-"""
-
-[settings.operator]
-name = "Operator"
-scope = "Machine"
-default = "off"
-lifetime = "Live"
-merge_strategy = "REPLACE"
-peer_polarity = "n/a — single layer"
-owner = "Fleet"
-read_by = "fleet"
-notes = """
-DECIDED 4 Nov 2026 (owner): the whole Operator can be turned off, and it ships Off, "off until I turn it on". It is the design page's Evaluate row, the one switch for the whole thing.
-
-**Off is main before the Operator.** No project's session is started, and a running one ends; nothing is told to it; and every dispatch starts as asked, with no Job acted on or told of another.
-
-**It is the machine's master switch.** Each project's Operator has its own switch, on by default, and runs only while this one and its own are on. This one off ends every project's session.
-
-Live: read at every arrival and every act, and each project's session follows it on the notice loop's next tick.
-"""
-
 [settings.plan-downshift-line]
 name = "Plan downshift line"
 scope = "Machine"
@@ -1127,6 +1259,34 @@ notes = """
 DECIDED 13 Oct 2026 (owner): 80 percent of the weekly window. Reaching it offers `plan-downshift-model` as the Job model until the window resets. The weekly window alone: a five-hour window resets before a step down could matter. It is a whole percent from 1 to 100, and the offer is made once for each window.
 
 **The value lives in settings.json under `plan.downshiftAt`** (live), `docs/concepts/machine.md`, *Quota*.
+"""
+
+[settings.plan-pace-share]
+name = "Plan weekly share"
+scope = "Machine"
+default = "100"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet, bridge"
+notes = """
+How much of the weekly plan window Armada may use, as a whole percent from 1 to 100. Ships at 100: the whole window. The pace is this share times the fraction of the week elapsed, read from the window's reset time, so at 60 percent the pace reaches 30 percent of the window by the middle of the week. Spend past the pace plus `plan-pace-margin` is ahead of pace, and Fleet then holds the turns it starts itself in the Jobs that are neither the prioritised one nor the one on screen (`docs/concepts/machine.md`, *Quota*). A turn a person starts is never held and a running turn is never cut. The weekly window alone: Fleet paces the week, and the five-hour window is the plan's own to enforce.
+
+Live: the next read of the window takes the change. **The value lives in settings.json under `plan.paceShare`** (live), `docs/concepts/machine.md`, *Quota*.
+"""
+
+[settings.plan-pace-margin]
+name = "Plan pace margin"
+scope = "Machine"
+default = "5"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet, bridge"
+notes = """
+How many points of the weekly window spend may run past the pace before it counts as ahead, a whole percent from 0 to 50. Ships at 5, so the plan's own rounding and one busy hour do not hold a Job. Live: the next read of the window takes the change. **The value lives in settings.json under `plan.paceMargin`** (live), `docs/concepts/machine.md`, *Quota*.
 """
 
 [settings.plan-downshift-model]
@@ -1219,6 +1379,23 @@ notes = """
 How many live watches one Job may hold. **Enforced** at `start_watch`: one more is a 409 `fleet.watch_limit_reached` naming the limit. A watch that has ended does not count.
 
 **The value lives in settings.json under `limits.watchesPerJob`** (live), `docs/concepts/machine.md`, *settings.json*.
+"""
+
+[settings.started-jobs-at-once]
+name = "Jobs a Job runs at once"
+scope = "Kit → Manifest"
+default = "2"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "config, fleet"
+notes = """
+How many of the Jobs one Job started run at the same time. **Enforced**, `fleet::started_places`: a Job stays `queued` while that many of the Jobs below its starter run, and Fleet begins it in the order the Jobs were started when one ends, merges or pauses. **It counts every begun Job and queues every Job that would begin, whether it waits on other Jobs or on none**: a start the person makes himself is not held by it. **Only a begun Job takes a place**: one still held on its start card takes none, and neither does one still waiting. Two is the owner's number of 30 Nov 2026, the width `limits.dronesAtOnce` ships at.
+
+**Layers, the nearest winning**: the starter's own number, set with `change_places` and kept for it; the project's `values:` block, key `jobs_at_once`; Kit's `values.yml`, the same key; this machine's `limits.startedJobsAtOnce`; then 2. `config::values::resolve` is the one place the order of the three in the middle is written, and `fleet::started_places` reads the starter's own ahead of them. A number is from 1 to 8, and a file naming another does not load. Lowering any of them stops nothing that runs.
+
+**The machine's number lives in settings.json under `limits.startedJobsAtOnce`** (live), `docs/concepts/machine.md`, *settings.json*. A repository's `armada.yml` sets none: its Manifest layer reads only `pr_mode` and `auto_merge`.
 """
 
 [settings.watch-run-timeout]
@@ -1439,6 +1616,23 @@ notes = """
 Whether a hosted Job's CLI is started with `--thinking-display summarized`. A print-mode CLI sends its thinking blocks empty unless the display is asked for on the command line: the `showThinkingSummaries` key in `--settings` is read only by an interactive CLI (measured on 2.1.322, 13 Nov 2026). On, each thinking block carries the API's summary, which the thread shows as the agent's reasoning. Off, the thread shows only that the agent thought.
 
 **The value lives in settings.json under `harness.thinkingSummaries`** (live), read at each Job start, so a change reaches the Jobs started after it.
+"""
+
+[settings.harness-stops-not-watched]
+name = "Harnesses left to stop"
+scope = "Machine"
+default = "Codex"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+The harnesses whose Jobs Fleet leaves alone when a turn ends with nothing running and nothing asked: no nudge, no Stopped mark and no hidden repair (`fleet::sessioning::ledger`, where every other excuse for a stop is read). A name is the one a person picks the harness by, or its ledger name; one that names no harness is ignored.
+
+**Codex ships in it.** A Codex turn ends with nothing asked as its ordinary rhythm, so its Jobs drew a nudge and then a repair while their work went well. The owner asked for the watch to be off for it on 7 Dec 2026. Taking it out of the list turns the watch back on for Codex Jobs.
+
+**The value lives in settings.json under `harness.stopsNotWatched`** (live), read each time a Job's row is read, so a change reaches every Job at its next read.
 """
 
 [settings.secrets-provider-selection]
@@ -1678,7 +1872,7 @@ The client id of the OAuth app Armada signs in with. Blank leaves sign-in unavai
 [settings.token-compaction-window]
 name = "Compaction window"
 scope = "Machine"
-default = "250,000 tokens"
+default = "200,000 tokens"
 lifetime = "Live"
 merge_strategy = "REPLACE"
 peer_polarity = "n/a — single layer"
@@ -1686,6 +1880,8 @@ owner = "Fleet"
 read_by = "fleet"
 notes = """
 How many tokens a hosted Job's conversation reaches before the CLI compacts it. Smaller saves tokens on every later request; larger keeps more of the thread word for word. From 100,000 to 1,000,000, which is the range the CLI reads.
+
+**The CLI compacts about 33,000 tokens before the window**, so a thread peaks a little under it. Measured on one machine's Opus main threads: with the window at 200,000 no turn passed 172,543 tokens (5 Dec 2026), and the same threads earlier that day reached 368,521. **Ships at 200,000** so a Job stays inside the compaction window and does not re-read a 300,000-token context on every turn; the owner's own value, where he set one, stands.
 
 **The value lives in settings.json under `tokens.compactionWindow`** (live). Fleet hands it to each hosted Job it starts as `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, so a change reaches the Jobs started after it and not a running one.
 """
@@ -1783,3 +1979,25 @@ Whether a repository's hosted Jobs start without the connectors on the person's 
 
 Bridge draws a repository with no entry from `connectors_off` on its `ManifestSummary`, so the switch shows what Fleet will do.
 """
+
+[settings.project-artifact-archive-age]
+name = "Project artifact archive age"
+scope = "Machine"
+default = "30 days"
+lifetime = "Live"
+merge_strategy = "n/a — single layer"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = "Fleet archives unreferenced project artifacts after this many days. Stable links still resolve."
+
+[settings.project-artifact-backup-folder]
+name = "Project artifact backup folder"
+scope = "Machine"
+default = "Unset"
+lifetime = "Live"
+merge_strategy = "n/a — single layer"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = "The absolute folder where Fleet writes a nightly SQLite backup of project artifacts. Blank disables backups."

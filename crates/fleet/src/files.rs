@@ -59,7 +59,7 @@ const WALK_CAP: usize = 20_000;
 
 /// What a search answers with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Wanted {
+pub enum Wanted {
     Files,
     Folders,
 }
@@ -70,20 +70,20 @@ pub(crate) enum Wanted {
 ///
 /// **Never fails.** A subdirectory this cannot read is skipped rather than
 /// failing the search: `ipc::FilesFound`'s own notes carry the reasoning.
-pub(crate) async fn search(root: &Path, query: &str, wanted: Wanted) -> Vec<String> {
+pub async fn search(root: &Path, query: &str, wanted: Wanted) -> Vec<String> {
     INDEX.answer(root, query, wanted, RESULT_CAP).await
 }
 
 /// [`search`] in a Job's worktree, for its Files tab: with nothing typed, every file up to
 /// `WHOLE_CAP` rather than the best `RESULT_CAP`, since the tab draws them as the tree.
-pub(crate) async fn search_job(root: &Path, query: &str, wanted: Wanted) -> Vec<String> {
+pub async fn search_job(root: &Path, query: &str, wanted: Wanted) -> Vec<String> {
     let cap = if query.is_empty() { WHOLE_CAP } else { RESULT_CAP };
     INDEX.answer(root, query, wanted, cap).await
 }
 
 /// [`search`] under a root Fleet does not serve, kept like a served one but
 /// among only the `UNSERVED_KEPT` asked most recently.
-pub(crate) async fn search_elsewhere(root: &Path, query: &str, wanted: Wanted) -> Vec<String> {
+pub async fn search_elsewhere(root: &Path, query: &str, wanted: Wanted) -> Vec<String> {
     INDEX.elsewhere(root, query, wanted).await
 }
 
@@ -361,7 +361,7 @@ fn listed(root: &Path) -> Option<Vec<String>> {
 }
 
 /// `git` run in `root`, whichever repository the caller's own environment names.
-pub(crate) fn git_in(root: &Path) -> Command {
+pub fn git_in(root: &Path) -> Command {
     let mut git = Command::new("git");
     git.current_dir(root)
         .env_remove("GIT_DIR")
@@ -408,7 +408,7 @@ fn walked(root: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::tmp::TempDir;
+    use crate::test_support::tmp::TempDir;
 
     /// Listed afresh and ranked, the way every query was answered before the
     /// listing was kept — the ranking tests below do not care about the index.

@@ -14,11 +14,11 @@
 //! that restarts finds the keeper again with [`Processes::reattach`].
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use adapter_traits::{DroneEvent, McpConfig};
-use adapters::{HeadlessAgent, HostedLaunch};
+use adapters::{HeadlessAgent, HostedHarness, HostedLaunch};
 use ipc::SessionMode;
 use tokio::sync::mpsc;
 
@@ -45,6 +45,8 @@ pub struct Start {
     pub note: Option<String>,
     /// What another session addresses this one by.
     pub name: String,
+    /// The CLI the process is: the Job's own, else the machine's.
+    pub harness: HostedHarness,
     pub model: Option<String>,
     /// The models switched on when the process starts, which it and its subagents are held to.
     pub models: Vec<String>,
@@ -69,6 +71,9 @@ pub struct Start {
     pub thinking_summaries: bool,
     /// The Operator's own session, told its project's Operator prompt in place of a Job's rules.
     pub operator: Option<adapters::OperatorPrompt>,
+    /// Each plugin's server the process holds beside Armada's door, by the plugin's name, with the command that starts
+    /// it: the Job's project's plugins and the owner's own, as they stood when the process started.
+    pub plugins: Vec<(String, Vec<String>)>,
 }
 
 /// What a process says, in the order it said it.
@@ -126,6 +131,37 @@ pub trait Processes: Send + Sync + 'static {
     fn reattach(&self, _session: &str, _sink: Sink) -> Option<Arc<dyn Process>> {
         None
     }
+
+    /// What a Job given no harness runs on: `harness.agent`, where it is installed.
+    fn default_harness(&self) -> HostedHarness {
+        HostedHarness::AgentCli
+    }
+
+    /// Whether a Job may be started on `harness` on this machine.
+    fn installed(&self, harness: HostedHarness) -> bool {
+        harness == HostedHarness::AgentCli
+    }
+
+    /// Where the Codex CLI is installed, if it is: what its models are asked of.
+    fn codex_path(&self) -> Option<String> {
+        None
+    }
+
+    /// Codex was installed at `at` while Fleet ran: a Job may name it from now on.
+    fn codex_installed_at(&self, _at: String) {}
+
+    /// Every Codex Job started from now on runs through `proxy`, or on Codex's own account where
+    /// it is `None`. A Job already running keeps what it started with.
+    fn codex_through(&self, _proxy: Option<adapters::CodexProxy>) {}
+
+    /// What Codex left in `session`'s thread after its turn: its account's windows and the context.
+    /// **Blocking**: it reads a file.
+    fn codex_reading(&self, _session: &str) -> Option<adapters::CodexReading> {
+        None
+    }
+
+    /// `session` ended: what was written for its process alone goes.
+    fn wound_up(&self, _session: &str) {}
 }
 
 /// The agent CLI, as a live process under Fleet.
@@ -144,6 +180,13 @@ pub struct ProcessHost {
     port: u16,
     /// Where each Job's scratch folder is: `crate::scratch`.
     attachments: PathBuf,
+    /// The Codex CLI, where it is installed: what a Job given it runs on in place of `agent`. Moved
+    /// by an install from Bridge.
+    codex: RwLock<Option<String>>,
+    /// The proxy a Codex Job runs through, where Codex is signed in to one.
+    codex_proxy: RwLock<Option<adapters::CodexProxy>>,
+    /// What a Job given no harness runs on.
+    harness: HostedHarness,
 }
 
 /// The verb the agent's door runs. **The program is this binary's own path**, which only Fleet's
@@ -153,6 +196,9 @@ const DOOR_ARGS: &[&str] = &["mcp"];
 
 /// The door's configuration file.
 const DOOR_FILE: &str = "session-mcp.json";
+
+/// Beside the door's file, the folder of one file per Job that holds plugins: the door and each plugin's server.
+const JOB_SERVERS: &str = "session-mcp";
 
 /// How long a keeper has to bind its socket.
 const KEEPER_WITHIN: Duration = Duration::from_secs(10);
@@ -164,7 +210,7 @@ const SOCKET_PATH_MOST: usize = 103;
 const LONGEST_SESSION: &str = "00000000-0000-0000-0000-000000000000";
 
 /// Where keepers go when the machine folder is too deep for a socket: `/tmp/armada-<user>/sessions`.
-pub(crate) const PRIVATE_ROOT: &str = "/tmp";
+pub const PRIVATE_ROOT: &str = "/tmp";
 
 /// Where each Job's keeper socket goes: `machine/sessions` while a socket there fits, so keepers
 /// already running are found after an upgrade. A long username puts it past the limit, and then a
@@ -199,7 +245,7 @@ fn fits(keepers: &Path) -> bool {
 
 /// Make the keepers' folder if it is gone, as /tmp's cleaning may leave it. One under `root` is made
 /// 0700 and refused unless it is a folder owned by whoever owns `home` that nobody else may open.
-pub(crate) fn keepers_made(keepers: &Path, home: &Path, root: &Path) -> Result<(), String> {
+pub fn keepers_made(keepers: &Path, home: &Path, root: &Path) -> Result<(), String> {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt};
     let Some(private) = keepers.parent().filter(|_| keepers.starts_with(root)) else {
         return std::fs::create_dir_all(keepers).map_err(|why| why.to_string());
@@ -232,7 +278,7 @@ impl ProcessHost {
         }
     }
 
-    pub(crate) fn on_this_machine(
+    pub fn on_this_machine(
         host: &crate::daemon::Host,
         width: checks_runner::CheckWidth,
     ) -> ProcessHost {
@@ -247,6 +293,9 @@ impl ProcessHost {
             width,
             port: host.port,
             attachments: PathBuf::from(&host.attachments_dir),
+            codex: RwLock::new(host.codex_binary.clone()),
+            codex_proxy: RwLock::new(host.codex_proxy.clone()),
+            harness: host.harness,
         }
     }
 }
@@ -256,6 +305,24 @@ impl ProcessHost {
     fn door_published(&self) -> Result<adapters::Published, std::io::Error> {
         adapters::publish_the_agents_door(&self.door, &self.exe.to_string_lossy(), DOOR_ARGS)
     }
+
+    /// The servers file `start`'s process reads: the shared door's where it holds no plugin, else one of its own with
+    /// the door and each plugin's server, written again at every start.
+    fn servers_of(&self, start: &Start) -> Result<PathBuf, String> {
+        self.door_published().map_err(|why| why.to_string())?;
+        if start.plugins.is_empty() {
+            return Ok(self.door.clone());
+        }
+        let own = job_servers_beside(&self.door, &start.session);
+        adapters::publish_the_jobs_servers(&own, &self.exe.to_string_lossy(), DOOR_ARGS, &start.plugins)
+            .map_err(|why| format!("the job's plugins could not be given to it: {why}"))?;
+        Ok(own)
+    }
+}
+
+/// `session`'s own servers file, in [`JOB_SERVERS`] beside the door's file `door`.
+fn job_servers_beside(door: &Path, session: &str) -> PathBuf {
+    door.with_file_name(JOB_SERVERS).join(format!("{session}.json"))
 }
 
 /// What Fleet sets in the Operator's process and no Job's. The mod reads it as `ARMADA_DRONE` is read.
@@ -263,8 +330,7 @@ const OPERATOR_ENV: &str = "ARMADA_OPERATOR";
 
 impl Processes for ProcessHost {
     fn start(&self, start: &Start, sink: Sink) -> Result<Arc<dyn Process>, String> {
-        self.door_published().map_err(|why| why.to_string())?;
-        let door = McpConfig::only_these(&self.door.to_string_lossy()).map_err(|why| why.said())?;
+        let door = McpConfig::only_these(&self.servers_of(start)?.to_string_lossy()).map_err(|why| why.said())?;
         let scratch = crate::scratch::scratch_under(&self.attachments, &start.session);
         let _ = std::fs::create_dir_all(&scratch);
         let env = environment(
@@ -287,11 +353,13 @@ impl Processes for ProcessHost {
         })
         .map_err(|why| why.said())?;
         // A conversation resumed from another directory (a Session moving into
-        // its slot) is not found by the CLI unless it is put where it looks.
+        // its slot) is not found by the CLI unless it is put where it looks. Codex finds its
+        // thread by id from anywhere.
         if let Some(old) = start
             .forking
             .as_deref()
             .or(start.resuming.then_some(start.session.as_str()))
+            .filter(|_| start.harness == HostedHarness::AgentCli)
         {
             adapters::terminal_thread::bring_conversation_to(&self.home, old, &start.directory)
                 .map_err(|why| {
@@ -363,11 +431,29 @@ impl Processes for ProcessHost {
             }
             false => hosted,
         };
-        let launch = self
-            .agent
-            .render_hosted_session(&hosted)
-            .map_err(|why| why.to_string())?;
         keepers_made(&self.keepers, Path::new(&self.home), Path::new(PRIVATE_ROOT))?;
+        let codex = self.codex_path();
+        let proxy = self.codex_proxy.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let launch = match (start.harness, &codex) {
+            (HostedHarness::Codex, Some(codex)) => {
+                let thread = self.keepers.join(format!("{}.codex-thread", start.session));
+                // A Job switched onto it starts a thread of its own, not one it left before.
+                if !start.resuming {
+                    let _ = std::fs::remove_file(&thread);
+                }
+                adapters::render_codex_through(
+                    &hosted,
+                    codex,
+                    &self.exe.to_string_lossy(),
+                    DOOR_ARGS,
+                    &thread.to_string_lossy(),
+                    proxy.as_ref(),
+                )
+            }
+            (HostedHarness::Codex, None) => return Err(not_installed(start.harness)),
+            (HostedHarness::AgentCli, _) => self.agent.render_hosted_session(&hosted),
+        }
+        .map_err(|why| why.to_string())?;
         let socket = self.socket_of(&start.session)?;
         let spool = self.keepers.join(format!("{}.spool", start.session));
         // **One keeper per Job**: one still running is adopted or stopped first.
@@ -375,11 +461,7 @@ impl Processes for ProcessHost {
             return super::kept::attached(stream, self.agent.clone(), sink, &socket, &spool);
         }
         let log = spool.with_extension("log");
-        // Emptied, then held for append: the keeper's own error and the
-        // agent's, which it writes later, land in one file.
-        let logged = std::fs::write(&log, "")
-            .and_then(|()| std::fs::OpenOptions::new().append(true).open(&log))
-            .map_err(|why| format!("the agent's log could not be made: {why}"))?;
+        let logged = fresh_log(&log).map_err(|why| format!("the agent's log could not be made: {why}"))?;
         let alone = super::keeper::ALONE_FOR.as_secs().to_string();
         let mut keeper = Detached::program(&self.exe)
             .arg("session-keep")
@@ -420,16 +502,85 @@ impl Processes for ProcessHost {
         let stream = super::kept::connect(&socket)?;
         super::kept::attached(stream, self.agent.clone(), sink, &socket, &spool).ok()
     }
+
+    fn default_harness(&self) -> HostedHarness {
+        self.harness
+    }
+
+    fn installed(&self, harness: HostedHarness) -> bool {
+        harness == HostedHarness::AgentCli || self.codex_path().is_some()
+    }
+
+    fn codex_path(&self) -> Option<String> {
+        self.codex.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+
+    fn codex_installed_at(&self, at: String) {
+        *self.codex.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(at);
+    }
+
+    fn codex_through(&self, proxy: Option<adapters::CodexProxy>) {
+        *self.codex_proxy.write().unwrap_or_else(std::sync::PoisonError::into_inner) = proxy;
+    }
+
+    /// Its own servers file goes, written again at its next start. `armada-nt3i`.
+    fn wound_up(&self, session: &str) {
+        let _ = std::fs::remove_file(job_servers_beside(&self.door, session));
+    }
+
+    fn codex_reading(&self, session: &str) -> Option<adapters::CodexReading> {
+        let thread = std::fs::read_to_string(self.keepers.join(format!("{session}.codex-thread"))).ok();
+        let mut reading = adapters::codex_reading(Path::new(&self.home), thread.as_deref())?;
+        // The newest thread's windows are the account's all the same, but its context is not this Job's.
+        if thread.is_none() {
+            reading.context = None;
+        }
+        Some(reading)
+    }
+}
+
+/// Why a Job given `harness` was not started, as the person reads it.
+/// A start's log, empty and held for append: the keeper's own error and the agent's, which it writes
+/// later, land in one file. **The last start's log is kept as `<id>.previous.log`**, since a start
+/// that follows a death would otherwise wipe the line that says why the agent died.
+fn fresh_log(log: &Path) -> std::io::Result<std::fs::File> {
+    if std::fs::metadata(log).is_ok_and(|kept| kept.len() > 0) {
+        std::fs::rename(log, log.with_extension(PREVIOUS_LOG))?;
+    }
+    std::fs::write(log, "")?;
+    std::fs::OpenOptions::new().append(true).open(log)
+}
+
+/// The extension of the log a start before the last one left.
+pub const PREVIOUS_LOG: &str = "previous.log";
+
+pub fn not_installed(harness: HostedHarness) -> String {
+    format!("{} is not installed on this Mac, so this Job cannot run on it. Install it, or pick another.", harness.name())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::tmp::TempDir;
+    use crate::test_support::tmp::TempDir;
     use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static NEXT: AtomicU64 = AtomicU64::new(0);
+
+    #[test]
+    fn a_start_keeps_the_last_starts_log_beside_its_own() {
+        let dir = Short::new();
+        let log = dir.0.join("job.log");
+        std::fs::write(&log, "permission-prompt-tool not found\n").expect("the first start's log");
+        let mut fresh = fresh_log(&log).expect("the second start's log");
+        std::io::Write::write_all(&mut fresh, b"second\n").expect("written");
+        assert_eq!(std::fs::read_to_string(&log).expect("read"), "second\n");
+        let kept = dir.0.join("job.previous.log");
+        assert_eq!(std::fs::read_to_string(&kept).expect("kept"), "permission-prompt-tool not found\n");
+        std::fs::write(&log, "").expect("an empty start");
+        fresh_log(&log).expect("a third start");
+        assert_eq!(std::fs::read_to_string(&kept).expect("kept"), "permission-prompt-tool not found\n", "an empty log does not replace the kept one");
+    }
 
     /// A short folder straight under /tmp, since a machine folder only fits a socket where its path is
     /// short, and the system temporary folder is not on macOS.
@@ -472,12 +623,78 @@ mod tests {
             width: checks_runner::CheckWidth::read(1),
             port: 1,
             attachments: home.path().join("attachments"),
+            codex: RwLock::new(None),
+            codex_proxy: RwLock::new(None),
+            harness: HostedHarness::AgentCli,
         };
 
         host.door_published().expect("written");
 
         let written = std::fs::read_to_string(home.path().join(DOOR_FILE)).expect("the file");
         assert!(written.contains(&exe.to_string_lossy().to_string()), "{written}");
+    }
+
+    /// A Job that holds plugins reads a servers file of its own, with the door and each plugin's server; one that holds
+    /// none reads the shared door's.
+    #[test]
+    fn a_job_holding_a_plugin_reads_the_door_and_the_plugins_server_from_a_file_of_its_own() {
+        let home = TempDir::new();
+        let exe = PathBuf::from("/opt/armada/bin/armada");
+        let host = ProcessHost {
+            agent: HeadlessAgent::at(String::from("the-agent")),
+            exe: exe.clone(),
+            keepers: home.path().join("sessions"),
+            door: home.path().join(DOOR_FILE),
+            path: String::new(),
+            home: home.path().to_string_lossy().to_string(),
+            user: String::from("someone"),
+            width: checks_runner::CheckWidth::read(1),
+            port: 1,
+            attachments: home.path().join("attachments"),
+            codex: RwLock::new(None),
+            codex_proxy: RwLock::new(None),
+            harness: HostedHarness::AgentCli,
+        };
+        let mut start = Start {
+            directory: home.path().to_string_lossy().to_string(),
+            session: String::from("s-plugins"),
+            resuming: false,
+            forking: None,
+            fork_note: None,
+            fork_cut: None,
+            note: None,
+            name: String::from("job"),
+            harness: HostedHarness::AgentCli,
+            model: None,
+            models: Vec::new(),
+            effort: None,
+            mode: SessionMode::Ask,
+            readable: Vec::new(),
+            connectors: true,
+            compaction_window: 0,
+            subagent_cache_ttl: String::new(),
+            skills_off: Vec::new(),
+            thinking_summaries: false,
+            operator: None,
+            plugins: Vec::new(),
+        };
+
+        assert_eq!(host.servers_of(&start), Ok(home.path().join(DOOR_FILE)));
+
+        start.plugins = vec![(String::from("tickets"), vec![String::from("/opt/tickets-mcp"), String::from("--stdio")])];
+        let own = host.servers_of(&start).expect("written");
+        assert_eq!(own, home.path().join(JOB_SERVERS).join("s-plugins.json"));
+        let written = std::fs::read_to_string(&own).expect("the file");
+        assert!(written.contains(&exe.to_string_lossy().to_string()), "the door stays: {written}");
+        assert!(written.contains(ipc::door::SERVER), "{written}");
+        assert!(written.contains(r#""tickets""#) && written.contains("/opt/tickets-mcp") && written.contains("--stdio"), "{written}");
+        let shared = std::fs::read_to_string(home.path().join(DOOR_FILE)).expect("the shared file");
+        assert!(!shared.contains("tickets"), "another Job never sees this one's plugins: {shared}");
+
+        // `armada-nt3i`: the file goes when the Job ends, and the shared door's stays.
+        host.wound_up(&start.session);
+        assert!(!own.exists(), "{} outlived its Job", own.display());
+        assert!(home.path().join(DOOR_FILE).exists());
     }
 
     fn mode_of(path: &Path) -> u32 {

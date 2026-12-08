@@ -104,6 +104,29 @@ async fn a_check_whose_child_outlives_it_is_ended_with_it() {
     );
 }
 
+/// **Time cargo waits on another process's lock is not charged to the budget** (bug armada-5094). A Check queued
+/// behind a Job build Fleet paused for memory printed cargo's lock line, compiled nothing, and was killed at 900 s.
+#[tokio::test]
+async fn a_wait_on_cargos_build_lock_is_not_charged_to_the_budget() {
+    let ran = attempt(
+        "/bin/sh -c 'echo \"    Blocking waiting for file lock on build directory\" >&2; sleep 1.3; echo \"   Compiling x\" >&2'",
+        Duration::from_secs(1),
+    )
+    .await;
+    assert_eq!(ran.exit, Exit::Code(0), "the lock wait was charged to the budget: {:?}", ran.output);
+}
+
+/// A lock whose holder never lets go still ends the run, one more budget later.
+#[tokio::test]
+async fn a_lock_that_is_never_given_up_still_ends_the_run() {
+    let budget = Duration::from_millis(300);
+    let started = Instant::now();
+    let ran = attempt("/bin/sh -c 'echo \"Blocking waiting for file lock on build directory\" >&2; sleep 3600'", budget).await;
+    let took = started.elapsed();
+    assert_eq!(ran.exit, Exit::TimedOut { after: budget });
+    assert!(took >= budget * 2 && took < Duration::from_secs(10), "the run took {took:?}");
+}
+
 /// A path under the system's temporary directory that no other test names.
 fn scratch(name: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!(
@@ -586,4 +609,28 @@ async fn the_cpu_time_across_a_run_counts_what_its_child_spent() {
     assert_eq!(ran.exit, Exit::Code(0));
     let after = crate::run::children_cpu().expect("readable");
     assert!(after > before, "the child's time is counted once it is waited for: {before:?} then {after:?}");
+}
+
+/// A Check run from a Job's shell leads a group of its own and must not carry the mark that shell
+/// inherited: Fleet's orphan sweep ends a self-led group whose mark names a process that is gone.
+/// A mark the caller passes, as a watch Fleet runs does, is kept.
+#[tokio::test]
+async fn a_check_drops_the_orphan_mark_it_inherited_and_keeps_one_it_is_given() {
+    std::env::set_var(crate::FLEETS_MARK, "1:gone");
+    let inherited = attempt("/bin/sh -c 'echo x${ARMADA_SPAWNED_BY}x'", Duration::from_secs(60)).await;
+    let dir = scratch("marked");
+    std::fs::create_dir_all(&dir).expect("a directory to run in");
+    let given = crate::run::run_writing_with_env(
+        "/bin/sh -c 'echo x${ARMADA_SPAWNED_BY}x'",
+        &dir,
+        Duration::from_secs(60),
+        None,
+        &[(crate::FLEETS_MARK.to_string(), "2:fleet".to_string())],
+    )
+    .await;
+    let _ = std::fs::remove_dir_all(&dir);
+    std::env::remove_var(crate::FLEETS_MARK);
+
+    assert_eq!(inherited.output.stdout, "xx\n", "the Check's group carried the mark its shell inherited");
+    assert_eq!(given.output.stdout, "x2:fleetx\n");
 }

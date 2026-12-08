@@ -7,6 +7,7 @@
 //! or it is dragged, and has the resize cursor. A drag sets the split's share through `resize_split`, held
 //! to the panes' least sizes; a double press sets it back to half.
 
+use crate::job_parts::empty_places::{empty_place, Scene};
 use gpui::{canvas, AnimationExt, div, prelude::*, px, AnyElement, Context, CursorStyle, DragMoveEvent, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, Role, ScrollHandle, SharedString, Window};
 
 use super::pane_tree::{self as tree, Dir, Node, Pane, Split, Tab};
@@ -78,9 +79,6 @@ impl JobView {
         self.arranged.drawn_at.borrow_mut().clear();
         let holder = tree::holder_of(&arrangement, "thread").map(|pane| pane.id.clone());
         let host = holder.filter(|holder| zoomed.as_ref().is_none_or(|zoomed| zoomed == holder));
-        if !self.zones_shown().contains(&Zone::Spine) {
-            self.spine.left();
-        }
         // A reader open over the Jobs screen holds toasts from other Jobs: Fleet's own states still show.
         crate::toasts::reading(self.review_open(), cx);
         let mut frame = Frame { job: id.clone(), thread_body, popups, host: host.clone(), zoomed: zoomed.clone() };
@@ -91,9 +89,6 @@ impl JobView {
             }
             None => Some(self.draw_node(&arrangement.root, None, &mut frame, look, window, cx)),
         };
-        if self.spine.settle.take() {
-            window.request_animation_frame();
-        }
         let area = self.arranged.area.clone();
         let release = cx.listener(|this, _: &gpui::MouseUpEvent, _, cx| {
             if this.arranged.dragging.take().is_some() {
@@ -322,6 +317,8 @@ impl JobView {
                     "Tabs",
                 ),
             )
+            // The first mate's switch stands beside its name, on its thread's strip.
+            .children(if thread_like { self.mate_switch(&job, look, cx) } else { None })
             .child(self.add_button(&add_id, look, cx))
             .children(self.strip_end(one, zoomed, tabs.is_empty(), look, cx));
 
@@ -376,9 +373,11 @@ impl JobView {
             "browser" => "Browser".into(),
             "loadout" => "Loadout".into(),
             "tokens" => "Tokens".into(),
+            "record" => "Record".into(),
+            "on_its_own" => "Does on its own".into(),
             super::graph_card::KIND => "Graphs".into(),
             super::feature_tab::KIND => tab.label.clone().unwrap_or_default().into(),
-            crate::api_client::KIND => crate::api_client::NAME.into(),
+            crate::job_view::api_client::KIND => crate::job_view::api_client::NAME.into(),
             super::loadout_tab::ITEM_KIND => Self::loadout_item_look(tab).1,
             "terminal" => self.view_title(job, tab).unwrap_or_else(|| "Terminal".into()),
             kind => match (row_kind_of(kind), tab.row.as_deref()) {
@@ -422,9 +421,15 @@ impl JobView {
             }
             "loadout" | super::loadout_tab::ITEM_KIND => self.loadout_body(&id, tab, cx),
             "tokens" => self.tokens_body(&id, tab, cx),
+            // The first mate's own tabs, drawn by its view, which holds what it read for them.
+            kind @ ("record" | "on_its_own") => {
+                let mate = self.list.read(cx).mate_view()?;
+                let body = mate.update(cx, |mate, cx| if kind == "record" { mate.record_tab(cx) } else { mate.own_tab(window, cx) });
+                Some(scrolled(format!("pane-body:{}", tab.id), Some(body)))
+            }
             super::graph_card::KIND => self.graphs_body(&id, tab, cx),
             super::feature_tab::KIND => self.feature_body(&id, tab, window, cx),
-            crate::api_client::KIND => self.api_client_body(&id, tab, window, cx),
+            crate::job_view::api_client::KIND => self.api_client_body(&id, tab, window, cx),
             "terminal" => {
                 let view = self.view_id_of(&id, tab).and_then(|view| self.view_tabs.by_job.get(&id)?.iter().find(|one| one.id == view).map(|one| one.view.clone()))?;
                 Some(plain(format!("pane-body:{}", tab.id), Some(div().size_full().child(view).into_any_element())))
@@ -438,15 +443,14 @@ impl JobView {
             kind => {
                 let zone = zone_of(kind)?;
                 let body = match zone {
-                    Zone::Open => Some(self.zone_alone(Area::Open, self.flow_alone(&id, Area::Open, look, cx).unwrap_or_else(|| self.side_open(&id, look, cx)), cx)),
-                    Zone::Done => Some(self.zone_alone(Area::Done, self.flow_alone(&id, Area::Done, look, cx).unwrap_or_else(|| self.side_done(&id, look, cx)), cx)),
                     Zone::Deferred => Some(self.zone_alone(Area::Deferred, self.side_deferred(&id, look, cx), cx)),
                     Zone::Plan => self.pane_plan(&id, look, cx),
                     Zone::Story => self.pane_story(&id, window, cx),
                     Zone::Changes => self.pane_changes(&id, look, cx),
-                    Zone::Pulls => self.pane_pulls(&id, look, cx),
-                    Zone::Issues => self.pane_issues(&id, look, cx),
-                    Zone::Jobs => self.pane_jobs(&id, look, cx),
+                    // Each with nothing to list draws its harbour picture and no words.
+                    Zone::Pulls => self.pane_pulls(&id, look, window, cx).or_else(|| Some(empty_place(look, Scene::Berth))),
+                    Zone::Issues => self.pane_issues(&id, look, window, cx).or_else(|| Some(empty_place(look, Scene::Buoy))),
+                    Zone::Jobs => self.pane_jobs(&id, look, cx).or_else(|| Some(empty_place(look, Scene::Harbour))),
                     Zone::Ledger => self.pane_ledger(&id, look, cx),
                     Zone::Files => Some(self.pane_files(&id, look, cx)),
                     Zone::Subagents => self.pane_subagents(&id, look, cx),
@@ -454,7 +458,6 @@ impl JobView {
                     Zone::Workflow => self.pane_lanes(&id, look, cx),
                     Zone::System => self.pane_system(&id, look, cx),
                     Zone::Bays => self.pane_bays(&id, look, cx),
-                    Zone::Spine => Some(self.pane_spine(&id, look, cx)),
                     Zone::Judge => self.pane_judge(&id, look, cx),
                     Zone::Artifacts => self.pane_artifacts(&id, look, window, cx),
                     Zone::ForYou => self.pane_for_you(&id, look, window, cx),
@@ -463,7 +466,7 @@ impl JobView {
                     Zone::Walks => self.pane_walks(&id, look, cx),
                 };
                 // Changes, Files and the rest draw their own strip over a body that scrolls, as `.job-pane__pick` does.
-                let own_frame = matches!(zone, Zone::Story | Zone::Changes | Zone::Files | Zone::Judge | Zone::Spine | Zone::Workflow);
+                let own_frame = matches!(zone, Zone::Story | Zone::Changes | Zone::Files | Zone::Judge | Zone::Workflow);
                 let name = format!("pane-body:{}", tab.id);
                 Some(if own_frame { plain(name, body) } else { scrolled(name, body) })
             }
@@ -574,9 +577,11 @@ impl JobView {
             "browser" => ("globe", format!("Job column: {word}")),
             "loadout" => ("layers", format!("Job column: {word}")),
             "tokens" => ("chart-column", format!("Job column: {word}")),
+            "record" => ("scroll-text", format!("First mate: {word}")),
+            "on_its_own" => ("bot", format!("First mate: {word}")),
             super::graph_card::KIND => ("chart-line", format!("Job column: {word}")),
             super::feature_tab::KIND => ("puzzle", format!("Job tab: {word}")),
-            crate::api_client::KIND => ("arrow-right-left", format!("Job column: {word}")),
+            crate::job_view::api_client::KIND => ("arrow-right-left", format!("Job column: {word}")),
             super::loadout_tab::ITEM_KIND => (Self::loadout_item_look(tab_of).0, format!("Job tab: {word}")),
             "terminal" => (self.view_glyph(job, tab_of), format!("Job column: {word}")),
             _ => match row {
@@ -656,6 +661,9 @@ impl JobView {
             self.focus_story(window, cx);
         } else if held.kind == "qa" {
             self.focus_questions(window, cx);
+        } else if let Some(view) = self.shown.clone().and_then(|job| self.view_id_of(&job, &held)) {
+            // A pull request's tab takes [ ] and Esc, as it does when its row in the list is pressed.
+            self.front_pull(&view, window, cx);
         }
     }
 

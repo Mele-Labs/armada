@@ -359,7 +359,7 @@ class Preview(unittest.TestCase):
         os.makedirs(os.path.join(self.wt, "target"))
         os.makedirs(os.path.join(self.wt, "node_modules"))
         # Each holds a stamp or a generated file the next restart compares or rewrites.
-        kept = ("crates/bridge-native/target/stamp", "apps/pocket/dist/stamp", "crates/fleet/src/tests/mods.inc")
+        kept = ("crates/bridge-native/target/stamp", "apps/pocket/dist/stamp", "crates/fleet/tests/session/mods.inc")
         for stray in ("target/warm", "node_modules/warm", "stray.txt", *kept):
             os.makedirs(os.path.dirname(os.path.join(self.wt, stray)), exist_ok=True)
             with open(os.path.join(self.wt, stray), "w") as f:
@@ -448,6 +448,34 @@ class Preview(unittest.TestCase):
             self.run_preview("--restart", "--adopt")
             with open(record) as f:
                 self.assertEqual(f.read().split(), ["--from", os.path.realpath(self.wt), "--adopt"])
+        finally:
+            del os.environ["ARMADA_PREVIEW_RESTART"]
+
+    def test_a_classic_refresh_brings_fleet_when_mains_wire_moved_past_the_running_one(self):
+        self.write("scripts/protocol-id", "#!/bin/sh\necho wire-new\n")
+        os.chmod(os.path.join(self.repo, "scripts", "protocol-id"), 0o755)
+        self.commit("main: the wire moves")
+        self.branch("feat/look", {"look.txt": "look\n"})
+        tip = self.git("rev-parse", "feat/look")
+        with open(os.path.join(self.support, "preview-offered-classic"), "w") as f:
+            f.write(f"feat/look\t{tip}\tsession-1\tA new look\tfalse\n")
+        with open(os.path.join(self.support, "restart-commit"), "w") as f:
+            f.write(self.git("rev-parse", "main") + "\n")
+        os.makedirs(os.path.join(self.support, "builds", "current"))
+        build = os.path.join(self.support, "builds", "current", "build.toml")
+        record = os.path.join(self.dir, "restart-args")
+        script = os.path.join(self.dir, "restart")
+        with open(script, "w") as f:
+            f.write(f'#!/bin/sh\necho "$@" > "{record}"\n')
+        os.chmod(script, 0o755)
+        os.environ["ARMADA_PREVIEW_RESTART"] = script
+        try:
+            for running, fleet_too in (("wire-new", False), ("wire-old", True)):
+                with open(build, "w") as f:
+                    f.write(f'protocol_id = "{running}"\n')
+                self.run_preview("--app", "classic", "--restart", "--dry-run", offered=True)
+                with open(record) as f:
+                    self.assertEqual("--with-fleet" in f.read().split(), fleet_too, running)
         finally:
             del os.environ["ARMADA_PREVIEW_RESTART"]
 
@@ -705,6 +733,30 @@ class Preview(unittest.TestCase):
         self.assertEqual(commit, run(self.wt, "rev-parse", "HEAD").strip())
         self.assertEqual(error, "error[E0432]: unresolved import (elsewhere.rs:12)")
         self.assertEqual({b: what for b, (_, what) in named.items()}, {"feat/a": "was in it", "feat/b": "was in it"})
+
+    def test_a_train_build_that_drops_a_car_tells_fleet_and_keeps_only(self):
+        self.branch("feat/bad", {"bad.rs": "x\n"})
+        self.branch("feat/good", {"good.txt": "g\n"})
+        tip = lambda b: run(self.repo, "rev-parse", f"refs/heads/{b}").strip()
+        self.offer(("feat/bad", tip("feat/bad"), "bad"), ("feat/good", tip("feat/good"), "good"))
+        script, runs = self.failing_restart("bad.rs")
+        env = {**os.environ, "HOME": self.home, "ARMADA_LAND_ARMADA": os.path.join(self.stub, "armada"),
+               "STUB_DIR": self.stub, "ARMADA_PREVIEW_RESTART": script}
+        done = subprocess.run([sys.executable, PREVIEW, "--restart", "--keep-only", "--train"], cwd=self.repo,
+                              capture_output=True, text=True, env=env)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.count(runs), 2)
+        [(_, error, named)] = self.broke()
+        self.assertEqual(error, "error[E0432]: unresolved import (bad.rs:12)")
+        self.assertEqual(set(named), {"feat/bad"})
+        self.assertTrue(os.path.exists(os.path.join(self.support, "snapshot-held")))
+
+    def test_train_is_refused_outside_a_kept_only_build_of_the_offers(self):
+        for args in (["--train"], ["--restart", "--train"], ["--restart", "--keep-only", "--train", "--all"],
+                     ["--restart", "--keep-only", "--train", "--only", "feat/a"]):
+            done = self.run_preview_refused(*args)
+            self.assertNotEqual(done.returncode, 0, args)
+            self.assertIn("--train", done.stderr, args)
 
     def test_a_preview_that_builds_leaves_nothing_for_fleet_to_tell(self):
         self.branch("feat/a", {"a.txt": "a\n"})
@@ -2078,6 +2130,13 @@ class RestartBuild(unittest.TestCase):
         self.assertEqual(self.runs(), ["--restart --push-as mac-a"])
         self.assertEqual(posted, [])
         self.assertIn("failed\npreview\n", self.status())
+
+    def test_train_runs_the_trains_kept_only_build_under_the_snapshots_record(self):
+        self.assertEqual(self.build("train"), 0)
+        self.assertEqual(self.build("train", "--adopt"), 1)
+        self.assertEqual(self.runs(), ["--restart --keep-only --train"])
+        self.assertIsNone(self.status())
+        self.assertTrue(os.path.exists(os.path.join(self.home, "Library", "Logs", "Armada", "snapshot.log")))
 
     def test_the_new_flags_are_refused_on_main_and_snapshot_and_when_they_do_not_belong_together(self):
         for which, args in (("main", ["--push-as", "x"]), ("main", ["--at", "abc1234", "--ref", "r"]), ("main", ["--tell", "m"]),

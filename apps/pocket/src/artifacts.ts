@@ -147,6 +147,12 @@ export function pickedTitle(part: ArtifactPart): string | undefined {
 export function foldedSaid(artifact: JobArtifact): string {
   const parts = partsOf(artifact);
   const picks = parts.flatMap((part) => {
+    // A score vote has no take: his answer is the marks he sent, which the part's own tag also calls "Marked".
+    if (part.kind === "takes" && part.form === "score" && part.state === "picked") {
+      return [
+        "Marked",
+      ];
+    }
     const title = pickedTitle(part);
     return title === undefined
       ? []
@@ -214,7 +220,7 @@ export function partActs(machine: Machine, id: string, artifact: JobArtifact, re
     answer: (
       part: ArtifactPart,
       how: AnswerPart["how"],
-      given: Pick<AnswerPart, "take" | "words" | "notes"> = {},
+      given: Pick<AnswerPart, "take" | "words" | "notes" | "marks"> = {},
     ) => {
       // A page that holds no parts is answered as a document, at the revision he read.
       if ((artifact.parts ?? []).length === 0 && part.kind === "page") {
@@ -265,6 +271,16 @@ export async function pageAct(
   said: PageMessage<PageToHost>,
   reread: () => void,
 ): Promise<PageMessage<HostToPage>> {
+  // A tick is saved as an Edit of the page, which Pocket does not make: the box goes back as it was.
+  if (said.kind === "tick") {
+    return {
+      armada: 1,
+      kind: "refused",
+      tick: said.tick,
+      code: "pocket.tick_unsupported",
+      message: "Ticks are saved from Bridge",
+    };
+  }
   try {
     if (said.kind === "press") {
       const body: PressPageAction = {

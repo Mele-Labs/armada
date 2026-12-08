@@ -22,7 +22,6 @@ use axum::response::Response;
 use ipc::{RunId, WireError, WireValue};
 
 use crate::answers::problem;
-use crate::daemon::Admitting;
 use crate::mcp::Caller;
 use crate::served::Served;
 
@@ -82,6 +81,8 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("save_preferences", "changes settings"),
     ("set_phone", "changes settings"),
     ("set_up_mac", "changes settings"),
+    ("install_harness", "installs software"),
+    ("sign_in_harness", "changes settings"),
     ("set_repository_profile", "changes settings"),
     ("set_notice_mute", "changes settings"),
     ("accept_downshift", "changes settings"),
@@ -92,8 +93,15 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("save_repository_flight_controls", "changes settings"),
     ("approve_repository_tile", "changes settings"),
     ("change_slot_pool", "changes the slot pool"),
-    // A Job that prioritised itself around the door would hold every other Job's builds.
+    // A Job that prioritised itself around the door would hold every other Job's builds. The first mate is offered it
+    // through the door, which holds it to its own project's Jobs.
     ("prioritise_session", "prioritises a Job"),
+    // The first mate's contract holds its own switches, so neither it nor anything its shell starts may write one.
+    ("save_first_mate", "changes a first mate's contract"),
+    // His Undo of what the first mate did is his own: a Job or the first mate undoing an act would undo its own record.
+    ("undo_first_mate_act", "undoes an act of a first mate"),
+    // Putting an ask off for later is his say on what he sees first, so neither a Job nor the first mate makes it.
+    ("later_waiting", "puts an ask off for later"),
     ("upsert_features", "keeps the feature catalog"),
     ("change_feature", "keeps the feature catalog"),
     ("change_area", "keeps the feature catalog"),
@@ -105,17 +113,15 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("remove_feature_picture", "keeps the feature catalog"),
     // A case an agent wrote runs only after he has read it, so no Job confirms one.
     ("confirm_test_case", "confirms a test case"),
+    // A waiver and a sign-off are his record of a release, so no Job makes either.
+    ("waive_round_case", "waives a case of a UAT round"),
+    ("sign_off_uat_round", "signs off a UAT round"),
     ("start_doc_job", "keeps the feature catalog"),
     ("draft_module_features", "keeps the feature catalog"),
     ("start_sub_project", "groups his Jobs"),
     ("ungroup_sub_project", "groups his Jobs"),
+    ("set_sub_project_release", "groups his Jobs"),
     ("turn_into_orchestrator", "groups his Jobs"),
-    ("confirm_operator_order", "gives the Operator its orders"),
-    ("remove_operator_order", "gives the Operator its orders"),
-    ("operator_answer", "answers the Operator"),
-    ("operator_turn_order", "orders the Operator's Your turn"),
-    ("operator_later", "puts an item of the Operator's Your turn last"),
-    ("talk_to_operator", "talks to the Operator"),
     ("start_autopilot", "runs the Autopilot"),
     ("stop_autopilot", "runs the Autopilot"),
     ("pause_autopilot", "runs the Autopilot"),
@@ -133,6 +139,9 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("mark_build_note_looked_at", "marks the notes of his preview build looked at"),
     ("send_build_note_feedback", "answers the notes of his preview build"),
     ("answer_ready_to_try", "answers the notes of his preview build"),
+    ("try_ready_to_try", "runs the steps of a Ready to try card"),
+    ("switch_off_car", "switches a car off the train"),
+    ("hand_retro_worked_with", "hands a retro's updates to its Job"),
     ("start_sign_in", "signs this Mac in and out"),
     ("register_sign_in_app", "signs this Mac in and out"),
     ("sign_out", "signs this Mac in and out"),
@@ -158,6 +167,9 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("set_kit_link_kind", "changes what his Kit sends his other Macs"),
     ("set_kit_link_item", "changes what his Kit sends his other Macs"),
     ("settle_kit_clash", "changes what his Kit sends his other Macs"),
+    // A Job writing a file of his checkout around the door would edit what he is working on.
+    ("save_file", "saves a file of his"),
+    ("start_job_with_edit", "saves a file of his"),
 ];
 
 /// The operation a matched route serves and what its refusal says, where it is the person's.
@@ -174,8 +186,8 @@ pub(crate) fn the_persons(method: &str, path: &str) -> Option<(&'static str, &'s
 /// The layer: a call to a route in [`THE_PERSONS_OWN`] from inside a Job is refused, plainly and
 /// before the handler, and every other call passes. **A call with no peer passes**, which is a
 /// test's router; the served listener always records one.
-pub(crate) async fn refuse_a_job<D: Admitting>(
-    State(served): State<Served<D>>,
+pub(crate) async fn refuse_a_job(
+    State(served): State<Served>,
     request: Request,
     next: Next,
 ) -> Response {
@@ -190,7 +202,7 @@ pub(crate) async fn refuse_a_job<D: Admitting>(
     let (Some((operation, does)), Some(peer)) = (persons, peer) else {
         return next.run(request).await;
     };
-    if !served.daemon().job_at(Caller::at(peer)).await {
+    if !served.admitting().job_at(Caller::at(peer)).await {
         return next.run(request).await;
     }
     problem(

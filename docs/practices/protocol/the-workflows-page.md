@@ -57,7 +57,7 @@ Fleet reads the three places again before answering, as `save_workflow` does. No
 Since 27 Oct 2026. He types a change, and an agent drafts the whole new definition.
 He sees it beside what it was and approves it, dismisses it or sends it back with notes.
 **Nothing saves without his Approve**, or, since 23.95, his Publish: a change he asked for also lands in his draft of the workflow, marked as the agent's ([protocol 23.95](protocol-23-95-a-workflow-edited-as-a-draft-and-published.md)).
-Approve still saves the drafted definition at once, since the Classic Bridge uses it.
+Approve still saves the drafted definition at once, since the Electron Bridge uses it.
 
 | Operation | Route | Side | Carries |
 | --- | --- | --- | --- |

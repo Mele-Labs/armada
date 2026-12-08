@@ -1,0 +1,16 @@
+[operations.save_first_mate]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Saves a project's first mate contract whole, and starts or ends its session when it turns on or off"
+notes = """
+`POST /projects/project/:project/first_mate`, body `FirstMateContract`: the contract whole, `project`, `saved_at` and `past_cap_since` ignored. Answers the contract as kept, with `saved_at` set. Kept in Fleet's store, one a project. `.armada/documents/first-mate.html`, *Its contract and how it learns*.
+
+**The person's alone** (`api::callers::THE_PERSONS_OWN`): refused 403 `api.the_persons_own` to a call from inside a Job, the first mate's own session and anything its shell starts included, so the first mate cannot change its own switches, settings or permissions. It edits the contract only through a draft he accepts.
+
+`nights` is `"keep_running"` (the default, left out of an answer) or `{"pause_at":{"at":"HH:MM"}}`, local time: the first mate pauses his Jobs then and resumes them in the morning when he is back. Fleet pauses nothing itself: the first mate acts on it with its own pause verbs and reminders, and is told it with the rest of the contract. The examples it writes under each `brings` line are not part of the contract (`write_brings_example`), and saving a contract does not change them.
+
+**Turning it on starts the project's session on Fleet's next tick**, and turning it off ends it there.
+
+Refused with nothing kept: 404 `fleet.no_such_project` for a project he has none of; 422 `fleet.first_mate_refused` for a blank rule, a blank `brings` line, a `daily_tokens` of 0 a `building_cap` of 0 or a `pause_at` time that is not `HH:MM`.
+"""

@@ -13,7 +13,7 @@ use super::*;
 
 /// What is held for each Job and notice word, until the window ends.
 #[derive(Default)]
-pub(crate) struct NoticeBatches(Mutex<BTreeMap<(String, &'static str), Held>>);
+pub struct NoticeBatches(Mutex<BTreeMap<(String, &'static str), Held>>);
 
 struct Held {
     texts: Vec<String>,
@@ -40,16 +40,7 @@ impl NoticeBatches {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Hold `text` for `session`. The first held for a Job and word opens the window; the one message
     /// goes when it ends.
     pub(super) fn batch_held(self: &Arc<Self>, session: &str, text: &str, news: bool, notice: ipc::Notice) {
@@ -69,6 +60,11 @@ where
     /// that is not listening) loses what was held, since the caller was told it was handled.
     pub(super) async fn batch_sent(self: &Arc<Self>, session: &str, notice: ipc::Notice) {
         let Some(held) = self.notice_batches().take(session, notice) else { return };
-        let _ = self.fleet_word(session, &held.texts.join("\n\n"), held.news, Some(Written::Noticed(notice))).await;
+        let text = held.texts.join("\n\n");
+        if self.limit_holds(session, notice).await {
+            self.held_for_limit(session, &text, held.news, notice).await;
+            return;
+        }
+        let _ = self.fleet_word(session, &text, held.news, Some(Written::Noticed(notice))).await;
     }
 }

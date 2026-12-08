@@ -39,6 +39,7 @@ pub fn busy_button(look: &Look, id: impl Into<ElementId>, kind: Kind, said: impl
 
 fn drawn(look: &Look, id: impl Into<ElementId>, kind: Kind, glyph: Option<&str>, said: impl Into<SharedString>, off: bool, busy: bool) -> Stateful<Div> {
     let id: ElementId = id.into();
+    let said: SharedString = said.into();
     let (ground, hover, ink, edge) = match kind {
         Kind::Primary => (look.color(token::ACCENT), look.color(token::ACCENT_HOVER), look.color(token::TEXT_ON_ACCENT), look.color(token::ACCENT)),
         Kind::Secondary => (look.color(token::BG_RAISED), look.color(token::BG_HOVER), look.color(token::FG_DEFAULT), look.color(token::BORDER_DEFAULT)),
@@ -66,7 +67,8 @@ fn drawn(look: &Look, id: impl Into<ElementId>, kind: Kind, glyph: Option<&str>,
         .focus_visible(move |style| style.border_color(ring))
         .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default())
         .children(glyph.map(|name| super::glyph(name, look.length(token::SPACE_4), ink)))
-        .child(said.into());
+        // An empty label is the caller's to draw, as a face whose words must shrink.
+        .when(!said.is_empty(), |body| body.child(said));
     if busy {
         let tone = if kind == Kind::Primary { look.color(token::TEXT_ON_ACCENT) } else { look.color(token::ACCENT) };
         body.relative().child(super::ring::ring_overlay(look, SharedString::from(format!("{id:?}-ring")), look.length(token::RADIUS_LG), tone))

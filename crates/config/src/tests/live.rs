@@ -434,11 +434,11 @@ fn a_refused_file_leaves_the_policy_in_force() {
     let (manifest, reloads) = reloadable(&repository.manifest());
 
     repository.save(&format!(
-        "{PATIENT}auto_merge: checks-pass\npoke_limit: 4\n"
+        "{PATIENT}auto_merge: checks-pass\nreview_gate: not-a-gate\n"
     ));
     reloads
         .reread()
-        .expect_err("a key at the top level nothing reads");
+        .expect_err("a live key whose value nothing reads");
 
     assert_eq!(manifest.auto_merge(), AutoMerge::ChecksPass);
 }
@@ -529,6 +529,21 @@ fn a_changed_when_base_moves_list_is_reported_and_not_adopted() {
 
     assert!(manifest.when_base_moves().is_empty());
     assert_eq!(adopted.at_restart(), [Frozen::WhenBaseMoves]);
+}
+
+/// The Check bay runs the Commands Fleet resolved when it started, so a save that changes the list
+/// waits for a restart.
+#[test]
+fn a_changed_check_bay_list_is_reported_and_not_adopted() {
+    let declared = format!("{PATIENT}commands:\n  check:\n    run: cargo check\n");
+    let repository = Repository::holding(&declared);
+    let (manifest, reloads) = reloadable(&repository.manifest());
+
+    repository.save(&format!("{declared}check_bay: [check]\n"));
+    let adopted = reloads.reread().expect("it reads");
+
+    assert!(manifest.check_bay().is_empty());
+    assert_eq!(adopted.at_restart(), [Frozen::CheckBay]);
 }
 
 /// Fleet builds a walk by the commands it read when it started, so a save that changes them waits

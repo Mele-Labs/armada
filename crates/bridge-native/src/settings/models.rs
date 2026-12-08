@@ -35,9 +35,9 @@ pub enum Slot {
     ProposerEffort,
     Retro,
     SecondOpinion,
-    Operator,
-    OperatorEffort,
     Downshift,
+    ReviewHarness,
+    JudgeHarness,
 }
 
 impl Slot {
@@ -53,14 +53,14 @@ impl Slot {
             Slot::ProposerEffort => "effort.proposer",
             Slot::Retro => "models.retro",
             Slot::SecondOpinion => "models.secondOpinion",
-            Slot::Operator => "models.operator",
-            Slot::OperatorEffort => "effort.operator",
             Slot::Downshift => "plan.downshiftTo",
+            Slot::ReviewHarness => "models.reviewHarness",
+            Slot::JudgeHarness => "models.judgeHarness",
         }
     }
 
     fn effort(self) -> bool {
-        matches!(self, Slot::Effort | Slot::JudgeEffort | Slot::ProposerEffort | Slot::OperatorEffort)
+        matches!(self, Slot::Effort | Slot::JudgeEffort | Slot::ProposerEffort)
     }
 }
 
@@ -71,28 +71,28 @@ pub struct Run {
     pub says: &'static str,
     pub model: Slot,
     pub effort: Option<Slot>,
+    /// The agent the run is asked on, where it may be asked on another, drawn before its model.
+    pub harness: Option<Slot>,
 }
 
-pub const RUNS: [Run; 9] = [
-    Run { label: "Jobs", says: "The model a Job's own thread starts on.", model: Slot::Jobs, effort: None },
-    Run { label: "Drones", says: "The model each step's Drone works on, and how hard it thinks.", model: Slot::Drones, effort: Some(Slot::Effort) },
-    Run { label: "Reviews", says: "The model that reviews a pull request.", model: Slot::Reviews, effort: None },
-    Run { label: "Judge", says: "The model that checks a step's work against its intent, and how hard it thinks.", model: Slot::Judge, effort: Some(Slot::JudgeEffort) },
-    Run { label: "Proposer", says: "The model that writes a Job's plan, and how hard it thinks.", model: Slot::Proposer, effort: Some(Slot::ProposerEffort) },
-    Run { label: "Retro", says: "The model that writes a Job's retro.", model: Slot::Retro, effort: None },
-    Run { label: "Second opinion", says: "The model asked for a second read.", model: Slot::SecondOpinion, effort: None },
-    Run { label: "Operator", says: "The model that rules on what arrives, and how hard it thinks.", model: Slot::Operator, effort: Some(Slot::OperatorEffort) },
-    Run { label: "Step down to", says: "The model a run moves to when plan usage runs low.", model: Slot::Downshift, effort: None },
+pub const RUNS: [Run; 8] = [
+    Run { label: "Jobs", says: "The model a Job's own thread starts on.", model: Slot::Jobs, effort: None, harness: None },
+    Run { label: "Drones", says: "The model each step's Drone works on, and how hard it thinks.", model: Slot::Drones, effort: Some(Slot::Effort), harness: None },
+    Run { label: "Reviews", says: "The model that reviews a pull request.", model: Slot::Reviews, effort: None, harness: Some(Slot::ReviewHarness) },
+    Run { label: "Judge", says: "The model that checks a step's work against its intent, and how hard it thinks.", model: Slot::Judge, effort: Some(Slot::JudgeEffort), harness: Some(Slot::JudgeHarness) },
+    Run { label: "Proposer", says: "The model that writes a Job's plan, and how hard it thinks.", model: Slot::Proposer, effort: Some(Slot::ProposerEffort), harness: None },
+    Run { label: "Retro", says: "The model that writes a Job's retro.", model: Slot::Retro, effort: None, harness: None },
+    Run { label: "Second opinion", says: "The model asked for a second read.", model: Slot::SecondOpinion, effort: None, harness: None },
+    Run { label: "Step down to", says: "The model a run moves to when plan usage runs low.", model: Slot::Downshift, effort: None, harness: None },
 ];
 
 /// Every setting that names a model, and whether it falls to the first model still on or the last when the one
 /// it names is switched off (`FALLS_TO`). Fleet refuses a save that leaves one naming an off model.
-const FALLS_TO: [(&str, bool); 10] = [
+const FALLS_TO: [(&str, bool); 9] = [
     ("models.session", true),
     ("models.default", true),
     ("models.review", true),
     ("models.retro", true),
-    ("models.operator", true),
     ("models.secondOpinion", true),
     ("plan.downshiftTo", true),
     ("models.judge", false),
@@ -227,9 +227,18 @@ pub fn choice_of(slot: Slot, held: Option<&ModelChoices>, list: Option<&Settings
     }
     match (slot, held) {
         (Slot::Jobs, Some(held)) => held.session.clone(),
+        (Slot::ReviewHarness | Slot::JudgeHarness, Some(held)) => held.runs_on.iter().find(|one| one.default).map(|one| one.name.clone()).unwrap_or_default(),
         (slot, _) if slot.effort() => HARNESS_DEFAULT.into(),
         (_, Some(held)) => held.default.clone(),
         (_, None) => String::new(),
+    }
+}
+
+/// The name a run's agent select is read by, as the setting is named: `Review agent`, `Judge agent`.
+pub fn agent_label(at: usize) -> String {
+    match RUNS[at].harness {
+        Some(Slot::ReviewHarness) => "Review agent".into(),
+        _ => format!("{} agent", RUNS[at].label),
     }
 }
 
@@ -283,8 +292,9 @@ pub struct ModelsPage {
     pub filter: Entity<InputState>,
     /// Each model's row, its switch and its proposer switch.
     rows: BTreeMap<String, [FocusHandle; 3]>,
-    /// Each run's select and slider, in `RUNS` order.
+    /// Each run's select and slider, in `RUNS` order, and its agent's select where it has one.
     selects: Vec<FocusHandle>,
+    agents: Vec<FocusHandle>,
     sliders: Vec<FocusHandle>,
     /// What a control was moved to, drawn until settings.json answers with it.
     want: BTreeMap<String, String>,
@@ -310,6 +320,7 @@ impl ModelsPage {
             filter,
             rows: BTreeMap::new(),
             selects: RUNS.iter().map(|_| cx.focus_handle().tab_stop(true)).collect(),
+            agents: RUNS.iter().map(|_| cx.focus_handle().tab_stop(true)).collect(),
             sliders: RUNS.iter().map(|_| cx.focus_handle().tab_stop(true)).collect(),
             want: BTreeMap::new(),
             sent: None,
@@ -330,7 +341,7 @@ impl ModelsPage {
 }
 
 impl SettingsOverlay {
-    fn held_models(&self) -> Option<&ModelChoices> {
+    pub(super) fn held_models(&self) -> Option<&ModelChoices> {
         self.models.held.as_ref().and_then(|held| held.as_ref().ok())
     }
 
@@ -414,6 +425,9 @@ impl SettingsOverlay {
         }
         if let Read::Read(_) = self.kit_models() {
             for (at, run) in RUNS.iter().enumerate() {
+                if run.harness.is_some() {
+                    stops.push(self.models.agents[at].clone());
+                }
                 stops.push(self.models.selects[at].clone());
                 if run.effort.is_some() {
                     stops.push(self.models.sliders[at].clone());
@@ -482,6 +496,28 @@ impl SettingsOverlay {
         let options = models.iter().filter(|one| one.on).map(|one| (SharedString::from(one.display.clone()), one.name == now)).collect();
         let place = bounds_of(window, cx, Role::ComboBox, run.label).map(|bounds| bounds.bottom_left()).unwrap_or_default();
         self.open_choice(Picking::Run(at), run.label.into(), options, place, from_keys, window, cx);
+    }
+
+    /// The agents a run may be asked on: the ones this Mac has installed.
+    fn agent_names(&self) -> Vec<String> {
+        self.held_models().map(|held| held.runs_on.iter().filter(|one| one.installed).map(|one| one.name.clone()).collect()).unwrap_or_default()
+    }
+
+    fn open_run_agent(&mut self, at: usize, from_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(slot) = RUNS[at].harness else { return };
+        let now = self.slot_word(slot);
+        let options = self.agent_names().into_iter().map(|name| (SharedString::from(name.clone()), name == now)).collect();
+        let name = agent_label(at);
+        let place = bounds_of(window, cx, Role::ComboBox, &name).map(|bounds| bounds.bottom_left()).unwrap_or_default();
+        self.open_choice(Picking::RunAgent(at), name.into(), options, place, from_keys, window, cx);
+    }
+
+    /// A run's agent picked from its list, by its place among the agents installed.
+    pub(super) fn chose_run_agent(&mut self, at: usize, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(slot), Some(name)) = (RUNS[at].harness, self.agent_names().into_iter().nth(n)) else { return };
+        if self.slot_word(slot) != name {
+            self.choose_slot(slot, name, window, cx);
+        }
     }
 
     /// A run's model picked from its list, by its place among the models on.
@@ -576,6 +612,13 @@ impl SettingsOverlay {
                 }
                 _ => return false,
             }
+        }
+        if let Some(at) = self.models.agents.iter().position(|one| one.is_focused(window)) {
+            if matches!(word, "enter" | "space" | "down") {
+                self.open_run_agent(at, true, window, cx);
+                return true;
+            }
+            return false;
         }
         if let Some(at) = self.models.selects.iter().position(|one| one.is_focused(window)) {
             if matches!(word, "enter" | "space" | "down") {
@@ -778,11 +821,11 @@ impl SettingsOverlay {
             .child("Default models");
         let mut section = card_of(look, "models-choose").child(labelled(caption.id("models-caption"), Role::Heading, "Default models"));
         for (at, run) in RUNS.iter().enumerate() {
-            let mut control = div().flex().flex_col().gap(look.length(token::SPACE_2)).child(self.render_select(at, models, off, look, window, cx));
+            let mut control = div().flex().flex_col().gap(look.length(token::SPACE_2)).children(run.harness.map(|slot| self.render_agent(at, slot, off, look, window, cx))).child(self.render_select(at, models, off, look, window, cx));
             if let Some(slot) = run.effort {
                 control = control.child(self.render_effort(at, slot, &steps, off, look, window, cx));
             }
-            for slot in std::iter::once(run.model).chain(run.effort) {
+            for slot in run.harness.into_iter().chain(std::iter::once(run.model)).chain(run.effort) {
                 if let Some(said) = self.refused.get(slot.key()) {
                     control = control.child(labelled(super::view::refusal(look, said.clone()).id(SharedString::from(format!("run-refused-{}", slot.key()))), Role::Alert, said.clone()));
                 }
@@ -823,6 +866,38 @@ impl SettingsOverlay {
             window,
         );
         labelled(trigger, Role::ComboBox, run.label).into_any_element()
+    }
+
+    /// A run's agent: the agent CLI it is asked on, a select like its model's.
+    fn render_agent(&self, at: usize, slot: Slot, off: bool, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let handle = self.models.agents[at].clone();
+        let word = self.slot_word(slot);
+        let trigger = ringed(
+            look,
+            div()
+                .id(SharedString::from(format!("run-agent-{at}")))
+                .track_focus(&handle)
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(look.length(token::SPACE_2))
+                .h(look.length(token::H_CONTROL))
+                .px(look.length(token::SPACE_3))
+                .rounded(look.length(token::RADIUS_MD))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_DEFAULT))
+                .bg(look.color(token::BG_SUNKEN))
+                .text_size(look.length(token::TEXT_SM))
+                .text_color(if off { look.color(token::FG_SUBTLE) } else { look.color(token::FG_DEFAULT) })
+                .tooltip(tip("The agent CLI these runs are asked on"))
+                .child(svg().path(icon_path("bot")).flex_none().size(look.length(token::SPACE_4)).text_color(look.color(token::FG_MUTED)))
+                .child(div().flex_1().min_w_0().truncate().child(SharedString::from(word)))
+                .child(svg().path(icon_path("chevron-down")).flex_none().size(look.length(token::SPACE_4)).text_color(look.color(token::FG_MUTED)))
+                .when(!off, |trigger| trigger.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| this.open_run_agent(at, false, window, cx)))),
+            &handle,
+            window,
+        );
+        labelled(trigger, Role::ComboBox, agent_label(at)).into_any_element()
     }
 
     #[allow(clippy::too_many_arguments)]

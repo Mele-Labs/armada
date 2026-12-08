@@ -35,15 +35,15 @@ fn a_declaration_arrives_as_the_file_wrote_it() {
     assert_eq!(walks.list(), "${binary} --list");
     assert_eq!(walks.open(), "${binary} play ${walk} ${job} ${url} ${fleet_port}");
     assert_eq!(walks.take(), Some("--take ${name}=${walk}"));
-    assert_eq!(walks.shots(), "${binary} snap ${walk} ${shots}");
-    assert_eq!(walks.against(), "${binary} snap ${walk} ${shots} ${against} ${out}");
+    assert_eq!(walks.shots(), Some("${binary} snap ${walk} ${shots}"));
+    assert_eq!(walks.against(), Some("${binary} snap ${walk} ${shots} ${against} ${out}"));
 }
 
 #[test]
-fn a_take_is_the_one_key_that_may_be_left_out() {
+fn a_take_may_be_left_out_and_every_command_but_the_headless_play_is_required() {
     let without = with("take", "");
     assert_eq!(parse(&without).expect("no takes").walks().expect("walks").take(), None);
-    for key in ["build", "binary", "list", "open", "shots", "against"] {
+    for key in ["build", "binary", "list", "open"] {
         let refused = refusals(parse(&with(key, "")));
         assert_eq!(fault_at(&refused, &format!("walks.{key}")), &Fault::Missing, "{key}");
     }
@@ -110,4 +110,24 @@ fn the_walks_are_the_roots_to_say_and_a_workspace_that_declares_them_is_refused(
         &root,
     ));
     assert_eq!(fault_at(&refused, "walks"), &Fault::RootOnly);
+}
+
+/// An app with no headless play declares neither `shots` nor `against`: its walks are built and opened, never played.
+#[test]
+fn an_app_with_no_headless_play_leaves_out_shots_and_against_together() {
+    let without_shots = WALKS.replace("  shots: ${binary} snap ${walk} ${shots}\n", "");
+    let neither = without_shots.replace("  against: ${binary} snap ${walk} ${shots} ${against} ${out}\n", "");
+    assert_ne!(neither, WALKS, "both lines went");
+    let manifest = parse(&format!("{HEAD}{neither}")).expect("no headless play");
+    let walks = manifest.walks().expect("walks");
+    assert_eq!((walks.shots(), walks.against()), (None, None));
+    assert_eq!(walks.open(), "${binary} play ${walk} ${job} ${url} ${fleet_port}", "the rest is read as before");
+}
+
+#[test]
+fn shots_without_against_or_against_without_shots_is_refused_at_the_key_left_out() {
+    let refused = refusals(parse(&with("against", "")));
+    assert_eq!(fault_at(&refused, "walks.against"), &Fault::ShotsAgainstMustPair { present: "shots" });
+    let refused = refusals(parse(&with("shots", "")));
+    assert_eq!(fault_at(&refused, "walks.shots"), &Fault::ShotsAgainstMustPair { present: "against" });
 }

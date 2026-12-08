@@ -66,6 +66,8 @@ pub enum Notice {
     ContextHandoff,
     /// A walk window could not show its page.
     WalkFailed,
+    /// A native walk is building from the Job's commit: it reaches him marked Building, and opens once built.
+    WalkBuilding,
     /// The owner moved the Session to another workflow.
     WorkflowChanged,
     /// How the work is delivered is being asked.
@@ -110,6 +112,14 @@ pub enum Notice {
     ReviewChecks,
     /// The person allowed or refused the commands a Requests environment's secrets run.
     SecretCommands,
+    /// The person allowed or refused a command or an API write a UAT session asked for, and what a command printed.
+    UatAsks,
+    /// The person signed a test account in, or skipped it, when Fleet could not.
+    AccountSignIn,
+    /// The Check bay checked a commit the Job pushed: it passed, or the errors it found, each with its file and line.
+    CheckBay,
+    /// A standing rule the person or a Job set for every Job, told once on the Job's next turn.
+    StandingRule,
 }
 
 impl Notice {
@@ -139,7 +149,47 @@ impl Notice {
                 | Notice::DeliveryChosen
                 | Notice::WireChanged
                 | Notice::ReviewChecks
+                | Notice::CheckBay
         )
+    }
+
+    /// Whether a project's first mate is told it. **It waits on its own events**, so it hears no word Fleet sends a Job:
+    /// only what he taught it, the wake back into a turn a limit or a sign-in cut short, and the answers to its own asks.
+    pub fn heard_by_a_first_mate(self) -> bool {
+        matches!(
+            self,
+            Notice::Taught
+                | Notice::LimitWake
+                | Notice::SignInWake
+                | Notice::SecretCommands
+                | Notice::UatAsks
+                | Notice::AccountSignIn
+        )
+    }
+
+    /// Whether the notice answers something a person did, such as an approval, a choice, a teaching or
+    /// a sign-in. **The week's pace never holds one**: the turn is his, and a Job that missed it would
+    /// not carry on. Every other notice is Fleet's own word and waits while the week is ahead.
+    pub fn answers_a_person(self) -> bool {
+        matches!(
+            self,
+            Notice::LimitWake
+                | Notice::SignInWake
+                | Notice::PlanApproved
+                | Notice::DeliveryChosen
+                | Notice::Taught
+                | Notice::WorkflowChanged
+                | Notice::ContextHandoff
+                | Notice::SecretCommands
+                | Notice::UatAsks
+                | Notice::AccountSignIn
+        )
+    }
+
+    /// The notice [`Notice::word`] spells `word`, for one kept by its word. `None` for a word no
+    /// notice has. The word is the wire spelling, which `every_notice_carries_the_word_it_is_spelt_as_on_the_wire` holds.
+    pub fn of_word(word: &str) -> Option<Notice> {
+        serde_json::from_value(serde_json::Value::String(word.to_string())).ok()
     }
 
     pub fn word(self) -> &'static str {
@@ -173,6 +223,7 @@ impl Notice {
             Notice::ReplyClaim => "reply_claim",
             Notice::ContextHandoff => "context_handoff",
             Notice::WalkFailed => "walk_failed",
+            Notice::WalkBuilding => "walk_building",
             Notice::WorkflowChanged => "workflow_changed",
             Notice::DeliveryAsked => "delivery_asked",
             Notice::DeliveryChosen => "delivery_chosen",
@@ -193,6 +244,10 @@ impl Notice {
             Notice::RedStreak => "red_streak",
             Notice::ReviewChecks => "review_checks",
             Notice::SecretCommands => "secret_commands",
+            Notice::UatAsks => "uat_asks",
+            Notice::AccountSignIn => "account_sign_in",
+            Notice::CheckBay => "check_bay",
+            Notice::StandingRule => "standing_rule",
         }
     }
 }

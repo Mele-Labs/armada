@@ -13,6 +13,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Settings: Send + Sync + 'static {
     /// `get_settings` — every setting: its kind, default, what the file holds
     /// and what is in force, and the last hand edit refused, if one stands.
@@ -45,6 +46,11 @@ pub trait Settings: Send + Sync + 'static {
         caller: Option<crate::Caller>,
         change: ipc::ChangeLimit,
     ) -> impl Future<Output = Result<ipc::LimitChanged, Refusal>> + Send;
+
+    /// `clean_disk` — the Vitals page's Cleanup: dead object files removed from every served repository's build
+    /// folders, then build output dropped in the order of a pass under pressure down to the reclaim floor plus its
+    /// margin, **whether or not free space is under the floor**. The only `Refusal` is a fault.
+    fn clean_disk(&self) -> impl Future<Output = Result<ipc::DiskCleanup, Refusal>> + Send;
 
     /// `get_preferences` — every Bridge preference in force. The only
     /// `Refusal` is a fault.
@@ -92,4 +98,23 @@ pub trait Settings: Send + Sync + 'static {
     /// `set_up_mac` — run that setup from where it stands: Gateway on, then the Cloudflare tunnel in
     /// the background. Answers what `get_mac_setup` would after. A stuck step is `why`, not a refusal.
     fn set_up_mac(&self) -> impl Future<Output = Result<MacSetup, Refusal>> + Send;
+
+    /// `get_harness_setup` — every harness Fleet installs and signs in, and where each stands.
+    fn get_harness_setup(&self) -> impl Future<Output = Result<ipc::HarnessSetups, Refusal>> + Send;
+
+    /// `install_harness` — the first installer this Mac has, run in the background. Answers the
+    /// harness's row as it left it. [`Refusal::Unacceptable`] for a harness Fleet does not install,
+    /// or a Mac with no installer.
+    fn install_harness(
+        self: Arc<Self>,
+        install: ipc::InstallHarness,
+    ) -> impl Future<Output = Result<ipc::HarnessSetup, Refusal>> + Send;
+
+    /// `sign_in_harness` — the account in the browser, or a proxy with its key, in the background.
+    /// Answers the row as it left it. [`Refusal::Unacceptable`] for a harness Fleet does not sign
+    /// in, one not installed, or a proxy that is not a URL and a key.
+    fn sign_in_harness(
+        self: Arc<Self>,
+        sign_in: ipc::SignInHarness,
+    ) -> impl Future<Output = Result<ipc::HarnessSetup, Refusal>> + Send;
 }

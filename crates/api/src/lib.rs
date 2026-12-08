@@ -58,6 +58,8 @@ mod fleetwide;
 /// **The third voice in the activity log.**
 mod following;
 mod hosted_sessions;
+/// `get_artifact` and `get_project_artifacts`: artifacts read across a project's Jobs.
+mod artifact_reads;
 mod importing;
 mod run_memory;
 mod notice_mutes;
@@ -68,6 +70,8 @@ mod autopilots;
 /// Kit's MCP servers, and each Manifest's word over one. `#1275`.
 mod kit;
 mod kit_files;
+/// A file in any copy, read and saved, and an edit in his checkout handed to a new Job.
+mod file_copies;
 /// Share: pieces made into a package, read, added to Kit, and bound.
 mod sharing;
 /// The build Fleet runs on, read, and the restart onto another.
@@ -96,6 +100,8 @@ mod projects;
 mod system_map;
 /// A project's feature library over the wire.
 mod features;
+/// UAT rounds of a feature's or a sub project's test cases.
+mod uat_rounds;
 mod pull_request_panel;
 mod pull_requests;
 mod queries;
@@ -123,6 +129,7 @@ mod retros;
 mod logbook;
 /// What a person taught, and the entry and mods they keep.
 mod teaching;
+mod standing_rules;
 mod routes;
 mod too_large;
 mod scoped;
@@ -133,6 +140,8 @@ mod servers;
 mod sessions;
 mod shown;
 mod styles;
+/// `get_design_library`, `propose_component` and `answer_component`: the Design place's library.
+mod design_library;
 /// settings.json, read and saved.
 mod settling;
 mod sockets;
@@ -164,11 +173,11 @@ mod tests;
 pub use acting::{asked_by, asking, carrying, via, BRIDGE, CALLER_HEADER, MAC, MAC_HEADER, PHONE};
 pub use daemon::{
     offerable, Accounts, Admitting, AppRuns, Asides, Authoring, Commands, Conversations, Daemon,
-    Autopilots, WordsReach, HostedSessions, Issues, JudgeReadings, Lifecycles, Logbook, Margins, Teaching, Mods, Clashing, OtherMacs,
+    Autopilots, WordsReach, HostedSessions, Issues, JudgeReadings, Lifecycles, Logbook, Margins, Teaching, StandingRulesKept, Mods, Clashing, OtherMacs,
     Features, Graphs, Projects, PullRequestPanel, PullRequests, Queries, Redirector, Refusal, Rehearsing, Requests, Retros, RunsAsked, Sessions, Settings, SharedHome, Steerer,
     SealedPage, ShownFile, StoredFile, Story, Studios, Watches, ActAnswered, ActBegun, ActTurn, TerminalShared, CONVERSATION_PIECE,
 };
-pub use door::{door_within, door_without_a_manifest, offered, offered_without_a_manifest, Scope, DOOR_PATH};
+pub use door::{door_within, door_without_a_manifest, offered, offered_to_a_first_mate, offered_without_a_manifest, Scope, DOOR_PATH};
 pub use following::{Follow, Followed, LandOutput, SessionCheckLive, FOLLOW};
 pub use mcp::Caller;
 pub use reconciling::Reconciliation;

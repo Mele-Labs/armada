@@ -1,10 +1,9 @@
-//! What a release does about a slot's build folders: Cargo never deletes a stale
+//! What a release does about a slot's `target/`: Cargo never deletes a stale
 //! artifact, so a slot kept warm for months grew to 50 GB. A release drops what
 //! no build has written in a while, then the incremental caches and, if that is
 //! not enough, the directory.
-//! A release does it for every build folder of its own slot, and Fleet's sweep for
-//! every build folder of every checkout of a repository, each one
-//! [`super::disk::build_folders_in`] finds; both go through [`trim_target`].
+//! A release does it for every build folder of its own slot, and Fleet's sweep for every build
+//! folder of every checkout of a repository; both go through [`trim_target`].
 //! What Fleet does on top of it for a free slot's age and for a short disk is `disk`.
 //! The settings are `slot-build-trim-after-days`, `slot-build-ceiling-gib` and
 //! `build-sweep-interval-minutes`.
@@ -103,8 +102,12 @@ pub(super) fn remove_incremental(target: &Path) {
     }
 }
 
-/// Every `.cargo-lock` under `target` (the profile directories, with or
-/// without a target triple above them), locked; `None` where any is held.
+/// The lock files cargo holds for the length of a build. Newer cargo writes the last two beside
+/// `.cargo-lock`, one for the build directory and one for the artifacts.
+const LOCK_FILES: [&str; 3] = [".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"];
+
+/// Every cargo lock file under `target` (the profile directories, with or without a target
+/// triple above them, and `target` itself), locked; `None` where any is held.
 pub(super) fn locks(target: &Path) -> Option<Vec<fs::File>> {
     let mut held = Vec::new();
     let mut dirs = vec![target.to_path_buf()];
@@ -116,7 +119,7 @@ pub(super) fn locks(target: &Path) -> Option<Vec<fs::File>> {
             };
             for entry in entries.flatten() {
                 let path = entry.path();
-                if entry.file_name() == ".cargo-lock" {
+                if LOCK_FILES.iter().any(|name| entry.file_name() == *name) {
                     let file = fs::File::options()
                         .read(true)
                         .write(true)
@@ -147,9 +150,9 @@ pub fn sweep_repository(
     held: &[std::path::PathBuf],
 ) -> Vec<(std::path::PathBuf, Trimmed)> {
     let held: Vec<_> = held.iter().filter_map(|checkout| checkout.canonicalize().ok()).collect();
-    // **Main and the preview drop only stale files, however large**: every refresh builds on
-    // them, and the ceiling removed the preview's whole each hour (armada-nk57).
-    let warm: Vec<_> = [root.to_path_buf(), root.join(".armada/preview")]
+    // **Main, the preview and the warm build drop only stale files, however large**: every refresh
+    // or lease builds on them, and the ceiling removed the preview's whole each hour (armada-nk57).
+    let warm: Vec<_> = [root.to_path_buf(), root.join(".armada/preview"), super::warm::checkout(root)]
         .iter()
         .filter_map(|checkout| checkout.canonicalize().ok())
         .collect();

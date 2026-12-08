@@ -14,7 +14,7 @@ Fleet refuses a plan with every reason at once and says to call `record_plan` ag
 The agent gets back the version and each id Fleet gave.
 
 **A group names the gate that ends it: a fact Fleet sees for itself, never the agent's word** (owner, 8 Nov 2026).
-`gate` is one of `plan_approved`, `walk_approved`, `sketch_approved`, `document_approved` (a page under the Job's documents he approved), `you_approved` (his Approve on a `waiting_for` item the agent raised with `approves: true`, or his Looks good on a Ready to try card), `checks_green` (Checks Fleet runs at the pushed commit), `merged`, `jobs_ended` (every Job this Job started has merged or ended), or `none`.
+`gate` is one of `plan_approved`, `walk_approved`, `sketch_approved` (his Approve of a sketch, or his pick on its takes), `document_approved` (a page under the Job's documents he approved), `you_approved` (his Approve on a `waiting_for` item the agent raised with `approves: true`, or his Looks good on a Ready to try card), `checks_green` (Checks Fleet runs at the pushed commit), `merged`, `jobs_ended` (every Job this Job started has merged or ended), or `none`.
 Absent is `none`, and groups with no gate between them are one stretch.
 A word not on the list is refused with the list, rather than dropped.
 Each group carries its gate on the wire and in `session_plan_groups.gate`; recording the plan again replaces it.
@@ -26,6 +26,12 @@ Any other fact closes the first open gate of its kind in plan order, and no othe
 His Keep on the build he is trying does the same for each Job whose branch it kept (`keep_fleet_build_now`, 23 Nov 2026): Keep alone left finished Jobs asking him to approve what he had kept.
 A Job that offered its preview raised no item of its own, because the card already asked him, and its gate stayed open after he said it looked good.
 A preview names no plan group, so the answer is never tied to one; Needs rework and Remind me close nothing, and a Looks good given before the plan was recorded is no gate's.
+**A fact closes a gate only when it is newer than the gate** (armada-u25a).
+A group's `added_at` is when its gate opened: a gate put on or changed on a group an older version held opens when that version is recorded, and one a later version leaves be keeps its time.
+A `you_approved` or `walk_approved` gate also needs the work to be newer: an Approve of an item, a Looks good on a Ready to try card, a Keep or a Ship it counts only when the thing he approved was raised after the gate opened (the approval keeps `raised_at`, the time of the item, the card or the walk), and the Approve of a walk shown with no group counts only when that walk was shown after it.
+His Keep of an unrelated build, or a Looks good on an earlier card, closes nothing of a new group.
+**A `jobs_ended` gate reads the Jobs started for its own group** (armada-u25a).
+For a group handed to a Job of its own they are the Jobs whose `started_to` row names that group, and for any other group the Jobs started with none; each must have started after the gate opened, and at least one must have, so a gate with no Job started for it stays open.
 **A merge closes only the `merged` gate of the group Fleet ties it to** (`crates/fleet/src/gate_merges.rs`, armada-ffus).
 A group handed to a Job of its own is tied to that Job's pull requests, by the `group` on its `started_to` row, followed through a handoff.
 The Job's own pull requests are tied to its one `merged` group that is not handed on.
@@ -37,14 +43,16 @@ A merge from before the group was recorded closes nothing of it; Fleet knows tha
 `show_window` takes an optional `group`, a plan group's id, and the `window` row keeps it.
 A group gated on `walk_approved` closes when every walk shown for it since the plan was first recorded stands approved, so a feature Job has one stop for each part he would see.
 A replaced or taken-back walk waits on nothing, as it does for the walks of no group.
+At least one walk must stand approved: a group whose every walk was taken back unapproved stays open until a new walk for it is approved (armada-8t04).
 `group` is refused with the ids the plan has when the current plan has no such group, or says the Job has no plan.
 **A new walk for a group opens its gate again** (owner, 8 Nov 2026).
 The close row is not edited or deleted: the gate reads its newest close against when a walk was last shown for the group (`session_gate_walks`), and a walk shown after the close opens it.
 Approving that walk writes a new close row, numbered by its `version`, and the group's `gate_closed` is the newest.
-An open gate holds `all_done` and raises its Needs you item again, as it did the first time.
+An open gate is a row of the done card again, as it was the first time.
 A reopened gate's close tells the rules `gate_closes` again and does not end or start steps a second time.
 A skip is his word, and a walk shown after it reopens nothing.
 Only facts from after the plan was first recorded count.
+**A fact from before a group was recorded closes none of its gate**: Fleet keeps the time each group was first recorded through every later version, so an approval of a walk shown for no group, or a Keep, given before a group was added never closes it (armada-4oty, armada-apxf).
 Each gate is watched on its own, so a merge closes its group's gate while an earlier one is open.
 A group keeps its close through a recording that keeps its id and its gate.
 The group's `gate_closed` carries the close: when, the fact in one line, and the commit where there is one.
@@ -56,24 +64,23 @@ The run is the manifest's test Check over the tests the push touched, read as an
 It waits for a place behind every Check a Drone waits on, runs one at a time per repository, and a newer push replaces the Job's queued older one.
 A run that fails names its failing tests, and Fleet runs only those at the commit the branch met main at.
 A test red there too is `already_red` and does not hold the gate; a base result is kept per repository, base commit and test, so a base runs a test once.
+**A green run closes the first open `checks_green` group whose work has begun**: an edit was seen under its paths, or a task of it is in progress or done (armada-4v5z).
+The commit must also change a file under that group's paths since the base, so a push to another Job's branch or a merge from main closes no group whose work it does not hold (armada-263j).
+A green run with no such group closes nothing, and the next push runs again.
 Green closes the gate with the fact `Checks passed at <sha>`, with `, <n> already red on main` where tests were, or `: no test touched` where the push touched none.
 While the gate is open the first such group carries `gate_checks`: the commit, `running` or `red`, the tests that failed and the ones also red on main.
 Runs live in Fleet's memory, so a Fleet that starts forgets every `running` it finds and waits for the next push.
 A red run stays.
 
-**The agent is told when a gate closes, and `all_done` waits for every gate** (`crates/fleet/src/gate_holding.rs`, owner, 8 Nov 2026).
+**The agent is told when a gate closes, and each open gate is a row of the done card** (`crates/fleet/src/gate_holding.rs`, owner, 8 Nov and 1 Dec 2026).
 Each close sends one line, `Gate closed on "<group title>": <fact>.`, from one funnel, and only for a row written then.
 A red run of the Checks sends one line too, `Checks failed at <sha>: <tests>.`, with `Already red on main: <tests>.` after it where any were.
-`all_done` is held, not refused, while a group of the plan has a gate open.
-Fleet keeps the call and its summary in `session_gate_holds`, stamps no `done_since`, and answers that the call was held and on which group.
-Open follow-ups still refuse it, and the in-flight reason is skipped, since the gate covers it.
-A task still open in a group whose gate is `merged` refuses it too, by name, with `fleet.gate_tasks_open` (owner, 17 Nov 2026).
-A merge closes a group only once its tasks are done, so the task is the Job's to finish, and holding the call would leave the gate to the person, who cannot see why it is open.
-**A merge gate with no pull request on the way is the agent's, never the person's** (owner, 25 Nov 2026).
-Where the first open gate is `merged` and no pull request tied to its group is open, `all_done` is refused with `fleet.gate_merge_unopened`.
-The refusal names the group and says to open a pull request, or to record the plan again with that group's gate removed.
-A call held at an earlier gate is cleared when that gate closes onto such a merge, and the agent is told why.
-When the last gate closes Fleet runs the call itself, and tells the agent if it is refused.
+`all_done` is taken while a group of the plan has a gate open, and the card it puts to the person lists each such group with what it waits on (*Waiting on the person*).
+A group whose gate is `merged` says `waits on a merge, and a task of its own is still open` while a task of it is open (owner, 17 Nov 2026), since a merge closes a group only once its tasks are done.
+**A merge gate with no pull request on the way is the agent's, never the person's** (owner, 25 Nov 2026): its row says `waits on a merge, and no pull request for it is open`, and no gate item asks him to close it.
+Until 1 Dec 2026 the call was held instead, in `session_gate_holds`, with no `done_since` stamped.
+A call held then is taken by the agent's next `all_done`, and is otherwise still finished by the last close with the summary given then.
+A held call whose next open gate is such a merge is cleared when the gate before it closes, and the agent is told why.
 A call held stops standing as `done_since` does: when he writes, or a turn of the agent's own begins.
 A held call reaches the person in Needs you only for a gate nothing in the Job can close, and only while nothing in the Job runs.
 That is an approval of any kind, or Checks no run has begun.
@@ -82,7 +89,7 @@ The item offers `Approve` and `Skip this group`, each with a line saying it clos
 `Approve` on a `plan_approved` gate approves the plan, and on any other closes the gate on his word.
 `Skip this group` closes it as skipped.
 
-**A Job's lifecycle rules hear its step moments from the gate rows, never from the rail** (`crates/fleet/src/lifecycles/ruling.rs`, owner, 8 Nov 2026).
+**A Job's lifecycle rules hear its step moments from the gate rows, never from the rail** (`crates/fleet/src/lifecycles/ruling.rs` and `crates/fleet-lifecycles/src/ruling.rs`, owner, 8 Nov 2026).
 The rail's derived step slid backwards after a merge and moved a merged Job's ticket back, so `step_starts` and `step_ends` no longer follow it.
 A stretch is the groups after the previous gated group, up to and including the next one, and its steps are the groups' ids.
 A close that writes a row ends every group of its stretch, then closes its kind, then starts every group of the next stretch.
@@ -130,7 +137,8 @@ Since 27 Oct 2026, after a Job edited its design document six seconds after his 
 `record_plan` takes an optional `walk`, the url given to `show_window`; while a plan names one, the item waits for a message from him that approves that url, or a take of the window that showed it, at or after the newest window row showing it.
 A page never shown keeps it held.
 Recording again without `walk` clears it.
-The receipt says `held` when the recording is not put to him yet, so the agent does not tell him it waits on his approval, and names each window in `held_by` with what settles it.
+The receipt says `held` when a window or page in `held_by` holds the recording back, so the agent does not tell him it waits on his approval, and names each one with what settles it.
+A plan held for the Job that started this one, or for the first mate, is held by no page: the receipt says `waits_on`, naming which, and no `held` (armada-iima).
 `answer_waiting` refuses it: a plan is approved, or sent changes, from its own card. A plan is a kind [Autopilot](../autopilot.md) may approve.
 
 **"Not yet" puts the plan away.**
@@ -139,7 +147,7 @@ The Session is sent one message before the mark is set, so a send that fails lea
 **A set-aside version holds nothing and calls for nothing**: no window is listed in its `held_by`, and no item is raised for it.
 Recording again makes a new version without the mark, and its `plan:<version>` call waits as any first recording does.
 Approving a set-aside version is not refused.
-Bridge reads the plan first as its summary and a line for each group's `gives`, with the groups under Details, and draws a set-aside plan as a chip (*In Bridge*, *The plan card*).
+Bridge reads the plan first as its headline and one You'll see line, then a track of its groups with a stop after each group whose gate waits on him, and draws a set-aside plan as a chip (*In Bridge*, *The plan card*).
 
 **`approve_plan`** (`session_id`, `version`) is a Bridge route.
 It sets `approved` and sends the agent one message, before it settles, so a failed send leaves the plan to approve again.

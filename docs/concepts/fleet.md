@@ -26,6 +26,7 @@ Doctor stays readable when Fleet dies through `armada doctor --json`, a short-li
 
 - **Startup.** Bridge bootstraps a **launchd job**, plist kept at `~/Library/Application Support/Armada/` — deliberately **outside** `~/Library/LaunchAgents`. launchd only auto-loads from the LaunchAgents directories, so a plist elsewhere is never seen at login: **"does not start at boot" becomes structural rather than configured off**.
   `KeepAlive={SuccessfulExit:false}`, `ThrottleInterval` 2, mode 644. launchd parents Fleet to PID 1 at spawn.
+  `SoftResourceLimits` gives it 10240 open files, macOS's `OPEN_MAX`: launchd's own soft limit is 256, and every Check, build and sccache server Fleet starts inherits Fleet's.
 - **Quitting the app.** Does **not** kill Fleet. Jobs keep running, independent of Bridge, because Fleet is not Bridge's descendant.
 - **Bridge stops without a quit, by a crash or a kill.** launchd reopens it.
   `scripts/restart` runs it through `scripts/bridge-launch`, under `KeepAlive={SuccessfulExit:false}` and `ThrottleInterval` 10.
@@ -206,7 +207,10 @@ Where git will not answer, the last reading stands.
 **What each side is told.** The fact git gave: the files whose lines both write, and the branch that holds the other's writes, the one checked out in the worktree that clashed.
 A Job holding several slots is named by the slot whose changes conflict, not by the branch it was cut on.
 A Job hears it as a message from Fleet (`docs/concepts/session.md`, *What Fleet tells a Job*), with no instruction and no one blamed.
-Where the other Job is paused, the notice says so.
+**Nothing is told about a paused Job, and nothing to one.** Decided by the owner, 3 Dec 2026: "Fleet shouldn't notify you about a paused job."
+A paused Job is no holder: its pause takes it out of the table with its clashes, and a check that finds it paused drops it again.
+Its Resume checks it again as if new: it is credited with what its worktrees changed since the base, so each pair on those files is due, and only then can a clash with it be told.
+Confirmed 3 Dec 2026: a Job was told five times that it clashed with a Job paused the whole time, and the first notice told it to message that Job.
 **Told once per file per peer**, main a peer of its own: a file added to the overlap is told alone, a file already told is never said again, and a cleared one is never said.
 A file stays quiet here because it was told: the order two Jobs settle (*Claims a Job holds*) quiets only the claims notice.
 Each file told is kept in the store (`clash_told_paths`), and a notice by its words (`clash_told`), so a restart that refills the table repeats nothing.
@@ -291,14 +295,23 @@ Who is told of a shared file is chosen in one place, `shared_told_to` in `crates
 
 **The two Jobs settle which lands first. Fleet does not.** Decided by the owner, 27 Nov 2026: Fleet detects the shared file and tells both Jobs; no lead agent orders them and Fleet pauses neither.
 The notice reads `<Job> also writes <files>. Message it at <address> to agree which of you lands first, record that with settle_clash, and call raise_conflict if you cannot agree.`
+**A Job is never told to message a Job it cannot write to.** Where `message_job` would refuse the other Job, as one on a Mac that does not share it, the notice reads `<Job> also writes <files>. It cannot be messaged from this Job.`
+**Nothing is told while either Job is paused.** The pass holds the shared file back unsaid, and tells it once neither is paused, while the other Job still holds the file.
+Decided by the owner, 3 Dec 2026.
 
 | What happens | What Fleet keeps |
 |---|---|
-| The two agree by message, and one calls `settle_clash` with `with`, `files`, `first` (`me`, `them` or `both_go_on`) and `why` | The pair's clash, `agreed`. Neither Job is told of those files again, a folder covering the files under it. The other Job is sent nothing |
-| They cannot agree, and one calls `raise_conflict` naming files | The pair's clash, `waiting`, and a `clash_order` item on that Job's Needs you asking `Which lands first, "<A>" or "<B>"?`, raised whether the Operator is on or off, since nothing may wait on the Operator alone. The conflict goes to the Operator as before, and its `job_conflict` item is not listed: one ask, one item |
-| He chooses one | The clash, `ruled`, with the one he chose first. Both Jobs are told his choice as a claims notice |
+| The two agree by message, and one calls `settle_clash` with `with`, `files`, `first` (`me`, `them` or `both_go_on`) and `why` | The pair's order for those files, `agreed`. Neither Job is told of those files again, a folder covering the files under it. The other Job is sent nothing |
+| They cannot agree, and one calls `raise_conflict` naming files | Those files, `waiting`, and a `clash_order` item on that Job's Needs you asking `Which lands first, "<A>" or "<B>"?`. Its `job_conflict` item is not listed: one ask, one item |
+| He chooses one | Those files, `ruled`, with the one he chose first. Both Jobs are told his choice as a claims notice |
+| Either Job was started with `yields: true`, to land last by design | The pair's order for those files, `agreed`, the other Job first, kept as the yielding Job's `settle_clash` with `first: them` would keep it. Neither Job is told |
 
-**One clash a pair**, in Fleet's store (`job_clashes`): a later settling or raise between the same two replaces it, its files joined.
+**A Job started to land last settles its own clashes.** Approved by the owner, 30 Nov 2026: a broad sweep that rebases on fresh main has nothing to agree, so `start_another_job` with `yields: true` marks it on its `started_by` row, and the claims pass keeps the order itself instead of telling the two.
+A clash he ruled, or one waiting on him, stands, and the pair is told as before.
+
+**An order a file**, in Fleet's store (`job_clash_orders`): a pair keeps one row for each order it has, the Job that lands first, both go on, or waiting on him, and a file is in one of them.
+A later settling or raise between the same two moves its files to its order, joined to the files that order holds, and an order left with none goes.
+Two Jobs that agreed one order for one file and the other order for another keep both (armada-y9u6).
 Both Jobs' records carry it in `clashes`, and a feature's board draws a row for each clash among its Jobs: `Two Jobs write <files>`, then `They agreed: "<A>" waits until "<B>" lands.`, `They agreed: both go on.`, `You chose: ...` or `Waiting on you`, with the why in its tooltip.
 Only a Job this Mac keeps can be named: a clash with a Job on another Mac is refused as `raise_conflict` refuses it.
 `crates/fleet/src/session_host/clash_order.rs`.
@@ -496,7 +509,8 @@ The merged pull requests are the listing already read for the hub.
 
 | Happened | Fires when |
 |---|---|
-| Checks failed | The check that gates the pull request (`ci` where there is one, else every check) failed on the newest commit |
+| A check failed | A check failed on the newest commit while a check that gates the pull request is still running; told once a commit, and the Job may look now or wait |
+| Checks failed | The check that gates the pull request (`ci` where there is one, else every check) failed on the newest commit and none is still running |
 | Conflicts | The forge says it cannot merge into the base |
 | Left the queue | It was in the merge queue at the last reading and is not now; it names the checks the queue's last run failed, with the end of a log. A drop for want of a runner is not told: *A stuck merge queue* |
 | Unmergeable | The merge queue marks its entry unmergeable |
@@ -525,7 +539,9 @@ Hung again, it is told like any failure.
 
 **Each notice is told once, and a restart does not repeat it.** The store keeps (pull request, commit, cause, recipient) and the merge queue's last reading.
 A new commit that fails is news; the same one read again is not.
-**A rerun's failure is news too (31 Oct 2026).** Checks no longer failed, running again or passed, clear what was told of the last failure, so a rerun that fails at the same commit is told.
+**A rerun that fails the same checks is not news (2 Dec 2026).** Each failure is kept with the names of the checks that failed, so a run again at the same commit that fails the same checks is told nothing, and one that fails another check is told.
+This replaces the rule of 31 Oct 2026, under which any rerun's failure was told again.
+**A check word Fleet does not know is a check still running**, never a failure.
 **A drop is news each time it happens (#2649, 20 Oct 2026).** A pull request queued again clears what was told of its last drop, so a second drop at the same commit is told.
 The queue tests a commit of its own, and a pull request's run can skip what the queue runs, so its own checks read green while the queue fails it.
 The drop names the queue run's failed checks and the end of a log, read from the newest queue run for that pull request.
@@ -597,12 +613,25 @@ It reads the pull request's patches from the forge when it enters the merge queu
 The changed types are the `pub struct`, `pub enum` and `pub type` items under `crates/ipc/src` with an added or removed line in their body; a patch under `crates/ipc/src/tests` and a changed comment are not the wire.
 Where the lines are fields or variants, the notice names them as added, removed or changed.
 A Job reads a type when a file its branch changes, against its merge base with main, under `crates/bridge-native`, `apps/pocket` or `classic-final:packages/protocol` names the type as a whole word.
+In a Rust file the word must be the wire's type: a path through `ipc::`, a `use ipc::{..}` or `use ipc::*` import, or an import through a `pub use ipc::..` re-export.
+`std::cell::Cell`, a local type of the same name, or another module's path is not a read.
 A file the branch did not change is not read, however many times it names the type.
 The notice gives at most three `path:line` for each type.
 **The pull request's own Jobs are not told.**
 **Each notice is told once a pull request, cause and Job**, kept in the store beside the pull request notices.
 A Job told at the queue is told in one line at the merge; a Job the queue did not reach is told in full at the merge.
 The notice kind is `wire_changed`, and a person mutes it as any other.
+
+### Standing rules
+
+**A standing rule is a sentence the person or a Job wants every Job to follow, and Fleet keeps it in its own store.**
+`add_standing_rule` keeps one, `retire_standing_rule` ends it, and `list_standing_rules` reads the active ones.
+Fleet tells each live Job each rule once, on its next turn, as a notice of kind `standing_rule`.
+**A rule is told once for each (rule, Job)**, kept in the store beside the pull request notices.
+Every new Job is given the active list as it starts, and is not told again the rules that list held.
+A retired rule is never told.
+Nothing is built and no message is sent per Job.
+The first rule held is that a Job searches beads before it reports a fault, attaches or files, and never asks who fixes it.
 
 ### Watches
 
@@ -719,6 +748,17 @@ Fleet never starts a restart the owner did not press for.
 **Each notice is told once per build, and a restart does not repeat it.** The store keeps (build commit, job).
 A job that cannot be told now is asked again at the next reading and nothing is kept for it, and its wait stands until it is.
 
+### Telling a job which build answered
+
+**A job can ask which build of Fleet it is talking to.**
+`get_health` carries `build` with the commit, when the process started, and when the executable on disk was last modified.
+The debug report prints the same three lines in its `Install` block, as `commit`, `started` and `binary built`.
+The commit is what `restart-commit` held when the process started, kept while the file's modified time has not moved.
+`scripts/restart` writes that file after the new Fleet answers, so a file rewritten after the start is the restart that began this process and is read again.
+The commit is absent where the file is missing or is not a full object name.
+A `binary_built_at` later than `started_at` means the binary on disk is newer than the process, and a restart would run it.
+Connected Bridges are not listed with a build, since neither the handshake nor the connected-client record carries one.
+
 ### Telling jobs a preview did not build
 
 **A preview that fails to build is told to the Jobs it names, not only drawn on the Fleet panel.** Until 25 Nov 2026 a failed refresh was a red line on the panel, and no Job heard, so the owner had nobody to hand it to.
@@ -734,14 +774,25 @@ A Job that could not be told is asked again on the next reading.
 `withdraw_preview` takes it back, and with it every Ready to try card of the branch the owner has not answered.
 It does so for a branch that merged and left the list too, and Fleet withdraws such a card itself once its offer is gone.
 Without a `branch`, the call names the one branch the Job holds a slot on.
-It is refused, 422, for a Job holding no branch and naming none, a branch the repository lacks or that is not ahead of main, an `about` missing or too long, a `look` or `steps` that do not read (below), and a repository with no `scripts/preview`.
-Only this repository has one.
+It is refused, 422, for a Job holding no branch and naming none, a branch the repository lacks or that is not ahead of main, an `about` missing or too long, and a `look` or `steps` that do not read (below).
+
+**A repository with no `scripts/preview` tries in the Job's own slot.** Only this repository has a preview, so a Job of any other offers into the slot it works in: its tip and its distance from its repository's own base (the Manifest's `base:`, else `main`) are read in its own checkout, nothing merges or compiles the branch, and the offer is `ready` as it is made.
+It is never on the preview list or the Refresh row, the sweep reads it in the Job's checkout against that base, and its Ready to try card says `in_slot`.
+His answer on such a card goes from either Mac, since there is no build to hold its branch: only Try it is off on the Mac that does not hold the Job.
+Where the holder cannot be read and this Mac can tell the repository has no preview, the answer is queued and the holder gates it; for any other card it is refused at once, as it always was.
+A `request` step sends with the `server:<name>` environment of the last `server` step above it on the card.
+The card's Try it runs the steps there (`try_ready_to_try`): one press runs every step in order, stops at the first that fails, and the next press starts from the failed step.
+A `run` line is typed into a new terminal tab of the Job, followed by a `printf` of a marker with `$?`, since a Job's terminal is an interactive shell with no exit status of its own; Fleet reads the code from what the terminal printed.
+Where each step stands is kept in memory against the card, so a restart of Fleet forgets it.
 
 **An offer also says what the owner should look at and how to get there.**
 `look` is one line of at most 300 characters.
 `steps` are at most 9, because Bridge binds the keys 1 to 9, each a `say` of one line and at most 120 characters and an `act` where one takes him there.
 An `act` is an id in `crates/core-model/domain/actions.toml` as the offered tip holds it, since that is the tree his preview build runs, so an act the branch adds counts; Fleet falls back to the copy built in where the tip's cannot be read.
 A step that names an act the registry lacks is refused (`fleet.preview_look_invalid`, `fleet.preview_steps_invalid`, `fleet.preview_step_act_unknown`).
+**A step does at most one thing besides its `say`**: an `act`, or a `run` line of at most 500 characters, an `open` address or file in the slot, a Manifest `server`, or a saved `request` named `Collection / Name`.
+Each is checked as it will be used, and a step in a try that runs in the slot may carry no `act`.
+`feature` names the slugs of the features the try serves, kept with the note.
 An offer kept with no `look` is told so in its Job's thread, as `build_moved`, and asked to offer again with one.
 A re-offer that leaves `look` or `steps` out keeps the ones it had, an empty `look` clears it and an empty list clears the steps.
 
@@ -805,6 +856,7 @@ A note, a mark or a tip Fleet does not know is a 404, `fleet.build_note_unknown`
 
 **Each note is also a Ready to try card in the thread of the Job that offered it**, so he answers the work where the Job talks to him.
 The card is a `ready_to_try` item of `get_job_thread`, id `try:<branch>@<tip>`, drawn at the offer.
+Bridge draws a card as one line at the offer once it is settled; while it is open or put off the thread draws no card of its own for it, so the first card holds it while it is the Job's first ask, and Needs you and its review sheet hold it always.
 It carries the note, `in_build`, and what the offer gave the card beside the note.
 `approved` is the sketch or page he approved that the branch builds, named by the offer as an artifact id or title, at a revision (the newest where none is named), with its title, form and when he approved it.
 An artifact the Job does not hold is refused, `fleet.artifact_not_held`, and so is a revision it does not have, `fleet.preview_approved_revision_unknown`.
@@ -828,6 +880,38 @@ An offer made again at the tip it was withdrawn at opens its card again.
 The item is `ready_to_try`, derived on every read: id and `artifact` `try:<session_id>`, text `Ready to try`, since the oldest open card, so a client opens the Job's Ready to try list.
 It goes once no card is open, each answered, withdrawn, replaced or held by a reminder, and it comes back when a reminder comes due.
 It is answered only on the cards: `answer_waiting` refuses it, dismissing it puts away only the cards open then, so a card offered later raises it again, and `answer_items` passes it by.
+
+### The train
+
+**While `features.train` is on, the offered branches are cars on one train, and Fleet builds the train by itself into a kept snapshot.**
+The setting ships off, and it does nothing unless the Check bay is on for the repository whose preview this Fleet builds (`manifest.md`, *The Check bay*).
+Nothing here swaps: the owner swaps onto the snapshot as he swaps onto any.
+
+- **A car boards at the commit the bay passed.** A push to an offered branch goes to the bay, and a pass moves the offer to that commit, keeping its `about`, `look`, `steps` and what it gave its card.
+  The preview check then checks it with the other offers on main, as an offer is checked.
+  A push that names no branch, or a branch the Job did not offer, boards nothing.
+- **A moved branch stays on the list at its last passed commit.** Off the train, the sweep drops an offer whose branch moved; on it, the offer waits for the bay's verdict on the new commit.
+  A red verdict leaves the car where it was, and the Job hears the errors from the bay.
+- **The train is built a couple of minutes after its cars last changed**, once per set of cars, while no check runs and no car is still being checked.
+  The cars are `Armada/preview-offered`, the file a Refresh reads, so the train holds what the running preview holds and what he picked as well.
+  Fleet starts `scripts/restart-build train` detached at utility priority, which runs `scripts/preview --restart --keep-only --train` and keeps its record in `Armada/snapshot.status`, as a snapshot of his picks does.
+  A build that cannot start while a restart, a snapshot or a swap is under way is asked for again on the next sweep.
+- **A red build leaves out the car its errors name and goes again**, as a preview's does, and `--train` writes `Armada/preview-broke`, so that car's Job is told the errors (*Telling jobs a preview did not build*).
+- **A car's tests run in their own lane, one car at a time.** A car is queued when it boards and when its Job offers it, and a newer tip of the same car replaces the one still queued.
+  The lane runs in its own warm worktree, `.armada/test-lane`, so it never moves the bay's tree or the gate's.
+  The tests are the ones the Job chose with `offer_preview`'s `tests`, else the ones the test map suggests for what the branch changed since main, as `armada check test --changed` reads them.
+  A car with no test chosen and none suggested passes.
+  The verdict, `waiting`, `running`, `passed` or `failed`, is kept on the build note of the car's (branch, tip), with the tests that failed and the suggested ones the Job left out, and its note and card carry it as `lane`.
+  The Job is told once a verdict at a tip: the tests that failed, and the suggested tests it left out.
+- **His approval does not wait for the tests, the landing does.**
+  His Looks good on a car's Ready to try card is kept at once, and closes the Job's `you_approved` gate, whether or not the lane has passed the car at that tip.
+  The Job lands only once the lane passed the car at that tip.
+  Where it had not, the Job is told he approved the look and it lands once its tests pass, and is told to land when the lane passes the car.
+  A failed lane tells it nothing to land.
+  Keep on a build he swapped onto does the same for a branch whose tests have not passed at the tip the build holds: its approval is kept and its note takes his verdict.
+- **He switches a car off the train**, with `switch_off_car`, which a Job cannot call.
+  It takes the car off as its Job's `withdraw_preview` would: the offer goes, its open cards are withdrawn, and its tips are kept withdrawn, so the next build leaves it out.
+  Its Job is told, and offers the branch again to put it back.
 
 ### Restarting Fleet
 
@@ -880,8 +964,8 @@ worktrees a repository leases* — until a person changes the pool on this machi
 
 | Act | What happens |
 |---|---|
-| Lease | Takes the first free slot and points it at the branch. **A branch that exists here, or on `origin`, is checked out at its own tip and never moved**; a name nothing has is cut from the freshly fetched base with no upstream. Removes everything untracked except `target`, `node_modules`, `.gitnexus` and whatever `setup.seed.paths` names. A slot made for the first time has `setup.seed.paths` cloned into it, copy-on-write where the volume does it |
-| Release | `armada worktree release` is refused while the tree has anything uncommitted, or HEAD has commits the lease's branch, the remote and the base all lack. A commit on the branch is enough and a push is optional: HEAD is detached where it stands, the branch keeps its commits, and the build stays |
+| Lease | Takes the first free slot and points it at the branch. **A branch that exists here, or on `origin`, is checked out at its own tip and never moved**; a name nothing has is cut from the freshly fetched base with no upstream. Removes everything untracked except `target`, `node_modules`, `.gitnexus` and whatever `setup.seed.paths` names. Each `setup.seed.paths` entry the slot lacks is cloned from Fleet's warm build of the base where one is ready, copy-on-write where the volume does it — [Manifest](manifest.md), *Seeding a worktree's build* |
+| Release | `armada worktree release` is refused while the tree has anything uncommitted, or HEAD has commits the lease's branch, the remote and the base all lack. A commit on the branch is enough and a push is optional: HEAD is detached where it stands and the branch keeps its commits. Where a warm build of the base is ready, the `setup.seed.paths` folders are moved out for the next lease to clone afresh; otherwise the build stays. Every build folder left is trimmed to the build output ceiling |
 | Merged | When the pull request from a branch a slot is leased on merges, Fleet tells the Job holding the slot one line, that the slot is free to lease for new work or give back. **When that Job's turn then ends with nothing queued, Fleet gives the slot back** if HEAD is still the merged branch, or detached on a commit the base has, the tree is clean and every commit is on a remote or the base. Another branch checked out is new work, and the slot stays. So does a branch the base does not hold whole, whose name was reused for the next pull request: that slot is not told it merged either. A dirty tree or commits on no remote or base keep it too, and the holder is told once for each, naming it. The branch is never deleted. Told once, and kept in the store, so a restart repeats nothing. Only a hosted Job's slot is given back; a terminal Job is told and gives its own back |
 | Park | Commits everything uncommitted, untracked files included and ignored ones not, to the slot's branch under a `WIP:` message, then releases. Never pushes. A clean slot is only released. Never refused for where HEAD points: a checkout on another branch than the lease names is committed there, and one on no branch or on the base, holding files or commits no branch has, gets a `kept/slot-<n>-<holder>` branch cut at HEAD (a number after it where the name is taken); a clean one holding nothing is only released. Refused while a take or release is under way. It answers with the commit and the paths it took |
 | Lease an existing branch | Puts a slot on a branch that exists, at its tip, so work parked there continues. Waits while every slot is held, as Lease does. Refused for a branch that does not exist here or on `origin`, and for one another checkout already has, naming where. A slot whose holder is gone and which is clean is taken back for its own branch; one holding uncommitted files is not. `armada worktree lease --existing <branch>` |
@@ -941,9 +1025,15 @@ A build folder is any directory named `target` within three levels of a checkout
 Cargo writes the tag only into a folder it creates, so a workspace's target is found from its `Cargo.toml` too (armada-1grm).
 The checkouts are the main one, the slots, the bases, the land trees, the preview, the Job and agent worktrees, and every worktree git lists for the repository, wherever it sits.
 Every build sweep trims all of them, and a free slot also sheds by age: its incremental caches after two hours unbuilt, the whole folder after a day.
+**Dead object files go first, on the hourly trim and before any pass under pressure.**
+A debug build on macOS keeps its debug info in the loose `.o` files in `deps/`, and every incremental rebuild links its code-generation units under new names that nothing removes: in one slot, 48,062 of 48,830 were named by no binary, 110 GiB in one folder.
+Fleet reads the symbol table of each binary of a profile (`nm -ap`, the N_OSO entries) and removes the objects none names, in every build folder of every checkout, held slots, the main checkout and the preview included, since a dead file is dead whoever holds the slot.
+It leaves a profile alone where any binary cannot be read, where it has no binary, or where a build holds cargo's lock; and it skips a profile whose `deps/` has not changed since the last prune.
+`armada disk reclaim` and the Vitals page's Cleanup (`clean_disk`) do the same, and the Cleanup then runs the pass below whatever the free space, stopping at the floor plus twenty gibibytes.
 At start and every minute after, Fleet reads free space under each served root, and under `limits.diskReclaimFloorGib` (100 GiB) it drops, until free space is twenty gibibytes over the floor: incremental caches of folders not built in the last hour, oldest first; whole folders of checkouts whose HEAD the base already has; whole folders of free slots; whole folders of held slots unbuilt for six hours.
 The main checkout's and the preview's folders lose only their incremental caches, since the running Fleet and Bridge come from them, and a folder a build holds the lock of is never touched.
 The hold floor, `limits.diskFloorGib`, is thirty gibibytes: measured on 13 Nov 2026, free space fell 50 GB an hour at the peak, and ten was ten minutes of runway.
+When free space falls under it, Fleet tells the Job holding the most slots which of them are clean and pushed, once a shortage, so it gives back the ones it is done with; nothing is given back for it (armada-mo5v).
 The owner's decision of 13 Nov 2026, `.armada/documents/disk-reclaim-policy.html`.
 
 > **Rule.** A slot whose holder is gone is taken back only when its tree is

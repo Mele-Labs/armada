@@ -203,6 +203,47 @@ fn a_project_issue_list_is_an_issue_list_named_for_its_project() {
 }
 
 #[test]
+fn preview_versions_and_places_ride_only_where_set_and_an_older_answer_reads_without_them() {
+    let none = crate::ValuesSet::default();
+    assert_eq!(serde_json::to_value(&none).unwrap(), json!({}), "a project that sets none says none");
+    let set: crate::ValuesSet = crate::decode(
+        "a project's values",
+        br#"{"preview":true,"versions":3,"look":{"places":{"order":["needs","jobs","later"],"first":"needs"}}}"#,
+    )
+    .unwrap();
+    assert_eq!((set.preview, set.versions), (Some(true), Some(3)));
+    let places = set.look.as_ref().and_then(|look| look.places.as_ref()).unwrap();
+    assert_eq!(places.order, vec!["needs".to_string(), "jobs".to_string(), "later".to_string()]);
+    assert_eq!(places.first.as_deref(), Some("needs"));
+    assert_eq!(
+        serde_json::to_value(&set).unwrap(),
+        json!({"preview": true, "versions": 3, "look": {"places": {"order": ["needs", "jobs", "later"], "first": "needs"}}})
+    );
+
+    let older: crate::ValuesSet = crate::decode("a project's values", br#"{"pr_mode":"draft","look":{"density":"roomy"}}"#).unwrap();
+    assert_eq!((older.preview, older.versions), (None, None));
+    assert_eq!(older.look.and_then(|look| look.places), None);
+    let empty: crate::PlacesSet = crate::decode("places", b"{}").unwrap();
+    assert_eq!(empty, crate::PlacesSet::default(), "a window with no place and no first page");
+
+    let resolved = json!({
+        "pr_mode": {"value": "ready", "from": "default"}, "auto_merge": {"value": "never", "from": "default"},
+        "review_model": {"from": "default"}, "layout": {"from": "default"}, "theme": {"from": "default"}, "density": {"from": "default"},
+        "preview": {"value": "true", "from": "project"}, "versions": {"value": "3", "from": "kit"}
+    });
+    let read: crate::ResolvedValues = serde_json::from_value(resolved.clone()).unwrap();
+    assert_eq!(read.preview.as_ref().and_then(|one| one.value.as_deref()), Some("true"));
+    assert_eq!(read.versions.as_ref().map(|one| one.from), Some(crate::ValueLayer::Kit));
+    assert_eq!(serde_json::to_value(&read).unwrap(), resolved);
+    let without: crate::ResolvedValues = serde_json::from_value(json!({
+        "pr_mode": {"from": "default"}, "auto_merge": {"from": "default"}, "review_model": {"from": "default"},
+        "layout": {"from": "default"}, "theme": {"from": "default"}, "density": {"from": "default"}
+    }))
+    .unwrap();
+    assert!(without.preview.is_none() && without.versions.is_none(), "an older Fleet's answer reads without them");
+}
+
+#[test]
 fn kit_values_are_saved_whole() {
     let body: crate::SaveKitValues = crate::decode("Kit's values", br#"{"values":{"auto_merge":"always"}}"#).unwrap();
     assert_eq!(body.values.auto_merge.as_deref(), Some("always"));

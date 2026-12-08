@@ -5,7 +5,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{DisputeFleet, DisputeSpotted, FleetDisputed, SessionRow, SessionVoice};
 use store::KeptDispute;
@@ -20,7 +19,7 @@ const DISPUTE_REFUSED: &str = "fleet.dispute_refused";
 static SETTLING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// What a dispute is about, before it is kept.
-pub(crate) struct Disputing<'a> {
+pub struct Disputing<'a> {
     pub session: &'a str,
     pub notice_row: &'a str,
     pub notice: &'a str,
@@ -28,19 +27,10 @@ pub(crate) struct Disputing<'a> {
     pub spotted: DisputeSpotted,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The job's Fleet notice its words name, else its latest, disputed. Refused for a job Fleet does
     /// not host, an ended one, an empty reason, and a job Fleet has told nothing.
-    pub(crate) async fn fleet_disputed(
+    pub async fn fleet_disputed(
         self: &Arc<Self>,
         caller: Option<api::Caller>,
         dispute: DisputeFleet,
@@ -67,7 +57,7 @@ where
 
     /// Keep a dispute, settle its review, and write the `disputed` row to the job's thread.
     /// `rows` is the job's thread as it stood, which the review job is briefed with.
-    pub(crate) async fn dispute_kept(
+    pub async fn dispute_kept(
         self: &Arc<Self>,
         disputing: &Disputing<'_>,
         rows: &[SessionRow],
@@ -85,6 +75,9 @@ where
             review: None,
         };
         self.store().lock().await.keep_dispute(&kept).map_err(|why| self.ledger_fault(why))?;
+        if let Some(word) = notice_word(rows, disputing.notice_row) {
+            self.pull_notice_disputed(disputing.session, word, disputing.notice).await;
+        }
         let settled = {
             let _settling = SETTLING.lock().await;
             let settled = self.review_settled(&kept, rows).await;
@@ -116,13 +109,13 @@ where
 }
 
 /// The review a dispute was settled by.
-pub(crate) struct Settled {
+pub struct Settled {
     pub review: Option<String>,
     pub joined: bool,
 }
 
 /// Whether `from` is Fleet's own voice.
-pub(crate) fn is_fleets(from: &SessionVoice) -> bool {
+pub fn is_fleets(from: &SessionVoice) -> bool {
     matches!(from, SessionVoice::Session { id, .. } if *id == FLEET_NAME.to_lowercase())
 }
 
@@ -133,6 +126,14 @@ fn disputed_notice<'a>(rows: &'a [SessionRow], words: Option<&str>) -> Option<(&
     let words = words.map(plain).filter(|words| !words.is_empty());
     let named = words.and_then(|words| fleets(rows).find(|(_, text)| plain(text).contains(&words)));
     named.or_else(|| fleets(rows).next())
+}
+
+/// The notice word the row `id` was sent as, where it was a notice.
+fn notice_word<'a>(rows: &'a [SessionRow], id: &str) -> Option<&'a str> {
+    rows.iter().find_map(|row| match row {
+        SessionRow::Message { id: row_id, notice, .. } if row_id == id => notice.as_deref(),
+        _ => None,
+    })
 }
 
 /// The messages in Fleet's voice, newest first: each row id and its words.
@@ -151,7 +152,7 @@ fn plain(text: &str) -> String {
 /// What a second dispute of the same notice is matched by: its words with every number, and any
 /// decimal point or thousands comma inside one, read as `#`. A rule's text differs between two
 /// tellings only in its figures, so this is the same rule.
-pub(crate) fn notice_key(text: &str) -> String {
+pub fn notice_key(text: &str) -> String {
     let chars: Vec<char> = text.trim().chars().collect();
     let mut key = String::with_capacity(chars.len());
     let mut at = 0;

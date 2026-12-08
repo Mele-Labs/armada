@@ -88,6 +88,23 @@ mod held_forge;
 mod link_site;
 /// A session Bridge hosts: a live process, resumed by id. Since 23.49.
 mod hosted_session;
+mod codex_ask;
+pub use codex_ask::CodexAsk;
+mod codex_turns;
+pub use codex_turns::{render_codex, render_codex_through, run_turns, CODEX_HARNESS, CODEX_HARNESS_NAME, CODEX_ON_PATH, CODEX_TURNS};
+/// Codex installed and signed in, to its account or through a proxy.
+mod codex_model_list;
+mod codex_setup;
+pub use codex_setup::{
+    ask_proxy_models, codex_on, codex_sign_in_args, codex_signed_in_args, no_codex_installer, proxy_key_into, CodexInstaller,
+    CodexProxy, CodexProxyKeys, BREW_PLACES, CODEX_ACCOUNT_NAME, CODEX_PROXY_ICON, CODEX_PROXY_KEY_ENV, CODEX_PROXY_NAME, CODEX_PROXY_SERVICE,
+};
+/// What Codex's plan and the proxy's budget have used, read after a turn.
+mod codex_usage;
+pub use codex_usage::{ask_proxy_spend, codex_reading, CodexReading, CODEX_CONTEXT_WINDOW};
+/// Which CLI a hosted Job runs on, chosen per Job.
+mod hosted_harness;
+pub use hosted_harness::{ask_codex_models, codex_models, HostedHarness, CODEX_MODELS};
 pub mod quiet_analyzer;
 mod operator_prompt;
 mod inline_comments;
@@ -107,6 +124,7 @@ mod landing;
 pub mod language_model;
 /// The pool of warm worktrees a repository leases out, shared by agents.
 pub mod leasing;
+mod mac_build;
 pub mod machine_vitals;
 mod main_ci;
 mod manifest_edit;
@@ -129,6 +147,7 @@ mod pull_request_comments;
 mod pull_request_detail;
 mod pull_request_diff;
 mod pull_request_facts;
+mod pull_request_file;
 mod pull_request_patch;
 mod pull_request_review;
 mod pull_request_threads;
@@ -146,6 +165,7 @@ mod rerunning;
 /// A scout's process: one ask, read tools only, inside one checkout.
 mod scouting;
 pub mod session_folders;
+pub mod project_skills;
 pub mod session_runs;
 /// Signing in with the forge's device flow.
 /// The shared home on GitHub, and a folder on this machine read and written.
@@ -166,6 +186,8 @@ mod requests;
 mod mac_keys;
 mod request_secrets;
 mod secret_commands;
+/// The commands a UAT environment names, in the person's login shell.
+mod environment_shell;
 /// Deploying a project's claims store to the person's own Cloudflare account, and the token he pasted for it.
 mod cloudflare_api;
 mod cloudflare_tokens;
@@ -203,7 +225,7 @@ mod tests;
 
 pub use annotations::annotation_places;
 pub use build_standing::{
-    branch_in_build, branch_tip, build_made_of, build_merges, fetch_branch, fetch_main, fetch_origin, fetch_pull_head, on_main, origin_branches, position_against_main, tip_under_build, BranchInBuild, BuildMade, BuildMerges,
+    branch_in_build, branch_tip, build_made_of, build_merges, fetch_branch, fetch_main, fetch_origin, fetch_pull_head, on_main, origin_branches, position_against_main, pull_merged_in_build, tip_under_build, BranchInBuild, BuildMade, BuildMerges,
 };
 pub use main_blocked::{delete_files, main_blocked, pull_main, stash_files, MainBlocked};
 pub use ci_workflows::ActionsWorkflows;
@@ -223,7 +245,7 @@ pub use github_api::{
 pub use harness::HeadlessAgent;
 pub use models_offered::HarnessModel;
 pub use operator_prompt::{role_rules, OperatorPrompt};
-pub use hosted_session::{check_line, reads_only, CheckLine, HostedLaunch, HostedRefused, HOSTED_HARNESS, OPERATOR_STYLE, MOD_INSTALLED_MANIFEST, MOD_MANIFEST, SESSION_RULES};
+pub use hosted_session::{builds_in_place, check_line, reads_only, CheckLine, HostedLaunch, HostedRefused, HOSTED_HARNESS, OPERATOR_STYLE, MOD_INSTALLED_MANIFEST, MOD_MANIFEST, SESSION_RULES};
 pub use issue_lookup::IssueLookup;
 pub use outside::command_reach;
 pub use consulting::{consulted, Consulted, ConsultedKind};
@@ -232,10 +254,10 @@ pub use test_map_for::{collector_for, Feeder};
 pub use test_map_static::TypeScriptImports;
 pub use taught_tracker::{graph_recipe_problem, run_graph_recipe, run_metric, TaughtTracker, TaughtTrackers, TrackerFile};
 pub use tracker_providers::TrackersByProvider;
-pub use mcp::{publish_the_agents_door, Published, REPOSITORY_CONFIG};
+pub use mcp::{publish_the_agents_door, publish_the_jobs_servers, Published, REPOSITORY_CONFIG};
 pub use mcp_configured::{ConfigPlaces, ConfigStamp, Configured, McpConfig};
 pub use mcp_control::{
-    control_answer, mcp_request, Answered, ControlAnswer, McpRequest, McpServer, McpSignIn, McpState, SetAnswer,
+    control_answer, interrupt_request, mcp_request, Answered, ControlAnswer, McpRequest, McpServer, McpSignIn, McpState, SetAnswer,
 };
 pub use reading_in::{
     bounded, fetching, forge_facts, forge_node, milestone_read, source_of, text_of_a_page,
@@ -249,7 +271,7 @@ pub use scouting::{
     Looked, ScoutRefused, Scouting, Shown,
 };
 pub use subagent_lines::{subagent_calls, subagent_parent, SubagentCall};
-pub use transcript::{background_form, init_commands, inside_a_subagent, message_sent, sent_message, viewed_image, written_document, written_job_page};
+pub use transcript::{asked_to_stop_task, background_form, writing_task_output, init_commands, inside_a_subagent, message_sent, sent_message, viewed_image, written_document, written_job_page};
 pub use watch_files::watch_recipes_on_base;
 pub use watch_lines::{carried_watch_recipes, read_watch, WATCH_READERS};
 pub use harness_home::AgentHome;
@@ -262,6 +284,7 @@ pub use mac_keys::{KeychainMacKeys, MAC_KEY_SERVICE};
 pub use request_secrets::{KeychainSecrets, METRIC_TOKEN_SERVICE, SECRET_SERVICE};
 pub use secret_commands::{login_shell, run_secret, SECRET_COMMAND_TIMEOUT};
 pub use requests::HttpRequests;
+pub use environment_shell::LoginShell;
 pub use store::HttpStore;
 pub use store_device::{device_id, remember_device, DeviceKey, ID_FILE, KEY_FILE};
 pub use store_peers::signed_for_peer;

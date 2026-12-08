@@ -7,9 +7,11 @@ description = "Keep a project's first feature areas and features from the seed F
 notes = """
 `POST /features/seed`, body `SeedFeatures`: `project`. Answered with `FeaturesSeeded`: `created` (the slugs kept), `areas` and `dropped`.
 
-**The seed is a data file in Fleet**, `crates/fleet/src/feature_library/seed/armada.toml`: the areas and features the owner approved on 16 Nov 2026, each with its path prefixes and entry points. Fleet applies it through the same keeping as `upsert_features`, so the first sighting of a feature stays its `added_at` and a Job started before it is never held for it. **Once per project:** a project that holds any feature is refused with 409 `fleet.feature_seeded`, and one whose repositories do not hold the seed's marker paths with 422 `fleet.seed_not_for_project`. Nothing is kept on a refusal.
+**The seed is a data file in Fleet**, `crates/fleet-feature-library/src/seed/armada.toml`: the areas and features the owner approved on 16 Nov 2026, each with its path prefixes and entry points. Fleet applies it through the same keeping as `upsert_features`, so the first sighting of a feature stays its `added_at` and a Job started before it is never held for it. **Once per project:** a project that holds any feature is refused with 409 `fleet.feature_seeded`, and one whose repositories do not hold the seed's marker paths with 422 `fleet.seed_not_for_project`. Nothing is kept on a refusal.
 
-**Fleet checks each path prefix and entry point against the project's repositories** and leaves out one none of them holds. `dropped` names each, as `<slug>: <path>`; the Operator says so in the feed.
+**Fleet checks each path prefix and entry point against the project's repositories** and leaves out one none of them holds. `dropped` names each, as `<slug>: <path>`.
+
+**Fleet seeds by itself only a project every repository of which is Armada's**, once, while it holds no feature. A project that holds Armada's repository beside another is seeded only on this call. The seed is kept through `upsert_features`, so a feature that is another repository's code is refused there with 422 `fleet.feature_not_a_member`.
 
 **Fleet tells the Operator** once, as an arrival, when a project holds Armada's repository and no feature. **Only the Operator's own session may call it**, placed by its connection: any other caller is refused 422 `fleet.not_the_operator`.
 

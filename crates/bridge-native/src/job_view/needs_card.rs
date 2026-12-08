@@ -1,4 +1,4 @@
-//! A question the Job asks, drawn in Needs you on the Operator's own card (`operator/card.rs`) while he answers with
+//! A question the Job asks, drawn in Needs you on the decision card (`card/mod.rs`) while he answers with
 //! buttons (take A, owner, 18 Nov). One question stands in front and the others wait behind it; the stepper at the
 //! card's head brings the one before or after. A press on an option, or its number, answers at once as the band's
 //! buttons did (`answer_row`). Discuss stands where Answer in words stood: the panel folds and the caret goes in the
@@ -14,9 +14,8 @@ use super::rows::{glyph, tip, Size};
 use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look};
-use crate::operator::card::{Act, Card, Offer};
-use crate::operator::face;
-use crate::operator::view::{chip, press, pressed, Weight};
+use crate::card::press::{chip, press, pressed, Weight};
+use crate::card::{kind, Act, Card, Offer};
 use crate::ways;
 
 /// Whether Needs you draws a row on the card: a question with options, while he answers with buttons. A handoff keeps
@@ -34,6 +33,11 @@ pub(super) fn on_card(row: &NeedsYouRow) -> bool {
 pub(super) fn is_step_done(job: &ipc::SessionRecord, row: &str) -> bool {
     let ends_on_it = job.workflow_strip.as_ref().is_some_and(|strip| strip.ends_when.iter().any(|end| end == "you approve"));
     ends_on_it && job.waiting_for.iter().any(|item| item.id == row && item.source == WaitingSource::Agent && item.approves)
+}
+
+/// The key a question on the card keeps its Explain under.
+fn explain_key(row: &str) -> String {
+    format!("needs:{row}")
 }
 
 /// The question `by` steps from `at` among `count`, held at either end.
@@ -133,7 +137,7 @@ impl JobView {
     }
 
     /// The artifact the question names, as a chip at the card's head that opens it, or says it is no longer held.
-    fn question_names(&self, id: &str, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn question_names(&self, id: &str, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let named = self.row_artifact(id, &row.id, cx)?;
         let title = self.artifact_of(id, &named).map_or_else(|| named.clone(), |one| one.title.clone());
         let element = div().id(SharedString::from(format!("needs-card-artifact:{}", row.id))).flex_none();
@@ -155,8 +159,8 @@ impl JobView {
         )
     }
 
-    /// The card's foot: Fleet's way of putting the question away, where it gives one, and Discuss.
-    fn question_foot(&self, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Vec<AnyElement> {
+    /// The card's foot: Fleet's way of putting the question away, where it gives one, Discuss, and Explain beside it.
+    fn question_foot(&self, id: &str, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Vec<AnyElement> {
         let item = row.id.clone();
         let away = match row.dismiss {
             NeedsYouDismiss::Plain | NeedsYouDismiss::Skip | NeedsYouDismiss::Reason => {
@@ -187,7 +191,17 @@ impl JobView {
             Role::Button,
             "Discuss",
         );
-        away.into_iter().chain([discuss.into_any_element()]).collect()
+        // A row a started Job raised is that Job's to explain: `row.from`, as `under_owner` reads it.
+        let owner = row.from.as_ref().map_or_else(|| id.to_string(), |from| from.session_id.as_str().to_string());
+        let ask = self.explain_ask(explain_key(&row.id), row.text.clone(), owner, Some(row.id.clone()), cx);
+        let explain = labelled(
+            pressed(press(format!("needs-card-explain:{}", row.id), "Explain".into(), Some(super::explain::GLYPH), None, Weight::Plain, look).tooltip(tip(super::explain::TIP)), cx, move |this, window, cx| {
+                this.explain(ask.clone(), window, cx)
+            }),
+            Role::Button,
+            "Explain",
+        );
+        away.into_iter().chain([discuss.into_any_element(), explain.into_any_element()]).collect()
     }
 
     /// A question on the card. `stepper` puts where it stands among the others at its head, as the list draws the one in
@@ -212,29 +226,22 @@ impl JobView {
         });
         let card = Card {
             id: row.id.clone(),
-            kind: if self.record(id, cx).is_some_and(|job| is_step_done(job, &row.id)) { face::STEP_DONE } else { face::QUESTION },
+            kind: if self.record(id, cx).is_some_and(|job| is_step_done(job, &row.id)) { kind::STEP_DONE } else { kind::QUESTION },
             title: row.text.clone().into(),
             names: self.question_names(id, row, look, cx).into_iter().chain(misread).collect(),
             stepper: if stepper { self.question_stepper(at, questions.len(), look, cx) } else { None },
-            asks: None,
-            read: None,
-            returned: None,
-            form: None,
             offers,
             keyed: self.keyed_row(id, cx).is_some_and(|(item, _)| item == row.id),
-            focus: Vec::new(),
-            lifted: None,
-            pending: false,
             refused: self.dock_of(id).and_then(|dock| dock.said.get(&format!("item:{}", row.id)).cloned()),
-            foot: self.question_foot(row, look, cx),
-            inset: false,
-            who: None,
+            foot: self.question_foot(id, row, look, cx),
         }
         .draw(look, cx);
-        match self.row_box_under(id, &row.id, look, cx) {
-            Some(reason) => div().flex().flex_col().gap(look.length(token::SPACE_2)).child(card).child(reason).into_any_element(),
-            None => card,
+        let reason = self.row_box_under(id, &row.id, look, cx);
+        let talk = self.explain_talk(&explain_key(&row.id), look, cx);
+        if reason.is_none() && talk.is_none() {
+            return card;
         }
+        div().flex().flex_col().gap(look.length(token::SPACE_2)).child(card).children(reason).children(talk).into_any_element()
     }
 }
 
@@ -249,8 +256,6 @@ mod tests {
     const JOB: &str = "mock-01";
     const FIRST: &str = "The old /v1/sessions endpoint has no callers left. What happens to it?";
     const SECOND: &str = "Land on a branch or a pull request?";
-    /// The Job's pick, named as a reader hears it: its label, then what it does.
-    const REDIRECT: &str = "Redirect it, The old path answers with a redirect to the new one. No caller breaks, and it stays.";
 
     /// The Job on screen with its Needs you open.
     fn opened(cx: &mut gpui::TestAppContext) -> (gpui::Entity<JobView>, &mut gpui::VisualTestContext) {
@@ -259,7 +264,6 @@ mod tests {
 
     /// The question the owner met: the pick first, and no option saying what it costs, as Fleet keeps an agent's labels,
     /// with Fleet's walk waiting beside it.
-    const PICK: &str = "File it and fix it now";
     fn labels_only(jobs: &mut [ipc::SessionRecord]) {
         let job = jobs.iter_mut().find(|job| job.id.as_str() == JOB).expect("the Job");
         let question = job.waiting_for.iter_mut().find(|one| one.id == "agent-1").expect("the first question");
@@ -332,44 +336,37 @@ mod tests {
     }
 
     #[gpui::test]
-    /// One ask, one place (19 Nov): the review sheet answers a question, and Needs you lists it as one line that opens
-    /// the sheet on it. No card, option or stepper is drawn in the panel.
-    fn a_question_in_needs_you_is_one_line_each_and_no_card_answers_it_there(cx: &mut gpui::TestAppContext) {
+    /// One ask, one place (1 Dec): the Needs you card over the box holds the Job's questions, one in front, and the panel
+    /// lists no line, card, option or stepper for any of them.
+    fn a_question_the_needs_you_card_holds_has_no_line_or_card_in_the_panel(cx: &mut gpui::TestAppContext) {
         let (_view, cx) = opened(cx);
-        assert!(drawn(cx, Role::Button, FIRST), "the first question is its line");
-        assert!(drawn(cx, Role::Button, SECOND), "and the second its own, not behind it");
-        // The thread's first card answers the first question; the panel draws none of it.
-        assert!(!in_panel(cx, Role::Article, FIRST), "no card");
-        assert!(!in_panel(cx, Role::Group, "Options"), "no options");
-        assert!(!in_panel(cx, Role::Button, REDIRECT), "no option to press");
+        assert!(drawn(cx, Role::Article, &format!("Question: {FIRST}")), "the first question stands on the card");
+        assert!(drawn(cx, Role::Button, &format!("Question: {SECOND}")), "the second waits as a dot in the band");
+        assert!(!drawn(cx, Role::Button, FIRST) && !drawn(cx, Role::Button, SECOND), "the panel lists no line for either");
         assert!(!drawn(cx, Role::Status, "1 of 2"), "no stepper");
     }
 
-    /// Whether `name` is drawn inside the panel's list of questions.
-    fn in_panel(cx: &mut gpui::VisualTestContext, role: Role, name: &str) -> bool {
-        let panel = bounds_of(cx, Role::Region, "Questions");
-        cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().drawn(window.window_handle().window_id()).iter().any(|one| one.role == role && one.name.as_ref() == name && panel.contains(&one.bounds.center())))
-    }
-
-    /// The Job's pick, among labels with no word on what each costs, is its first ask: a press on the line folds the panel
-    /// and brings the thread to its card, and the panel draws no option of it.
+    /// The Job's pick, among labels with no word on what each costs, is its first ask: going to it folds the panel and
+    /// brings it to the front of the card, and answers nothing.
     #[gpui::test]
-    fn a_press_on_the_line_of_the_first_question_brings_the_thread_to_its_card(cx: &mut gpui::TestAppContext) {
+    fn going_to_the_first_question_folds_the_panel_and_keeps_it_on_the_card(cx: &mut gpui::TestAppContext) {
         let (view, cx) = opened_with(cx, labels_only);
-        assert!(!in_panel(cx, Role::Button, PICK), "the pick is not pressed in the panel");
-        press(cx, FIRST);
-        assert!(!view.read_with(cx, |view, _| view.review_open()), "the sheet stays shut while the thread holds the card");
-        assert!(drawn(cx, Role::Article, &format!("Question: {FIRST}")), "the thread stands at the question's card");
-        view.read_with(cx, |view, _| assert!(view.dock_of(JOB).is_some_and(|dock| dock.hidden.is_empty()), "nothing is answered by the press"));
+        view.update_in(cx, |view, window, cx| view.go_to_ask("agent-1", window, cx));
+        fresh(cx);
+        assert!(!view.read_with(cx, |view, _| view.review_open()), "the sheet stays shut while the card holds it");
+        assert!(!view.read_with(cx, |view, cx| view.needs_up(JOB, cx)), "Needs you folds");
+        assert!(drawn(cx, Role::Article, &format!("Question: {FIRST}")), "the card holds the question in front");
+        view.read_with(cx, |view, _| assert!(view.dock_of(JOB).is_some_and(|dock| dock.hidden.is_empty()), "nothing is answered by it"));
     }
 
-    /// A question after the first has no card yet, so a press on its line opens the sheet on it.
+    /// A question after the first waits behind it on the card: a press on its dot brings it to the front, and no sheet opens.
     #[gpui::test]
-    fn a_press_on_the_line_of_a_later_question_opens_the_sheet_on_it(cx: &mut gpui::TestAppContext) {
+    fn a_press_on_the_dot_of_a_later_question_brings_it_to_the_front_of_the_card(cx: &mut gpui::TestAppContext) {
         let (view, cx) = opened(cx);
-        press(cx, SECOND);
-        let chosen = view.read_with(cx, |view, _| view.review_open().then(|| view.review_chosen()).flatten().map(|item| item.id));
-        assert_eq!(chosen.as_deref(), Some("agent-2"), "the sheet opens on that question");
+        press(cx, &format!("Question: {SECOND}"));
+        assert!(!view.read_with(cx, |view, _| view.review_open()), "no sheet opens");
+        assert!(drawn(cx, Role::Article, &format!("Question: {SECOND}")), "the second question stands on the card");
+        assert!(drawn(cx, Role::Button, &format!("Now: Question: {SECOND}")), "and its dot is the one in front");
     }
 
     #[test]

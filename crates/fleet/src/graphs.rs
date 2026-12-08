@@ -14,7 +14,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Graphs, Refusal};
 use ipc::graph::Row;
 use ipc::{
@@ -28,7 +27,7 @@ use crate::daemon::Fleet;
 use crate::session_host::NO_SUCH_SESSION;
 
 /// A 422 for a graph, rows or a recipe that breaks a rule. The sentence names each and what is allowed.
-pub(crate) const GRAPH_REFUSED: &str = "fleet.graph_refused";
+pub const GRAPH_REFUSED: &str = "fleet.graph_refused";
 const GRAPH_TOO_MANY: &str = "fleet.graph_too_many";
 const GRAPH_NOT_SHOWN: &str = "fleet.graph_not_shown";
 const GRAPH_UNPLACED: &str = "fleet.graph_unplaced";
@@ -36,7 +35,7 @@ const GRAPH_UNPLACED: &str = "fleet.graph_unplaced";
 /// The graph recipes running now, by (Job, graph id), so a slow one is not started again by the next pass, and the ones
 /// whose last pass found no token for their credential. Neither is kept: a restart finds both again in a pass.
 #[derive(Default)]
-pub(crate) struct Running {
+pub struct Running {
     now: Mutex<HashSet<(String, String)>>,
     tokenless: Mutex<HashMap<(String, String), MetricCredential>>,
 }
@@ -65,7 +64,7 @@ impl Running {
 }
 
 /// What a graph's card says while its credential's token is missing, kept as its `broken` so a restart says it too.
-pub(crate) fn no_token_said(credential: &MetricCredential) -> String {
+pub fn no_token_said(credential: &MetricCredential) -> String {
     format!("No {} token on this Mac.", credential.name)
 }
 
@@ -79,7 +78,7 @@ fn rows_of(texts: &[String]) -> Vec<Row> {
 }
 
 /// Whether a kept graph's recipe is due at `now`: never run, or run its interval ago.
-pub(crate) fn due(kept: &KeptGraph, now: &core_model::Timestamp) -> bool {
+pub fn due(kept: &KeptGraph, now: &core_model::Timestamp) -> bool {
     let Some(every) = kept.every_seconds else { return false };
     match &kept.tried_at {
         None => true,
@@ -94,16 +93,7 @@ struct Due {
     feeds: Vec<String>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn graph_refusal(&self, code: &str, why: impl Into<String>) -> Refusal {
         Refusal::Unacceptable(WireError::raised(code, why.into(), self.run_id()))
     }
@@ -151,6 +141,9 @@ where
 
     /// Tell Bridge `job`'s graphs moved, with the rows `added` to its feeds since the last event.
     async fn graphs_published(&self, job: &str, added: Vec<GraphFeed>) {
+        if let Err(why) = self.capture_project_graphs_for_job(job).await {
+            self.session_warned(job, "Fleet could not keep the project graph snapshot", format!("{why:?}"));
+        }
         if let Ok(list) = self.graph_list(job).await {
             self.publish(ipc::Event::GraphsChanged(GraphsChanged { session_id: list.session_id, graphs: list.graphs, feeds: added }));
         }
@@ -175,7 +168,7 @@ where
 
     /// Run every live recipe that is due, together, and send each Job whose graphs read one `graphs.changed`. A Job
     /// that ended has its graphs ended first, and its recipes run no more.
-    pub(crate) async fn graphs_read_when_due(self: &Arc<Self>) {
+    pub async fn graphs_read_when_due(self: &Arc<Self>) {
         let now = self.now();
         let Ok(live) = self.store().lock().await.live_graph_recipes() else { return };
         let mut ended: Vec<String> = Vec::new();
@@ -271,16 +264,7 @@ where
     }
 }
 
-impl<H, V, W> Graphs for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Graphs for Fleet {
     async fn show_graph(&self, caller: Option<api::Caller>, show: ShowGraph) -> Result<GraphShown, Refusal> {
         let checked = show.checked().map_err(|why| self.graph_refusal(GRAPH_REFUSED, why))?;
         if let Some(problem) = checked.recipe.as_ref().and_then(adapters::graph_recipe_problem) {

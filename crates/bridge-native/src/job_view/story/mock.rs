@@ -6,11 +6,9 @@
 use ipc::{Ask, AskKind, AskState, AskWords, ArtifactForm, ArtifactState, Instant, JobFeature, JobStory, MessageKind, PageAct, PagePress, PressDid, SessionId, StoryAsk, StoryBuilt, StoryHanded, StoryReply, StoryShown, VoteCast, VoteForm, VoteResult};
 
 use super::model::Features;
-use crate::features::page_model::Titles;
-
-/// The Job the mock story is of.
-pub const JOB: &str = "job-feature-catalog";
-const OTHER: &str = "job-one-artifact";
+// The Job the mock story is of, and the titles it names, are the feature screens' mock's, so the overlay reads them too.
+use crate::features::mock::STORY_OTHER as OTHER;
+pub(crate) use crate::features::mock::{story_titles as titles, STORY_JOB as JOB};
 
 fn at(day: u32) -> Instant {
     at_h(day, 12)
@@ -18,11 +16,6 @@ fn at(day: u32) -> Instant {
 
 fn at_h(day: u32, hour: u32) -> Instant {
     Instant::carried(format!("2026-11-{day:02}T{hour:02}:00:00Z"))
-}
-
-/// The titles of the Jobs the story names.
-pub fn titles() -> Titles {
-    [(JOB, "Feature Catalog"), (OTHER, "One artifact that grows")].into_iter().map(|(id, title)| (id.to_string(), title.to_string())).collect()
 }
 
 /// The titles of the features of the mock project.

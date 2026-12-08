@@ -116,10 +116,10 @@ The first line printed is `restart: log <path>`; the command then follows the lo
 `ARMADA_RESTART_DETACHED` tells a script called inside one not to detach again, and `scripts/restart-build` sets it, since Fleet already starts it in a session of its own.
 A dry run and `--keep-only` stop no Fleet and run as they are.
 
-**Nothing launches Armada Classic, the Electron Bridge, any more, and every restart removes what it left.**
-`scripts/retire-classic` boots `com.armada.fleet.bridge` out of launchd, deletes its plist, and deletes an `Armada Classic.app` in `~/Applications`, or in `/Applications` where `$HOME` is the account's own.
+**Nothing launches the Electron Bridge any more, and every restart removes what it left.**
+`scripts/retire-classic` boots `com.armada.fleet.bridge` out of launchd, deletes its plist, and deletes the Electron Bridge's `Armada Classic.app` in `~/Applications`, or in `/Applications` where `$HOME` is the account's own.
 Where none of that is there it does nothing, so it runs every time, and a dry run says what it would remove.
-A Classic started by hand from a terminal is left running.
+An Electron Bridge started by hand from a terminal is left running.
 It also deletes `Armada/electron/` and `Armada/node_modules/`, which kept builds used to fill for it.
 
 **Every restart keeps `~/Applications/Armada.app`, so Raycast and Finder list Armada like any other app** (`scripts/app-entry`).
@@ -211,14 +211,29 @@ That one command runs with `CARGO_PROFILE_RELEASE_INCREMENTAL=true`: a one-line 
 The app CI ships is built with plain `--release`, and `crates/bridge-native/Cargo.toml` has no profile for it.
 The stamp sits beside the binary, as `.armada-restart-stamp` in the build's `target/release/`, and holds the protocol the build was made for.
 A build that fails stops the restart before Fleet is stopped.
+Native walks build in the crate's `hot` profile (`walks:` in armada.yml), and each walk tree is cloned from this `target`, so the restart also keeps that profile's dependencies warm: when `target/hot` has no stamp or the native lockfile moved, `cargo build --profile hot` runs in the background at background priority, and nothing waits on it.
 
-**Each of the two cargo builds drops what it superseded**, through `scripts/prune-build`.
+**It builds and opens Armada, the new Mac app, beside the native Bridge.**
+When the new app's crate is in the tree, `cargo build --release --manifest-path crates/armada-mac/Cargo.toml` runs the same way, with incremental for that one command and a stamp beside the binary.
+It runs when that crate, a crate it links by path, `packages/tokens/`, `packages/brand/` or the root `Cargo.toml` moved since the last build.
+The app speaks no wire yet, so its stamp holds no protocol.
+**A build that fails is one warning and the restart goes on**, so the new app never costs him his Fleet or Bridge.
+After the native Bridge, a running one is quit by its bundle id, `dev.armada.mac`, and never by process name, since the native Bridge's binary is named Armada too.
+`scripts/mac-app` then makes `Armada/armada-mac/Armada.app` from the build: the binary renamed to `Contents/MacOS/Armada`, an `Info.plist` naming it Armada under `dev.armada.mac`, `packages/brand/macos/AppIcon.icns` for its icon until the new app has a logo of its own, and a signature from `scripts/signing-identity`.
+It is a script of its own because `scripts/native-app` carries the native Bridge's `armada://` scheme, privacy reasons, tones and Armada Voice, none of which the new app has.
+The restart opens that bundle with `open`, so the Dock shows its name and icon.
+Its output goes to `~/Library/Logs/Armada/armada-mac.log`, which `open --stdout` and `--stderr` append to.
+If the old app has not quit after five seconds, the restart warns, leaves the bundle as it is and goes on.
+A bare `Armada/armada-mac/armada-mac` from before it was a bundle is removed, and a process of that name quit, once.
+The output's second-last line says whether it opened.
+
+**Each of the cargo builds drops what it superseded**, through `scripts/prune-build`.
 Cargo keeps every old hash's output and rustc an older session in every incremental cache, so on 19 Nov 2026 the preview's two build folders held 29 GB, 16 of it never read again.
 Cargo's JSON names every unit the build used, fresh ones too; files under any other hash go, and each crate keeps its newest cache and that cache's newest session.
 A unit dropped by mistake is compiled again, nothing worse.
 It is kept as `Armada.app` in the kept build, and has a launchd job of its own, `com.armada.fleet.native`.
 The job runs `builds/current/bridge-launch` on the app's binary, so launchd reopens it when it stops without a quit.
-The app writes `Armada/bridge-native-quit` when it quits after its window opened (`crates/bridge-native/src/main.rs`), and `bridge-launch` reads that as a quit the person meant.
+The app writes `Armada/bridge-native-quit` when it quits after its window opened (`crates/bridge-native/src/lib.rs`), and `bridge-launch` reads that as a quit the person meant.
 **One live app runs at a time**, however it was opened (`crates/bridge-native/src/instance.rs`).
 It holds a lock on `Armada/bridge-native.lock` and writes its pid, its executable and whether launchd started it there.
 A second start brings the holder forward and exits; a start from launchd that finds a holder launchd did not start asks it to quit and takes its place.
@@ -268,7 +283,7 @@ owner's own `com.armada.fleet`.
 `scripts/keep-build make` copies the `armada` binary, the `bridge-launch` launcher and the native Bridge as `Armada.app` into `~/Library/Application Support/Armada/builds/<UTC stamp>-<short commit>/`, with a `build.toml` of when, which commit, which tree, and on a preview each branch merged in as a `[[job]]` row.
 `keep-build point` then moves `previous` to the old `current` and `current` to the new build, and deletes all but the newest five and the two the links name.
 Its `tree` line is that tree's path, where the annotation layer writes notes, since a kept Bridge has no repository above it.
-A build kept before Armada Classic was retired still carries `bridge`, `bridge_shell`, `electron`, `node_modules` and `page_reload` rows; they are read past and nothing writes them now.
+A build kept before the Electron Bridge was retired still carries `bridge`, `bridge_shell`, `electron`, `node_modules` and `page_reload` rows; they are read past and nothing writes them now.
 **`Armada.app` is the cargo binary renamed to `Contents/MacOS/Armada`**, because the Dock and the app switcher read the executable's file name.
 `scripts/native-app` makes it, and the release job makes the app it ships with the same script, so a restart's app and a release's app are the same bundle.
 `scripts/native-app` also puts Armada Voice, the helper Talk hears and speaks through, in `Contents/Helpers`, and builds it first with `node crates/bridge-native/native/voice/build.mjs` when `Armada Voice.app` is missing from `crates/bridge-native/native/voice/build/` or older than a file in that folder.
@@ -331,6 +346,7 @@ Revert refuses to go back onto a build marked `unhealthy`, and says why.
 Try it, or × on a chip, changes the list and has Fleet run `scripts/restart-build snapshot`, which runs `scripts/preview --restart --keep-only --picked Armada/preview-picked` under its own `snapshot.status` and `snapshot.log`.
 `scripts/restart --keep-only` builds, keeps and rehearses, names the kept build in `Armada/snapshot`, and stops before anything that runs is touched: no Drone is waited for, and the CLI, the mod and the phone app are left as they are.
 What the preview held goes in `snapshot-held` and `snapshot-left-out`, beside the running build's own record.
+**The train's build is a snapshot too**: with `features.train` on, Fleet runs `scripts/restart-build train` itself, which runs `scripts/preview --restart --keep-only --train` on the offered branches under the same `snapshot.status` and `snapshot.log`, and a failed round writes `preview-broke` as a preview's does (`../concepts/fleet.md`, *The train*).
 **Swap is `armada build swap`, run detached by the build running now**: it moves onto the snapshot as a revert moves back, and settles as a restart does, swapping back from a Fleet that does not answer within the minute.
 Every swap and revert writes `restart-commit` and `restart-source` for the build it moved onto, and a swap moves the snapshot's held record into place.
 While the running build holds branches, they are being tried; Keep writes `Armada/kept-tried` and tells each branch's Job to land.
@@ -404,7 +420,20 @@ scripts/preview --watch [seconds]       # merge again when main or an included b
 scripts/preview --restart [--dry-run] [--adopt]   # then scripts/restart --from .armada/preview
 scripts/preview [--restart] --push-as <name>      # also push the preview commit to preview/<name> on origin (forced)
 scripts/preview [--restart] --at <sha> [--ref <ref>]  # merge nothing: land on that commit, fetched from origin <ref> if missing
+scripts/preview --app <classic|mac|pocket|fleet>      # assemble a scoped preview in .armada/preview-<app>
 ```
+
+Fleet routes an offer by the files changed at its offered tip. A Fleet-only
+offer goes in the Fleet preview. An offer that touches Fleet and an app goes
+in all three app previews. A scoped refresh starts from the checked offers
+for that app and carries the Fleet changes already running.
+
+In the Fleet panel, Armada Classic and Fleet have separate Refresh buttons.
+Pocket refreshes from Ready to try. These refreshes install the selected app,
+or restart Fleet alone when the Fleet row is used. An app refresh also
+restarts Fleet if the app needs a Fleet offer that is missing from the
+running build. The unscoped preview commands still operate on a combined
+build.
 
 **Two Macs build one preview commit.** The Mac that merges pushes its preview
 commit with `--push-as`, and the other builds exactly that commit with `--at`,
@@ -474,7 +503,7 @@ it merged or was abandoned. Use it, and land from the branch.
 | Writes | The table to stdout and `.armada/preview/PREVIEW.txt`, untracked |
 
 **The worktree is `.armada/preview/`, kept and reused** the way a worktree slot is: made on first use, moved and cleaned between runs
-with `target/`, `node_modules/`, the native Bridge's `target/`, the phone app's `dist/` and Fleet's generated `crates/fleet/src/tests/mods.inc` kept, so
+with `target/`, `node_modules/`, the native Bridge's and the new Mac app's `target/`, the phone app's `dist/` and Fleet's generated `crates/fleet/tests/*/mods.inc` kept, so
 builds stay warm.
 The merge commits are built first, without the worktree, and the worktree then lands on the last of them in one step.
 Git rewrites only the files whose content differs from the last preview, so a file an in-flight branch changes keeps its mtime when nothing in it moved.
@@ -484,7 +513,8 @@ The builds that compare mtimes against a stamp therefore have nothing to restart
 changes. Moving Fleet and Bridge is `--restart`, which cannot be combined with
 it. `--restart` runs `scripts/restart --from .armada/preview` from the main
 checkout, so Fleet keeps serving that repository, and `--dry-run` goes through
-to it. Everything in *Restarting onto another tree* applies, including the
+to it. The script is main's, not the preview's, so a branch that changes
+`scripts/restart` is tried in a preview only once that change has landed. Everything in *Restarting onto another tree* applies, including the
 migration guard and the snapshot.
 
 **`--restart` leaves out what it cannot take, and goes again until it builds.**
@@ -605,7 +635,7 @@ Only once that build has taken does it post `{mac, build: "preview", commit, ref
 A failed build tells `<mac>` nothing, and nor does a run whose last push to `preview/<name>` was not that commit.
 A failed post is logged and the run still succeeds.
 Until 25 Nov 2026 it merged, told the other Mac and then built with `--at`, which leaves nothing out, so one branch that broke the build failed both Macs and no Job was told.
-`--at <sha> --ref <ref>` is the other Mac's side. `main` and `snapshot` take none of these.
+`--at <sha> --ref <ref>` is the other Mac's side. `main`, `snapshot` and `train` take none of these.
 `ARMADA_FLEET_URL` names the Fleet `--tell` posts to, else the port in
 `Armada/fleet.json`. The route is `docs/concepts/pocket.md`, *Updating*.
 
@@ -726,7 +756,7 @@ that matched nothing exits 1.
 
 **`armada check <name> --changed` runs the tests the paths on stdin touch**:
 `git diff --name-only main | armada check test --changed`. A changed test file
-(`src/tests/x.rs`, a `tests/x.rs`) or a changed source file with an inline
+(`src/tests/x.rs`, a `tests/x.rs`, a test program's `tests/<program>/x.rs`) or a changed source file with an inline
 `mod tests` runs that module, in its crate only, and the line under the command
 names which (`touched tests::x in -p fleet`). The tests Fleet's test map says
 reach the changed paths run in the same build, and the lines under the command
@@ -1088,6 +1118,8 @@ armada disk reclaim --help   # what it does; exits 0 on a build that has the ver
 ```
 
 **It removes build output only**: the `target` folders Cargo tagged with `CACHEDIR.TAG` or that sit beside a `Cargo.toml`, in the order Fleet's own pass drops them.
+First, whatever the free space, it removes the loose `.o` files in each profile's `deps/` that no binary of that profile names (macOS debug builds leave one set per incremental rebuild, and nothing else removes them), in every checkout including held slots.
+A profile is left alone where a binary cannot be read by `nm -ap`, and a folder a build holds is skipped.
 Incremental caches go first, then whole folders of checkouts the base already has, then free slots, then held slots unbuilt for six hours.
 The main checkout's and the preview's incremental caches go last, and their folders never go whole: every refresh builds on them.
 Fleet's hourly trim keeps them warm too, dropping only their stale files however large they grow.
@@ -1096,7 +1128,7 @@ A folder a build holds is skipped, and nothing else is touched.
 **It needs no Fleet.**
 It reads `limits.diskReclaimFloorGib` from settings.json, and the repository at the working directory.
 Where a Fleet answers, it also reads every repository that Fleet serves.
-It does nothing while free space is at or over the floor, and a floor of 0 is off.
+The pass under pressure does nothing while free space is at or over the floor, and a floor of 0 is off.
 
 **You run it when a build would fail for lack of disk and Fleet cannot do it for you**, as when the Fleet running is older than the reclaim.
 `scripts/restart` runs it before it builds, with the armada already installed, and goes on whether it worked or not: an armada without the verb answers `--help` with a failure and is skipped.

@@ -1,8 +1,9 @@
 # Project
 
-**What it is:** The set of repositories one person works across as one body of work, with the tasks he keeps for it.
+**What it is:** The set of repositories one person works across as one body of work, with the ideas he keeps for it.
 A member is a whole repository or any folder inside one, and a folder needs no `armada.yml` of its own.
 A Job is started for a project or moved into one, lifecycles and rules are scoped to one, and a task can sit in one.
+**A task is an idea, and a subtask a sub idea**: the row is the same, grown with a stage and a page, and [Ideas](ideas.md) owns the rest.
 A task can link issues, pull requests and a running Job, and Fleet asks him before it marks one done.
 
 ---
@@ -24,8 +25,8 @@ The word Workspace keeps only the monorepo meaning, a folder with its own Manife
 |---|---|
 | Member | A whole repository, or any folder of one; a folder needs no `armada.yml` of its own |
 | Place | Where the file is kept: This Mac, a synced folder or the cloud |
-| Task | A card with a title and notes, written by him. It names its repository and, optionally, its project |
-| Subtask | A task under a task, one level deep |
+| Task | An idea: a card with a title and notes, written by him. It names its repository and, optionally, its project. Its stage and page are in [Ideas](ideas.md) |
+| Subtask | A sub idea: a task under a task, one level deep |
 | Issue row | A tracker reference Fleet already lists as a row of a project. Bridge adds no new ones: an issue rides on a task |
 
 > **Rule (17 Nov).** Delete, Merge and moving a project to another place take its file away wherever it was kept: Kit's folder, a synced folder or a bucket.
@@ -130,17 +131,21 @@ Everything bound for another Mac passes one filter in Fleet, and only the filter
 | A Job's row, thread, live changes, documents, sketches and shown files | Its project is shared |
 | An act from the other Mac on a Job (message, answer, approve, stop, merge) | Its project is shared. Otherwise it is refused as not found, the same answer as a Job that does not exist |
 | A Job started from the other Mac | Only into a shared project, in one of its repositories, and never as a fork, in a folder or waiting on a Job of this Mac |
-| A dispatch from the other Mac or the phone, which the Operator may hand to a live Job | Only to a Job in a shared project. One in an unshared project is not shown to the Operator's call, as if it did not exist |
 | A message from a Job to a Job on the other Mac | Both Jobs' projects are shared |
 | A bug report | The Job that filed it is in a shared project, since a report's text can quote private work |
+| A bug report or a note of his for Armada's first mate on the Mac that holds a shared project | Its Job's project, or the project it would start a Job in, is shared, and a copy here lists Armada's repository |
 | A project and its tasks | It is shared. Loose tasks never cross |
 
-A stream event that is not about one Job or a shared project, such as servers, settings, mods or the Operator, stays on its Mac.
+A stream event that is not about one Job or a shared project, such as servers, settings or mods, stays on its Mac.
 
 **A shared project is kept on the other Mac as a copy, with its tasks, and the Mac that holds it stays its authority.**
 The copy is listed beside that Mac's own projects with the Mac it is from, and turning the switch off removes it, at once or when the link next opens.
 A task edited, added, ticked, linked, moved within the project or removed on the copy is sent through the link to the holding Mac, which makes the change with its own code, and the copy is what that Mac answers.
 So is a change to the project itself made on the copy: its name, members, values, a workflow switched off, its share switch, and its deletion.
+So is a save of its first mate's contract, since the first mate runs on the holding Mac, and the copy carries the contract that Mac keeps.
+The first mate's Record is kept on the holding Mac and read from it through the link each time, and an Undo pressed on the copy runs there at once.
+An Undo is never queued: while the link is down it is refused naming the Mac, since an Undo replayed later could reverse what he built on since.
+**Its building cap is the holding Mac's**, counted from that Mac's own Jobs against that Mac's own Vitals; a Job on the other Mac in the copy is not one of them.
 An edit on the holding Mac reaches the copy the same way.
 A read of the copy, of its values, issues, claims or features, is answered on this Mac from what the copy carries, over this Mac's own Kit, repositories and feature catalog.
 
@@ -159,6 +164,7 @@ A read of the copy, of its values, issues, claims or features, is answered on th
 
 > **Rule (13 Nov).** An edit made on a copy while the holding Mac is asleep shows on the copy at once and is sent when that Mac wakes, oldest first.
 > Where both Macs changed the same field of one task during the sleep (title, notes, state or place), the later edit wins on both, and he is never asked.
+> The project's own fields follow the same rule: its name, members, values and share switch, the values whole as one field (armada-1qmm).
 > Why: he chose that edits are never refused and he is never asked; a clash needs two edits to one field of one task within one sleep.
 
 ### Merging two projects of one name
@@ -184,10 +190,10 @@ The merge ends with one project on each Mac: the kept one, its own on one Mac an
 
 > **Rule (19 Nov).** A Mac gives its project up only while it holds the copy of the kept one; otherwise it refuses, `fleet.merge_kept_not_held`, and changes nothing.
 > Pressed on the Mac that keeps the project, the give-up is sent first, and a refusal leaves both projects as they were.
+> Queued while the other Mac slept, a give-up it refuses this way stays queued and is sent again when that Mac next speaks, while the kept project is still shared here, since the copy may not have reached it yet (armada-54kf).
 > Why: on 19 Nov a merge deleted the other Mac's project while that Mac had no copy of the kept one, so the project vanished there and its Jobs stopped being shared.
 
 Sync never ticks a task: a copy is only what the holding Mac says, and a tick crosses only as his own.
-Each project's Operator reads that project's open tasks, the copies' among them, and only reads them.
 The phone passes the same filter: it sees a Job in a shared project, or one held from another Mac, and nothing of any other (`docs/concepts/pocket.md`, *What the phone sees*).
 
 ## What a project sets
@@ -221,17 +227,19 @@ Each is `off`, `review` or `review_and_approve`, and a walk takes only `off` or 
 A layer sets only the kinds it names, and a kind it leaves out falls through, kind by kind, from the project to Kit to `off`.
 A project can set plans and leave pull requests and walks to Kit, and clearing one kind gives it back to Kit's word or the default.
 Nothing is reviewed until a layer says so.
-[The Operator](operator.md), *Reviewing work before you see it*, says what each does.
 
 The Machine's own word stays live: a Job reads the Machine's pull request mode and review model as they stand, since a person moves them while a Job runs.
 The wire is [Projects](../practices/protocol/projects.md), *Values*.
 
-> **Rule (13 Nov).** A Job another Job starts is for its starter's project and takes that project's values, and its repository becomes a whole member where it was not.
+> **Rule (13 Nov).** A Job another Job starts is for its starter's project and takes that project's values, where that project holds its repository.
 > Why: a Job an agent started was in no project, so how its work lands was unset and he was asked every time.
-> A starter in no project starts its Job in the one project that holds its repository, where exactly one does, and otherwise in none.
-> A starter in a copy of another Mac's project starts its Job in the copy, and a repository the copy does not list is sent to the holding Mac as a member to add; where that Mac refuses, the Job starts in no project.
-> A fork or a handoff keeps its source Job's project, and a move into another repository adds that repository as a whole member.
+> A starter in no project, or in one that does not hold the repository, starts its Job in the one project that holds its repository, where exactly one does, and otherwise in none.
+> A starter in a copy of another Mac's project starts its Job in the copy where the copy lists the repository.
+> A fork or a handoff keeps its source Job's project, and a move into a repository that project does not hold goes to the one project that holds it, or none.
 > Why: a Job that drops out of its project looks lost in a list grouped by project.
+
+> **Rule (1 Dec).** Starting a Job never changes a project's members, and every write of a project's file reads it back first and refuses one that would not read.
+> Why: on 30 Nov an agent's start joined a repository with no id to the Armada project, and its file stopped reading.
 
 ## Dispatching tasks
 
@@ -271,7 +279,8 @@ A task no Job holds is asked the same way when a linked pull request merges, on 
 ## The Project place and its Dashboard
 
 **In the native Bridge the place that was Features is Project, and it opens on the project's Dashboard.**
-Its tabs are Dashboard, Features, Since you looked, Who's on what and Settings, and Dashboard is the one it opens on.
+Its tabs are Dashboard, Ideas, Features, Since you looked, Who's on what and Settings, and Dashboard is the one it opens on.
+The Ideas tab is drawn as [Ideas](ideas.md) says.
 The three in the middle are the [Feature catalog](feature-catalog.md)'s screens, drawn in a mode each over one library.
 Settings is the project's sheet, members and values, drawn as a page.
 
@@ -280,7 +289,7 @@ No two blocks overlap and none has room above it: a move or a resize pins the bl
 
 | Block | What it draws |
 |---|---|
-| Needs you | The Jobs of the project waiting on him, then the Operator's cards no listed Job stands for |
+| Needs you | The Jobs of the project waiting on him |
 | Run | The project's servers and runs, started and stopped on the checkout the header names |
 | Reviews | The pull requests requested of him, assigned to him and his own, and under them the open pull requests of others he might be interested in |
 | Issues | The issues assigned to him, and under them the ones he might pick up |
@@ -329,7 +338,7 @@ A kind a later Bridge adds crosses without a wire break, and a block of a kind t
 Where the project picked folders of a repository, it reads only those folders, so a part, a feature or an owner outside them is not shown.
 Build manifests, workspaces, compose files and Kit servers name the entry points people use, the services behind them, the stores and what the project reaches outside.
 A library every part uses folds into the parts that use it, and shows as a piece when a part is zoomed into.
-A package's description names its part, as `Bridge Classic: the Electron desktop application` names Bridge Classic.
+A package's description names its part, as `Electron Bridge: the desktop application` names the Electron Bridge.
 
 **A click selects a part, and double-click, Return or Look inside zooms into it.**
 Level one is the whole project, level two a part's pieces and the parts they call, and level three one feature's numbered path through them with its files at each stop.
@@ -364,7 +373,7 @@ Run and Cancel are asked over the board, the keys are on Cancel, and nothing run
 Any other Command runs on a press ([Manifest](manifest.md), *Commands*).
 
 **The Dashboard is the native Bridge's alone.**
-Classic is unchanged.
+The Electron Bridge is unchanged.
 
 ## What a person sees
 

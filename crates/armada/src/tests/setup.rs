@@ -76,6 +76,7 @@ fn this_repositorys_own_setup_loads_and_resolves() {
             "format_catch_up_test".to_string(),
             "hooks_test".to_string(),
             "keep_build_test".to_string(),
+            "mod_test".to_string(),
             "preview_test".to_string(),
             "sync_mod_test".to_string(),
             "test".to_string(),
@@ -155,6 +156,7 @@ fn each_named_check_resolved_to_the_command_the_manifest_holds() {
                 && *name != "sync_mod_test"
                 && *name != "keep_build_test"
                 && *name != "format_catch_up_test"
+                && *name != "mod_test"
         })
         .map(|(_, name, run)| (*name, *run))
         .collect();
@@ -284,6 +286,7 @@ fn gating_on_every_check_runs_them_in_the_order_armada_yml_writes_them() {
             "sync_mod_test",
             "keep_build_test",
             "format_catch_up_test",
+            "mod_test",
         ],
         "the order `armada.yml` declares them in, which is the order they answer \
          in — not `check_names`' alphabetical"

@@ -10,26 +10,25 @@ use axum::response::Response;
 use ipc::ManifestId;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Admitting, PullRequestPanel};
 use crate::mcp::Caller;
 use crate::served::Served;
 
 /// **A page answered to a caller no Job holds is him opening the pull request**, since Bridge reads it
 /// when he does; a Job reading the pull request it reviews says nothing of whether he has.
-pub(crate) async fn get_pull_request_detail<D: PullRequestPanel + Admitting>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_pull_request_detail(
+    State(served): State<Served>,
     peer: Option<ConnectInfo<SocketAddr>>,
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     let manifest_id = ManifestId::carried(repository);
-    match served.daemon().get_pull_request_detail(manifest_id.clone(), number).await {
+    match served.pull_request_panel().get_pull_request_detail(manifest_id.clone(), number).await {
         Ok(page) => {
             let by_a_job = match peer {
-                Some(ConnectInfo(peer)) => served.daemon().job_at(Caller::at(peer)).await,
+                Some(ConnectInfo(peer)) => served.admitting().job_at(Caller::at(peer)).await,
                 None => false,
             };
             if !by_a_job {
-                served.daemon().pull_request_opened(manifest_id, number).await;
+                served.pull_request_panel().pull_request_opened(manifest_id, number).await;
             }
             answer(StatusCode::OK, &page, served.run_id())
         }
@@ -37,13 +36,13 @@ pub(crate) async fn get_pull_request_detail<D: PullRequestPanel + Admitting>(
     }
 }
 
-pub(crate) async fn get_pull_request_file<D: PullRequestPanel>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_pull_request_file(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,
     Query(of): Query<ipc::PullRequestFileOf>,
 ) -> Response {
     match served
-        .daemon()
+        .pull_request_panel()
         .get_pull_request_file(ManifestId::carried(repository), number, of.path)
         .await
     {
@@ -52,12 +51,27 @@ pub(crate) async fn get_pull_request_file<D: PullRequestPanel>(
     }
 }
 
-pub(crate) async fn get_pull_request_patches<D: PullRequestPanel>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_pull_request_file_content(
+    State(served): State<Served>,
+    Path((repository, number)): Path<(String, u64)>,
+    Query(of): Query<ipc::PullRequestFileContentOf>,
+) -> Response {
+    match served
+        .pull_request_panel()
+        .get_pull_request_file_content(ManifestId::carried(repository), number, of.path, of.side)
+        .await
+    {
+        Ok(file) => answer(StatusCode::OK, &file, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn get_pull_request_patches(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
-        .daemon()
+        .pull_request_panel()
         .get_pull_request_patches(ManifestId::carried(repository), number)
         .await
     {
@@ -66,12 +80,12 @@ pub(crate) async fn get_pull_request_patches<D: PullRequestPanel>(
     }
 }
 
-pub(crate) async fn get_pull_request_commit_patches<D: PullRequestPanel>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_pull_request_commit_patches(
+    State(served): State<Served>,
     Path((repository, number, commit)): Path<(String, u64, String)>,
 ) -> Response {
     match served
-        .daemon()
+        .pull_request_panel()
         .get_pull_request_commit_patches(ManifestId::carried(repository), number, commit)
         .await
     {
@@ -82,8 +96,8 @@ pub(crate) async fn get_pull_request_commit_patches<D: PullRequestPanel>(
 
 /// 422 for a comment or a request for changes with no body, and for a Session
 /// the ledger does not know.
-pub(crate) async fn write_pull_request<D: PullRequestPanel>(
-    State(served): State<Served<D>>,
+pub(crate) async fn write_pull_request(
+    State(served): State<Served>,
     Path(repository): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -92,7 +106,7 @@ pub(crate) async fn write_pull_request<D: PullRequestPanel>(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .pull_request_panel()
         .write_pull_request(ManifestId::carried(repository), write)
         .await
     {
@@ -108,11 +122,11 @@ pub(crate) struct InProject {
     project: Option<String>,
 }
 
-pub(crate) async fn get_review_lists<D: PullRequestPanel>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_review_lists(
+    State(served): State<Served>,
     Query(scope): Query<InProject>,
 ) -> Response {
-    match served.shared().get_review_lists(scope.project).await {
+    match served.pull_request_panel_shared().get_review_lists(scope.project).await {
         Ok(lists) => answer(StatusCode::OK, &lists, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -120,8 +134,8 @@ pub(crate) async fn get_review_lists<D: PullRequestPanel>(
 
 /// 422 for a repository Fleet does not serve; 409 with the forge's sentence where it would not
 /// take the act.
-pub(crate) async fn resolve_review_thread<D: PullRequestPanel>(
-    State(served): State<Served<D>>,
+pub(crate) async fn resolve_review_thread(
+    State(served): State<Served>,
     Path(repository): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -130,7 +144,7 @@ pub(crate) async fn resolve_review_thread<D: PullRequestPanel>(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .pull_request_panel()
         .resolve_review_thread(ManifestId::carried(repository), resolve)
         .await
     {
@@ -139,19 +153,19 @@ pub(crate) async fn resolve_review_thread<D: PullRequestPanel>(
     }
 }
 
-pub(crate) async fn list_review_tools<D: PullRequestPanel>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_review_tools(
+    State(served): State<Served>,
     Path(repository): Path<String>,
 ) -> Response {
-    match served.daemon().list_review_tools(ManifestId::carried(repository)).await {
+    match served.pull_request_panel().list_review_tools(ManifestId::carried(repository)).await {
         Ok(tools) => answer(StatusCode::OK, &tools, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// 422 for a blank or wordless name, a blank prompt, and an id the scope already defines.
-pub(crate) async fn save_review_tool<D: PullRequestPanel>(
-    State(served): State<Served<D>>,
+pub(crate) async fn save_review_tool(
+    State(served): State<Served>,
     Path(repository): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -160,7 +174,7 @@ pub(crate) async fn save_review_tool<D: PullRequestPanel>(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .pull_request_panel()
         .save_review_tool(ManifestId::carried(repository), save)
         .await
     {
@@ -171,8 +185,8 @@ pub(crate) async fn save_review_tool<D: PullRequestPanel>(
 
 /// 422 for a name no definition has or a blank question; 500 where the forge would not give the
 /// pull request.
-pub(crate) async fn start_review_run<D: PullRequestPanel>(
-    State(served): State<Served<D>>,
+pub(crate) async fn start_review_run(
+    State(served): State<Served>,
     Path(repository): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -181,7 +195,7 @@ pub(crate) async fn start_review_run<D: PullRequestPanel>(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .shared()
+        .pull_request_panel_shared()
         .start_review_run(ManifestId::carried(repository), start)
         .await
     {
@@ -190,12 +204,105 @@ pub(crate) async fn start_review_run<D: PullRequestPanel>(
     }
 }
 
-pub(crate) async fn get_review_runs<D: PullRequestPanel>(
-    State(served): State<Served<D>>,
+/// 422 `fleet.review_run_unknown` where no run of that kind and name was ever kept.
+pub(crate) async fn stop_review_run(
+    State(served): State<Served>,
+    Path(repository): Path<String>,
+    body: Bytes,
+) -> Response {
+    let stop: ipc::StopReviewRun = match ipc::decode_body("a review run to stop", &body) {
+        Ok(stop) => stop,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served
+        .pull_request_panel()
+        .stop_review_run(ManifestId::carried(repository), stop)
+        .await
+    {
+        Ok(run) => answer(StatusCode::OK, &run, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// 422 `fleet.check_act_refused` for a repository, pull request or finding that is not so, a tool
+/// still going, or a blank or over-long reason.
+pub(crate) async fn waive_check_finding(State(served): State<Served>, body: Bytes) -> Response {
+    let waive: ipc::WaiveCheckFinding = match ipc::decode_body("a review finding to waive", &body) {
+        Ok(waive) => waive,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.pull_request_panel().waive_check_finding(waive).await {
+        Ok(marked) => answer(StatusCode::OK, &marked, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// Refused as `waive_check_finding` is.
+pub(crate) async fn send_back_check_finding(State(served): State<Served>, body: Bytes) -> Response {
+    let back: ipc::SendBackCheckFinding = match ipc::decode_body("a review finding to send back", &body) {
+        Ok(back) => back,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.pull_request_panel_shared().send_back_check_finding(back).await {
+        Ok(marked) => answer(StatusCode::OK, &marked, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// Refused as `waive_check_finding` is, and for a finding the Job did not dispute.
+pub(crate) async fn rule_on_dispute(State(served): State<Served>, body: Bytes) -> Response {
+    let ruling: ipc::RuleOnDispute = match ipc::decode_body("a ruling on a disputed review finding", &body) {
+        Ok(ruling) => ruling,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.pull_request_panel_shared().rule_on_dispute(ruling).await {
+        Ok(marked) => answer(StatusCode::OK, &marked, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// 422 `fleet.check_act_refused` for a repository that is not served or a head the forge will not say.
+pub(crate) async fn release_check_cap(State(served): State<Served>, body: Bytes) -> Response {
+    let release: ipc::ReleaseCheckCap = match ipc::decode_body("a pull request whose review cap to let go", &body) {
+        Ok(release) => release,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.pull_request_panel_shared().release_check_cap(release).await {
+        Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// 422 `fleet.check_act_refused` for a repository that is not served or a pull request with no ask open.
+pub(crate) async fn run_asked_checks(State(served): State<Served>, body: Bytes) -> Response {
+    let run: ipc::RunAskedChecks = match ipc::decode_body("the asked review checks to run", &body) {
+        Ok(run) => run,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.pull_request_panel_shared().run_asked_checks(run).await {
+        Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// 422 `fleet.check_act_refused` for a repository that is not served or a pull request with no ask open.
+pub(crate) async fn skip_asked_checks(State(served): State<Served>, body: Bytes) -> Response {
+    let skip: ipc::SkipAskedChecks = match ipc::decode_body("the asked review checks to skip", &body) {
+        Ok(skip) => skip,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.pull_request_panel_shared().skip_asked_checks(skip).await {
+        Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn get_review_runs(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
-        .daemon()
+        .pull_request_panel()
         .get_review_runs(ManifestId::carried(repository), number)
         .await
     {

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Build Pocket from its preview tree and replace the assets served by Fleet.
+set -euo pipefail
+
+src="$1"
+support="$2"
+say() { printf '%s\n' "$*" >&2; }
+
+if [[ "${3:-}" != "--install-only" ]]; then
+  say "Building the phone app"
+  (
+    cd "$src"
+    pnpm install --frozen-lockfile
+    if node -e 'process.exit(require("./apps/pocket/package.json").scripts?.build ? 0 : 1)'; then
+      pnpm -C apps/pocket build
+    else
+      pnpm -C apps/pocket exec vite build
+    fi
+  )
+fi
+
+[[ -f "$src/apps/pocket/dist/index.html" ]]
+app="$support/pocket-app"
+fresh="$app.new.$$"
+old="$app.old.$$"
+trap 'rm -rf "$fresh"' EXIT
+cp -R "$src/apps/pocket/dist" "$fresh"
+if [[ -d "$app" ]]; then mv "$app" "$old"; fi
+if mv "$fresh" "$app"; then
+  rm -rf "$old"
+else
+  if [[ -d "$old" ]]; then mv "$old" "$app"; fi
+  exit 1
+fi
+say "Pocket installed"

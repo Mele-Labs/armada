@@ -15,7 +15,6 @@
 //! its whole conversation into another served repository; the two `forked_*` rows carry
 //! `detail.moved`, and the fork is told [`move_note`] in place of [`fork_note`].
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use std::sync::Arc;
 
 use api::{HostedSessions, Refusal};
@@ -37,12 +36,12 @@ const SESSION_MOVE_LISTENING: &str = "fleet.session_move_listening";
 const NO_SUCH_MANIFEST: &str = "fleet.no_such_manifest";
 
 /// On the old session's ledger, naming the fork.
-pub(crate) const FORKED_TO: &str = "forked_to";
+pub const FORKED_TO: &str = "forked_to";
 /// On the fork's ledger, naming the session it came from.
-pub(crate) const FORKED_FROM: &str = "forked_from";
+pub const FORKED_FROM: &str = "forked_from";
 /// On both `forked_*` rows of a move, which a fork has not: the id of the repository on the other
 /// side, the one the session came from on `forked_from` and the one it went to on `forked_to`.
-pub(crate) const MOVED: &str = "moved";
+pub const MOVED: &str = "moved";
 /// On a move's `forked_from` detail: the old session's branch or branches, comma-separated.
 const BRANCH: &str = "branch";
 /// On `forked_from`'s detail: the thread row the fork ends at, which Bridge cuts the old rows by.
@@ -52,7 +51,7 @@ const CUT: &str = "cut";
 
 /// What a fork's agent is told it is: bare facts, and what to do with the old session's work.
 /// `old_title` is the title the old session had, `ended` whether it had ended when this was read.
-pub(crate) fn fork_note(old_title: Option<&str>, old: &str, when: &str, ended: bool) -> String {
+pub fn fork_note(old_title: Option<&str>, old: &str, when: &str, ended: bool) -> String {
     let title = old_title
         .map(|title| title.split_whitespace().collect::<Vec<_>>().join(" "))
         .filter(|title| !title.is_empty())
@@ -74,7 +73,7 @@ pub(crate) fn fork_note(old_title: Option<&str>, old: &str, when: &str, ended: b
 
 /// What a moved session's agent is told it is: bare facts, and what stayed behind. `from` and `to`
 /// are the repositories' roots, `branch` what the old session's branch or branches were.
-pub(crate) fn move_note(
+pub fn move_note(
     old_title: Option<&str>,
     old: &str,
     when: &str,
@@ -110,19 +109,10 @@ struct Moved {
     branch: Option<String>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The transcript line a fork's first process ends its copy at, where the fork was taken at a
     /// message. Kept on the ledger, so a Fleet that restarted before that process started has it.
-    pub(crate) async fn fork_cut_of(&self, id: &str) -> Option<String> {
+    pub async fn fork_cut_of(&self, id: &str) -> Option<String> {
         let store = self.store().lock().await;
         let held = store.attachments_of(&Holder::session(id)).ok()?;
         held.into_iter()
@@ -132,7 +122,7 @@ where
 
     /// What every process of fork `id` is told it is, of the session `old` it came from. Read at
     /// each start, so whether the old session is live is as of then.
-    pub(crate) async fn fork_note_of(&self, id: &str, old: &str) -> Option<String> {
+    pub async fn fork_note_of(&self, id: &str, old: &str) -> Option<String> {
         let store = self.store().lock().await;
         let held = store.attachments_of(&Holder::session(id)).ok()?;
         let link = held.into_iter().find(|one| one.kind == FORKED_FROM)?;
@@ -165,7 +155,7 @@ where
         ))
     }
 
-    pub(crate) async fn start_forked(
+    pub async fn start_forked(
         &self,
         start: StartSession,
         from: ForkFrom,
@@ -175,7 +165,7 @@ where
 
     /// Ends session `moved.session_id` if it is live and starts its whole conversation again in
     /// `moved.manifest_id`, under the same title. Every refusal comes before anything is ended.
-    pub(crate) async fn moved_session(self: Arc<Self>, moved: MoveSession) -> Result<SessionRecord, Refusal> {
+    pub async fn moved_session(self: Arc<Self>, moved: MoveSession) -> Result<SessionRecord, Refusal> {
         let old_id = moved.session_id.as_str().to_string();
         let to = moved.manifest_id.as_str().to_string();
         let (session, hosting, branches) = {
@@ -237,6 +227,7 @@ where
             Arc::clone(&self).close_session(CloseSession { session_id: moved.session_id.clone() }).await?;
         }
         let start = StartSession {
+            harness: hosting.as_ref().and_then(|hosting| hosting.harness.clone()),
             project: None,
             manifest_id: moved.manifest_id,
             title: None,
@@ -307,8 +298,12 @@ where
             (title, hosting.and_then(|hosting| hosting.project))
         };
         // The fork is for the project of the Job it was forked from, whatever `start.project` says, so it is not
-        // lost from a list grouped by project. A move adds the repository it goes to as a whole member.
-        let project = self.started_project(&old_id, from_project, &manifest).await;
+        // lost from a list grouped by project. A move into a repository that project does not hold is for the one
+        // project that holds it, or none, since a start never changes a project's members.
+        let project = match self.started_project(&old_id, from_project, &manifest).await {
+            Some(project) => Some(project),
+            None => self.only_project_holding(&manifest).await,
+        };
         {
             let mut store = self.store().lock().await;
             store
@@ -331,6 +326,7 @@ where
                 .map_err(|why| self.ledger_fault(why))?;
             store
                 .keep_hosting(&KeptHosting {
+                    harness: None,
                     project,
                     session_id: id.clone(),
                     manifest_id: manifest.clone(),

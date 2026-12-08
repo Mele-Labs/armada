@@ -9,20 +9,15 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Notice, SlotHolding, WorktreeSlot, WorktreesHeld};
 
 use crate::daemon::Fleet;
-
-/// Commits behind the base from which a holder is told. Bridge's `BEHIND_FROM` in
-/// `slot-trouble.ts` is the same number: below it a merge is routine and not worth a turn.
-pub(crate) const BEHIND_FROM: u32 = 20;
 
 /// Whom each slot's notice went to, by Manifest and slot. A slot is absent once it is no longer
 /// behind or no Session holds it, so falling behind again is a new notice. A reading that cannot
 /// tell (`unread`) forgets nothing.
 #[derive(Default)]
-pub(crate) struct BehindTold(Mutex<BTreeMap<(String, u32), String>>);
+pub struct BehindTold(Mutex<BTreeMap<(String, u32), String>>);
 
 impl BehindTold {
     fn told(&self, key: &(String, u32), session: &str) -> bool {
@@ -57,10 +52,12 @@ fn unread(slot: &WorktreeSlot) -> bool {
         || (holder_of(slot).is_some() && (slot.behind.is_none() || slot.ahead.is_none()))
 }
 
-/// How far behind a slot is, where that is worth a turn: `BEHIND_FROM` or more, on a branch with
-/// commits of its own. A branch level with an old base has nothing stale to push.
-fn behind_to_tell(slot: &WorktreeSlot) -> Option<u32> {
-    let behind = slot.behind.filter(|behind| *behind >= BEHIND_FROM)?;
+/// How far behind a slot is, where that is worth a turn: `from` commits or more, on a branch with
+/// commits of its own. A branch level with an old base has nothing stale to push. Below `from` a merge
+/// is routine and not worth a turn; `limits.slotBehindCommits` says it. Bridge draws a bay as wrong at
+/// a number of its own, which that setting does not move.
+fn behind_to_tell(slot: &WorktreeSlot, from: u32) -> Option<u32> {
+    let behind = slot.behind.filter(|behind| *behind >= from)?;
     slot.ahead.is_some_and(|ahead| ahead > 0).then_some(behind)
 }
 
@@ -82,22 +79,14 @@ fn said_of(slots: &[(&WorktreeSlot, u32)]) -> String {
     lines.join(" ")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    /// Every Session in `held` whose slot is `BEHIND_FROM` or more commits behind, with commits of
+impl Fleet {
+    /// Every Session in `held` whose slot is `limits.slotBehindCommits` or more commits behind, with commits of
     /// its own, and has not been told since it last caught up. Marked told once the message was queued or taken, so a
     /// Session that was not listening is asked again at the next reading. **A mute is not a told
     /// mark**: `told_by_fleet` answers a muted notice as untold, so lifting the mute resumes it.
-    pub(crate) async fn behind_bays_told(self: &Arc<Self>, held: &WorktreesHeld) {
+    pub async fn behind_bays_told(self: &Arc<Self>, held: &WorktreesHeld) {
         let leaving = self.branches_leaving().await;
+        let from = u32::try_from(self.machine_settings().now().get(config::settings::SLOT_BEHIND_COMMITS)).unwrap_or(u32::MAX);
         let mut by_session: BTreeMap<&str, Vec<(&WorktreeSlot, u32)>> = BTreeMap::new();
         for slot in &held.slots {
             let key = (slot.manifest_id.as_str().to_string(), slot.slot);
@@ -106,7 +95,7 @@ where
                 continue;
             }
             let leaving_now = branch_of(slot).is_some_and(|branch| leaving.contains(&branch));
-            let (Some(session), Some(behind)) = (holder_of(slot), behind_to_tell(slot).filter(|_| !leaving_now))
+            let (Some(session), Some(behind)) = (holder_of(slot), behind_to_tell(slot, from).filter(|_| !leaving_now))
             else {
                 if !unread(slot) {
                     self.behind_told().forget(&key);

@@ -18,7 +18,6 @@
 //! [`refusing`](mod@crate::refusing)'s** — every `WireError` below is raised
 //! through `Fleet::refusal`.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{ObservedCheckoutRun, Queries, Refusal};
 use ipc::{
     FleetHealth, ManifestConfig, ManifestDrift, ManifestFile, ManifestId,
@@ -29,22 +28,11 @@ use crate::adrift::Adrift;
 use crate::daemon::Fleet;
 use crate::wire::{manifest_summary, workflow_summary};
 
-impl<H, V, W> Queries for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Queries for Fleet {
 
-    /// The Manifest a door session is answered inside: the one its relay
-    /// named, refused where Fleet does not serve it. Absent is the first.
+    /// The Manifest a door session is answered inside — `crate::scoping`.
     async fn scope(&self, named: Option<ManifestId>) -> Result<ManifestId, Refusal> {
-        let served = self.served_named(named.as_ref())?;
-        Ok(ManifestId::from(served.manifest().id()))
+        self.door_scope(named)
     }
 
     /// The probes Fleet can run on itself — `crate::probing`.

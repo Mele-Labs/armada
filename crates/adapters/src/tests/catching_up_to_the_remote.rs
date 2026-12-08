@@ -12,7 +12,7 @@
 use std::path::PathBuf;
 
 use adapter_traits::{
-    Base, BaseFetched, BroughtUpToDate, CommitTime, Delivery, KeptCurrent, Standing, Vcs,
+    Base, BaseFetched, BroughtUpToDate, CommitTime, Delivery, KeptCurrent, Standing,
     Worktree, WorktreeSpec,
 };
 

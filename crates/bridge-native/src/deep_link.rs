@@ -77,7 +77,7 @@ pub fn decide(link: &PullLink, deep_links: Option<bool>, repositories: Option<&[
         (None, _) | (_, None) => Fate::Hold,
         (Some(true), Some(served)) => {
             let repository = format!("{}/{}", link.owner, link.name);
-            match crate::job_view::pulls::manifest_named(served, &repository) {
+            match crate::job_parts::pulls::manifest_named(served, &repository) {
                 Some(manifest) => Fate::Open(asked(link, &manifest)),
                 None => Fate::Unserved,
             }
@@ -112,14 +112,15 @@ impl gpui::Global for Waiting {}
 /// A link to a repository no Manifest serves: Fleet reads it through an unlisted stub (`POST /repositories/link`),
 /// and the review opens on that; a refusal is said in a toast.
 fn link_through_fleet(link: PullLink, cx: &mut App) {
-    let Some(fleet) = crate::operator::screen::link_fleet(cx) else { return };
+    let Some(fleet) = crate::cockpit::link_fleet(cx) else { return };
     let task = crate::new_project::wire::Wire::Live(fleet).link_repository(link.owner.clone(), link.name.clone(), cx);
     cx.spawn(async move |cx| match task.await {
         Ok(summary) => match manifest_of(&summary) {
-            Some(manifest) => cx.update(|cx| crate::operator::screen::open_asked(Some(asked(&link, &manifest)), cx)),
+            Some(manifest) => cx.update(|cx| crate::cockpit::open_asked(Some(asked(&link, &manifest)), cx)),
             None => cx.update(|cx| crate::toasts::tell(format!("Armada could not read {}/{}.", link.owner, link.name), cx)),
         },
-        Err(said) => cx.update(|cx| crate::toasts::tell(said, cx)),
+        Err(crate::refusal::Failed::Refused(refusal)) => cx.update(|cx| crate::toasts::tell_refused(format!("{}/{} was not linked", link.owner, link.name), refusal, cx)),
+        Err(crate::refusal::Failed::Unanswered(said)) => cx.update(|cx| crate::toasts::tell(said, cx)),
     })
     .detach();
 }
@@ -127,9 +128,9 @@ fn link_through_fleet(link: PullLink, cx: &mut App) {
 /// Open a pull request a screen of the app names, in Reviews. It is the link's own way in with the switch for links not asked,
 /// since a press inside the app is not a link from outside: nothing happens until Fleet has said which repositories it serves.
 pub fn open(link: &PullLink, cx: &mut App) {
-    let Some((_, repositories)) = crate::operator::screen::link_state(cx) else { return };
+    let Some((_, repositories)) = crate::cockpit::link_state(cx) else { return };
     match decide(link, Some(true), repositories.as_deref()) {
-        Fate::Open(asked) => crate::operator::screen::open_asked(Some(asked), cx),
+        Fate::Open(asked) => crate::cockpit::open_asked(Some(asked), cx),
         Fate::Unserved => link_through_fleet(link.clone(), cx),
         Fate::Hold | Fate::Ignore => {}
     }
@@ -149,7 +150,7 @@ pub fn deliver(link: &PullLink, cx: &mut App) {
 /// Decide the held link if Fleet has said enough. Called when a link arrives and whenever Fleet's answers move.
 pub fn settle(cx: &mut App) {
     let Some(link) = cx.try_global::<Waiting>().and_then(|waiting| waiting.0.clone()) else { return };
-    let Some((deep_links, repositories)) = crate::operator::screen::link_state(cx) else { return };
+    let Some((deep_links, repositories)) = crate::cockpit::link_state(cx) else { return };
     match decide(&link, deep_links, repositories.as_deref()) {
         Fate::Hold => {}
         Fate::Ignore => {
@@ -158,7 +159,7 @@ pub fn settle(cx: &mut App) {
         }
         Fate::Open(asked) => {
             cx.set_global(Waiting(None));
-            crate::operator::screen::open_asked(Some(asked), cx);
+            crate::cockpit::open_asked(Some(asked), cx);
         }
         Fate::Unserved => {
             cx.set_global(Waiting(None));

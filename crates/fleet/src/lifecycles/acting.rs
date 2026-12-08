@@ -1,6 +1,7 @@
 //! Doing what a rule planned, through the doors Fleet already has: a watch is started as an agent's
 //! `start_watch` starts it, the agent is told as Fleet's own notices tell it, a Job is started as an
-//! agent's `start_another_job` starts one, and a draft is proposed as `propose_draft` proposes it.
+//! agent's `start_another_job` starts one, a draft is proposed as `propose_draft` proposes it, and a judge
+//! reads a pull request as a press on it starts one.
 //!
 //! **One worker, so an act is never done twice at once.** Planning is store-only and cannot hold the
 //! `Arc` the doors need, so it keeps the act and wakes this ([`Owed`]); a Fleet that stopped between
@@ -20,33 +21,18 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Watches;
 use core_model::rule::{Act, OnFailure, Then, Words};
 use core_model::Lifecycle;
 use ipc::{ManifestId, Notice, ProposeDraft, SessionId, StartAnotherSession, StartWatch, WatchStarts};
 use store::{rule_act_standing as standing, KeptRuleAct};
-use tokio::sync::Notify;
 
 use super::copying::copy_of;
 use super::keeping::{DEPLOY, PULL_REQUEST};
 use super::saying::{failed, filled, thing, titled};
 use crate::daemon::Fleet;
 
-/// Wakes the worker that does what rules planned. A wake that comes while it works is kept, so the
-/// act planned in that moment is found on its next pass.
-#[derive(Default)]
-pub struct Owed(Notify);
-
-impl Owed {
-    pub(crate) fn wake(&self) {
-        self.0.notify_one();
-    }
-
-    pub(crate) async fn woken(&self) {
-        self.0.notified().await;
-    }
-}
+pub use fleet_lifecycles::acting::Owed;
 
 /// The act a row stands for, read out of the rule the Job froze, with what to do should it fail
 /// and the name of the rule. The Job's lifecycles are the tracker's words for a state.
@@ -57,16 +43,7 @@ struct Found {
     lifecycles: Vec<Lifecycle>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Do every act that is planned and not done, oldest first. **Safe to run on every start**: an
     /// act that is done is not planned.
     pub async fn rule_acts_carried_out(self: &Arc<Self>) {
@@ -164,7 +141,15 @@ where
                     message: prompt.as_str().to_string(),
                     group: None,
                     after: None,
+                    also_after: Vec::new(),
                     kind: None,
+                    workflow: None,
+                    plan: None,
+                    yields: false,
+                    apart: false,
+                    harness: None,
+                    model: None,
+                    effort: None,
                 };
                 let held = self.another_session_started_by(job.to_string(), start).await.map_err(|why| why.error().message.clone())?;
                 let started = held.session_id.as_str();
@@ -196,7 +181,8 @@ where
             Act::Forge { write, .. } => self.rule_forge_written(row, write).await,
             // Planned and recorded, and nothing here does it: `carries` keeps them from being planned for doing.
             Act::RunCommand { .. } | Act::RunSkill { .. } | Act::RunDrone { .. } => Err(String::from("Fleet does not do this kind of act")),
-            Act::RunReviewTools { tools } => self.rule_review_tools_run(row, tools).await,
+            Act::RunReviewTools { tools, .. } => self.rule_review_tools_run(row, tools).await,
+            Act::RunJudges { judges } => self.rule_judges_run(row, judges).await,
         }
     }
 

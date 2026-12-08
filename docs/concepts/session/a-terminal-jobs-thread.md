@@ -73,6 +73,7 @@ same wait for its process, and its row keeps the terminal's reason:
 | `logout` | Parked, once the process has gone |
 | `clear`, `resume` | Kept. The same process goes on under another job id, in the same directory |
 | None: a crash or a kill no hook outlives | Kept. The job reads Quiet and its slot is held for a resume |
+| `unheard`: Fleet's own, for a row whose mod has neither reported for a day nor is asking now | Kept, as for a crash. A resume's `started` makes the row live again (armada-2ftn) |
 
 What Fleet remembers about a press is held in memory only, so a Fleet restarted
 between the press and the end ends the row with the terminal's reason, and parks

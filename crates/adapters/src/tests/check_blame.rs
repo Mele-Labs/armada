@@ -4,7 +4,7 @@
 use ipc::CheckBlame;
 
 use super::scratch::Scratch;
-use crate::check_blame::blame_of;
+use crate::check_blame::{blame_of, compile_errors, CompileError};
 
 fn slot(files: &[&str]) -> Scratch {
     let slot = Scratch::new();
@@ -124,4 +124,47 @@ fn a_log_that_names_no_location_blames_nothing() {
     assert_eq!(blame_of(log, slot.path()), None);
     // A file the slot does not hold is not guessed at.
     assert_eq!(blame_of("thread 'main' panicked at crates/gone/src/lib.rs:1:1:\n", slot.path()), None);
+}
+
+fn error(path: &str, line: u32, message: &str) -> CompileError {
+    CompileError { path: path.into(), line: Some(line), message: message.into() }
+}
+
+#[test]
+fn every_compile_error_is_named_with_its_file_and_line_and_no_warning_or_summary_is() {
+    let root = slot(&["crates/store/src/lib.rs", "crates/fleet/src/daemon.rs"]);
+    let log = "\
+    Checking store v0.0.0 (/x/crates/store)
+warning: unused import: `Path`
+  --> crates/store/src/lib.rs:3:5
+error[E0308]: mismatched types
+  --> crates/fleet/src/daemon.rs:212:17
+error: cannot find macro `nope` in this scope
+  --> crates/store/src/lib.rs:9:1
+error[E0308]: mismatched types
+  --> crates/fleet/src/daemon.rs:212:17
+error: could not compile `fleet` (lib) due to 2 previous errors
+";
+    assert_eq!(
+        compile_errors(log, root.path(), "cargo check --workspace"),
+        [
+            error("crates/fleet/src/daemon.rs", 212, "mismatched types"),
+            error("crates/store/src/lib.rs", 9, "cannot find macro `nope` in this scope"),
+        ]
+    );
+}
+
+#[test]
+fn a_workspace_of_its_own_has_its_paths_read_from_its_folder() {
+    let root = slot(&["crates/native/src/main.rs", "crates/fleet/src/main.rs"]);
+    let log = "error[E0425]: cannot find value `x` in this scope\n  --> src/main.rs:4:9\n";
+    let run = "cargo check --locked --manifest-path crates/native/Cargo.toml";
+    assert_eq!(compile_errors(log, root.path(), run), [error("crates/native/src/main.rs", 4, "cannot find value `x` in this scope")]);
+}
+
+#[test]
+fn a_failure_with_no_location_names_no_compile_error() {
+    let root = slot(&[]);
+    let log = "error: the lock file needs to be updated but --locked was passed to prevent this\n";
+    assert!(compile_errors(log, root.path(), "cargo check --locked").is_empty());
 }

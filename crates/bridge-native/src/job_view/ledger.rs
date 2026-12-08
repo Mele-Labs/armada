@@ -156,11 +156,13 @@ fn held(record: &ipc::SessionRecord) -> impl Iterator<Item = &ipc::Attachment> {
 
 /// The Jobs a Job is linked to, one row each in the ledger's order (`session-started.tsx` `linkEntry`): "Forked to",
 /// "Forked from", "Started" and "Started by" the other Job's title, or "Moved to" and "Moved from" where the fork
-/// carries `moved`. A Job with no record is named by its id and still opens. A Job started under a plan group keeps
+/// carries `moved`; the "Started by" row is left out where the card under the header draws. A Job with no record is named by its id and still opens. A Job started under a plan group keeps
 /// its own row, the title bare with the group under it, as Classic's `linked` entry draws it.
-fn link_lines<'a>(record: &ipc::SessionRecord, other: impl Fn(&str) -> Option<&'a ipc::SessionRecord>) -> Vec<Line> {
+fn link_lines<'a>(record: &ipc::SessionRecord, started_by_drawn: bool, other: impl Fn(&str) -> Option<&'a ipc::SessionRecord>) -> Vec<Line> {
     held(record)
         .filter(|one| matches!(one.kind.as_str(), "started_to" | "forked_to" | "forked_from" | "started_by"))
+        // The `Started by` card under the thread's header says it, so the ledger does not say it twice.
+        .filter(|one| !(started_by_drawn && one.kind == "started_by"))
         .map(|one| {
             let child = other(&one.target);
             let name = child.and_then(|child| child.title.clone()).unwrap_or_else(|| one.target.clone());
@@ -332,8 +334,8 @@ impl JobView {
             let record = self.record(id, cx);
             let noted = |line: &Line| {
                 judged_of(&line.key, &line.title, group.id)
-                    .and_then(|artifact| record.and_then(|record| super::judge::reading_of(record, artifact.kind, &artifact.id)))
-                    .is_some_and(|reading| reading.state == JudgeState::Done && !reading.notes.is_empty())
+                    .zip(record)
+                    .is_some_and(|(artifact, record)| super::judge::readings_of(record, artifact.kind, &artifact.id).iter().any(|reading| reading.state == JudgeState::Done && !reading.notes.is_empty()))
             };
             let mut at = 0;
             lines.retain(|line| {
@@ -444,7 +446,7 @@ impl JobView {
         let newest = |forms: &[&str]| -> Vec<&ipc::Attachment> { made.iter().rev().filter(|one| forms.contains(&form(one).as_str())).copied().collect() };
 
         // The Jobs this one started, forked or moved to and from, as Classic's `linkEntry` names each.
-        let jobs = link_lines(record, |other| self.record(other, cx));
+        let jobs = link_lines(record, self.started_by_card_draws(id, cx), |other| self.record(other, cx));
         add("session", "Jobs", jobs);
 
         let pulls = record.attachments.iter().filter_map(|one| super::pulls::pull_of(record, one, None)).map(super::pulls::pull_line).collect::<Vec<_>>();
@@ -462,6 +464,7 @@ impl JobView {
                     Some(WaitingActKind::ApprovePr) => ("git-pull-request-arrow", "Pull request"),
                     Some(WaitingActKind::Run) => ("terminal", "Command"),
                     Some(WaitingActKind::Message) => ("square-pen", "Message"),
+                    Some(WaitingActKind::Component) => ("swatch-book", "Component"),
                     None | Some(WaitingActKind::QueueStuck) => ("bell-ring", "Call"),
                 };
                 let item_id = one.item.id.clone();
@@ -701,23 +704,25 @@ impl JobView {
         lines.into_iter().enumerate().map(|(at, line)| self.ledger_row(line, group, at == 0, look, cx)).collect()
     }
 
-    /// A row's Judge, and what the last reading of it found, drawn under the row (`JudgeRowNotes`), with
+    /// A row's Judge, and what each judge's reading of it found, drawn under the row (`JudgeRowNotes`), with
     /// what Fleet said where it refused.
     pub(super) fn row_judge(&self, line: &Line, group: &str, look: &Look, cx: &Context<Self>) -> Option<(AnyElement, Option<AnyElement>)> {
         let artifact = judged_of(&line.key, &line.title, group)?;
         let job = self.shown.clone()?;
         let page = self.pages.get(&job)?;
-        let reading = self.record(&job, cx).and_then(|record| super::judge::reading_of(record, artifact.kind, &artifact.id));
+        let readings = self.record(&job, cx).map(|record| super::judge::readings_of(record, artifact.kind, &artifact.id)).unwrap_or_default();
         let key = format!("ledger:{}", line.key);
         // A pull request's notes stand in its panel's Files tab, by the lines they name.
         let under_row = artifact.kind != JudgeKind::PullRequest;
-        let press = self.judge_press(super::acts::SHEET, &key, artifact, reading, &[], page, look, cx);
-        let notes = reading
+        let press = self.judge_press(super::acts::SHEET, &key, artifact, &readings, &[], page, look, cx);
+        let notes: Vec<AnyElement> = readings
+            .iter()
             .filter(|_| under_row)
-            .and_then(|reading| super::judge::Pinned::whole_job(super::acts::SHEET, &key, reading))
-            .and_then(|at| self.notes_list(&at, at.whole(), "Notes from the judge".to_string(), page, look, cx));
+            .filter_map(|reading| super::judge::Pinned::whole_job(super::acts::SHEET, &key, *reading))
+            .filter_map(|at| self.notes_list(&at, at.whole(), "Notes from the judge".to_string(), page, look, cx))
+            .collect();
         let refused = page.cards.said.get(&key).map(|why| super::acts::refusal(look, &key, why.clone()));
-        let under = (notes.is_some() || refused.is_some())
+        let under = (!notes.is_empty() || refused.is_some())
             .then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).pl(look.length(token::SPACE_2) * 2. + look.length(token::SPACE_3)).pr(look.length(token::SPACE_2)).pb(look.length(token::SPACE_2)).children(notes).children(refused).into_any_element());
         Some((press, under))
     }
@@ -879,7 +884,7 @@ mod tests {
             linked("forked_from", "mock-07", true, &template),
             linked("started_to", "mock-gone", false, &template),
         ];
-        let lines = link_lines(&record, |id| jobs.iter().find(|job| job.id.as_str() == id));
+        let lines = link_lines(&record, false, |id| jobs.iter().find(|job| job.id.as_str() == id));
         let titles: Vec<&str> = lines.iter().map(|line| line.title.as_str()).collect();
         let named = |id: &str| jobs.iter().find(|job| job.id.as_str() == id).and_then(|job| job.title.clone()).expect("a titled Job");
         assert_eq!(
@@ -907,8 +912,19 @@ mod tests {
         let mut one = linked("started_to", "mock-04", false, &template);
         one.detail.insert("group".into(), "g-none".into());
         record.attachments = vec![one];
-        let lines = link_lines(&record, |id| jobs.iter().find(|job| job.id.as_str() == id));
+        let lines = link_lines(&record, false, |id| jobs.iter().find(|job| job.id.as_str() == id));
         assert_eq!(lines[0].title, jobs[3].title.clone().expect("a titled Job"));
         assert_eq!(lines[0].key, "session:mock-04");
+    }
+
+    #[test]
+    fn the_started_by_row_is_left_out_where_the_card_under_the_header_draws() {
+        let jobs = crate::mock::jobs("job-workflow").expect("the fixture decodes");
+        let record = jobs.iter().find(|job| job.id.as_str() == "mock-22").expect("a started Job").clone();
+        let find = |id: &str| jobs.iter().find(|job| job.id.as_str() == id);
+        let drawn = link_lines(&record, true, find);
+        assert!(drawn.iter().all(|line| !line.title.starts_with("Started by")));
+        let kept = link_lines(&record, false, find);
+        assert!(kept.iter().any(|line| line.title == "Started by Move the review sheet into its own pane"), "kept where no card draws");
     }
 }

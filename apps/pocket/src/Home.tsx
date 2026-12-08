@@ -4,16 +4,29 @@
 // A Mac that forgot the phone, or is not answering, is a row of its own at the top.
 
 import { useRef, useState } from "react";
-import { ChevronDown, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, Lightbulb, Search } from "lucide-react";
 import { bucketOf } from "./kit/components/compositions/SessionFrame/SessionFrame";
 
+import type { FirstMateContract } from "./wire";
+
+import { accentOf, mateName, mateRoute, useRead } from "./firstMate";
 import { actsOn } from "./jobState";
 import { homeOf, useFleet, type Item, type Line } from "./fleet";
-import { JobRow, MacRow } from "./JobList";
+import { projectOf } from "./ideaRows";
+import { JobRow, MacRow, MateRow } from "./JobList";
 import { readyOf } from "./rowState";
 import { Notch } from "./Notch";
 import { Places } from "./ToReview";
-import { draftPath, go, jobPath, pairPath } from "./router";
+import {
+  draftPath,
+  go,
+  ideasPath,
+  jobPath,
+  leadPath,
+  matePath,
+  mateSettingsPath,
+  pairPath,
+} from "./router";
 import { Loading } from "./ui";
 
 /** Which Jobs the list holds, as native's scope does; the phone has no ended Jobs to show. */
@@ -25,6 +38,34 @@ const SCOPES = {
   all: "All",
 } as const;
 type Scope = keyof typeof SCOPES;
+
+/** The picked project's first mate, pinned over the list, read with its contract for its name, its colour and whether it runs. */
+function PinnedMate({ item }: { item: Item }) {
+  const { session } = item;
+  const [contract] = useRead<FirstMateContract>(
+    item.mac.machine,
+    session.project_id === undefined ? undefined : mateRoute(session.project_id),
+  );
+  const held = contract.value;
+  const look =
+    held?.on === false || session.ended_at !== undefined
+      ? "off"
+      : held?.past_cap_since !== undefined
+        ? "capped"
+        : "on";
+  const origin = item.mac.machine.origin;
+  return (
+    <div className="pk-mate-pin">
+      <MateRow
+        name={mateName(held, session.title)}
+        accent={accentOf(held)}
+        look={look}
+        waiting={session.waiting}
+        onOpen={() => go((look === "off" ? mateSettingsPath : matePath)(origin, session.id))}
+      />
+    </div>
+  );
+}
 
 const inScope = (scope: Scope, item: Item): boolean => {
   const draft = item.session.held || item.session.blank === true;
@@ -44,6 +85,10 @@ const inScope = (scope: Scope, item: Item): boolean => {
 
 const FOLDS = "pocket.folded";
 const keyOf = (item: Item) => `${item.mac.machine.origin} ${item.session.id}`;
+const PICKED = "pocket.project";
+/** A project's row value and a lone repository's, so a repository named like a project is its own row. */
+const projectRow = (name: string) => `project ${name}`;
+const repositoryRow = (name: string) => `repository ${name}`;
 const keptFolds = (): Set<string> => {
   try {
     return new Set(JSON.parse(localStorage.getItem(FOLDS) ?? "[]") as string[]);
@@ -90,10 +135,10 @@ function shownOf(lines: readonly Line[], folded: ReadonlySet<string>) {
 
 export function Home() {
   const fleet = useFleet();
-  const { several, needs, ready, repositories, troubled } = homeOf(fleet);
+  const { several, mates, needs, ready, repositories, projects, lone, troubled } = homeOf(fleet);
   const [scope, setScope] = useState<Scope>("active");
   const [words, setWords] = useState("");
-  const [project, setProject] = useState<string | undefined>(undefined);
+  const [kept, setKept] = useState(() => localStorage.getItem(PICKED) ?? "");
   const [folded, setFolded] = useState(keptFolds);
   const search = useRef<HTMLInputElement>(null);
   const fold = (item: Item) => {
@@ -112,9 +157,35 @@ export function Home() {
   const match = (item: Item) =>
     inScope(scope, item) &&
     (item.session.title ?? "").toLowerCase().includes(words.trim().toLowerCase());
-  const projects = repositories.filter((one) => one.project).map((one) => one.name);
+  const rows = [
+    ...projects.map((name) => ({
+      value: projectRow(name),
+      name,
+      lone: false,
+    })),
+    ...lone.map((name) => ({
+      value: repositoryRow(name),
+      name,
+      lone: true,
+    })),
+  ];
+  /** The last row picked; one no longer listed gives way to the first project, else the first repository. */
+  const picked = rows.some((one) => one.value === kept) ? kept : rows[0]?.value;
+  const pick = (value: string) => {
+    localStorage.setItem(PICKED, value);
+    setKept(value);
+  };
+  const inPick = (item: Item) =>
+    picked ===
+    (item.session.project === undefined
+      ? repositoryRow(item.session.repository ?? "")
+      : projectRow(item.session.project));
+  const pickedRow = rows.find((one) => one.value === picked);
+  const ideasOf =
+    pickedRow === undefined || pickedRow.lone ? undefined : projectOf(fleet.macs, pickedRow.name);
+  const mate = mates.find((one) => one.session.project !== undefined && inPick(one));
   const groups = repositories
-    .filter((one) => project === undefined || (one.project && one.name === project))
+    .filter((one) => (one.project ? projectRow(one.name) : repositoryRow(one.name)) === picked)
     .map((one) => ({
       name: one.name,
       shown: narrowed
@@ -148,7 +219,7 @@ export function Home() {
     .map((group) => ({
       ...group,
       shown: group.items
-        .filter((item) => project === undefined || item.session.project === project)
+        .filter(inPick)
         .filter(match)
         .map((item) => ({
           line: {
@@ -169,9 +240,9 @@ export function Home() {
         place="jobs"
         onSearch={() => search.current?.focus()}
         projects={{
-          names: projects,
-          shown: project,
-          onShow: setProject,
+          rows,
+          shown: picked,
+          onShow: pick,
           onDrafts: () => setScope("drafts"),
         }}
       />
@@ -191,17 +262,27 @@ export function Home() {
         <label className="pk-scope pk-scope--project">
           <select
             aria-label="Which project the list shows"
-            value={project ?? ""}
-            onChange={(event) =>
-              setProject(event.target.value === "" ? undefined : event.target.value)
-            }
+            value={picked ?? ""}
+            onChange={(event) => pick(event.target.value)}
           >
-            <option value="">All</option>
-            {projects.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
+            {rows
+              .filter((one) => !one.lone)
+              .map((one) => (
+                <option key={one.value} value={one.value}>
+                  {one.name}
+                </option>
+              ))}
+            {lone.length === 0 ? null : (
+              <optgroup label="Not in a project">
+                {rows
+                  .filter((one) => one.lone)
+                  .map((one) => (
+                    <option key={one.value} value={one.value}>
+                      {one.name}
+                    </option>
+                  ))}
+              </optgroup>
+            )}
           </select>
           <ChevronDown size={14} aria-hidden="true" />
         </label>
@@ -221,6 +302,20 @@ export function Home() {
         </label>
       </div>
       <div className="pk-body pk-home">
+        {mate === undefined ? null : <PinnedMate key={keyOf(mate)} item={mate} />}
+        {ideasOf === undefined ? null : (
+          <div className="pk-mate-pin">
+            <button
+              type="button"
+              className="pk-ideas-row"
+              onClick={() => go(ideasPath(ideasOf.origin, ideasOf.project))}
+            >
+              <Lightbulb size={14} aria-hidden="true" />
+              <span className="pk-ideas-row__name">Ideas</span>
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         {troubled.length === 0 ? null : (
           <ul className="pk-jobs" aria-label="Macs">
             {troubled.map((mac) => (
@@ -261,7 +356,15 @@ export function Home() {
                     kids={kids}
                     folded={folded.has(keyOf(line.item))}
                     onFold={() => fold(line.item)}
-                    onOpen={() => go((session.held ? draftPath : jobPath)(origin, session.id))}
+                    onOpen={() =>
+                      go(
+                        (session.held
+                          ? draftPath
+                          : session.lead !== undefined
+                            ? leadPath
+                            : jobPath)(origin, session.id),
+                      )
+                    }
                     {...(line.item.state === "done"
                       ? {
                           onEnd: () =>

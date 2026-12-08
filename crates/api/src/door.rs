@@ -24,7 +24,7 @@ use ipc::door::{self, Answer, Answered, Asked, Reachable, Shape};
 use ipc::ManifestId;
 use tower::ServiceExt;
 
-use crate::daemon::{offerable, Admitting, Queries};
+use crate::daemon::offerable;
 use crate::placed::Placed;
 use crate::routes::SERVED;
 use crate::scoped::InManifest;
@@ -47,6 +47,8 @@ const MOST_A_CALL_MAY_BE: usize = 1024 * 1024;
 const QUERIES: &[(&str, &[&str])] = &[
     ("search_files", &["q"]),
     ("get_events_since", &["since"]),
+    ("list_first_mate_acts", &["since"]),
+    ("list_issues", &["state", "q", "limit"]),
     ("list_lessons", &["lands_in", "state", "most"]),
     ("recall", &["query", "section"]),
     ("get_logbook", &["repository", "section", "state"]),
@@ -62,6 +64,10 @@ const QUERIES: &[(&str, &[&str])] = &[
     ("get_request_run", &["repository", "session_id", "id"]),
     ("get_style_sources", &["path", "session_id"]),
     ("get_design_catalogue", &["area", "match", "repository", "session_id"]),
+    ("get_design_library", &["project"]),
+    ("get_artifact", &["job", "project", "artifact", "member", "session_id"]),
+    ("search_project_artifacts", &["project", "words", "kind", "tags", "inbox", "session_id"]),
+    ("get_project_artifact_tree", &["project", "session_id"]),
     ("get_debug_report", &["root"]),
     ("list_watches", &["session_id", "ended"]),
     ("list_closed_waiting", &["session_id"]),
@@ -74,12 +80,24 @@ const QUERIES: &[(&str, &[&str])] = &[
     ("get_job_time", &["session_id"]),
     ("get_usage_time", &["since", "until", "slowest"]),
     ("get_usage_waste", &["window"]),
-    ("get_vitals", &["span"]),
+    ("get_vitals", &["span", "summary"]),
     ("get_usage_adjustments", &["window"]),
     ("get_job_timeline", &["session_id"]),
     ("get_workflow", &["workflow_id", "source"]),
     ("get_workflow_steps", &["workflow_id", "source"]),
     ("list_workflow_changes", &["workflow_id", "source"]),
+    ("list_features", &["project"]),
+    ("get_feature_page", &["feature", "section", "project", "files"]),
+    ("get_feature_brief", &["feature", "project"]),
+    ("get_features_of_path", &["path", "project"]),
+    ("get_glossary", &["project"]),
+    ("list_test_cases", &["project", "feature", "sub_project", "runnable"]),
+    ("get_test_case", &["case"]),
+    ("list_uat_rounds", &["project", "feature", "sub_project"]),
+    ("get_uat_round", &["round"]),
+    ("get_tests_reaching", &["paths"]),
+    ("get_sign_ins", &["session_id"]),
+    ("list_models", &["fresh"]),
 ];
 
 /// The query parameters `operation`'s route reads, none where it reads none.
@@ -150,13 +168,26 @@ pub fn door_within(manifest_id: &str) -> String {
 /// The door path a relay standing in no Manifest posts to: a hosted session's,
 /// in a root Setup has not written `armada.yml` in yet.
 ///
-/// **Said rather than left absent**, because an absent `?manifest_id=` is
-/// answered inside the first Manifest, which is another repository's.
+/// **Said rather than left absent**, because Fleet refuses an absent
+/// `?manifest_id=`.
 pub fn door_without_a_manifest() -> String {
     format!("{DOOR_PATH}?{WITHOUT_A_MANIFEST}=true")
 }
 
 const WITHOUT_A_MANIFEST: &str = "without_manifest";
+
+/// What a hosted session standing in no Manifest is offered, and a project's first mate (`operator`) beside it.
+fn rows_without_a_manifest(operator: bool) -> impl Iterator<Item = &'static Reachable> {
+    offerable()
+        .filter(move |row| WITHOUT_A_MANIFEST_OFFERS.contains(&row.operation) || (operator && OPERATOR_ALSO_OFFERED.contains(&row.operation)))
+        .filter(move |row| !(operator && JOB_ONLY.contains(&row.operation)))
+        .chain(crate::daemon::operator_rows().filter(move |_| operator))
+}
+
+/// The operations a project's first mate is offered, which a test holds against what its rules name.
+pub fn offered_to_a_first_mate() -> Vec<&'static str> {
+    rows_without_a_manifest(true).map(|row| row.operation).collect()
+}
 
 /// The operations a session at that door is offered, which a test holds against what the rules it
 /// is told to follow name.
@@ -177,12 +208,23 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "withdraw_window",
     "withdraw_sketch",
     "withdraw_document",
+    "write_document",
     // His margin threads on its pages, answered in the thread.
     "answer_thread",
     "suggest_edit",
     "archive_artifact",
     "restore_artifact",
+    // Another Job's artifact the person tagged, read inside the Job's project.
+    "get_artifact",
+    "search_project_artifacts",
+    "organise_project_artifact",
+    "share_project_file_set",
+    "get_project_artifact_tree",
+    "place_project_artifact",
+    "move_project_artifact",
+    "remove_project_artifact_placement",
     "add_part",
+    "quiz",
     "show_prototype",
     "show_sketch",
     "show_graph",
@@ -193,6 +235,8 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "ask_in_window",
     "propose_draft",
     "withdraw_draft",
+    "withdraw_quiz",
+    "propose_component",
     "handoff_brief",
     "save_kit_manifest",
     // What the rules tell every Job to call, which a Job in a repository with no
@@ -212,6 +256,9 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "settle_clash",
     // A message to another Job, which a Job in a repository with no `armada.yml` may send too.
     "message_job",
+    // A wait on another Job, set and cleared by the Job on itself.
+    "wait_on_job",
+    "clear_wait",
     // The feature library a Job reads before it searches and writes into before it ends.
     "get_features_of_path",
     "get_feature_brief",
@@ -265,6 +312,8 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "browser_screenshot",
     "browser_wait_for",
     "browser_evaluate",
+    "sign_in",
+    "get_sign_ins",
     // The machine's mods, read inside no Manifest: a Mod Job in the mods folder makes them.
     "list_mods",
     "scaffold_mod",
@@ -274,24 +323,27 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
 
 /// What the Operator's session is offered beside [`WITHOUT_A_MANIFEST_OFFERS`] and its own rows: the reads
 /// and acts that reach every repository Fleet serves, where a call names its repository itself. The
-/// Operator stands in no Manifest, so nothing here is narrowed to one.
+/// Operator stands in no Manifest, so nothing here is narrowed to one. **No merge**: the first mate orders and
+/// holds, and never merges.
 const OPERATOR_ALSO_OFFERED: &[&str] = &[
     "list_sessions",
     "list_worktrees",
     "get_pull_request",
     "get_pull_request_detail",
-    "merge_pull_request_by_number",
-    "enable_auto_merge",
     "tell_session",
+    // A pause that lands where a turn ends. `stop_session`, which ends a runaway turn at once, is an `Operator` row.
+    "pause_session",
+    // The machine's load and memory, which a start held for it past the building cap is judged against.
+    "get_vitals",
 ];
 
-/// The acts a Job has and the Operator does not: its Needs you list, the end of its work, its plan,
-/// its preview, its Later items and its feature sections, and the asks a Job sends the Operator.
+/// The acts a Job has and the Operator does not: the end of its work, its plan, its preview, its Later
+/// items and its feature sections, and the asks a Job sends the Operator. **Its Needs you list is its
+/// own**: a first mate asks him with `waiting_for` and ends its turn, so his box reaches it while he
+/// thinks it over, which AskUserQuestion, parking its turn, would not.
 /// **Refused by leaving them out**, so the Operator is never told to call one and a call is not a
 /// tool this Fleet offers it.
 pub(crate) const JOB_ONLY: &[&str] = &[
-    "waiting_for",
-    "list_closed_waiting",
     "all_done",
     "finish_up",
     "record_plan",
@@ -305,6 +357,7 @@ pub(crate) const JOB_ONLY: &[&str] = &[
     "settle_clash",
     "write_feature_sections",
     "add_feature_picture",
+    "propose_component",
 ];
 
 /// The routes that read `?manifest_id=` and, absent it, answer about every
@@ -357,16 +410,16 @@ impl Scoped {
 /// is merged into — a router holding itself is not a value that exists. It is
 /// the same table built twice, which costs a clone of a route list at start
 /// and nothing afterwards.
-pub struct Doorway<D> {
-    served: Served<D>,
+pub struct Doorway {
+    served: Served,
     surface: Router,
 }
 
 /// Cloned per request like every other state on this listener. **Written out
 /// rather than derived**, because `#[derive(Clone)]` would demand `D: Clone`
 /// and the daemon is held by `Arc` precisely so it is not.
-impl<D> Clone for Doorway<D> {
-    fn clone(&self) -> Doorway<D> {
+impl Clone for Doorway {
+    fn clone(&self) -> Doorway {
         Doorway {
             served: self.served.clone(),
             surface: self.surface.clone(),
@@ -374,11 +427,11 @@ impl<D> Clone for Doorway<D> {
     }
 }
 
-pub fn mounted<D: Queries + Admitting>(served: Served<D>, surface: Router) -> Router {
+pub fn mounted(served: Served, surface: Router) -> Router {
     Router::new()
         .route(
             DOOR_PATH,
-            post(called::<D>).get(no_stream).delete(no_stream),
+            post(called).get(no_stream).delete(no_stream),
         )
         .layer(axum::extract::DefaultBodyLimit::max(MOST_A_CALL_MAY_BE))
         .with_state(Doorway { served, surface })
@@ -388,8 +441,8 @@ pub fn mounted<D: Queries + Admitting>(served: Served<D>, surface: Router) -> Ro
 ///
 /// A notification is acknowledged with 202 and no body, for
 /// JSON-RPC forbids answering one.
-async fn called<D: Queries + Admitting>(
-    State(doorway): State<Doorway<D>>,
+async fn called(
+    State(doorway): State<Doorway>,
     request: axum::extract::Request,
 ) -> Response {
     let (parts, body) = request.into_parts();
@@ -397,7 +450,7 @@ async fn called<D: Queries + Admitting>(
         .ok()
         .and_then(|Query(scope)| scope.manifest());
     let caller = crate::mcp::who_called(&parts);
-    let placed = Placed::of(doorway.served.daemon(), caller).await;
+    let placed = Placed::of(doorway.served.admitting(), caller).await;
     let body = match axum::body::to_bytes(body, MOST_A_CALL_MAY_BE).await {
         Ok(body) => body,
         // Answered as unreadable bytes.
@@ -424,7 +477,7 @@ async fn called<D: Queries + Admitting>(
         Asked::Tools { id } => Answered::Tools {
             id,
             shapes: within(shapes, &placed),
-            always_loads: doorway.served.daemon().always_loads(),
+            always_loads: doorway.served.admitting().always_loads(),
         },
         Asked::NoSuchMethod { id, named } => Answered::NoSuchMethod { id, named },
         Asked::Unreadable { why } => Answered::Unreadable { why },
@@ -447,13 +500,9 @@ async fn called<D: Queries + Admitting>(
                 why: placed.refusing(call.operation),
             },
             Ok(scope) => match within_scope(&call, &scope) {
-                Ok(call) => match operator_held(&doorway, &placed, &call, caller).await {
-                    Some(why) => Answered::Refused { id, why },
-                    None => Answered::Served {
-                        id,
-                        answer: doorway.through(&call, &placed, Some(&scope), caller).await,
-                    },
-                },
+                Ok(call) => {
+                    operator_served(&doorway, &placed, id, &call, caller, Some(&scope)).await
+                }
                 Err(why) => Answered::Refused { id, why },
             },
         },
@@ -473,8 +522,8 @@ struct Relayed {
 /// **Only a hosted session is answered**, because what is offered is that
 /// session's own acts and nothing else here has any. Anyone else is told so at
 /// the handshake and listed nothing.
-async fn without_a_manifest<D: Queries + Admitting>(
-    doorway: &Doorway<D>,
+async fn without_a_manifest(
+    doorway: &Doorway,
     body: &[u8],
     placed: &Placed,
     caller: crate::mcp::Caller,
@@ -482,18 +531,13 @@ async fn without_a_manifest<D: Queries + Admitting>(
     let session = placed.is_a_hosted_session();
     let operator = placed.is_the_operator();
     let shapes = match session {
-        true => shaped(
-            crate::daemon::offerable()
-                .filter(|row| WITHOUT_A_MANIFEST_OFFERS.contains(&row.operation) || (operator && OPERATOR_ALSO_OFFERED.contains(&row.operation)))
-                .filter(|row| !(operator && JOB_ONLY.contains(&row.operation)))
-                .chain(crate::daemon::operator_rows().filter(|_| operator)),
-        ),
+        true => shaped(rows_without_a_manifest(operator)),
         false => Vec::new(),
     };
     Some(match door::read(body, &shapes) {
         Asked::Nothing => return None,
         Asked::Ping { id } => Answered::Ping { id },
-        Asked::Tools { id } => Answered::Tools { id, shapes: shapes.into_iter().filter(|shape| !placed.is_withheld(shape.operation)).collect(), always_loads: doorway.served.daemon().always_loads() },
+        Asked::Tools { id } => Answered::Tools { id, shapes: shapes.into_iter().filter(|shape| !placed.is_withheld(shape.operation)).collect(), always_loads: doorway.served.admitting().always_loads() },
         Asked::NoSuchMethod { id, named } => Answered::NoSuchMethod { id, named },
         Asked::Unreadable { why } => Answered::Unreadable { why },
         Asked::Handshake { id, revision } if session => {
@@ -517,20 +561,57 @@ async fn without_a_manifest<D: Queries + Admitting>(
         },
         // **The Operator's reach is read here too**, against every row it could be offered, so an act its project
         // switched off is refused by the switch's name and not as a tool that does not exist.
-        Asked::Call { id, call } => match operator_held(doorway, placed, &call, caller).await {
-            Some(why) => Answered::Refused { id, why },
-            None => Answered::Served {
-                id,
-                answer: doorway.through(&call, placed, None, caller).await,
-            },
-        },
+        Asked::Call { id, call } => operator_served(doorway, placed, id, &call, caller, None).await,
     })
+}
+
+/// A call through the door: refused where the Operator's gate holds it, and served otherwise.
+///
+/// **The first mate's every call that is not a read is kept by Fleet** (`Admitting::first_mate_acted`), done or
+/// refused, so what it did is in a record and not in what it says it did. A read is not kept.
+async fn operator_served(
+    doorway: &Doorway,
+    placed: &Placed,
+    id: door::CallId,
+    call: &door::Call,
+    caller: crate::mcp::Caller,
+    scope: Option<&Scope>,
+) -> Answered {
+    let kept = placed.is_the_operator() && call.method != "GET";
+    let admitting = doorway.served.admitting();
+    // Its own project named by name is read as its id, before the gate asks whose project the call names, and its reads
+    // are narrowed where it named nothing narrower.
+    let resolved = match placed.is_the_operator() {
+        true => admitting.call_resolved(caller, call).await,
+        false => None,
+    };
+    let call = resolved.as_ref().unwrap_or(call);
+    if let Some(why) = operator_held(doorway, placed, call, caller).await {
+        if kept {
+            admitting.first_mate_acted(caller, call, None, Err(&why)).await;
+        }
+        return Answered::Refused { id, why };
+    }
+    let foreseen = match kept {
+        true => admitting.first_mate_foresees(caller, call).await,
+        false => None,
+    };
+    let answer = doorway.through(call, placed, scope, caller).await;
+    if kept {
+        let failed = (answer.status >= 300).then(|| String::from_utf8_lossy(&answer.body).into_owned());
+        let outcome = match &failed {
+            None => Ok(answer.body.as_slice()),
+            Some(said) => Err(said.as_str()),
+        };
+        admitting.first_mate_acted(caller, call, foreseen, outcome).await;
+    }
+    Answered::Served { id, answer }
 }
 
 /// Why the Operator's call is refused before the surface sees it: its project switched the act off, it is open only
 /// while he has said so lately, or it names something outside its project. `None` for any other caller.
-async fn operator_held<D: Queries + Admitting>(
-    doorway: &Doorway<D>,
+async fn operator_held(
+    doorway: &Doorway,
     placed: &Placed,
     call: &door::Call,
     caller: crate::mcp::Caller,
@@ -541,7 +622,7 @@ async fn operator_held<D: Queries + Admitting>(
     if let Some(why) = placed.held_back(call.operation) {
         return Some(why);
     }
-    doorway.served.daemon().call_held(caller, call).await
+    doorway.served.admitting().call_held(caller, call).await
 }
 
 const NO_SESSION_HERE: &str = "this directory has no armada.yml, and this connection is not a \
@@ -570,14 +651,14 @@ fn within(shapes: Vec<Shape>, placed: &Placed) -> Vec<Shape> {
         .collect()
 }
 
-impl<D: Queries> Doorway<D> {
+impl Doorway {
     /// The Manifest this session is answered inside.
     ///
     /// **Asked per call rather than held.** A session that outlived a
     /// Manifest reload would be answering inside one Fleet no longer serves,
     /// and the read is a field on a struct.
     async fn scope(&self, named: Option<ManifestId>) -> Result<Scope, String> {
-        match self.served.daemon().scope(named).await {
+        match self.served.queries().scope(named).await {
             Ok(manifest_id) => Ok(Scope::of(manifest_id.as_str())),
             Err(refusal) => Err(format!(
                 "this Fleet could not say which Manifest your job is inside, so nothing \
@@ -649,6 +730,7 @@ impl<D: Queries> Doorway<D> {
             body,
             whole_at: path,
             narrowed_by: queried(call.operation),
+            parts: call.parts,
         }
     }
 }
@@ -671,11 +753,11 @@ fn within_scope(call: &door::Call, scope: &Scope) -> Result<door::Call, String> 
     Ok(call.clone())
 }
 
-impl<D: Queries> Doorway<D> {
+impl Doorway {
     /// Why a call naming a server by id is not the session's to make:
     /// another repository owns it. `None` lets the route answer, a miss included.
     async fn elsewhere(&self, call: &door::Call, scope: &Scope) -> Option<String> {
-        let daemon = self.served.daemon();
+        let daemon = self.served.queries();
         let within = ManifestId::carried(scope.named());
         let (what, id) = match call.operation {
             "stop_server" => {
@@ -706,6 +788,7 @@ fn refused_here(call: &door::Call, why: &str) -> Answer {
         body: why.as_bytes().to_vec(),
         whole_at: call.path.clone(),
         narrowed_by: &[],
+        parts: call.parts,
     }
 }
 
@@ -726,10 +809,12 @@ fn scoped_path(call: &door::Call, scope: &Scope) -> String {
 }
 
 /// `list_sessions` answers an agent a line a Session and only the live ones: whole, the ledger
-/// is 696 KB against this door's 64 KiB. The view is forced and is not among [`QUERIES`], so an
-/// agent cannot ask for the wide one; the state is a default it can set to `ended`.
+/// is 696 KB against this door's 64 KiB. `list_features` answers a line a feature: whole, with
+/// what Bridge draws beside each, 95 features were 65,755 bytes (armada-7oxr). The view is forced
+/// and is not among [`QUERIES`], so an agent cannot ask for the wide one; a Session's state is a
+/// default it can set to `ended`.
 fn as_an_agent_reads(call: &door::Call, path: String) -> String {
-    if call.operation != "list_sessions" {
+    if call.operation != "list_sessions" && call.operation != "list_features" {
         return path;
     }
     let (route, query) = path.split_once('?').unwrap_or((&path, ""));
@@ -737,7 +822,7 @@ fn as_an_agent_reads(call: &door::Call, path: String) -> String {
         .split('&')
         .filter(|pair| !pair.is_empty() && !pair.starts_with("view="))
         .collect();
-    if !pairs.iter().any(|pair| pair.starts_with("state=")) {
+    if call.operation == "list_sessions" && !pairs.iter().any(|pair| pair.starts_with("state=")) {
         pairs.push("state=live");
     }
     pairs.push("view=summary");
@@ -760,6 +845,7 @@ fn unanswerable(call: &door::Call, why: &str) -> Answer {
         body: format!("{why}: {} {}", call.method, call.path).into_bytes(),
         whole_at: call.path.clone(),
         narrowed_by: &[],
+        parts: call.parts,
     }
 }
 

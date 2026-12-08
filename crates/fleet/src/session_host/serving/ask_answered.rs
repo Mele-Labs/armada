@@ -1,6 +1,5 @@
 //! `answer_session_ask`: a person's answer to a card the agent put, which takes the ask off the table.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{AnswerSessionAsk, CallAnswer, SessionRecord, WireError};
 
@@ -8,19 +7,10 @@ use super::{SESSION_ANSWER_INCOMPLETE, SESSION_ANSWER_NOT_A_FOLDER, SESSION_ANSW
 use crate::asks::NotAnswerable;
 use crate::daemon::Fleet;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    /// `answer_session_ask`. **`by_him`** is false where the Operator or Autopilot answers in his place, which is no
+impl Fleet {
+    /// `answer_session_ask`. **`by_him`** is false where Autopilot answers in his place, which is no
     /// decision of his to file.
-    pub(crate) async fn session_ask_answered(&self, said: AnswerSessionAsk, by_him: bool) -> Result<SessionRecord, Refusal> {
+    pub async fn session_ask_answered(&self, said: AnswerSessionAsk, by_him: bool) -> Result<SessionRecord, Refusal> {
         let id = said.session_id.as_str().to_string();
         let terminal = self.terminal_session(&id).await?.is_some();
         if terminal {
@@ -65,9 +55,11 @@ where
         if terminal {
             self.terminal_ask_answered(&id, &waiting, &crate::asks::Said::of(&said))
                 .await?;
+        } else {
+            self.ask_settled(&id, &waiting, said_answer).await;
         }
         if by_him && said_answer == CallAnswer::AllowOnce {
-            self.questions_decided(&id, &said).await;
+            self.feature_library().questions_decided(&id, &said).await;
         }
         let record = self.published_hosted(&id).await?;
         self.session_answered(&record, crate::timeline::card_answer_says(said_answer));

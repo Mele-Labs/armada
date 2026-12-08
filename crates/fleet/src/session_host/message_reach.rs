@@ -2,7 +2,7 @@
 //! it sends. `message_reach`.
 //!
 //! **Any live Job.** A Job writes to any Job Fleet keeps that has not ended, in any repository and
-//! whichever Job started either. It is refused an ended Job, and a Job address no Job has. A name
+//! whichever Job started either. It is refused an ended Job, a paused one, and a Job address no Job has. A name
 //! that is no Job's address, such as a teammate's, is not Fleet's to refuse.
 //!
 //! **A Job in a terminal is placed by its id**, which the mod sends: no connection of a hosted process
@@ -17,14 +17,13 @@
 //! reaches only a live process, and Fleet lets a Job's process go between turns. Two sides see the
 //! call: the mod's ask before the tool runs, and Fleet's reading of the call off the sender's stream
 //! (`delivered`). Whichever comes first settles the carrier and the other follows it: the CLI for a
-//! Job whose process runs, Fleet for one between turns, paused, on its start card or on his other
+//! Job whose process runs, Fleet for one between turns, on its start card or on his other
 //! Mac. A message Fleet carries is `Queued`, and the mod answers the call with that so the CLI's
 //! "not reachable" never reaches the sender. `docs/spikes/026-does-a-message-from-another-session-wake-a-live-process.md`.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Caller, Refusal};
 use ipc::{JobMessaged, MessageJob, MessageReach, MessageTo, QuietJob, QuietJobs, QuietWhy, SessionId, SessionRecord};
 
@@ -37,11 +36,13 @@ use crate::daemon::Fleet;
 pub(super) enum Unreachable {
     Ended,
     Unknown,
+    /// The person paused it. Only [`Fleet::unmessageable`] answers it.
+    Paused,
 }
 
 /// Who takes one `SendMessage` to a Job Fleet keeps to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Carrier {
+pub enum Carrier {
     /// The CLI's own delivery, to the live process of a Job this Mac hosts.
     Cli,
     /// Fleet, as a turn of the Job's own, because no process of it runs for the CLI to reach.
@@ -50,14 +51,14 @@ pub(crate) enum Carrier {
 
 /// Why Fleet carries a message, which is what the sender is told.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Kept {
+pub enum Kept {
     Quiet(QuietWhy),
     OtherMac,
 }
 
 /// The side that settled a message's carrier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Side {
+pub enum Side {
     /// The mod's `message_reach`, before the tool runs.
     Ask,
     /// Fleet's reading of the call off the sender's stream.
@@ -66,7 +67,7 @@ pub(crate) enum Side {
 
 /// One message whose carrier one side settled, for the other to follow.
 #[derive(Clone, Debug)]
-pub(crate) struct Settled {
+pub struct Settled {
     to: String,
     carrier: Carrier,
     by: Side,
@@ -75,7 +76,7 @@ pub(crate) struct Settled {
 
 /// What a side reads when it settles a message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Agreed {
+pub struct Agreed {
     pub carrier: Carrier,
     /// This side settled it; the other side follows.
     pub first: bool,
@@ -88,16 +89,7 @@ const MESSAGE_REFUSED: &str = "fleet.message_refused";
 /// are skipped or a subagent's call is not on the stream, is forgotten after it.
 const SETTLED_FOR: Duration = Duration::from_secs(60);
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether the Job holding `caller`'s connection may write to `to`, and **with the words, who carries
     /// them**: a Job with no process is carried by Fleet, at once, and is `Queued`.
     pub(super) async fn message_reach_of(self: &Arc<Self>, caller: Caller, asked: MessageTo) -> Result<MessageReach, Refusal> {
@@ -106,7 +98,7 @@ where
         let Some(from) = self.sender_placed(&caller, session_id.as_ref()).await else {
             return Ok(MessageReach::Allowed {});
         };
-        let why = match self.unreachable(to).await? {
+        let why = match self.unmessageable(to).await? {
             Some(Unreachable::Unknown) => self.unreachable_across(&from, to).await.err(),
             other => other,
         };
@@ -133,8 +125,8 @@ where
 
     /// `message_job`: the Job `caller` or `session_id` places writes to the live Job at `to`, and **Fleet carries it
     /// whatever runs**, with no mod in between: sent as a turn to an agent that runs, started for it where it is
-    /// between turns, kept while paused or held, and sent on where his other Mac holds it (armada-fr6j).
-    pub(crate) async fn job_messaged(self: &Arc<Self>, caller: Option<api::Caller>, sent: MessageJob) -> Result<JobMessaged, Refusal> {
+    /// between turns, kept while held, and sent on where his other Mac holds it (armada-fr6j). A paused Job is refused.
+    pub async fn job_messaged(self: &Arc<Self>, caller: Option<api::Caller>, sent: MessageJob) -> Result<JobMessaged, Refusal> {
         let from = self.waiting_session(caller, sent.session_id.as_ref())?;
         let named = sent.to.trim();
         let to = if named.starts_with("s-") { named.to_string() } else { address_of(named) };
@@ -145,7 +137,7 @@ where
         if to == address_of(&from) {
             return Err(self.hosted_refusal(MESSAGE_REFUSED, &format!("`message_job` to {to} is refused: that is this Job's own address")));
         }
-        let why = match self.unreachable(&to).await? {
+        let why = match self.unmessageable(&to).await? {
             Some(Unreachable::Unknown) => self.unreachable_across(&from, &to).await.err(),
             other => other,
         };
@@ -243,7 +235,7 @@ where
     }
 
     /// `quiet_jobs`: the live Jobs this Mac hosts with no process, which `ListAgents` leaves out, for the
-    /// Job `sender_placed` places. Not the caller itself. **None for a caller Fleet cannot place**: Fleet
+    /// Job `sender_placed` places. Not the caller itself, and not a paused Job. **None for a caller Fleet cannot place**: Fleet
     /// carries no message of one, so a Job listed to it could not be reached.
     pub(super) async fn quiet_jobs_of(&self, caller: Caller, named: Option<&SessionId>) -> Result<QuietJobs, Refusal> {
         let Some(from) = self.sender_placed(&caller, named).await else {
@@ -261,6 +253,10 @@ where
                 let Some(session) = session.filter(|one| one.state != store::SessionState::Ended) else {
                     continue;
                 };
+                // A paused Job is no Job to write to (`unmessageable`), so it is not listed as one.
+                if hosting.paused_at.is_some() {
+                    continue;
+                }
                 kept.push((hosting, session.title));
             }
             kept
@@ -300,7 +296,39 @@ where
         if record.state == ipc::SessionState::Ended {
             return Err(Unreachable::Ended);
         }
+        if record.hosted.as_ref().is_some_and(|hosted| hosted.paused.is_some()) {
+            return Err(Unreachable::Paused);
+        }
         Ok(record)
+    }
+
+    /// Whether Job `from` may write to Job `id` with `message_job`, as its refusals stand now: so no word of
+    /// Fleet's names a Job to message that would be refused.
+    pub(crate) async fn messageable(&self, from: &str, id: &str) -> bool {
+        let to = address_of(id);
+        match self.unmessageable(&to).await {
+            Ok(None | Some(Unreachable::Unknown)) => self.carrier_of(from, &to).await.is_some(),
+            Ok(Some(Unreachable::Ended | Unreachable::Paused)) | Err(_) => false,
+        }
+    }
+
+    /// Why no Job may write to `to`: [`Self::unreachable`], and **a Job the person paused**. The owner, 3 Dec
+    /// 2026: "you definitely shouldn't communicate with a paused job." A message kept for its Resume became its
+    /// first turn after a pause of any length, so it is refused. **Its parent's too**: a parent that needs it
+    /// resumes it first with `command_started_jobs`, which the thread shows, and writes to it then.
+    pub(super) async fn unmessageable(&self, to: &str) -> Result<Option<Unreachable>, Refusal> {
+        if let Some(why) = self.unreachable(to).await? {
+            return Ok(Some(why));
+        }
+        let store = self.store().lock().await;
+        let hostings = store.hostings().map_err(|why| self.ledger_fault(why))?;
+        let paused = hostings.iter().any(|one| address_of(&one.session_id) == to && one.paused_at.is_some());
+        Ok(paused.then_some(Unreachable::Paused))
+    }
+
+    /// Whether the Job `id` has ended, so no `settle_clash` can name it. A Job on another Mac, or one not known, is not.
+    pub(crate) async fn job_ended(&self, id: &str) -> bool {
+        matches!(self.unreachable(&address_of(id)).await, Ok(Some(Unreachable::Ended)))
     }
 
     /// Why `to` cannot be written to, where it is a Job address: the Job it names has ended, or none
@@ -327,7 +355,7 @@ where
 }
 
 /// What the sender of a message Fleet carries reads in place of the CLI's answer.
-pub(crate) fn queued_to(to: &str, title: Option<&str>, kept: Kept) -> String {
+pub fn queued_to(to: &str, title: Option<&str>, kept: Kept) -> String {
     let job = match title {
         Some(title) => format!("job \"{title}\" ({to})"),
         None => format!("job {to}"),
@@ -363,6 +391,7 @@ pub(super) fn refused_to(to: &str, why: Unreachable) -> String {
 fn refused_by(tool: &str, to: &str, why: Unreachable) -> String {
     match why {
         Unreachable::Ended => format!("`{tool}` to {to} is refused: that Job has ended"),
+        Unreachable::Paused => format!("`{tool}` to {to} is refused: that Job is paused, and nothing reaches it until it is resumed"),
         Unreachable::Unknown => {
             format!("`{tool}` to {to} is refused: no Job has that address. ListAgents names the live ones")
         }

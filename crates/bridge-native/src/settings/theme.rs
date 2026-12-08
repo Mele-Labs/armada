@@ -218,8 +218,8 @@ impl SettingsOverlay {
                     Ok(preferences) => this.wire.preferences_saved(preferences, window, cx),
                     Err(why) => {
                         if !this.open {
-                            let said = why.said.clone();
-                            cx.defer(move |cx| crate::toasts::tell(said, cx));
+                            let told = why.clone();
+                            cx.defer(move |cx| told.tell("The theme was not saved", cx));
                         }
                         this.theme.refused = Some(why.said);
                         let was = this.wire.theme(cx);
@@ -527,11 +527,11 @@ mod tests {
 
     #[test]
     fn typing_narrows_to_the_titles_holding_it_and_drops_an_empty_group() {
-        let mods = vec![("dusk".to_string(), None), ("built-in:paper".to_string(), None)];
-        let found = narrowed(groups(&mods), "DUS");
+        let mods = vec![("ember".to_string(), None), ("built-in:paper".to_string(), None)];
+        let found = narrowed(groups(&mods), "EMB");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].0, "From mods");
-        assert_eq!(found[0].1[0].title, "dusk");
+        assert_eq!(found[0].1[0].title, "ember");
         let shipped = narrowed(groups(&mods), "paper");
         assert_eq!(shipped[0].1[0].title, "paper");
         assert_eq!(shipped[0].1[0].id, "built-in:paper");

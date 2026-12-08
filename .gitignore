@@ -1,6 +1,7 @@
 # Rust
 /target/
 crates/bridge-native/target/
+crates/armada-mac/target/
 tools/lm-train/target/
 tools/nli-spike/target/
 **/*.rs.bk
@@ -99,7 +100,7 @@ __screenshots__/
 __pycache__/
 
 # Written by crates/fleet/build.rs: one `mod` a test file.
-crates/fleet/src/tests/mods.inc
+crates/fleet/tests/*/mods.inc
 
 # The rest of a theme collection, generated on a machine by `packages/tokens/themes/generate.mjs --all`.
 packages/tokens/themes/more/
@@ -107,7 +108,8 @@ packages/tokens/themes/more/
 # Browser-check screenshots and logs an agent saves while looking at a page.
 .playwright-mcp/
 
-# The impeccable design hook's local state: a config with ignores and a cache of
-# its last read. Written into whatever folder a session works in, read by nothing
-# else, and not shared between worktrees.
-.impeccable/
+# The impeccable design hook's local state: its cache of its last read, and a
+# person's own ignores in config.local.json. Its shared config.json is kept, so
+# every worktree's hook carries the repository's ignores.
+.impeccable/*
+!.impeccable/config.json

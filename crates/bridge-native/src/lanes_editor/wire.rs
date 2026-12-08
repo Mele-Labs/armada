@@ -12,7 +12,9 @@ use super::draft::Target;
 /// The workflow an editor is on, and the place it is read from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Subject {
-    pub workflow: String,
+    /// None for the lifecycles and rules that run on every Job, with a workflow or without: no workflow lane is drawn,
+    /// and no workflow definition or workflow draft is read, only the pieces' drafts.
+    pub workflow: Option<String>,
     /// The level its lanes are read at (`default`, or a repository's Manifest id), and the Manifest they are read under.
     pub level: String,
     pub manifest: String,
@@ -108,6 +110,14 @@ pub trait EditorWire {
     /// `GET /review_tools/:repository`: the review tools a rule may run, resolved for a repository by its Manifest id.
     fn review_tools(&self, _manifest: &str, _cx: &mut App) -> Task<Result<ipc::ReviewTools, Refused>> {
         Task::ready(Err(Refused::said("This host reads no review tools")))
+    }
+    /// `GET /judge_types/:repository`: the judge types a project sees in a repository, by its Manifest id.
+    fn judge_types(&self, _manifest: &str, _cx: &mut App) -> Task<Result<Vec<ipc::JudgeType>, Refused>> {
+        Task::ready(Err(Refused::said("This host reads no judges")))
+    }
+    /// `GET /manifest/files`: the files and the folders of a repository whose paths fuzzy-match `query`, by its Manifest id.
+    fn files(&self, _manifest: &str, _query: &str, _cx: &mut App) -> Task<Result<ipc::FilesFound, Refused>> {
+        Task::ready(Err(Refused::said("This host reads no files")))
     }
     /// The workflows Fleet runs, `(id, name)`: what a condition on the workflow a Job follows may name.
     fn workflow_names(&self, _cx: &mut App) -> Vec<(String, String)> {

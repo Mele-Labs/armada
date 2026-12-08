@@ -66,8 +66,8 @@ On an artifact, the press opens a small box, **Verify that**, for an optional li
 The same press names a **judge type**, which says what the Judge looks for ([Judge types](#judge-types)).
 Left empty, the Judge asks only what its type asks, and the default type, Adversarial, asks for **what the person or the agent missed**.
 
-> **Rule.** The Judge runs only when a person presses it.
-> Why: it spends the strongest model on an open question, and his press decides when that is worth it. Nothing starts it on a schedule or at a boundary.
+A rule's `run_judges` starts one reading for each judge type it names, when the Job opens its pull request ([Workflow](workflow.md#a-rule-that-runs-judges)).
+Each judge type keeps its own reading of an artifact, and asking one again replaces only its own.
 
 The act on a row reads the state of the last reading.
 
@@ -101,6 +101,8 @@ The fence is the argument list (`crates/adapters/src/judge.rs`): the three read 
 It starts in the checkout Fleet serves and never in a Job's worktree, so an agent cannot rewrite what its Judge reads.
 
 It runs on the review model setting, `models.review` (`crates/config/settings.toml`, row `settings.review-model`), the strongest tier on the roster unless the machine says otherwise.
+It runs on the agent `models.judgeHarness` names, the agent CLI or Codex, so a Job's work can be read by the agent that did not write it.
+On Codex, a review model of the agent CLI's gives way to Codex's first.
 **An answer that cites a file or quotes words it was never shown is refused.** The reading fails with Fleet's words for why, and no note from it is kept.
 Why: a citation is what makes a note persuasive, so an invented one is not a stricter reading but an unfalsifiable one.
 
@@ -133,7 +135,7 @@ The wire is `list_judge_types`, `save_judge_type` and `delete_judge_type`.
 
 ## A note
 
-A note is a claim headed **You should know**, with what it rests on.
+A note is a claim, with what it rests on.
 It sits inside the artifact, on the part it names.
 
 | Artifact | A note sits on |
@@ -150,6 +152,9 @@ Where the quoted words match no part, the note sits on the artifact as a whole.
 Words selected in the thread are the one reading with no artifact to sit in: its notes stand on a Judged card at the end of the thread ([The Judge](session/the-judge.md)).
 
 Each note carries **Send to Job** and **Dismiss**.
+A waiting note is one line of its claim, its answers shown while the pointer or the keys are on it, until a press opens it to what was expected, what was found, who it hurts and the files it cites, with the answers under them.
+On a plan card the notes on a group and its tasks stand behind a chip on the group's row: a dot for each judge with a note waiting, then how many wait, or how many were answered once none waits.
+A press on the chip opens every one of them under the row, each naming its judge in a column of its own, and a line over the track opens the notes on the whole plan the same way.
 A sent or dismissed note folds to one muted line where it was, so the artifact does not shift under the reader.
 [The Judge](session/the-judge.md) owns how a Job draws the reading, and the keys are in `../contracts/design-system/keyboard-and-command-palette.md`.
 

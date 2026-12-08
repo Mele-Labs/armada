@@ -182,6 +182,8 @@ read as the Operator at a glance and not as another panel. **Indigo sits between
 never on or beside a Job row. `--operator` reads 6.09:1 on `--bg-glass` and 4.82:1
 on its own chip.
 
+The Operator is deleted; the first mate replaces it later. These tokens stay in `packages/tokens/tokens.css`.
+
 ## You
 
 ```
@@ -501,7 +503,7 @@ a mark, a badge or a solid band.
 
 ## Ask tools
 
-Which of Armada's own tools a message asks the agent for, in nine hues, declared in `tokens/ask-tools.css`.
+Which of Armada's own tools a message asks the agent for, in eleven hues, declared in `tokens/ask-tools.css`.
 Its own file under the owner's ruling of 9 Nov 2026, so it borrows neither the node kinds nor the tool families.
 A tool is picked from the + in the native message box's bar, or `ask_for_tool` (⌘/), and sits in the words as a chip.
 
@@ -510,7 +512,9 @@ A tool is picked from the + in the native message box's bar, or `ask_for_tool` (
 --ask-sketch     #AD9BF5   #6A4FC8   a screen drawn as a mock
 --ask-prototype  #C9CC70   #5F6418   a screen he clicks through
 --ask-diagram    #86A8F0   #3C62B8   boxes and arrows: a flow or a map
+--ask-graph      #D7A8E8   #8A3FA6   live numbers drawn as a chart
 --ask-takes      #DDB66C   #835F10   options side by side, one picked
+--ask-quiz       #9FD8A6   #2D6B35   questions in rounds, each picked
 --ask-document   #72C7DE   #1D6F86   a page he reads and approves
 --ask-browser    #6FCDB4   #1E7660   a page opened in the Job's browser
 --ask-terminal   #A6CF7E   #4D7323   a command he can watch run
@@ -522,12 +526,12 @@ A tool is picked from the + in the native message box's bar, or `ask_for_tool` (
 The chip's fill is the hue at 16%, its edge the hue at 60%, and its words stay `--fg-default`.
 The list the + opens draws each row's glyph in its tool's hue.
 
-**Nine hues, none shared, and none a status's.**
+**Ten hues, none shared, and none a status's.**
 Each sits nearest one status and is told apart by being lighter and softer, as the kinds are: the takes near `awaiting_review`, the browser near `handed_in`, the terminal near `completed_success`.
 A chip is never a status's mark, badge or band, so the two never share a slot.
 
 Measured 19 Nov 2026.
 Dark, as a glyph on `--bg-overlay`, `--bg-hover` and `--bg-sunken`, the lowest is 6.08:1, and 4.54:1 on its own 16% tint.
 Light, the lowest is 4.64:1 on those grounds and 3.77:1 on its tint, above the 3:1 a glyph needs.
-`--fg-default` reads 8.64:1 or more on any tint, either way.
+`--fg-default` reads 8.55:1 or more on any tint, either way.
 The catalogue themes declare none of the seven, as they declare no node kind, so a catalogue theme shows the shipped dark values.

@@ -1,19 +1,18 @@
-//! What the Ready to try tab and the thread's compact card are made of: a build's standing, its parts and its answer, and the
-//! pieces the tab's detail draws it with. The Pictures first take the owner picked on 15 Nov 2026 stands in the detail: a green
-//! head band, the title, what he approved beside what was built, his words, where to look with the steps, and a foot of four
-//! answers. The thread draws no such card of its own: it holds one compact card per Job (`ready_compact`) that opens a build
-//! whole in place.
+//! What the Ready to try detail is made of: a build's standing, its parts and its answer, and the pieces the tab's detail draws it
+//! with. The Pictures first take the owner picked on 15 Nov 2026 stands in the detail: a green head band, the title, what he
+//! approved beside what was built, his words, where to look with the steps, and a foot of four answers. The thread draws no
+//! such card of its own: the Needs you card steps through the builds, and its review sheet holds them.
 //!
 //! **A build is the build note of its branch at its tip, seen from the Job's thread**, so Fleet carries its state
 //! (`ThreadReadyToTry`) and the thread moves when he answers. A press answers at once, as every card does (`acts`), and a
-//! refusal takes the answer back and says Fleet's sentence on the build's row. One he has answered, or the Job has
-//! withdrawn or replaced, is one line in the thread that opens the tab on a press.
+//! refusal takes the answer back and says Fleet's sentence where he answered. One put off is a row in the thread that says
+//! when it comes back; one he has answered, or the Job has withdrawn or replaced, is one line that opens the tab on a press.
 
 use std::rc::Rc;
 
 use chrono::{DateTime, Local};
 use gpui::{canvas, div, prelude::*, px, size, AnyElement, App, Context, FontWeight, Role, SharedString, Window};
-use ipc::{AnswerReadyToTry, ArtifactForm, Instant, NoteVerdict, PreviewOffers, PreviewState, ReadyAnswer, ReadyApproved, ReadyState, SentFile, SessionId, ThreadItem, ThreadReadyToTry};
+use ipc::{AnswerReadyToTry, ArtifactForm, Instant, LaneState, NoteVerdict, PreviewOffers, PreviewState, PreviewStep, ReadyAnswer, ReadyApproved, ReadyState, SentFile, SessionId, ThreadItem, ThreadReadyToTry, TrainLane, TryReadyToTry, TryStep};
 
 use super::acts::{kbd, refusal, Answer, Mode};
 use super::artifacts_tab::{Picture, PictureKey};
@@ -51,6 +50,9 @@ pub(super) fn card_named(items: &[ThreadItem], id: &str) -> Option<(usize, Strin
 /// Where Fleet takes his answer to a card.
 pub(super) const ANSWER_READY: &str = "/sessions/ready_to_try/answer";
 
+/// Where Fleet takes his press of Try it on a card that runs in the Job's slot. Only the Fleet that holds the Job serves it.
+pub(super) const TRY_READY: &str = "/sessions/ready_to_try/try";
+
 /// The tab's two pictures each get at least this many points across, or the two stand one to a row.
 pub(super) const PICTURE_LEAST: f32 = 520.;
 
@@ -68,8 +70,14 @@ pub(super) enum Standing {
 }
 
 impl Standing {
-    /// What the card is as Fleet sent it, or as he just answered it before Fleet's row says so.
+    /// What the card is as Fleet sent it, or as he just answered it before Fleet's row says so. A card Fleet
+    /// withdrew or replaced stays so whatever he pressed before: no press of his makes either, so it is newer.
     pub(super) fn of(card: &ThreadReadyToTry, pressed: Option<&Answer>) -> Self {
+        match card.state {
+            ReadyState::Withdrawn => return Standing::Withdrawn,
+            ReadyState::Replaced => return Standing::Replaced,
+            _ => {}
+        }
         match pressed {
             Some(Answer::Approved) => return Standing::Good,
             Some(Answer::Skipped) => return Standing::Skipped,
@@ -132,6 +140,12 @@ impl Standing {
     }
 }
 
+/// Whether he can answer the build now: the running preview holds it, or the try runs in the Job's own slot, where the build is
+/// the Job's own and there is no preview to wait for.
+pub(super) fn live(card: &ThreadReadyToTry) -> bool {
+    card.in_build || card.in_slot
+}
+
 /// What a build says while the running preview does not hold it: he cannot try it yet.
 pub(super) const NOT_IN_PREVIEW: &str = "Not in your preview yet";
 
@@ -162,7 +176,7 @@ impl Preview {
     /// The build as the card and the offers Fleet last listed say it. No offer for its branch at its tip, or no list yet, reads
     /// as ready, as the card always has.
     pub(super) fn of(card: &ThreadReadyToTry, offers: Option<&PreviewOffers>) -> Preview {
-        if card.in_build {
+        if live(card) {
             return Preview::In;
         }
         match offers.and_then(|offers| offers.offers.iter().find(|one| one.branch == card.branch && one.tip == card.tip)) {
@@ -208,6 +222,111 @@ pub(super) struct RefreshKeys {
 /// An open build the running preview does not hold. It reads as pending, never as ready.
 pub(super) fn pending(standing: Standing, preview: &Preview) -> bool {
     standing == Standing::Open && *preview != Preview::In
+}
+
+/// Where Fleet takes his Switch off of a car.
+pub(super) const SWITCH_OFF_CAR: &str = "/fleet/build/train/switch_off";
+
+/// The keys of a build's answers, on its card and in More's menu.
+const LOOKS_GOOD_KEY: &str = "1";
+const REWORK_KEY: &str = "2";
+const HOW_KEY: &str = "3";
+const SKIP_KEY: &str = "4";
+const SWITCH_OFF_KEY: &str = "5";
+
+/// What Switch off does, in its tooltip.
+pub(super) const SWITCH_OFF_SAID: &str = "Take this branch off the train. The next build leaves it out, and the Job is told";
+
+/// More's key, with ⇧, as every item's menu in the app takes it.
+const MORE_KEY: &str = "f10";
+
+/// Why Show me how cannot run on a build whose steps name no act.
+pub(super) const NO_STEPS: &str = "No step of this build has an act to run";
+
+/// More's tooltip: what its menu holds, and its key.
+pub(super) fn more_said(card: &ThreadReadyToTry) -> String {
+    let acts = if card.lane.is_some() { "Show me how, Skip, Switch off and Remind me" } else { "Show me how, Skip and Remind me" };
+    format!("{acts}. \u{21e7}F10 opens it")
+}
+
+/// How many test names a list shows before Show all.
+const NAMES_SHOWN: usize = 3;
+
+/// Looks good's tooltip. While the train runs, his answer counts at once and the Job lands the build once its tests pass.
+pub(super) fn good_said(card: &ThreadReadyToTry) -> &'static str {
+    match card.lane.as_ref() {
+        Some(lane) if lane.state != LaneState::Passed => "It does what you asked: the Job lands it once its tests pass",
+        _ => "It does what you asked: the Job lands it",
+    }
+}
+
+/// What a build he said looks good says until its tests pass, on its line and in its chip's tooltip.
+const LANDS_WORD: &str = "Lands when its tests pass";
+const LANDS_SAID: &str = "You said it looks good. The Job lands it once its tests pass";
+
+/// The lane of a build he said looks good whose tests have not passed yet: Fleet keeps his answer and lands the build once they do.
+fn lands_on_pass(card: &ThreadReadyToTry, standing: Standing) -> Option<&TrainLane> {
+    card.lane.as_ref().filter(|lane| matches!(standing, Standing::Good | Standing::Skipped) && lane.state != LaneState::Passed)
+}
+
+/// Where a car stands on the train, where that is not the build he runs: its glyph, ink, word and tooltip. In his build is the
+/// usual place for a car, so it says nothing.
+fn stage_look(preview: &Preview) -> Option<(&'static str, Token, &'static str, SharedString)> {
+    match preview {
+        Preview::In => None,
+        Preview::Checking => Some(("circle-dashed", token::STATUS_RUNNING, "Checking", "Fleet is checking this branch with the other offers on main".into())),
+        Preview::NotIn => Some(("circle-dot", token::STATUS_AWAITING_REVIEW, "On the train", "Checked. The build you run does not hold it yet: Refresh preview brings it in".into())),
+        Preview::Off(_) => Some(("circle-x", token::STATUS_COMPLETED_FAILED, "Check failed", preview.tip())),
+    }
+}
+
+/// Where a car's tests stand in the lane: its glyph, ink, word and tooltip.
+fn lane_look(state: LaneState) -> (&'static str, Token, &'static str, &'static str) {
+    match state {
+        LaneState::Waiting => ("circle", token::STATUS_NOT_STARTED, "Tests waiting", "Waiting for the test lane, which runs one branch at a time"),
+        LaneState::Running => ("loader-circle", token::STATUS_RUNNING, "Tests running", "The test lane is running this branch's tests"),
+        LaneState::Passed => ("circle-check", token::STATUS_COMPLETED_SUCCESS, "Tests passed", "Passed at this tip"),
+        LaneState::Failed => ("circle-x", token::STATUS_COMPLETED_FAILED, "Tests failed", "Failed at this tip. The Job is told which"),
+    }
+}
+
+/// A chip of the car's row: a registry glyph and a word, with the sentence as its tooltip. The tests' chip is the card's one
+/// coloured chip, tinted in its state's ink; the stage's is quiet, with only its glyph in its ink.
+fn car_chip(look: &Look, id: String, mark: AnyElement, word: &'static str, ink: gpui::Hsla, quiet: bool, said: SharedString) -> AnyElement {
+    labelled(
+        div()
+            .id(SharedString::from(id))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_1))
+            .h(look.length(token::H_CONTROL_SM))
+            .px(look.length(token::SPACE_2))
+            .rounded_full()
+            .bg(if quiet { look.color(token::BG_HOVER) } else { ink.opacity(0.14) })
+            .text_size(look.length(token::TEXT_XS))
+            .line_height(look.length(token::LEADING_XS))
+            .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+            .text_color(if quiet { look.color(token::FG_MUTED) } else { ink })
+            .tooltip(tip(said))
+            .child(mark)
+            .child(word),
+        Role::Status,
+        word,
+    )
+    .into_any_element()
+}
+
+/// Where a car's tests stand, as the card's one coloured chip.
+fn tests_chip<T: 'static>(key: &str, state: LaneState, look: &Look, cx: &Context<T>) -> AnyElement {
+    let (mark, ink, word, said) = lane_look(state);
+    let ink = look.color(ink);
+    let mark = if state == LaneState::Running {
+        crate::titlebar::parts::spinner(SharedString::from(format!("car-running:{key}")), look.length(token::TEXT_XS), ink, cx).into_any_element()
+    } else {
+        glyph(look, mark, Size::Small, ink).into_any_element()
+    };
+    car_chip(look, format!("car-tests:{key}"), mark, word, ink, false, said.into())
 }
 
 /// The label and ink of the built picture's frame: green once the running preview holds the build, amber until then.
@@ -296,27 +415,72 @@ fn small(look: &Look) -> gpui::Div {
 }
 
 impl JobView {
-    /// A build in the thread: the one line of a build that is settled, and nothing for one the compact card at the thread's end
-    /// lists.
-    pub(super) fn ready_card(&self, card: &ThreadReadyToTry, look: &Look, now: DateTime<Local>, page: &Page) -> Option<AnyElement> {
+    /// A build in the thread: the one line of a build that is settled, the row of one put off, and nothing for one still open, which
+    /// the Needs you card and its sheet hold. **A build put off stays reachable here** whether or not anything still waits on him
+    /// for the Job's builds.
+    pub(super) fn ready_card(&self, card: &ThreadReadyToTry, look: &Look, now: DateTime<Local>, page: &Page, cx: &Context<Self>) -> Option<AnyElement> {
         let standing = Standing::of(card, page.cards.answers.get(&card.id));
-        standing.folds().then(|| self.ready_folded(card, standing, look, now))
+        match standing {
+            Standing::Later => Some(self.ready_later(card, look, now, page, cx)),
+            _ => standing.folds().then(|| self.ready_folded(card, standing, look, now, cx)),
+        }
     }
 
-    /// The Job's one compact card, drawn after the thread's items at `ix`. None where he has answered every build before Fleet has
-    /// said so.
-    pub(super) fn ready_pinned(&self, ix: usize, page: &Page, look: &Look, now: DateTime<Local>, cx: &Context<Self>) -> Option<AnyElement> {
-        let held = self.thread(self.shown.as_ref()?, cx)?;
-        let all = super::ready_compact::builds(&held.items, &page.cards.answers);
-        all.iter().any(|build| build.standing.asks()).then(|| self.ready_compact(&all, ix, page, look, now, true, cx))
-    }
-
-    /// The builds to try as the first card's body, at its list place `ix`: the Refresh keys and a row for each. None where he has
-    /// answered every build before Fleet has said so.
-    pub(super) fn ready_inside(&self, ix: usize, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let held = self.thread(self.shown.as_ref()?, cx)?;
-        let all = super::ready_compact::builds(&held.items, &page.cards.answers);
-        all.iter().any(|build| build.standing.asks()).then(|| self.ready_compact(&all, ix, page, look, Local::now(), false, cx))
+    /// A build put off, as a row: a clock, what it is about, and when it comes back. A press opens the review sheet on it.
+    fn ready_later(&self, card: &ThreadReadyToTry, look: &Look, now: DateTime<Local>, page: &Page, cx: &Context<Self>) -> AnyElement {
+        let key = card.id.clone();
+        let word = super::ready_compact::until(card, &page.cards.answers).map_or_else(|| "Later".to_string(), |at| format!("Later until {}", clock(&at, now)));
+        let said = format!("{}, {word}", card.about);
+        let ink = look.color(Standing::Later.ink());
+        let dot = labelled(
+            div().id(SharedString::from(format!("ready-dot:{key}"))).flex_none().tooltip(tip(Standing::Later.tip())).child(glyph(look, "clock", Size::Mark, ink)),
+            Role::Image,
+            Standing::Later.tip(),
+        );
+        let spot = page.keys.spot(&format!("ready-row:{key}"), cx);
+        let row = div()
+            .id(SharedString::from(format!("ready-row:{key}")))
+            .track_focus(&spot.focus)
+            .tab_index(0)
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_3))
+            .px(look.length(token::SPACE_4))
+            .py(look.length(token::SPACE_2))
+            .rounded(look.length(token::RADIUS_LG))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(gpui::transparent_black())
+            .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+            .cursor_pointer()
+            .hover(|style| style.bg(look.color(token::SURFACE_ROW_HOVER)))
+            .child(dot)
+            .child(
+                div()
+                    .id(SharedString::from(format!("ready-about:{key}")))
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(look.length(token::TEXT_SM))
+                    .line_height(look.length(token::LEADING_SM))
+                    .text_color(look.color(token::FG_DEFAULT))
+                    .tooltip(tip(card.about.clone()))
+                    .child(SharedString::from(card.about.clone())),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_XS))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                    .text_color(look.color(token::FG_MUTED))
+                    .child(SharedString::from(word)),
+            )
+            .child(glyph(look, "chevron-right", Size::Small, look.color(token::FG_MUTED)));
+        let job = self.shown.clone().unwrap_or_default();
+        let row = crate::card::press::pressed(row, cx, move |this, window, cx| {
+            this.open_ready_review(&job, &key, window, cx);
+        });
+        labelled(row, Role::Button, said).into_any_element()
     }
 
     /// What each press on a build's answers does. Looks good answers, Needs rework opens its box and Send sends it, Show me how
@@ -347,7 +511,7 @@ impl JobView {
                     window.dispatch_action(Box::new(crate::keymap::Act { id: go.act, slot: 0, digit: go.digit }), cx);
                 }
             }
-            Act::Dismiss | Act::Archive | Act::Edit => {}
+            Act::Dismiss | Act::Archive => {}
         })
     }
 
@@ -356,6 +520,12 @@ impl JobView {
     /// `SHEET` where the review overlay hosts it.
     pub(super) fn answer_ready(&mut self, ix: usize, card: &ThreadReadyToTry, answer: ReadyAnswer, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
+        // A build of a Job this one started is answered under that Job, which owns it.
+        let owner = self.build_owner(&job, &card.id, cx);
+        if owner != job {
+            self.answer_started_build(owner, &job, card, answer, window, cx);
+            return;
+        }
         let pressed = match &answer {
             ReadyAnswer::LooksGood => Answer::Approved,
             ReadyAnswer::Skip => Answer::Skipped,
@@ -374,20 +544,51 @@ impl JobView {
                 page.remeasure(at);
             }
         }
-        // A refusal came back at once, so the build stays open with Fleet's sentence on it; else the next open one opens.
-        let mut advance = None;
-        if let Some(cards) = self.cards_mut() {
-            if !cards.said.contains_key(&card.id) {
-                advance = next.clone();
-                if cards.ready_pick.as_deref().is_none_or(|pick| pick == card.id) {
-                    cards.ready_pick = Some(next.unwrap_or_else(|| card.id.clone()));
-                }
-            }
-        }
+        // A refusal came back at once, so the build stays open with Fleet's sentence on it; else the next open one comes up.
+        let refused = self.cards_mut().is_some_and(|cards| cards.said.contains_key(&card.id));
+        let advance = next.filter(|_| !refused);
         // In the review panel the next open build comes up, as a build in the thread's card does.
         if let Some(next) = advance.filter(|_| ix == super::acts::SHEET && self.review_open()) {
             self.review_at(&next, window, cx);
         }
+    }
+
+    /// The Job that owns build `card`: the shown Job where its thread holds it, else the Job whose thread does, a Job it started.
+    pub(super) fn build_owner(&self, shown: &SharedString, card: &str, cx: &App) -> SharedString {
+        let holds = |job: &str| self.thread(job, cx).is_some_and(|held| held.items.iter().any(|item| matches!(item, ThreadItem::ReadyToTry(one) if one.id == card)));
+        if holds(shown) {
+            return shown.clone();
+        }
+        let from: Vec<String> = self.needs_of(shown, cx).into_iter().flat_map(|view| view.sections.iter().flat_map(|section| &section.rows)).filter(|row| row.source == ipc::WaitingSource::ReadyToTry).filter_map(|row| row.from.as_ref().map(|from| from.session_id.as_str().to_string())).collect();
+        from.into_iter().find(|job| holds(job)).map_or_else(|| shown.clone(), SharedString::from)
+    }
+
+    /// His answer to a build of Job `owner`, which the shown Job `job` started: it goes to Fleet under `owner`, and the build's row
+    /// leaves the card at once; a refusal brings it back with Fleet's sentence, except that nothing waits under it any more.
+    fn answer_started_build(&mut self, owner: SharedString, job: &SharedString, card: &ThreadReadyToTry, answer: ReadyAnswer, window: &mut Window, cx: &mut Context<Self>) {
+        let rows: Vec<String> = self.needs_of(job, cx).into_iter().flat_map(|view| view.sections.iter().flat_map(|section| &section.rows)).filter(|row| row.source == ipc::WaitingSource::ReadyToTry && row.from.as_ref().is_some_and(|from| from.session_id.as_str() == owner.as_ref())).map(|row| row.id.clone()).collect();
+        let body = answer_body(&owner, card, answer);
+        self.put_away(job, rows.clone());
+        let (back, key) = (job.clone(), card.id.clone());
+        self.post_with(
+            owner,
+            ANSWER_READY,
+            body,
+            move |this, why, cx| {
+                if !this.refused_unheld() {
+                    if let Some(page) = this.pages.get_mut(&back) {
+                        for row in &rows {
+                            page.dock.hidden.remove(row);
+                        }
+                        page.cards.said.insert(key.clone(), why);
+                    }
+                }
+                cx.notify();
+            },
+            window,
+            cx,
+        );
+        cx.notify();
     }
 
     /// The head band: the state's chip, the Job, and the time at the right in mono. `key` names its parts, so a thread's band and
@@ -511,7 +712,7 @@ impl JobView {
     /// Refresh preview, where a build is not in the running preview yet: the title bar's build switcher's Refresh keys, pressed here.
     /// Refresh both Macs and This Mac only where another Mac is paired, Refresh preview where none is. While a rebuild runs, from a
     /// press here or anywhere else, it reads Refreshing with its stage and takes no press.
-    fn refresh_preview_keys(&self, key: &str, keys: &RefreshKeys, look: &Look, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn refresh_preview_keys(&self, key: &str, keys: &RefreshKeys, look: &Look, cx: &Context<Self>) -> AnyElement {
         use crate::titlebar::parts::{Btn, Weight};
         if let Some(now) = self.preview_refreshing(cx) {
             let stage = now.tip(crate::pairing::macs(cx));
@@ -549,7 +750,7 @@ impl JobView {
     /// This Mac only: Fleet here restarts onto the preview, and the other Mac stays where it is.
     fn refresh_this_mac(&mut self, cx: &mut Context<Self>) {
         if let Some(fleet) = self.fleet.clone() {
-            let act = crate::fleet::BuildAct::Change(ipc::ChangeFleetBuild { build: ipc::BuildSource::Preview, adopt: false, clear: None });
+            let act = crate::fleet::BuildAct::Change(ipc::ChangeFleetBuild { build: ipc::BuildSource::Preview, app: None, adopt: false, clear: None });
             fleet.update(cx, |fleet, cx| fleet.build_act(act, cx));
         }
     }
@@ -564,24 +765,15 @@ impl JobView {
 
     /// A build whole, at the width it is given, drawn at thread item `ix` (or `SHEET` in the overlay): head band, title, pictures, his words, where to look with the steps,
     /// and the foot of four answers while it still asks.
-    pub(super) fn ready_detail(&self, card: &ThreadReadyToTry, ix: usize, wide: f32, page: &Page, now: DateTime<Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
-        self.ready_build(card, ix, wide, page, now, look, cx, true)
-    }
-
-    /// The open build under its row in the compact card: the same body without a frame or head of its own, so the card stays one.
-    pub(super) fn ready_detail_inside(&self, card: &ThreadReadyToTry, ix: usize, wide: f32, page: &Page, now: DateTime<Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
-        self.ready_build(card, ix, wide, page, now, look, cx, false)
-    }
-
     #[allow(clippy::too_many_arguments)]
-    fn ready_build(&self, card: &ThreadReadyToTry, ix: usize, wide: f32, page: &Page, now: DateTime<Local>, look: &Look, cx: &Context<Self>, framed: bool) -> AnyElement {
+    pub(super) fn ready_detail(&self, card: &ThreadReadyToTry, ix: usize, wide: f32, page: &Page, now: DateTime<Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = card.id.clone();
         let standing = Standing::of(card, page.cards.answers.get(&key));
         let parts = Parts::of(card);
         let asking = standing.asks();
         let job = self.shown.clone().unwrap_or_default();
         let run = self.ready_run(ix, card, parts.clone());
-        let foot = Foot { ix, key: key.clone(), asking, archivable: false, openable: false, editable: false, commit: true, route: ANSWER_READY, run };
+        let foot = Foot { ix, key: key.clone(), asking, archivable: false, openable: false, commit: true, route: ANSWER_READY, run };
         let preview = self.preview_of(card, cx);
         let waits = pending(standing, &preview);
         let ink = look.color(if waits { token::STATUS_AWAITING_REVIEW } else { standing.ink() });
@@ -592,8 +784,8 @@ impl JobView {
         };
         let refresh = (asking && preview != Preview::In).then(|| RefreshKeys { ready: preview.refreshes(), why: preview.tip() });
         let head = self.ready_head(&format!("detail:{key}"), standing, word, &card.at, Some(&card.offered_at), waits.then(|| preview.tip()), refresh, now, look, cx);
-        // The Judge reads the branch as its diff against main. Its press stands at the title's end, or at the corner of a card
-        // unfolded under its row, and what it found stands under the card's parts.
+        // The Judge reads the branch as its diff against main. Its press stands at the title's end, and what it found stands under
+        // the card's parts.
         let judge = self.judge_on_card(ix, &key, ipc::JudgeArtifact { kind: ipc::JudgeKind::Branch, id: card.branch.clone(), title: card.about.clone() }, page, look, cx);
         let (judge_press, judge_notes) = judge.map_or((None, None), |judge| (Some(judge.press), judge.notes));
         let notes = judge_notes.map(|notes| div().px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_3)).child(notes));
@@ -609,43 +801,26 @@ impl JobView {
             .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
             .text_color(look.color(token::FG_DEFAULT))
             .child(div().flex_1().min_w_0().child(SharedString::from(card.about.clone())));
+        // While the train runs, the car's stage and its tests stand under the title; with the train off the card is as it was.
+        let car = card.lane.as_ref().map(|lane| self.ready_car(ix, card, lane, &preview, look, cx).px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_3)));
         let inner = wide - f32::from(look.length(token::SPACE_4)) * 2. - f32::from(look.length(token::BORDER_WIDTH)) * 2.;
         let pictures = self.ready_pictures(&job, card, &parts, inner, look, cx);
         let words = card.words.as_deref().filter(|words| !words.trim().is_empty()).map(|words| {
             div().px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_3)).child(quote(look, &format!("\u{201c}{}\u{201d}", words.trim())))
         });
-        let changed = parts.fold.then(|| self.ready_changed(card, &parts, look));
+        let changed = parts.fold.then(|| self.ready_changed(card, &parts, look, cx));
         // He cannot judge a build he cannot run: the answers wait until the preview holds it. Refresh preview stands in the head or the built picture's frame.
-        let foot_row = (asking && card.in_build).then(|| foot_box(look).child(self.ready_footer(&foot, card, &parts, page, look, cx)));
+        let foot_row = (asking && live(card)).then(|| foot_box(look).child(self.ready_footer(&foot, card, &parts, page, look, cx)));
         let name = format!("Ready to try: {}", card.about);
         // With no answer row under it, the last part keeps a gap above the card's foot.
         let bottom = if foot_row.is_none() { look.length(token::SPACE_4) } else { px(0.) };
-        if !framed {
-            // Unfolded under its row, which already names it: no title of its own, and a well that reads as the row's inside.
-            let body = div()
-                .id(SharedString::from(format!("ready:{key}")))
-                .relative()
-                .flex()
-                .flex_col()
-                .rounded(look.length(token::RADIUS_MD))
-                .bg(look.color(token::SURFACE_WELL))
-                .border_l(look.length(token::BORDER_WIDTH) * 2.)
-                .border_color(ink.opacity(0.45))
-                .children(pictures)
-                .children(words)
-                .children(changed)
-                .children(notes)
-                .children(foot_row)
-                .children(judge_press.map(|press| div().absolute().top(look.length(token::SPACE_1)).right(look.length(token::SPACE_1)).child(press)))
-                .pb(bottom);
-            return labelled(body, Role::Article, name).into_any_element();
-        }
         labelled(
             super::band_card::frame(look, false)
                 .id(SharedString::from(format!("ready:{key}")))
                 .border_color(ink.opacity(0.45))
                 .child(head)
                 .child(title.children(judge_press))
+                .children(car)
                 .children(pictures)
                 .children(words)
                 .children(changed)
@@ -684,6 +859,235 @@ impl JobView {
                 .children(built)
                 .into_any_element(),
         )
+    }
+
+    /// The car on the train, under the build's title on the detail, the Needs you card and the review sheet: where it stands on the
+    /// train where that is not his build, where its tests stand, then the tests that failed, by name. `ix` is where the card is
+    /// drawn, for Show all.
+    pub(super) fn ready_car(&self, ix: usize, card: &ThreadReadyToTry, lane: &TrainLane, preview: &Preview, look: &Look, cx: &Context<Self>) -> gpui::Stateful<gpui::Div> {
+        let key = card.id.as_str();
+        let stage = stage_look(preview).map(|(mark, ink, word, said)| {
+            let ink = look.color(ink);
+            car_chip(look, format!("car-stage:{key}"), glyph(look, mark, Size::Small, ink).into_any_element(), word, ink, true, said)
+        });
+        let tests = tests_chip(key, lane.state, look, cx);
+        let failed = self.car_names(ix, &format!("car-failed:{key}"), ("Failed", "Tests that failed", "Failed at this tip"), &lane.failed, Some(look.color(token::STATUS_COMPLETED_FAILED)), look, cx);
+        div()
+            .id(SharedString::from(format!("ready-car:{key}")))
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .child(div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).children(stage).child(tests))
+            .children(failed)
+    }
+
+    /// A line of test names under the car's chips: its label in a fixed column, then each test in mono, tinted in `ink` where it
+    /// has one. The first few show, and Show all opens the rest in place. None where there are no names.
+    #[allow(clippy::too_many_arguments)]
+    fn car_names(&self, ix: usize, id: &str, (label, named, said): (&'static str, &'static str, &'static str), names: &[String], ink: Option<gpui::Hsla>, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        if names.is_empty() {
+            return None;
+        }
+        let open = self.open_in_card(id);
+        let shown = if open { names.len() } else { names.len().min(NAMES_SHOWN) };
+        let fill = ink.map_or_else(|| look.color(token::BG_HOVER), |ink| ink.opacity(0.12));
+        let chips = names.iter().take(shown).enumerate().map(|(at, name)| {
+            labelled(
+                div()
+                    .id(SharedString::from(format!("{id}:{at}")))
+                    .flex_none()
+                    .px(look.length(token::SPACE_2))
+                    .rounded(look.length(token::RADIUS_SM))
+                    .bg(fill)
+                    .font_family(mono(look))
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_XS))
+                    .text_color(look.color(token::FG_DEFAULT))
+                    .child(SharedString::from(name.clone())),
+                Role::ListItem,
+                name.clone(),
+            )
+        });
+        // Show all opens the rest where they stand, and Show fewer folds them again; neither says how many.
+        let more = (names.len() > NAMES_SHOWN).then(|| {
+            let said = if open { "Show fewer" } else { "Show all" };
+            let flip = id.to_string();
+            labelled(
+                crate::card::press::pressed(
+                    div()
+                        .id(SharedString::from(format!("{id}:more")))
+                        .flex_none()
+                        .px(look.length(token::SPACE_1))
+                        .rounded(look.length(token::RADIUS_SM))
+                        .cursor_pointer()
+                        .tab_index(0)
+                        .border(look.length(token::BORDER_WIDTH))
+                        .border_color(gpui::transparent_black())
+                        .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+                        .text_size(look.length(token::TEXT_XS))
+                        .line_height(look.length(token::LEADING_XS))
+                        .text_color(look.color(token::ACCENT))
+                        .hover(|style| style.underline())
+                        .child(said),
+                    cx,
+                    move |this, _, cx| this.flip_in_card(ix, &flip, cx),
+                ),
+                Role::Button,
+                said,
+            )
+        });
+        Some(
+            div()
+                .flex()
+                .items_start()
+                .gap(look.length(token::SPACE_2))
+                .child(labelled(
+                    div()
+                        .id(SharedString::from(format!("{id}:label")))
+                        .flex_none()
+                        .w(look.length(token::SPACE_12) + look.length(token::SPACE_6))
+                        .text_size(look.length(token::TEXT_XS))
+                        .line_height(look.length(token::LEADING_XS))
+                        .text_color(look.color(token::FG_MUTED))
+                        .tooltip(tip(said))
+                        .child(label),
+                    Role::Label,
+                    label,
+                ))
+                .child(labelled(div().id(SharedString::from(id.to_string())).flex_1().min_w_0().flex().flex_wrap().items_center().gap(look.length(token::SPACE_1)).children(chips).children(more), Role::List, named))
+                .into_any_element(),
+        )
+    }
+
+    /// More's menu under its button: Show me how, Skip, Switch off while the train runs, and Remind me, each with its glyph and its
+    /// key. One that cannot be pressed now stands off, with why in its tooltip. `how_off` is why Show me how cannot run.
+    pub(super) fn open_build_more(&mut self, ix: usize, card: &ThreadReadyToTry, how_off: Option<&'static str>, from_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::dropdown::{Dropdown, Entry, Picked};
+        let Some(job) = self.shown.clone() else { return };
+        let Some(page) = self.pages.get(&job) else { return };
+        let bounds = page.keys.spot(&format!("remind:{}", card.id), cx).bounds.get();
+        let item = |id: &'static str, label: &'static str, icon: &'static str, key: Option<&'static str>, off: Option<&'static str>| Entry::Item {
+            id,
+            label: label.into(),
+            icon: Some(icon),
+            danger: false,
+            key: key.map(SharedString::from),
+            off: off.map(SharedString::from),
+        };
+        let mut entries = vec![item("how", "Show me how", "play", Some(HOW_KEY), how_off), item("skip", "Skip", "skip-forward", Some(SKIP_KEY), None)];
+        if card.lane.is_some() {
+            entries.push(item("switch-off", "Switch off", "power-off", Some(SWITCH_OFF_KEY), None));
+        }
+        entries.push(item("remind", "Remind me", "clock", None, None));
+        let tips = vec![
+            ("how", "Go through the steps".into()),
+            ("skip", "Land it without trying it in your preview".into()),
+            ("switch-off", SWITCH_OFF_SAID.into()),
+            ("remind", "Bring this build back later".into()),
+        ];
+        let back = window.focused(cx);
+        let menu = cx.new(|cx| Dropdown::new("More", entries, super::head::below_left(bounds), gpui::Anchor::TopLeft, from_keys, cx).tips(tips));
+        let (again, held) = (back.clone(), card.clone());
+        let picked = cx.subscribe_in(&menu, window, move |this, _, picked: &Picked, window, cx| {
+            let Picked::Entry { id: choice, .. } = picked;
+            this.tabs_menu = None;
+            if let Some(back) = again.as_ref() {
+                window.focus(back, cx);
+            }
+            // The menu shuts after this, so the act runs once it has: Remind me opens its own menu in the same place.
+            let (choice, held, job) = (*choice, held.clone(), job.clone());
+            cx.defer_in(window, move |this, window, cx| {
+                this.as_job(job.as_str(), |this| match choice {
+                    "remind" => this.open_remind(ix, &held, window, cx),
+                    "switch-off" => this.switch_off_car(&held, window, cx),
+                    "how" | "skip" => {
+                        let run = this.ready_run(ix, &held, Parts::of(&held));
+                        run(this, if choice == "how" { Act::Open } else { Act::Skip }, window, cx);
+                    }
+                    _ => {}
+                });
+            });
+            cx.notify();
+        });
+        let dismissed = cx.subscribe_in(&menu, window, move |this, _, _: &gpui::DismissEvent, window, cx| {
+            this.tabs_menu = None;
+            if let Some(back) = back.as_ref() {
+                window.focus(back, cx);
+            }
+            cx.notify();
+        });
+        let keys = gpui::Focusable::focus_handle(menu.read(cx), cx);
+        window.defer(cx, move |window, cx| window.focus(&keys, cx));
+        self.tabs_menu = Some(super::tabs::AddMenu { menu, _subs: vec![picked, dismissed] });
+        cx.notify();
+    }
+
+    /// A build's keys, on its card's answers: 1 Looks good, 2 to send it back, 3 Show me how, 4 Skip, 5 Switch off while the train
+    /// runs, and ⇧F10 for More. An act that cannot run now takes no key. True where the key was a build's.
+    pub(super) fn build_key(&mut self, ix: usize, card: &ThreadReadyToTry, how_off: Option<&'static str>, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let stroke = &event.keystroke;
+        if stroke.key == MORE_KEY && stroke.modifiers.shift && !stroke.modifiers.platform && !stroke.modifiers.control && !stroke.modifiers.alt {
+            self.open_build_more(ix, card, how_off, true, window, cx);
+            return true;
+        }
+        if stroke.modifiers.modified() {
+            return false;
+        }
+        let run = self.ready_run(ix, card, Parts::of(card));
+        match stroke.key.as_str() {
+            LOOKS_GOOD_KEY if live(card) => run(self, Act::Approve, window, cx),
+            REWORK_KEY => run(self, Act::Ask, window, cx),
+            HOW_KEY if how_off.is_none() => run(self, Act::Open, window, cx),
+            SKIP_KEY => run(self, Act::Skip, window, cx),
+            SWITCH_OFF_KEY if card.lane.is_some() => self.switch_off_car(card, window, cx),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Switch off, from its button or its key: Fleet takes the car off the train and tells its Job. A refusal is said in a toast.
+    pub(super) fn switch_off_car(&mut self, card: &ThreadReadyToTry, window: &mut Window, cx: &mut Context<Self>) {
+        let body = ipc::encode(&ipc::SwitchOffCar { branch: card.branch.clone() });
+        let (job, branch) = (self.shown.clone(), card.branch.clone());
+        self.post(
+            SWITCH_OFF_CAR.into(),
+            body,
+            window,
+            cx,
+            Box::new(move |this, answer, _, cx| match answer {
+                Err(why) => this.tell_failed(format!("{branch} was not switched off"), why, cx),
+                // Fleet withdraws the car's open cards and the thread says so; the mock Fleet does the same here.
+                Ok(_) if this.fleet.is_none() => {
+                    if let Some(job) = job {
+                        this.mock_car_switched_off(&job, &branch, cx);
+                    }
+                }
+                Ok(_) => {}
+            }),
+        );
+    }
+
+    /// Mock data: the car's open cards are withdrawn, as Fleet's `switch_off_car` does.
+    fn mock_car_switched_off(&mut self, job: &SharedString, branch: &str, cx: &mut Context<Self>) {
+        let Some(held) = self.mock.get_mut(job.as_str()) else { return };
+        let mut changed = Vec::new();
+        for (at, item) in held.items.iter_mut().enumerate() {
+            if let ThreadItem::ReadyToTry(card) = item {
+                if card.branch == branch && matches!(card.state, ReadyState::Open | ReadyState::Later) {
+                    card.state = ReadyState::Withdrawn;
+                    changed.push(at);
+                }
+            }
+        }
+        if changed.is_empty() {
+            return;
+        }
+        held.version += 1;
+        for at in changed {
+            held.mark_dirty(at);
+        }
+        self.sync(job, cx);
+        cx.notify();
     }
 
     /// One picture's frame: its label over a sunken box the picture is centred in.
@@ -726,7 +1130,7 @@ impl JobView {
             div().text_size(look.length(token::TEXT_XS)).font_family(mono(look)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(file.name.clone())).into_any_element()
         });
         // The Refresh keys stand under the card's head band, so the frame only says where the build stands.
-        let (label, ink) = built_label(&self.preview_of(card, cx));
+        let (label, ink) = if card.in_slot { ("Built \u{b7} in the Job's slot", token::STATUS_COMPLETED_SUCCESS) } else { built_label(&self.preview_of(card, cx)) };
         self.ready_frame(format!("ready-built:{}", card.id), label.into(), None, ink, body, look).into_any_element()
     }
 
@@ -789,7 +1193,7 @@ impl JobView {
     }
 
     /// What changed and where to look: the look sentence, then the steps, each with its key where it has an act.
-    fn ready_changed(&self, card: &ThreadReadyToTry, parts: &Parts, look: &Look) -> AnyElement {
+    fn ready_changed(&self, card: &ThreadReadyToTry, parts: &Parts, look: &Look, cx: &Context<Self>) -> AnyElement {
         let head = labelled(
             div()
                 .id(SharedString::from(format!("ready-changed:{}", card.id)))
@@ -804,9 +1208,11 @@ impl JobView {
         let look_line = card.look.as_deref().map(str::trim).filter(|words| !words.is_empty()).map(|words| {
             div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(words.to_string()))
         });
+        // A try that runs in the Job's slot draws its steps as what each does, under the Try it that runs them in order.
         let steps: Vec<AnyElement> = parts
             .steps
             .iter()
+            .filter(|_| !card.in_slot)
             .map(|line| {
                 div()
                     .id(SharedString::from(format!("ready-step:{}:{}", card.id, line.number)))
@@ -842,10 +1248,12 @@ impl JobView {
             .child(head)
             .children(look_line)
             .children((!steps.is_empty()).then(|| labelled(div().id(SharedString::from(format!("ready-steps:{}", card.id))).flex().flex_col().gap(look.length(token::SPACE_2)).children(steps), Role::List, "Steps")))
+            .children((card.in_slot && !card.steps.is_empty()).then(|| self.try_steps(card, parts, look, cx)))
             .into_any_element()
     }
 
-    /// The foot: Looks good, Needs rework, Show me how and Skip, a spacer, then Remind me. Needs rework opens its box under them.
+    /// The foot, in one row: Looks good, Needs rework, then More, whose menu holds Show me how, Skip, Switch off while the train runs,
+    /// and Remind me. Needs rework opens its box under them.
     fn ready_footer(&self, foot: &Foot, card: &ThreadReadyToTry, parts: &Parts, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = foot.key.as_str();
         let mut column = div().flex().flex_col().gap(look.length(token::SPACE_2));
@@ -855,49 +1263,39 @@ impl JobView {
         if let Some(why) = page.cards.said.get(key) {
             column = column.child(refusal(look, key, why.clone()));
         }
-        let (good, rework, how, skip) = (foot.run.clone(), foot.run.clone(), foot.run.clone(), foot.run.clone());
+        let (good_run, rework) = (foot.run.clone(), foot.run.clone());
         let button = |id: &str, said: &'static str, kind: Kind, cap: &str, on: bool| act(look, format!("{id}:{key}"), said, kind, cap, on).tab_index(0).focus_visible(|style| style.border_color(look.color(token::ACCENT)));
-        let remind = page.keys.spot(&format!("remind:{key}"), cx);
-        let drawn = remind.bounds.clone();
-        let (ix, held) = (foot.ix, card.clone());
-        let shows = parts.first_go().is_some();
+        let drawn = page.keys.spot(&format!("remind:{key}"), cx).bounds.clone();
+        let ix = foot.ix;
+        let how_off = parts.first_go().is_none().then_some(NO_STEPS);
+        let good = button("good", "Looks good", Kind::Approve, LOOKS_GOOD_KEY, true)
+            .tooltip(tip(good_said(card)))
+            .on_click(cx.listener(move |this, _, window, cx| good_run(this, Act::Approve, window, cx)));
+        let held = card.clone();
+        let more = button("more", "More", Kind::Secondary, "", true)
+            .relative()
+            .child(glyph(look, "ellipsis", Size::Small, look.color(token::FG_MUTED)))
+            .child(canvas(move |bounds, _, _| drawn.set(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
+            .tooltip(tip(more_said(card)))
+            .on_click(cx.listener(move |this, _, window, cx| this.open_build_more(ix, &held, how_off, false, window, cx)));
+        let keyed = card.clone();
         let row = div()
             .id(SharedString::from(format!("answers:{key}")))
             .flex()
-            .flex_wrap()
             .items_center()
             .gap(look.length(token::SPACE_2))
+            .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
+                if this.build_key(ix, &keyed, how_off, event, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .child(labelled(good, Role::Button, "Looks good"))
             .child(labelled(
-                button("good", "Looks good", Kind::Approve, "1", true).tooltip(tip("It does what you asked: the Job lands it")).on_click(cx.listener(move |this, _, window, cx| good(this, Act::Approve, window, cx))),
-                Role::Button,
-                "Looks good",
-            ))
-            .child(labelled(
-                button("rework", "Needs rework", Kind::Secondary, "2", true).tooltip(tip("Send it back with what should change")).on_click(cx.listener(move |this, _, window, cx| rework(this, Act::Ask, window, cx))),
+                button("rework", "Needs rework", Kind::Secondary, REWORK_KEY, true).tooltip(tip("Send it back with what should change")).on_click(cx.listener(move |this, _, window, cx| rework(this, Act::Ask, window, cx))),
                 Role::Button,
                 "Needs rework",
             ))
-            .child(labelled(
-                button("how", "Show me how", Kind::Secondary, "3", shows).when(shows, |one| one.tooltip(tip("Go through the steps")).on_click(cx.listener(move |this, _, window, cx| how(this, Act::Open, window, cx)))),
-                Role::Button,
-                "Show me how",
-            ))
-            .child(labelled(
-                button("skip", "Skip", Kind::Secondary, "4", true).tooltip(tip("Land it without trying it in your preview")).on_click(cx.listener(move |this, _, window, cx| skip(this, Act::Skip, window, cx))),
-                Role::Button,
-                "Skip",
-            ))
-            .child(div().flex_1())
-            .child(labelled(
-                button("remind", "Remind me", Kind::Ghost, "", true)
-                    .relative()
-                    .child(glyph(look, "chevron-down", Size::Small, look.color(token::FG_MUTED)))
-                    .child(canvas(move |bounds, _, _| drawn.set(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
-                    .tooltip(tip("Bring this build back later"))
-                    .on_click(cx.listener(move |this, _, window, cx| this.open_remind(ix, &held, window, cx))),
-                Role::Button,
-                "Remind me",
-            ));
+            .child(labelled(more, Role::Button, "More"));
         let column = column.child(super::acts::gated(row, self.off_shown_to(ANSWER_READY, cx)));
         // The box for what should change stands under the answers, and Needs rework stays among them: pressed with words in the
         // box it sends them with the mark, and with the box empty it puts the keys there.
@@ -908,13 +1306,14 @@ impl JobView {
     }
 
     /// Remind me's menu under its button: each choice of the Later ladder with the time it brings the build back.
-    fn open_remind(&mut self, ix: usize, card: &ThreadReadyToTry, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_remind(&mut self, ix: usize, card: &ThreadReadyToTry, window: &mut Window, cx: &mut Context<Self>) {
         use crate::dropdown::{Dropdown, Entry, Picked, Row};
-        let Some(page) = self.shown.as_ref().and_then(|id| self.pages.get(id)) else { return };
+        let Some(job) = self.shown.clone() else { return };
+        let Some(page) = self.pages.get(&job) else { return };
         let bounds = page.keys.spot(&format!("remind:{}", card.id), cx).bounds.get();
         let now = Local::now();
-        let choices = crate::operator::face::later_choices(now);
-        let entries = choices.iter().map(|(id, label, at)| Entry::Row(Row::new(id, *label).detail(crate::operator::face::back_at(*at, now)))).collect();
+        let choices = crate::card::kind::later_choices(now);
+        let entries = choices.iter().map(|(id, label, at)| Entry::Row(Row::new(id, *label).detail(crate::card::kind::back_at(*at, now)))).collect();
         let back = window.focused(cx);
         let menu = cx.new(|cx| Dropdown::new("Remind me", entries, super::head::below_left(bounds), gpui::Anchor::TopLeft, true, cx).at_point(window, cx));
         let (again, held) = (back.clone(), card.clone());
@@ -925,7 +1324,8 @@ impl JobView {
                 window.focus(back, cx);
             }
             if let Some((_, _, at)) = choices.iter().find(|(id, ..)| id == choice) {
-                this.answer_ready(ix, &held, ReadyAnswer::Remind { until: Instant::carried(at.to_rfc3339()) }, window, cx);
+                // The sheet holds other Jobs' builds too, so the answer goes to the Job whose build it is.
+                this.as_job(job.as_str(), |this| this.answer_ready(ix, &held, ReadyAnswer::Remind { until: Instant::carried(at.to_rfc3339()) }, window, cx));
             }
             cx.notify();
         });
@@ -943,8 +1343,10 @@ impl JobView {
     }
 
     /// A build he answered, or the Job withdrew or replaced, in one line at its own time: where it stands, its title and the time.
-    fn ready_folded(&self, card: &ThreadReadyToTry, standing: Standing, look: &Look, now: DateTime<Local>) -> AnyElement {
+    /// One he said looks good whose tests have not passed says it lands when they do, with where they stand.
+    fn ready_folded(&self, card: &ThreadReadyToTry, standing: Standing, look: &Look, now: DateTime<Local>, cx: &Context<Self>) -> AnyElement {
         let key = card.id.clone();
+        let lands = lands_on_pass(card, standing);
         let ink = look.color(standing.ink());
         let chip = labelled(
             div()
@@ -960,7 +1362,7 @@ impl JobView {
                 .line_height(look.length(token::LEADING_2XS))
                 .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
                 .text_color(ink)
-                .tooltip(tip(standing.tip()))
+                .tooltip(tip(if lands.is_some() { LANDS_SAID } else { standing.tip() }))
                 .child(gpui::svg().path(crate::assets::icon_path("circle-dot")).flex_none().size(look.length(token::TEXT_2XS)).text_color(ink))
                 .child(standing.word()),
             Role::Status,
@@ -985,16 +1387,30 @@ impl JobView {
             .text_color(look.color(token::FG_MUTED))
             .child(SharedString::from(clock(&card.at, now)))
             .into_any_element();
-        let line = self.quiet_base(&format!("ready:{key}"), "circle-dot", vec![chip, about, time], look);
-        labelled(line, Role::ListItem, format!("Ready to try: {}, {}", card.about, standing.word())).into_any_element()
+        // Under the line, as a picture stands under a file's: that it lands when its tests pass, beside where they stand.
+        let waits = lands.map(|lane| {
+            div()
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_2))
+                .pl(look.length(token::SPACE_6))
+                .child(tests_chip(&key, lane.state, look, cx))
+                .child(div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(LANDS_WORD))
+        });
+        let line = self.quiet_base(&format!("ready:{key}"), "circle-dot", vec![chip, about, time], look).flex_wrap().children(waits);
+        let said = if lands.is_some() { format!("Ready to try: {}, {}. {LANDS_WORD}", card.about, standing.word()) } else { format!("Ready to try: {}, {}", card.about, standing.word()) };
+        labelled(line, Role::ListItem, said).into_any_element()
     }
 
     /// The Job's newest open build whole, for the band's focus view of its one Ready to try row: the same detail, with Looks good,
     /// Needs rework, Show me how, Remind me and Refresh preview, and never the generic question deck with its Answer button.
+    /// A build already answered is not the one the row asks about: until the open one is read, nothing is drawn.
     pub(super) fn ready_in_band(&self, job: &SharedString, look: &Look, cx: &Context<Self>) -> AnyElement {
         let drawn = (|| {
             let (page, held) = (self.pages.get(job)?, self.thread(job, cx)?);
-            let (at, _) = card_named(&held.items, &format!("try:{job}"))?;
+            let asking = |state: ReadyState| held.items.iter().rposition(|item| matches!(item, ThreadItem::ReadyToTry(card) if card.state == state));
+            let at = asking(ReadyState::Open).or_else(|| asking(ReadyState::Later))?;
             let ThreadItem::ReadyToTry(card) = held.items.get(at)? else { return None };
             let wide = f32::from(self.pane.unwrap_or(px(720.)) - look.length(token::SPACE_4) * 2.);
             Some(self.ready_detail(card, super::acts::SHEET, wide, page, Local::now(), look, cx))
@@ -1002,10 +1418,82 @@ impl JobView {
         drawn.unwrap_or_else(|| div().into_any_element())
     }
 
+    /// Fleet serves a thread newest first, and raises the Job's one Ready to try row while any build is open, so the open build's card
+    /// can lie on a page older than the one held. Where the row stands, the held page has no card to try and an older one exists, that
+    /// page is read, and each after it until a card is held or the thread starts.
+    pub(super) fn want_older_build(&mut self, job: &SharedString, cx: &mut Context<Self>) {
+        if self.shown.as_ref() != Some(job) {
+            return;
+        }
+        let Some(fleet) = self.fleet.clone() else { return };
+        let ready = |source: ipc::WaitingSource| source == ipc::WaitingSource::ReadyToTry;
+        let asks = self.needs_of(job, cx).is_some_and(|view| view.sections.iter().flat_map(|section| &section.rows).any(|row| ready(row.source) && row.from.is_none()))
+            || self.record(job, cx).is_some_and(|record| record.waiting_for.iter().any(|one| ready(one.source)));
+        let unread = self.thread(job, cx).is_some_and(|held| held.older.is_some() && !held.items.iter().any(|item| matches!(item, ThreadItem::ReadyToTry(card) if matches!(card.state, ReadyState::Open | ReadyState::Later))));
+        if asks && unread {
+            fleet.update(cx, |fleet, cx| fleet.read_older(job, cx));
+        }
+    }
+
+    /// The builds a started Job offers are drawn on this Job's card from that Job's thread: it is read where this Job has not read it,
+    /// and an older page of it where the page held has no open build, as the shown Job's own is (`want_older_build`).
+    pub(super) fn want_started_builds(&mut self, job: &SharedString, cx: &mut Context<Self>) {
+        if self.shown.as_ref() != Some(job) {
+            return;
+        }
+        let Some(fleet) = self.fleet.clone() else { return };
+        // A Job below that offers a build is read for it, older pages too; one that owes a walk is read once, for the walk's title.
+        let started: Vec<(String, bool)> = self
+            .needs_of(job, cx)
+            .into_iter()
+            .flat_map(|view| view.sections.iter().flat_map(|section| &section.rows))
+            .filter_map(|row| {
+                let build = row.source == ipc::WaitingSource::ReadyToTry;
+                row.from.as_ref().filter(|_| build || matches!(row.act, ipc::NeedsYouAct::Walk { .. })).map(|from| (from.session_id.as_str().to_string(), build))
+            })
+            .collect();
+        let mut seen: Vec<(String, bool)> = Vec::new();
+        for (child, build) in started {
+            match seen.iter_mut().find(|(one, _)| *one == child) {
+                Some((_, held)) => *held |= build,
+                None => seen.push((child, build)),
+            }
+        }
+        for (child, build) in seen {
+            // Some(true): not read yet; Some(false): the page held has no open build and an older one exists.
+            let unread = match self.thread(&child, cx) {
+                None => Some(true),
+                Some(held) => (build && held.older.is_some() && !held.items.iter().any(|item| matches!(item, ThreadItem::ReadyToTry(card) if matches!(card.state, ReadyState::Open | ReadyState::Later)))).then_some(false),
+            };
+            match unread {
+                Some(true) => fleet.update(cx, |fleet, cx| fleet.read_thread(&child, false, cx)),
+                Some(false) => fleet.update(cx, |fleet, cx| fleet.read_older(&child, cx)),
+                None => {}
+            }
+        }
+    }
+
     /// A press on a Job's builds to try, on its Needs you row or its For you row: the review panel opens over the window with each build
     /// still to answer listed and one chosen: the build the press names, else the newest. A build already answered, and a Job with none
     /// still asking, go to the line in the thread as before, and so does a panel that could not open.
     pub(super) fn open_ready_review(&mut self, job: &str, id: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // The row of a Job this one started names no card of this Job's thread: the sheet opens on that Job's newest open build.
+        let started = self.needs_of(job, cx).and_then(|view| {
+            view.sections.iter().flat_map(|section| &section.rows).find(|row| row.id == id && row.source == ipc::WaitingSource::ReadyToTry).and_then(|row| row.from.as_ref().map(|from| from.session_id.as_str().to_string()))
+        });
+        if let Some(child) = started {
+            let pick = self.thread(&child, cx).and_then(|held| super::review::builds_to_try(&child, &held.items).pop()).map(|item| item.id);
+            return match pick {
+                Some(pick) => {
+                    self.open_review_from(&child, &pick, window, cx);
+                    self.review_open()
+                }
+                None => {
+                    self.want_started_builds(&SharedString::from(job.to_string()), cx);
+                    false
+                }
+            };
+        }
         let pick = self.thread(job, cx).and_then(|held| {
             let mut asking = held.items.iter().rev().filter_map(|item| match item {
                 ThreadItem::ReadyToTry(card) if matches!(card.state, ReadyState::Open | ReadyState::Later) => Some(card.id.clone()),
@@ -1014,34 +1502,40 @@ impl JobView {
             // A build's own id names that build, and the Job's row its newest.
             if id.contains('@') { asking.find(|asking| asking == id) } else { asking.next() }
         });
-        let Some(pick) = pick else { return self.go_to_ready(job, id, window, cx) };
-        self.open_review_with(super::review::Scope::Job(job.to_string()), None, Some(&pick), window, cx);
+        let Some(pick) = pick else {
+            // The Job's one row asks about a build whose card is on a page of the thread not read yet: it is read now, and a press
+            // on the row opens nothing and shuts nothing until it is here. Only a build named by its own id has a line to go to.
+            if !id.contains('@') {
+                self.want_older_build(&SharedString::from(job.to_string()), cx);
+                return false;
+            }
+            return self.go_to_ready(job, id, window, cx);
+        };
+        // A build put off that nothing waits on him for any more is in no list, so the sheet opens on it as on an artifact he opened.
+        let listed = self.job_asks(job, None, cx).iter().any(|item| item.id == pick);
+        let opened = (!listed).then_some(pick.as_str());
+        self.open_review_with(super::review::Scope::Job(job.to_string()), opened, Some(&pick), window, cx);
         self.review_open() || self.go_to_ready(job, id, window, cx)
     }
 
-    /// The build an item in Needs you, or a press on a build, names: opened in place under the compact card at the thread's end,
-    /// and the thread following its tail to it. A build already settled is one line, and the thread scrolls to that line. A Job
-    /// whose thread holds no such build opens nothing.
+    /// The build an item in Needs you, or a press on a build, names, where the thread draws it: the row of one put off, or the one
+    /// line of one settled, and the thread scrolls to it. An open build draws nothing in the thread, as the Needs you card and its
+    /// sheet hold it, so it opens nothing here, and nor does a Job whose thread holds no such build.
     pub(super) fn go_to_ready(&mut self, job: &str, id: &str, _window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some((id, at, asks)) = self.thread(job, cx).and_then(|held| {
-            let (at, id) = card_named(&held.items, id)?;
-            let asks = matches!(held.items.get(at), Some(ThreadItem::ReadyToTry(card)) if matches!(card.state, ReadyState::Open | ReadyState::Later));
-            Some((id, at, asks))
+        let answers = self.pages.get(job).map(|page| &page.cards.answers);
+        let Some((at, open)) = self.thread(job, cx).and_then(|held| {
+            let (at, _) = card_named(&held.items, id)?;
+            let open = matches!(held.items.get(at), Some(ThreadItem::ReadyToTry(card)) if Standing::of(card, answers.and_then(|answers| answers.get(&card.id))) == Standing::Open);
+            Some((at, open))
         }) else {
             return false;
         };
         let Some(page) = self.pages.get_mut(job) else { return false };
-        page.cards.ready_pick = Some(id);
-        match page.ready_at().filter(|_| asks) {
-            Some(card) => {
-                page.remeasure(card);
-                page.list.set_follow_mode(gpui::FollowMode::Tail);
-            }
-            None => {
-                page.remeasure(at);
-                page.list.scroll_to(gpui::ListOffset { item_ix: page.entry(at), offset_in_item: gpui::px(0.) });
-            }
+        if open {
+            return false;
         }
+        page.remeasure(at);
+        page.list.scroll_to(gpui::ListOffset { item_ix: page.entry(at), offset_in_item: gpui::px(0.) });
         cx.notify();
         true
     }
@@ -1065,7 +1559,7 @@ impl JobView {
             ReadyState::Open | ReadyState::Later => {}
         }
         match asked.answer {
-            ReadyAnswer::LooksGood | ReadyAnswer::Skip => (card.state, card.verdict, card.later_until) = (ReadyState::Answered, Some(NoteVerdict::Good), None),
+            ReadyAnswer::LooksGood | ReadyAnswer::Skip =>(card.state, card.verdict, card.later_until) = (ReadyState::Answered, Some(NoteVerdict::Good), None),
             ReadyAnswer::NeedsRework { words } => {
                 if words.trim().is_empty() {
                     return Err("words on the note: there are none to send".into());
@@ -1085,6 +1579,342 @@ impl JobView {
         self.sync(job, cx);
         cx.notify();
         Ok(())
+    }
+}
+
+// ---- a try that runs in the Job's own slot ---------------------------------------------------------------------------------------
+
+/// Try it's key on a build that runs in the Job's slot.
+pub(super) const TRY_KEY: &str = "t";
+
+/// What a step of a try does when Try it reaches it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Means {
+    Run,
+    Open,
+    Server,
+    Request,
+    Act,
+    /// Instructions only: nothing runs.
+    Say,
+}
+
+impl Means {
+    /// The one thing a step carries, and the exact line it draws in mono.
+    pub(super) fn of(step: &PreviewStep) -> (Means, Option<String>) {
+        if let Some(line) = &step.run {
+            (Means::Run, Some(format!("run: {line}")))
+        } else if let Some(line) = &step.open {
+            (Means::Open, Some(format!("open: {line}")))
+        } else if let Some(name) = &step.server {
+            (Means::Server, Some(format!("server: {name}")))
+        } else if let Some(name) = &step.request {
+            (Means::Request, Some(format!("request: {name}")))
+        } else if step.act.is_some() {
+            (Means::Act, None)
+        } else {
+            (Means::Say, None)
+        }
+    }
+
+    fn glyph(self) -> &'static str {
+        match self {
+            Means::Run => "terminal",
+            Means::Open => "external-link",
+            Means::Server => "server",
+            Means::Request => "arrow-right-left",
+            Means::Act => "command",
+            Means::Say => "list",
+        }
+    }
+
+    /// Each kind's own hue: the tool run, the tool look, a running server and API Client's.
+    fn ink(self) -> Token {
+        match self {
+            Means::Run => token::TOOL_RUN,
+            Means::Open => token::TOOL_LOOK,
+            Means::Server => token::STATUS_RUNNING,
+            Means::Request => super::ask_tools::hue(super::ask_tools::API_CLIENT).unwrap_or(token::ACCENT),
+            Means::Act => token::ACCENT,
+            Means::Say => token::FG_MUTED,
+        }
+    }
+
+    fn tip(self) -> &'static str {
+        match self {
+            Means::Run => "Runs in a terminal tab in the Job's slot",
+            Means::Open => "Opens this address or file",
+            Means::Server => "Starts this server on the Job's slot",
+            Means::Request => "Sends this saved request",
+            Means::Act => "Goes to this place in Bridge",
+            Means::Say => "Instructions: nothing runs",
+        }
+    }
+}
+
+/// Where step `at` of a try stands: waiting until Fleet says otherwise.
+pub(super) fn step_state(card: &ThreadReadyToTry, at: usize) -> (TryStep, Option<&str>) {
+    card.step_states.get(at).map_or((TryStep::Waiting, None), |one| (one.state, one.why.as_deref()))
+}
+
+/// The first step that failed, where Try it starts again from.
+pub(super) fn failed_step(card: &ThreadReadyToTry) -> Option<usize> {
+    card.step_states.iter().position(|one| one.state == TryStep::Failed)
+}
+
+/// Whether a step of the try is running now.
+pub(super) fn try_running(card: &ThreadReadyToTry) -> bool {
+    card.step_states.iter().any(|one| one.state == TryStep::Running)
+}
+
+/// A step's state as a registry glyph, its ink and the word its tooltip opens with.
+fn state_look(state: TryStep) -> (&'static str, Token, &'static str) {
+    match state {
+        TryStep::Waiting => ("circle", token::STATUS_NOT_STARTED, "Waiting"),
+        TryStep::Running => ("loader-circle", token::STATUS_RUNNING, "Running"),
+        TryStep::Done => ("circle-check", token::STATUS_COMPLETED_SUCCESS, "Done"),
+        TryStep::Failed => ("circle-x", token::STATUS_COMPLETED_FAILED, "Failed"),
+    }
+}
+
+impl JobView {
+    /// The Mac that holds the shown Job's slot, by the name it is listed under, where that is another Mac.
+    fn try_elsewhere(&self, cx: &App) -> Option<String> {
+        let job = self.shown.as_ref()?;
+        let mac = self.mac_of(job, cx)?;
+        super::run_mac::elsewhere(crate::pairing::macs(cx), Some(&mac))
+    }
+
+    /// Try it and the steps under it: the one press that runs every step in order, then a row for each step with the kind it is,
+    /// the exact line, and where it stands.
+    pub(super) fn try_steps(&self, card: &ThreadReadyToTry, parts: &Parts, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let key = card.id.as_str();
+        let away = self.try_elsewhere(cx);
+        let again = failed_step(card).is_some();
+        let busy = try_running(card);
+        let label: SharedString = match (&away, again) {
+            (Some(mac), _) => format!("On {mac}").into(),
+            (None, true) => "Try again".into(),
+            (None, false) => "Try it".into(),
+        };
+        let said: SharedString = match (&away, again) {
+            (Some(_), _) => "Runs only on the Mac that holds this Job's slot".into(),
+            (None, true) => "Starts from the failed step".into(),
+            (None, false) => "Runs every step in order".into(),
+        };
+        let off = away.is_some();
+        let button = crate::titlebar::parts::Btn::new(SharedString::from(format!("try-it:{key}")), label.clone(), crate::titlebar::parts::Weight::Primary)
+            .icon(if off { "monitor" } else { "play" })
+            .disabled(off)
+            .pending(busy)
+            .draw(look, cx)
+            .tooltip(tip(said));
+        let button = if off || busy {
+            button
+        } else {
+            let id = key.to_string();
+            button.tab_index(0).on_click(cx.listener(move |this, _, window, cx| this.try_it(&id, window, cx)))
+        };
+        let button = button.when(!off, |one| one.child(kbd(look, TRY_KEY)));
+        let rows: Vec<AnyElement> = card
+            .steps
+            .iter()
+            .enumerate()
+            .map(|(at, step)| self.try_row(card, parts, at, step, look, cx))
+            .collect();
+        let keyed = key.to_string();
+        div()
+            .id(SharedString::from(format!("try:{key}")))
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
+                if !event.keystroke.modifiers.modified() && event.keystroke.key == TRY_KEY {
+                    cx.stop_propagation();
+                    this.try_it(&keyed, window, cx);
+                }
+            }))
+            .child(labelled(
+                div()
+                    .id(SharedString::from(format!("ready-steps-head:{key}")))
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_XS))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                    .text_color(look.color(token::FG_MUTED))
+                    .child("Steps"),
+                Role::Heading,
+                "Steps",
+            ))
+            .child(div().flex().items_center().child(labelled(button, Role::Button, label)))
+            .child(labelled(div().id(SharedString::from(format!("ready-steps:{key}"))).flex().flex_col().gap(look.length(token::SPACE_2)).children(rows), Role::List, "Steps"))
+            .into_any_element()
+    }
+
+    /// One step of a try: the kind's glyph, what he does, the exact line in mono under it, and the state at the right in its own column.
+    fn try_row(&self, card: &ThreadReadyToTry, parts: &Parts, at: usize, step: &PreviewStep, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let key = card.id.as_str();
+        let (means, line) = Means::of(step);
+        let (state, why) = step_state(card, at);
+        let (mark, ink, word) = state_look(state);
+        let tone = look.color(ink);
+        let kind = look.color(means.ink());
+        let said: SharedString = match (state, why) {
+            (TryStep::Failed, Some(why)) => format!("{word}: {why}").into(),
+            (TryStep::Waiting, _) => "Waiting: Try it gets to this step in order".into(),
+            _ => word.into(),
+        };
+        let go = parts.steps.get(at).and_then(|line| line.go.as_ref()).filter(|go| !go.keycap.is_empty());
+        let mark: AnyElement = if state == TryStep::Running {
+            crate::titlebar::parts::spinner(SharedString::from(format!("try-running:{key}:{at}")), look.length(token::TEXT_SM), tone, cx).into_any_element()
+        } else {
+            glyph(look, mark, Size::Large, tone).into_any_element()
+        };
+        let named: SharedString = format!("{}, {}", step.say, word.to_lowercase()).into();
+        div()
+            .id(SharedString::from(format!("ready-step:{key}:{at}")))
+            .flex()
+            .items_start()
+            .gap(look.length(token::SPACE_3))
+            .px(look.length(token::SPACE_3))
+            .py(look.length(token::SPACE_2))
+            .rounded(look.length(token::RADIUS_MD))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(match state {
+                TryStep::Failed => tone.opacity(0.5),
+                TryStep::Running => tone.opacity(0.4),
+                _ => look.color(token::BORDER_SUBTLE),
+            })
+            .bg(match state {
+                TryStep::Failed => tone.opacity(0.1),
+                TryStep::Running => tone.opacity(0.08),
+                _ => look.color(token::SURFACE_WELL),
+            })
+            .child(labelled(
+                div().id(SharedString::from(format!("ready-step-kind:{key}:{at}"))).flex_none().h(look.length(token::LEADING_SM)).flex().items_center().tooltip(tip(means.tip())).child(glyph(look, means.glyph(), Size::Large, kind)),
+                Role::Image,
+                format!("{}: {}", step.say, means.tip()),
+            ))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(look.length(token::SPACE_1))
+                    .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(step.say.clone())))
+                    .children(line.map(|line| {
+                        div().font_family(mono(look)).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(line))
+                    }))
+                    .children(why.filter(|_| state == TryStep::Failed).map(|why| {
+                        div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(tone).child(SharedString::from(why.to_string()))
+                    })),
+            )
+            .children(go.map(|go| kbd(look, &go.keycap)))
+            .child(labelled(
+                div().id(SharedString::from(format!("ready-step-state:{key}:{at}"))).flex_none().h(look.length(token::LEADING_SM)).flex().items_center().tooltip(tip(said)).child(mark),
+                Role::Image,
+                named,
+            ))
+            .into_any_element()
+    }
+
+    /// Try it, from its button or its key: Fleet runs every step in order from the first that has not been done. **On a live Fleet
+    /// the press is posted and the steps come back as the card's `step_states`**; the mock Fleet answers as the walk shows it.
+    pub(super) fn try_it(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.try_elsewhere(cx).is_some() {
+            return;
+        }
+        let Some(job) = self.shown.clone() else { return };
+        if self.fleet.is_some() {
+            self.try_on_fleet(&job, id, window, cx);
+            return;
+        }
+        let Some(held) = self.mock.get_mut(job.as_str()) else { return };
+        let Some(at) = held.items.iter().position(|item| matches!(item, ThreadItem::ReadyToTry(card) if card.id == id)) else { return };
+        let ThreadItem::ReadyToTry(card) = &mut held.items[at] else { return };
+        if !card.in_slot || try_running(card) {
+            return;
+        }
+        // From the step that failed, or the first: the ones before it are done, it runs, the ones after wait.
+        let running = failed_step(card).unwrap_or(1).min(card.steps.len().saturating_sub(1));
+        card.step_states = (0..card.steps.len())
+            .map(|one| ipc::TryStepState { state: if one < running { TryStep::Done } else if one == running { TryStep::Running } else { TryStep::Waiting }, why: None })
+            .collect();
+        self.mock_try_moved(&job, at, cx);
+    }
+
+    /// The press goes to Fleet off the main thread, and a refusal says Fleet's sentence on the build's row. What the steps do arrives
+    /// as the thread moves, so nothing is drawn here until Fleet says it.
+    fn try_on_fleet(&mut self, job: &SharedString, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(held) = self.thread(job, cx) else { return };
+        let Some((at, card)) = held.items.iter().enumerate().find_map(|(at, item)| match item {
+            ThreadItem::ReadyToTry(card) if card.id == id => Some((at, card.clone())),
+            _ => None,
+        }) else {
+            return;
+        };
+        if !card.in_slot || try_running(&card) {
+            return;
+        }
+        let body = ipc::encode(&TryReadyToTry { session_id: SessionId::carried(job.to_string()), branch: card.branch.clone(), tip: card.tip.clone() }).map_err(|why| format!("{why:?}"));
+        let (shown, key) = (job.clone(), card.id.clone());
+        self.post_with(job.clone(), TRY_READY, body, move |this, why, cx| this.undo(&shown, at, &key, why, cx), window, cx);
+    }
+
+    /// The step that runs fails, as Fleet would say it: the mock's one scene past Try it.
+    pub(super) fn mock_try_fails(&mut self, why: &str, cx: &mut Context<Self>) -> Result<(), String> {
+        let job = self.shown.clone().ok_or("no Job is shown")?;
+        let held = self.mock.get_mut(job.as_str()).ok_or("the shown Job holds no mock thread")?;
+        let at = held
+            .items
+            .iter()
+            .position(|item| matches!(item, ThreadItem::ReadyToTry(card) if try_running(card)))
+            .ok_or("no build has a step running")?;
+        let ThreadItem::ReadyToTry(card) = &mut held.items[at] else { return Ok(()) };
+        for one in card.step_states.iter_mut().filter(|one| one.state == TryStep::Running) {
+            *one = ipc::TryStepState { state: TryStep::Failed, why: Some(why.to_string()) };
+        }
+        self.mock_try_moved(&job, at, cx);
+        Ok(())
+    }
+
+    /// The Job takes its offer back, as Fleet does once the branch has merged and left the preview list: the build's card turns
+    /// Withdrawn whatever he pressed on it before, and its row leaves Needs you.
+    pub(super) fn mock_withdrawn(&mut self, cx: &mut Context<Self>) -> Result<(), String> {
+        let job = self.shown.clone().ok_or("no Job is shown")?;
+        let rows: Vec<String> = self.needs_of(&job, cx).into_iter().flat_map(|view| view.sections.iter().flat_map(|section| &section.rows)).filter(|row| row.source == ipc::WaitingSource::ReadyToTry).map(|row| row.id.clone()).collect();
+        let held = self.mock.get_mut(job.as_str()).ok_or("the shown Job holds no mock thread")?;
+        let at = held
+            .items
+            .iter()
+            .position(|item| matches!(item, ThreadItem::ReadyToTry(card) if matches!(card.state, ReadyState::Open | ReadyState::Later)))
+            .ok_or("the shown Job holds no build to withdraw")?;
+        let ThreadItem::ReadyToTry(card) = &mut held.items[at] else { return Ok(()) };
+        (card.state, card.later_until) = (ReadyState::Withdrawn, None);
+        self.put_away(&job, rows);
+        self.want_needs(&job, cx);
+        self.mock_try_moved(&job, at, cx);
+        Ok(())
+    }
+
+    /// The card changed in the mock thread: it is drawn again, at the height its steps now make.
+    fn mock_try_moved(&mut self, job: &SharedString, at: usize, cx: &mut Context<Self>) {
+        if let Some(held) = self.mock.get_mut(job.as_str()) {
+            held.version += 1;
+            held.mark_dirty(at);
+        }
+        self.sync(job, cx);
+        cx.notify();
+    }
+}
+
+/// A scene of the work-repo walk: what Fleet says of the steps after Try it was pressed.
+pub fn try_scene(name: &str, cx: &mut gpui::App) -> Result<(), String> {
+    let view = JobView::live(cx).ok_or_else(|| "no Job view is drawn yet".to_string())?;
+    match name {
+        "try-fails" => view.update(cx, |view, cx| view.mock_try_fails("pnpm seed:declined exited 1: no database at localhost:5432", cx)),
+        "try-withdrawn" => view.update(cx, |view, cx| view.mock_withdrawn(cx)),
+        other => Err(format!("no Ready to try scene named {other}")),
     }
 }
 
@@ -1182,6 +2012,15 @@ pub(super) mod tests {
         assert_eq!(Standing::of(&open, Some(&Answer::SentBack("More".into()))), Standing::Rework);
         assert_eq!(Standing::of(&open, Some(&Answer::Later("2026-11-16T09:00:00Z".into()))), Standing::Later);
         assert_eq!(Standing::of(&open, Some(&Answer::Skipped)), Standing::Skipped);
+    }
+
+    /// armada-ck4v: he put a build off, then Fleet withdrew it when its offer left the list. The press stayed in the
+    /// page, so the card kept asking and every act on it was refused as withdrawn.
+    #[test]
+    fn a_card_fleet_withdrew_or_replaced_stands_so_over_what_he_pressed_before() {
+        let later = Answer::Later("2026-12-06T07:01:29Z".into());
+        assert_eq!(Standing::of(&card(r#","state":"withdrawn""#), Some(&later)), Standing::Withdrawn);
+        assert_eq!(Standing::of(&card(r#","state":"replaced""#), Some(&later)), Standing::Replaced);
     }
 
     /// A build he skipped is one line like one he approved, and says Skipped where that says Looks good.

@@ -28,6 +28,7 @@ import {
   usedFact,
   customTitleIn,
   ghAct,
+  prOpenedIn,
   ghIssueCreate,
   issuesIn,
   mayMoveBranch,
@@ -87,8 +88,12 @@ const HARNESS = 'claude_code'
 const MEASURE_EVERY_MS = 10_000
 const RUNTIME_FILE = 'Library/Application Support/Armada/fleet.json'
 const WAIT_MS = 1500
-// How long Fleet is given to run a repository's pre-PR Checks: past it the pull request opens, unchecked.
+// How long Fleet is given to run a repository's pre-PR Checks: past it the pull request opens, unchecked. Fleet answers
+// within 270 s (`ANSWER_WITHIN` in `crates/fleet/src/session_host/pre_pr.rs`), so only a Fleet that is wedged runs this out.
 const PRE_PR_WAIT_MS = 5 * 60_000
+// How long a Fleet that cannot be reached is tried again before the Checks are given up as not run, and how often.
+const PRE_PR_REACH_MS = 30_000
+const PRE_PR_RETRY_MS = 2000
 // What a subagent's start waits for the Logbook: past it, the subagent starts with its prompt as it was.
 const LOGBOOK_WAIT_MS = 800
 // How long Fleet is given to say which feature pages a Job is owed: past it the agent is handed nothing, and Fleet is not asked again for SILENT_MS.
@@ -423,40 +428,80 @@ async function showPages($: Dollar, urls: string[]): Promise<void> {
 /** Sessions told once that their pre-PR Checks could not run: the second `gh pr create` opens the pull request. */
 const prePrUnrunTold = new Set<string>()
 
-const PRE_PR_UNRUN =
-  'The pre-PR checks could not run: Fleet did not answer. Run gh pr create again to open the pull request without them; CI is then the only gate.'
+const PRE_PR_AGAIN = 'Run gh pr create again to open the pull request without them; CI is then the only gate.'
+
+/** The sentence a Fleet refusal carries, from its `message`, or its first words where it is not one. */
+function refusalSaid(text: string): string {
+  try {
+    const read = JSON.parse(text) as { message?: unknown }
+    if (typeof read.message === 'string' && read.message.trim() !== '') return read.message.trim()
+  } catch {
+    // Not a refusal Fleet wrote: its own words, below.
+  }
+  const words = text.trim().slice(0, 200)
+  return words === '' ? 'it gave no reason' : words
+}
 
 /**
  * What Fleet says stands in the way of opening a pull request: the failing pre-PR Checks and the tail of
- * each log. **A Fleet that is out, slow, older or refuses is said once per session**, so a pull request
- * opened without its pre-flight is never mistaken for one that passed; the second attempt opens it.
+ * each log. **Where the Checks did not all run, the agent is told why, once per session**: Fleet's own
+ * sentence for Checks its time ran out on, or what went wrong in asking it. A pull request opened without
+ * its pre-flight is never mistaken for one that passed, and the second attempt opens it.
  */
-async function prePrRefusal($: Dollar): Promise<string | undefined> {
+async function prePrRefusal($: Dollar, command: string): Promise<string | undefined> {
   const id = await $.session.id().catch(() => '')
+  // Where the pull request is opened from: a Job holding two slots is checked in that one, not its first.
+  const cwd = await Promise.resolve($.session.cwd()).catch(() => '')
+  const dir = cwd ? prOpenedIn(command, cwd) : undefined
   // Told already: the second attempt opens the pull request without waiting on Fleet again.
   if (prePrUnrunTold.has(id)) return undefined
-  const unrun = (): string => {
+  const told = (says: string): string => {
     prePrUnrunTold.add(id)
-    return PRE_PR_UNRUN
+    return says
   }
+  const unrun = (why: string): string => told(`The pre-PR checks could not run: ${why}. ${PRE_PR_AGAIN}`)
+  // A Fleet that cannot be reached is tried again, its port read afresh each time: one that is starting or restarting is found.
+  let port: number | undefined
+  let asked: { ok: boolean; status: number; text: string } | 'slow' | undefined
+  let failure = ''
+  for (let tried = 0; asked === undefined; tried += 1) {
+    if (tried > 0) await $.clock.sleep(PRE_PR_RETRY_MS)
+    port = await portOf($).catch(() => undefined)
+    if (port !== undefined) {
+      try {
+        asked = await Promise.race([
+          $.http.fetch(`http://127.0.0.1:${port}/sessions/pre_pr`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ session_id: id, dir }),
+          }),
+          $.clock.sleep(PRE_PR_WAIT_MS).then(() => 'slow' as const),
+        ])
+      } catch (error) {
+        failure = `nothing answered on port ${port}, where Fleet says it listens (${String(error)})`
+      }
+    }
+    if (asked === undefined && (tried + 1) * PRE_PR_RETRY_MS >= PRE_PR_REACH_MS) {
+      return unrun(failure === '' ? 'Fleet is not running on this Mac, so there was nothing to ask' : failure)
+    }
+  }
+  if (asked === 'slow') {
+    return unrun(`Fleet was still running them after ${PRE_PR_WAIT_MS / 60_000} minutes, and is answering nothing`)
+  }
+  if (!asked.ok) return unrun(`Fleet refused the call with ${asked.status}: ${refusalSaid(asked.text)}`)
+  let read: { passed?: unknown; says?: unknown; unrun?: unknown }
   try {
-    const port = await portOf($)
-    if (port === undefined) return unrun()
-    const session_id = id
-    const asked = await Promise.race([
-      $.http.fetch(`http://127.0.0.1:${port}/sessions/pre_pr`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ session_id }),
-      }),
-      $.clock.sleep(PRE_PR_WAIT_MS).then(() => undefined),
-    ])
-    if (asked === undefined || !asked.ok) return unrun()
-    const read = JSON.parse(asked.text) as { passed?: unknown; says?: unknown }
-    return read.passed === false && typeof read.says === 'string' && read.says !== '' ? read.says : undefined
+    read = JSON.parse(asked.text) as typeof read
   } catch {
-    return unrun()
+    return unrun(`Fleet's answer would not read: ${asked.text.trim().slice(0, 200)}`)
   }
+  const says = typeof read.says === 'string' ? read.says : ''
+  if (read.passed === false && says !== '') return says
+  // Checks Fleet's time ran out on, where every one that ran passed: said once, as any pre-flight that did not run.
+  if (Array.isArray(read.unrun) && read.unrun.length > 0) {
+    return says !== '' ? told(says) : unrun(`Fleet's time ran out before ${read.unrun.join(', ')}`)
+  }
+  return undefined
 }
 
 /** What is put to Bridge: a question's input, or a call the terminal is asking permission for and its tool. */
@@ -1333,6 +1378,10 @@ let handoffQuietUntil = 0
  */
 const spawnedAs = new Map<string, string>()
 
+/** What a project's first mate is told when it reaches for AskUserQuestion. */
+const FIRST_MATE_ASKS =
+  'Do not ask him with AskUserQuestion: it parks your turn, so his box cannot reach you. Ask him with a waiting_for item with options, your pick first, then end your turn, so his box reaches you.'
+
 /**
  * The pages of the features a read or a brief reaches, which Fleet hands over once per feature and per subagent: the
  * condensed text, or an empty string. **Quiet**: a Fleet that is out, slow, older or refuses hands over nothing, and a
@@ -1340,7 +1389,8 @@ const spawnedAs = new Map<string, string>()
  */
 async function handedOver($: Dollar, body: { paths?: string[]; brief?: string; agent_id?: string }): Promise<string> {
   try {
-    if (await $.env.get('ARMADA_DRONE')) return ''
+    // Feature pages are a Job's, and a project's first mate is sent none of a Job's words.
+    if ((await $.env.get('ARMADA_DRONE')) || (await $.env.get('ARMADA_OPERATOR'))) return ''
     const now = await $.clock.now()
     if (now < handoffQuietUntil) return ''
     const port = await portOf($)
@@ -1394,7 +1444,8 @@ const BROWSER_REMINDER =
  * reminder beside the call's own result. The call is never refused.
  */
 async function remindOutside($: Dollar, ran: ToolCallResult, outside: OutsideBrowser | undefined): Promise<ToolCallResult> {
-  if (outside === undefined || ran.deny !== undefined || (await $.env.get('ARMADA_DRONE'))) return ran
+  // The reminder is a Job's: a project's first mate is sent none of a Job's words.
+  if (outside === undefined || ran.deny !== undefined || (await $.env.get('ARMADA_DRONE')) || (await $.env.get('ARMADA_OPERATOR'))) return ran
   const found = await current($).catch(() => undefined)
   if (found === undefined || found[1].reminded) return ran
   found[1].reminded = true
@@ -1456,7 +1507,7 @@ export const register: Register = on => {
       return { deny: SHOWN_INSTEAD }
     }
     if (ghAct(e.command)?.act === 'create' && !(await $.env.get('ARMADA_DRONE'))) {
-      const refused = await prePrRefusal($)
+      const refused = await prePrRefusal($, e.command)
       if (refused !== undefined) return { deny: refused }
     }
     if (commitStaging(e.command) !== undefined && !(await $.env.get('ARMADA_DRONE'))) {
@@ -1540,6 +1591,9 @@ export const register: Register = on => {
   // the prompt, so an answer from Bridge is the tool's own result and the terminal never keeps it.
   on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
     if (await $.env.get('ARMADA_DRONE')) return next(e)
+    // A first mate parked on a question cannot hear his box, which is how he talks to it about an item. It asks with a
+    // waiting_for item and ends its turn instead.
+    if (await $.env.get('ARMADA_OPERATOR')) return { deny: FIRST_MATE_ASKS }
     const id = await $.session.id()
     const put = await firstPut($, id, { input: { questions: e.questions } })
     if (put?.outcome === 'refused') return { deny: put.message }

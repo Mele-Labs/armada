@@ -40,3 +40,10 @@
     size = "12 and 16px"
     status = "Proposed"
     notes = "Proposed 4 Nov 2026 for the walk `operatorFull`, for the owner to rule on. The approved design draws its read with this glyph. The Operator takes Helm's place, and the reservation above keeps Helm on `message-square`; the Operator is no live agent, so a ruling on this usage settles which of the two it takes. --fg-muted; tooltip: The Operator is reading this, or Operator."
+
+  [[icons.bot.usage]]
+    means = "A suggestion of the retro's What it worked with handed to the Job that did the work, which holds it until it lands"
+    group = "Retro"
+    size = "12px"
+    status = "Proposed"
+    notes = "Proposed 4 Dec 2026 for the walk `retro-worked-with`, for the owner to rule on. The Job's agent has it, as a retro item started as a Job reads. In --status-running; tooltip: With this Job until it lands."

@@ -9,6 +9,7 @@ use ipc::{ActOnMargin, AnswerThread, CommentMargin, GetMarginThreads, MarginThre
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Margins: Send + Sync + 'static {
     /// `comment_margin` — his comment on a passage, a new thread, or his reply on one, sent now or held. Answers the
     /// page's threads.

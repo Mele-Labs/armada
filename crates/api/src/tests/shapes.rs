@@ -13,7 +13,7 @@
 //! of the seam — which is what keeps these readable as the answer alone.
 
 use ipc::{
-    FleetHealth, ActionAuthority, ManifestConfig, ManifestId, ManifestSummary,
+    FleetBuild, FleetHealth, ActionAuthority, ManifestConfig, ManifestId, ManifestSummary,
     ModelChoices, Probe, RunId, StepId, Unprobed, WorkflowId, WorkflowSummary,
 };
 
@@ -76,6 +76,10 @@ pub fn preview_offers() -> ipc::PreviewOffers {
             in_build: false,
             mac: None,
         }],
+        app_branches: Default::default(),
+        fleet_branches: Vec::new(),
+        mac_view_only: Vec::new(),
+        app_installed: Default::default(),
         refresh: Some(ipc::PreviewRefresh { id: String::from("p-1"), branches: vec![String::from("armada/kept-builds")], keeps: Vec::new() }),
         left_out: Vec::new(),
         restarting: false,
@@ -93,10 +97,11 @@ pub fn build_notes() -> ipc::BuildNotes {
             title: String::from("Kept builds"),
             about: String::from("Keeps the last two builds"),
             look: Some(String::from("The builds list shows two rows")),
-            steps: vec![ipc::PreviewStep { say: String::from("Open Settings"), act: Some(String::from("open_settings")) }],
+            steps: vec![ipc::PreviewStep { say: String::from("Open Settings"), act: Some(String::from("open_settings")), run: None, open: None, server: None, request: None }],
             job_ended: false,
             looked_at: true,
             verdict: Some(ipc::NoteVerdict::NeedsWork),
+            lane: None,
         }],
     }
 }
@@ -174,6 +179,7 @@ pub fn manifest_reading() -> ipc::ManifestReading {
         at: ipc::Instant::carried("2026-09-04T09:00:00.000Z"),
         moved: Vec::new(),
         at_restart: Vec::new(),
+        ignored: Vec::new(),
         refused: Some(ipc::ManifestRefused {
             summary: "armada.yml was refused; `drone.poke_limit` is not a number".to_string(),
             faults: vec![ipc::ManifestFault {
@@ -425,6 +431,7 @@ pub fn slot_history(ask: &ipc::BayHistoryAsk) -> ipc::BayHistory {
 /// Two models and a default, which is the shape a picker draws from.
 pub fn models() -> ModelChoices {
     ModelChoices {
+        runs_on: Vec::new(),
         models: vec!["a-model".to_string(), "another-model".to_string()],
         default: "a-model".to_string(),
         session: "another-model".to_string(),
@@ -457,6 +464,11 @@ pub fn health() -> FleetHealth {
         action_authority: ActionAuthority::Acting,
         workflows_left_out: true,
         disk: None,
+        build: Some(FleetBuild {
+            commit: Some("0123456789abcdef0123456789abcdef01234567".to_string()),
+            started_at: "2026-12-05T10:00:00.000Z".to_string(),
+            binary_built_at: Some("2026-12-05T09:00:00.000Z".to_string()),
+        }),
     }
 }
 

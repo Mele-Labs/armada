@@ -16,6 +16,7 @@ pub const PORT_RANGE_BASE: Integer = Integer("limits.portRangeBase");
 pub const PORT_BLOCK_GRANULE: Integer = Integer("limits.portBlockGranule");
 pub const WATCHES_AT_ONCE: Integer = Integer("limits.watchesAtOnce");
 pub const WATCHES_PER_JOB: Integer = Integer("limits.watchesPerJob");
+pub const STARTED_JOBS_AT_ONCE: Integer = Integer("limits.startedJobsAtOnce");
 pub const QUEUE_REQUEUES_PER_COMMIT: Integer = Integer("limits.queueRequeuesPerCommit");
 pub const MEMORY_PRESSURE_LEVEL: Integer = Integer("limits.memoryPressureLevel");
 pub const CHECKS_WHILE_SHORT: Integer = Integer("limits.checksWhileShort");
@@ -23,6 +24,16 @@ pub const CHECK_START_SPACING_SECONDS: Integer = Integer("limits.checkStartSpaci
 pub const LOAD_LIMIT: Integer = Integer("limits.loadLimit");
 pub const LOAD_WINDOW: Integer = Integer("limits.loadWindow");
 pub const COMPILER_CORES_KEPT_BACK: Integer = Integer("limits.compilerCoresKeptBack");
+pub const RED_STREAK: Integer = Integer("limits.redStreak");
+pub const SLOT_BEHIND_COMMITS: Integer = Integer("limits.slotBehindCommits");
+pub const AUTOPILOT_CALLS_PER_PASS: Integer = Integer("limits.autopilotCallsPerPass");
+pub const PRE_PR_TAIL_LINES: Integer = Integer("limits.prePrTailLines");
+pub const UI_SOUND_VOLUME: Integer = Integer("limits.uiSoundVolume");
+pub const TOASTS_SHOWN: Integer = Integer("limits.toastsShown");
+pub const TOASTS_KEPT: Integer = Integer("limits.toastsKept");
+pub const WALK_BUILDS_KEPT: Integer = Integer("limits.walkBuildsKept");
+pub const DISK_RECLAIM_MARGIN_GIB: Integer = Integer("limits.diskReclaimMarginGib");
+pub const LOGBOOK_STANDS_AT: Integer = Integer("limits.logbookStandsAt");
 
 pub(super) const LIMITS: &[Entry] = &[
     // **Two, and the ceiling is not what bounds it.** Spike 012 ran five Drones
@@ -292,6 +303,21 @@ pub(super) const LIMITS: &[Entry] = &[
         env: None,
         tip: None,
     },
+    // Two: the owner's ruling of 30 Nov 2026. It matches `DRONES_AT_ONCE` above, so a parent that
+    // starts Jobs gets the machine's whole width and no more, and a parent that wants another number
+    // sets its own with `change_places`.
+    Entry {
+        key: STARTED_JOBS_AT_ONCE.0,
+        section: Section::Limits,
+        title: "Jobs a Job runs at once",
+        description: "How many of the Jobs one Job started run at the same time. The rest stay queued and begin in the order they were started as a place frees. A Job may set its own number.",
+        kind: Kind::Integer { min: 1, max: 8, unit: "Jobs" },
+        shipped: Shipped::Integer(2),
+        applies: Applies::Live,
+        row: Some("started-jobs-at-once"),
+        env: None,
+        tip: None,
+    },
     // Two: the owner's ruling of 25 Nov 2026. One spends the only try on a
     // runner hiccup; more keeps a real runner outage cycling before he hears.
     Entry {
@@ -303,6 +329,139 @@ pub(super) const LIMITS: &[Entry] = &[
         shipped: Shipped::Integer(2),
         applies: Applies::Live,
         row: Some("merge-queue-requeues-per-commit"),
+        env: None,
+        tip: None,
+    },
+    // Eighty streaks reached five from 7 to 21 Nov 2026, at a median compile of 90 s a run.
+    Entry {
+        key: RED_STREAK.0,
+        section: Section::Limits,
+        title: "Red runs before the Job is told",
+        description: "How many runs of one Check in a row may end red before Fleet tells the Job to read the failure and not run it again.",
+        kind: Kind::Integer { min: 2, max: 20, unit: "runs" },
+        shipped: Shipped::Integer(5),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // Below this a merge is routine and not worth a turn. Bridge draws a bay as wrong at the same number.
+    Entry {
+        key: SLOT_BEHIND_COMMITS.0,
+        section: Section::Limits,
+        title: "Slot behind its base",
+        description: "How many commits behind its base a slot is before Fleet tells the Job that holds it.",
+        kind: Kind::Integer { min: 5, max: 200, unit: "commits" },
+        shipped: Shipped::Integer(20),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // A bound on money, not on picks: a backlog it is unsure of throughout sets this many aside a pass and
+    // carries on at the next. One number for picking and for answering.
+    Entry {
+        key: AUTOPILOT_CALLS_PER_PASS.0,
+        section: Section::Limits,
+        title: "Autopilot calls a pass",
+        description: "The most model calls one Autopilot makes in one pass, for picking work and for answering waiting items each. What is left waits for the next pass.",
+        kind: Kind::Integer { min: 1, max: 20, unit: "calls" },
+        shipped: Shipped::Integer(4),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // The last lines of a Check's output the agent is told.
+    Entry {
+        key: PRE_PR_TAIL_LINES.0,
+        section: Section::Limits,
+        title: "Check output lines a Job sees",
+        description: "How many of the last lines of a Check's output a Job is told when a Check run before its pull request fails.",
+        kind: Kind::Integer { min: 10, max: 400, unit: "lines" },
+        shipped: Shipped::Integer(40),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // A walk that is running is never written over by the next build, which is what keeping the last
+    // few is for.
+    Entry {
+        key: WALK_BUILDS_KEPT.0,
+        section: Section::Limits,
+        title: "Walk builds kept",
+        description: "How many builds of a repository are kept for walks, and how many Jobs' build trees.",
+        kind: Kind::Integer { min: 1, max: 10, unit: "builds" },
+        shipped: Shipped::Integer(3),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // A pass under pressure stops this far above the floor, so it does not empty everything.
+    Entry {
+        key: DISK_RECLAIM_MARGIN_GIB.0,
+        section: Section::Limits,
+        title: "Disk reclaim margin",
+        description: "How far above the disk floor a reclaim stops, so one pass under pressure does not empty everything.",
+        kind: Kind::Integer { min: 0, max: 200, unit: "GiB" },
+        shipped: Shipped::Integer(20),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // An entry stands on evidence, not on one agent's say-so: two distinct Sessions, or one where a command
+    // failed and a different form then worked.
+    Entry {
+        key: LOGBOOK_STANDS_AT.0,
+        section: Section::Limits,
+        title: "Logbook entry stands at",
+        description: "How many distinct Sessions must confirm a Logbook entry before it stands. One Session's hard evidence stands it alone.",
+        kind: Kind::Integer { min: 1, max: 10, unit: "Sessions" },
+        shipped: Shipped::Integer(2),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // 100 is the peak Bridge normalised its sounds to, 30 dB under full scale: felt more than heard. Bridge reads it.
+    Entry {
+        key: UI_SOUND_VOLUME.0,
+        section: Section::Limits,
+        title: "Interface sound volume",
+        description: "How loud the ticks and clicks are, from silent up to the level they ship at. Their switch is under Features.",
+        kind: Kind::Integer { min: 0, max: 100, unit: "percent" },
+        shipped: Shipped::Integer(100),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // Bridge reads it.
+    Entry {
+        key: TOASTS_SHOWN.0,
+        section: Section::Limits,
+        title: "Toasts shown at once",
+        description: "The most toasts Bridge draws in the corner at once. An older open one steps into history.",
+        kind: Kind::Integer { min: 1, max: 8, unit: "toasts" },
+        shipped: Shipped::Integer(3),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // Bridge reads it.
+    Entry {
+        key: TOASTS_KEPT.0,
+        section: Section::Limits,
+        title: "Toast history kept",
+        description: "How many toasts the history file keeps.",
+        kind: Kind::Integer { min: 20, max: 1000, unit: "toasts" },
+        shipped: Shipped::Integer(200),
+        applies: Applies::Live,
+        row: None,
         env: None,
         tip: None,
     },

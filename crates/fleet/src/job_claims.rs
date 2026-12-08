@@ -17,63 +17,65 @@
 //! What each Job was told of other holders is kept in Fleet's store, so that pass tells it nothing
 //! again.
 
+internal! {
 mod exchange;
 mod pass;
 pub(crate) mod wanting;
 pub(crate) mod words;
+}
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use adapter_traits::{ClaimKind, Claimant};
 
-pub(crate) use exchange::{exchanged, key_of, Answered, Asked};
+pub use exchange::{exchanged, key_of, Answered, Asked};
 
 /// How often a pass sends what changed. A new write waits at most this long to be claimed.
-pub(crate) const PASS_EVERY: Duration = Duration::from_secs(60);
+pub const PASS_EVERY: Duration = Duration::from_secs(60);
 
 /// How often a live Job's claims are renewed, in one call, and a claim held elsewhere is asked
 /// for again. The store drops a claim 30 minutes after its holder's last renewal.
-pub(crate) const RENEW_EVERY: Duration = Duration::from_secs(5 * 60);
+pub const RENEW_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// The most store calls one Job makes in a pass, so a Job that wrote many files at once stays under
 /// the store's 120 calls a minute for the device. The rest go in the next pass.
-pub(crate) const CALLS_A_PASS: usize = 40;
+pub const CALLS_A_PASS: usize = 40;
 
 /// The store calls one Job makes in an hour past which Fleet warns, once that hour. A Job asking again for
 /// a full pass at each renewal makes under 500; one asking for a full pass every minute makes 2,400.
-pub(crate) const CALLS_AN_HOUR: usize = 600;
+pub const CALLS_AN_HOUR: usize = 600;
 
 /// One thing a Job claims, by the name this Mac knows it by: an issue's reference, a path, or a
 /// pull request's number. The store sees only a hash of it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Wanted {
+pub struct Wanted {
     pub kind: ClaimKind,
     pub named: String,
 }
 
 impl Wanted {
-    pub(crate) fn item(named: &str) -> Wanted {
+    pub fn item(named: &str) -> Wanted {
         Wanted { kind: ClaimKind::Item, named: named.to_string() }
     }
 
-    pub(crate) fn file(named: &str) -> Wanted {
+    pub fn file(named: &str) -> Wanted {
         Wanted { kind: ClaimKind::File, named: named.to_string() }
     }
 
-    pub(crate) fn pull_request(number: u64) -> Wanted {
+    pub fn pull_request(number: u64) -> Wanted {
         Wanted { kind: ClaimKind::PullRequest, named: number.to_string() }
     }
 
     /// A failing test, by the name its runner prints.
-    pub(crate) fn test(named: &str) -> Wanted {
+    pub fn test(named: &str) -> Wanted {
         Wanted { kind: ClaimKind::Test, named: named.to_string() }
     }
 }
 
 /// Who an item is held by, while a Job waits on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum WaitedOn {
+pub enum WaitedOn {
     /// Another Job, on this Mac or another, holds its claim.
     Job(Claimant),
     /// A person is its assignee in beads.
@@ -84,7 +86,7 @@ pub(crate) enum WaitedOn {
 
 /// A Job waiting on an item or a failing test, and since when (RFC 3339).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Wait {
+pub struct Wait {
     pub on: WaitedOn,
     pub since: String,
     /// For a failing test, the pull request the queue threw out, queued again when the fix merges.
@@ -94,11 +96,14 @@ pub(crate) struct Wait {
 
 /// What one live Job holds, as far as this Mac knows.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct JobHeld {
+pub struct JobHeld {
     /// What the store answered as this Job's.
     pub sent: BTreeSet<Wanted>,
     /// What another holder has, as the store answered. Asked for again at each renewal.
     pub elsewhere: BTreeMap<Wanted, Claimant>,
+    /// Files it shares with another Job, held back unsaid while either of the two is paused, and
+    /// said once neither is.
+    pub withheld: BTreeMap<Wanted, Claimant>,
     /// The items it waits on, by reference.
     pub waits: BTreeMap<String, Wait>,
     /// The last pass had something to send and the store did not take it.
@@ -119,7 +124,7 @@ pub(crate) struct JobHeld {
 impl JobHeld {
     /// Counts `calls` more at `now`. Answers the hour's count the first time it passes [`CALLS_AN_HOUR`], so
     /// the warning is said once an hour.
-    pub(crate) fn called(&mut self, calls: usize, now: i64) -> Option<usize> {
+    pub fn called(&mut self, calls: usize, now: i64) -> Option<usize> {
         const HOUR: i64 = 60 * 60 * 1000;
         if self.calls_since.is_none_or(|since| now.saturating_sub(since) >= HOUR) {
             self.calls_since = Some(now);
@@ -131,14 +136,14 @@ impl JobHeld {
     }
 
     /// Whether its renewal is due at `now`.
-    pub(crate) fn renewal_due(&self, now: i64) -> bool {
+    pub fn renewal_due(&self, now: i64) -> bool {
         self.renewed_at.is_none_or(|at| now.saturating_sub(at) >= RENEW_EVERY.as_millis() as i64)
     }
 }
 
 /// Every live Job's claims, and when the last pass ran.
 #[derive(Debug, Default)]
-pub(crate) struct Kept {
+pub struct Kept {
     pub jobs: BTreeMap<String, JobHeld>,
     /// The epoch milliseconds the last pass began.
     pub passed_at: Option<i64>,
@@ -154,7 +159,7 @@ pub(crate) struct Kept {
 
 /// The fields a Job's record carries: each item it waits on, and whether its claims are unsent.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Shown {
+pub struct Shown {
     pub waits: Vec<(String, Wait)>,
     pub unsent: bool,
     /// What the Macs call this one, so a wait on a Job of its own is told from one on another Mac's.
@@ -163,16 +168,16 @@ pub(crate) struct Shown {
 
 /// The Jobs' claims, behind one lock that is never held across an await.
 #[derive(Debug, Default)]
-pub(crate) struct JobClaims(std::sync::Mutex<Kept>);
+pub struct JobClaims(std::sync::Mutex<Kept>);
 
 impl JobClaims {
-    pub(crate) fn with<T>(&self, work: impl FnOnce(&mut Kept) -> T) -> T {
+    pub fn with<T>(&self, work: impl FnOnce(&mut Kept) -> T) -> T {
         let mut kept = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         work(&mut kept)
     }
 
     /// What `session`'s record shows of its claims.
-    pub(crate) fn shown(&self, session: &str) -> Shown {
+    pub fn shown(&self, session: &str) -> Shown {
         self.with(|kept| {
             let machine = kept.machine.clone();
             kept.jobs
@@ -185,7 +190,7 @@ impl JobClaims {
 
 impl Shown {
     /// The record's wait lines, each with its holder, Mac and title, and what ends it.
-    pub(crate) fn wire(&self) -> Vec<ipc::ClaimWait> {
+    pub fn wire(&self) -> Vec<ipc::ClaimWait> {
         self.waits
             .iter()
             .map(|(item, wait)| {
@@ -214,18 +219,18 @@ impl Shown {
 }
 
 /// Whether a beads assignee is a person: a Job claims as `<Mac>/<job>`, a person by a bare name.
-pub(crate) fn is_person(assignee: &str) -> bool {
+pub fn is_person(assignee: &str) -> bool {
     let assignee = assignee.trim();
     !assignee.is_empty() && !assignee.contains('/')
 }
 
 /// Whether no person is assigned `issue`, so a Job may take it. Read of beads only.
-pub(crate) fn no_person_holds(issue: &adapter_traits::OpenIssue) -> bool {
+pub fn no_person_holds(issue: &adapter_traits::OpenIssue) -> bool {
     !issue.assignees.iter().any(|one| is_person(one.as_written()))
 }
 
 /// The person an item's assignees name, other than `own`, the name this Job claimed it as.
-pub(crate) fn person_holding<'a>(assignees: &'a [String], own: Option<&str>) -> Option<&'a String> {
+pub fn person_holding<'a>(assignees: &'a [String], own: Option<&str>) -> Option<&'a String> {
     assignees.iter().find(|one| is_person(one) && Some(one.trim()) != own.map(str::trim))
 }
 

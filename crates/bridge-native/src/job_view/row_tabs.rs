@@ -108,6 +108,8 @@ pub(super) struct RowTabs {
     pub(super) pages: HashMap<String, (Entity<super::page_tab::PageTab>, Subscription)>,
     /// What the mock Fleet kept of the presses and votes on each page, for its record when the page is opened again.
     pub(super) mock_kept: HashMap<String, super::page_tab::Kept>,
+    /// The mock Fleet's margin threads, by page.
+    pub(super) mock_margin: HashMap<String, ipc::MarginThreads>,
     /// The reader of each open draft and page, by its name (`reader::reader_id`): its notes, its blocks and its Edit.
     pub(super) readers: HashMap<String, super::reader::Reader>,
     /// The drawn scene under each prototype tab, by its artifact: kept while the Job holds the artifact, so a press on a state stays.
@@ -214,7 +216,7 @@ struct ShownWalk {
 }
 
 /// Whether a walk is of a native screen, which Fleet starts in a window of its own, and not of a web page.
-fn is_native(url: &str) -> bool {
+pub(super) fn is_native(url: &str) -> bool {
     url.starts_with(NATIVE_WALK)
 }
 
@@ -412,8 +414,13 @@ impl JobView {
     /// Open on a native walk: Fleet starts the Job's own build of the native app on it, in a window
     /// of its own (`POST /sessions/window/open`). `in_tab`: pressed in the walk's tab, which says
     /// what Fleet answered.
-    fn open_walk(&mut self, url: &str, in_tab: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_walk(&mut self, url: &str, in_tab: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
+        // A walk Fleet is still building opens once built: the press brings its tab forward and asks Fleet for nothing.
+        if self.walk_building(&id, url, cx) {
+            self.bring_walk_forward(url, window, cx);
+            return;
+        }
         if in_tab {
             self.row_tabs_of(&id).opened.insert(url.to_string(), Opened::Pending);
             cx.notify();
@@ -434,6 +441,8 @@ impl JobView {
             cx.notify();
         });
         if self.fleet.is_none() {
+            #[cfg(test)]
+            self.mock_posted.push(("/sessions/window/open".into(), url.to_string()));
             let answer = crate::mock::walk_refused(url).map_or(Ok(Vec::new()), Err);
             done(self, answer, window, cx);
             return;
@@ -582,6 +591,7 @@ impl JobView {
                 sketches: Vec::new(),
             },
             aim: None,
+            on_screen: None,
         };
         let done: super::wire::Done = Box::new(|_, _, _, _| {});
         self.post("/sessions/message".into(), ipc::encode(&body), window, cx, done);
@@ -639,7 +649,7 @@ impl JobView {
     // ---- drawing -----------------------------------------------------------------------
 
     /// Job `id`'s tab for `key` of `kind` goes, as its × takes it.
-    fn close_row_tab(&mut self, id: &SharedString, kind: RowKind, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn close_row_tab(&mut self, id: &SharedString, kind: RowKind, key: &str, window: &mut Window, cx: &mut Context<Self>) {
         let kind_name = super::panes_place::row_kind_name(kind);
         let tab = self.arrangement_of(id).and_then(|arrangement| super::pane_tree::panes_of(&arrangement.root).into_iter().flat_map(|pane| pane.tabs.iter()).find(|tab| tab.kind == kind_name && tab.row.as_deref() == Some(key)).map(|tab| tab.id.clone()));
         if let Some(tab) = tab {
@@ -785,13 +795,43 @@ impl JobView {
             Some(Opened::Refused(why)) => Some(labelled(div().id("walk-said").flex_1().min_w_0().text_color(look.color(token::FG_MUTED)).child(SharedString::from(why.clone())), Role::Alert, why).into_any_element()),
             _ => None,
         };
-        let open = labelled(
-            button(look, "walk-open", "Open", Tone::Primary, false, None, !pending).when(!pending, |button| {
-                button.on_click(cx.listener(move |this, _, window, cx| this.open_walk(&key, true, window, cx)))
-            }),
-            Role::Button,
-            "Open",
-        );
+        // Open is greyed until Fleet has built the walk; a press on it only brings this tab forward.
+        let building = self.walk_building(id, url, cx);
+        let open = if building {
+            labelled(
+                button(look, "walk-open", "Open", Tone::Primary, false, None, false)
+                    .tooltip(super::rows::tip("Opens once built"))
+                    .tab_index(0)
+                    .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+                    .on_click(cx.listener(move |this, _, window, cx| this.open_walk(&key, true, window, cx))),
+                Role::Button,
+                "Open, opens once built",
+            )
+        } else {
+            labelled(
+                button(look, "walk-open", "Open", Tone::Primary, false, None, !pending).when(!pending, |button| {
+                    button
+                        .tab_index(0)
+                        .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+                        .on_click(cx.listener(move |this, _, window, cx| this.open_walk(&key, true, window, cx)))
+                }),
+                Role::Button,
+                "Open",
+            )
+        };
+        let said = if building {
+            let mark = super::walks_tab::spinning(super::rows::glyph(look, "loader-circle", super::rows::Size::Small, look.color(token::STEP_RUNNING)), url, look);
+            Some(
+                labelled(
+                    div().id("walk-said").flex().items_center().gap(look.length(token::SPACE_2)).text_color(look.color(token::STEP_RUNNING)).child(mark).child("Building"),
+                    Role::Status,
+                    "Building",
+                )
+                .into_any_element(),
+            )
+        } else {
+            said
+        };
         labelled(
             div()
                 .id("walk-body")

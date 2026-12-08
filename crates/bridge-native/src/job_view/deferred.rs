@@ -4,7 +4,7 @@
 //! Shift+F10 on the row offers the same two. A press takes the row away at once; a refusal brings it
 //! back and says Fleet's words in a toast.
 
-use gpui::{div, prelude::*, AnyElement, Context, FontWeight, KeyDownEvent, MouseButton, Role, SharedString, Window};
+use gpui::{div, prelude::*, AnyElement, Context, KeyDownEvent, MouseButton, Role, SharedString, Window};
 use ipc::{ConfirmLater, LaterHow, SessionId, SettleLater};
 
 use super::head::{below_left, drawn};
@@ -26,79 +26,6 @@ impl JobView {
             return div().into_any_element();
         }
         labelled(div().id("deferred").flex().flex_col().gap(look.length(token::SPACE_1)).children(rows), Role::List, "Deferred").into_any_element()
-    }
-
-    /// On the Spine, Deferred is Classic's `LaterBlock` in its frame: a row in Deferred's hue that
-    /// opens the list, shut until pressed. Absent with nothing kept.
-    pub(super) fn deferred_block(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let rows = self.deferred_rows(id, false, look, cx);
-        if rows.is_empty() {
-            return None;
-        }
-        let hue = look.color(token::TOOL_LOOK);
-        let edge = look.length(token::BORDER_WIDTH);
-        let open = self.pages.get(id).is_some_and(|page| page.side.later_open);
-        let caret = glyph(look, "chevron-down", Size::Small, hue);
-        let caret = if open { caret.with_transformation(gpui::Transformation::rotate(gpui::percentage(0.5))) } else { caret };
-        let toggle = labelled(
-            div()
-                .id("later-toggle")
-                .aria_expanded(open)
-                .flex()
-                .items_center()
-                .gap(look.length(token::SPACE_2))
-                .py(look.length(token::SPACE_2))
-                .px(look.length(token::SPACE_3))
-                .cursor_pointer()
-                .tab_index(0)
-                .text_color(hue)
-                .text_size(look.length(token::TEXT_XS))
-                .line_height(look.length(token::LEADING_XS))
-                .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
-                .hover(|style| style.bg(hue.opacity(0.1)))
-                .focus_visible(|style| style.border_1().border_color(look.color(token::ACCENT)))
-                .child("Deferred")
-                .child(div().flex_1())
-                .child(caret)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    if let Some(page) = this.shown.clone().and_then(|id| this.pages.get_mut(&id)) {
-                        page.side.later_open = !page.side.later_open;
-                    }
-                    cx.notify();
-                })),
-            Role::Button,
-            "Deferred list",
-        );
-        let list = open.then(|| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(look.length(token::SPACE_1))
-                .px(look.length(token::SPACE_3))
-                .pb(look.length(token::SPACE_2))
-                .border_t(edge)
-                .border_color(look.color(token::BORDER_SUBTLE).blend(hue.opacity(0.3)))
-                .children(rows)
-        });
-        Some(
-            labelled(
-                div()
-                    .id("later-block")
-                    .relative()
-                    .overflow_hidden()
-                    .flex()
-                    .flex_col()
-                    .border(edge)
-                    .border_color(look.color(token::BORDER_SUBTLE).blend(hue.opacity(0.55)))
-                    .rounded(look.length(token::RADIUS_MD))
-                    .bg(look.color(token::BG_RAISED).blend(hue.opacity(0.10)))
-                    .child(toggle)
-                    .children(list),
-                Role::Group,
-                "Deferred",
-            )
-            .into_any_element(),
-        )
     }
 
     /// Each follow-up kept and not yet settled: a card in its own pane (`flat`), a plain row in the
@@ -255,7 +182,7 @@ impl JobView {
 
     fn later_refused(&mut self, job: &SharedString, later: &str, why: SharedString, cx: &mut Context<Self>) {
         self.later_settle(job, later, false, cx);
-        cx.defer(move |cx| crate::toasts::tell(why, cx));
+        self.tell_failed("The deferred item was not settled", why, cx);
     }
 }
 
@@ -270,14 +197,5 @@ mod tests {
         assert!(!card.contains(".absolute()"), "nothing is laid along the card's edge");
         assert!(!card.contains("border_l("), "no border on one side");
         assert!(card.contains(".border(edge)") && card.contains("hue.opacity("), "a full outline and a tint, both in the hue");
-    }
-
-    /// The Spine's Deferred block is a tint and a full outline in the hue too, with nothing laid along its edge.
-    #[test]
-    fn the_spines_deferred_block_has_no_stripe_on_one_side() {
-        let source = include_str!("deferred.rs");
-        let block = &source[source.find(".id(\"later-block\")").expect("the block")..source.find("\"Deferred\",\n            )").expect("its end")];
-        assert!(!block.contains(".absolute()") && !block.contains("rounded_l(") && !block.contains("border_l("), "nothing is laid along the block's edge");
-        assert!(block.contains(".border(edge)") && block.contains("hue.opacity("), "a full outline and a tint, both in the hue");
     }
 }

@@ -1,4 +1,4 @@
-//! `list_lessons`, and the two acts on a Lesson. Since 23.12;
+//! `list_lessons`, and the acts on a Lesson. Since 23.12;
 //! the acts and `?state=` since 23.26. `docs/concepts/retro.md`.
 
 use axum::body::Bytes;
@@ -8,7 +8,6 @@ use axum::response::Response;
 use serde::Deserialize;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::Retros;
 use crate::served::Served;
 
 /// How many items `list_lessons` answers where `?most=` is absent.
@@ -50,12 +49,12 @@ pub(crate) struct WhichRetro {
 }
 
 /// A retro of a Session: the one `?n=` names, or the newest.
-pub(crate) async fn get_session_retro<D: Retros>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_session_retro(
+    State(served): State<Served>,
     Path(NamedSession { session_id }): Path<NamedSession>,
     Query(which): Query<WhichRetro>,
 ) -> Response {
-    match served.daemon().get_session_retro(session_id, which.n).await {
+    match served.retros().get_session_retro(session_id, which.n).await {
         Ok(retro) => answer(StatusCode::OK, &retro, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -63,24 +62,51 @@ pub(crate) async fn get_session_retro<D: Retros>(
 
 /// Write a Session's retro now. **Answers when it is written**, which takes a
 /// model call.
-pub(crate) async fn write_session_retro<D: Retros>(
-    State(served): State<Served<D>>,
+pub(crate) async fn write_session_retro(
+    State(served): State<Served>,
     Path(NamedSession { session_id }): Path<NamedSession>,
 ) -> Response {
-    match served.shared().write_session_retro(session_id).await {
+    match served.retros_shared().write_session_retro(session_id).await {
         Ok(retro) => answer(StatusCode::OK, &retro, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
+/// The newest retro's *What it worked with* part. Empty until a retro is written.
+pub(crate) async fn get_retro_worked_with(
+    State(served): State<Served>,
+    Path(NamedSession { session_id }): Path<NamedSession>,
+) -> Response {
+    match served.retros().get_retro_worked_with(session_id).await {
+        Ok(worked) => answer(StatusCode::OK, &worked, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// Hand the updates he ticked to the Job, as one message of his.
+pub(crate) async fn hand_retro_worked_with(
+    State(served): State<Served>,
+    Path(NamedSession { session_id }): Path<NamedSession>,
+    body: Bytes,
+) -> Response {
+    let hand: ipc::HandWorked = match ipc::decode_body("a hand of a retro's updates", &body) {
+        Ok(hand) => hand,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.retros_shared().hand_retro_worked_with(session_id, hand).await {
+        Ok(worked) => answer(StatusCode::OK, &worked, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// Every written retro's items in one state, newest first.
-pub(crate) async fn list_lessons<D: Retros>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_lessons(
+    State(served): State<Served>,
     Query(listing): Query<Listing>,
 ) -> Response {
     let manifest = listing.manifest_id.map(ipc::ManifestId::carried);
     match served
-        .daemon()
+        .retros()
         .list_lessons(
             manifest,
             listing.lands_in,
@@ -97,22 +123,59 @@ pub(crate) async fn list_lessons<D: Retros>(
 
 /// Agree with an item by starting a Session on it. **Nothing is sent**: the
 /// answer carries the Session and the draft of its first message.
-pub(crate) async fn start_lesson_session<D: Retros>(
-    State(served): State<Served<D>>,
+pub(crate) async fn start_lesson_session(
+    State(served): State<Served>,
     Path(NamedLesson { lesson_id }): Path<NamedLesson>,
 ) -> Response {
-    match served.shared().start_lesson_session(lesson_id).await {
+    match served.retros_shared().start_lesson_session(lesson_id).await {
+        Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// Agree with several items by starting one Session on them all.
+pub(crate) async fn start_lessons_session(
+    State(served): State<Served>,
+    body: Bytes,
+) -> Response {
+    let start: ipc::StartLessonsSession = match ipc::decode_body("the items one Job takes", &body) {
+        Ok(start) => start,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.retros_shared().start_lessons_session(start.lesson_ids).await {
         Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Disagree with an item. The row stays, `discarded`.
-pub(crate) async fn disagree_lesson<D: Retros>(
-    State(served): State<Served<D>>,
+pub(crate) async fn disagree_lesson(
+    State(served): State<Served>,
     Path(NamedLesson { lesson_id }): Path<NamedLesson>,
 ) -> Response {
-    match served.daemon().disagree_lesson(lesson_id).await {
+    match served.retros().disagree_lesson(lesson_id).await {
+        Ok(lesson) => answer(StatusCode::OK, &lesson, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// File an issue for an item.
+pub(crate) async fn file_lesson(
+    State(served): State<Served>,
+    Path(NamedLesson { lesson_id }): Path<NamedLesson>,
+) -> Response {
+    match served.retros().file_lesson(lesson_id).await {
+        Ok(lesson) => answer(StatusCode::OK, &lesson, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// Keep an item's line: in the Logbook, or for the first mate.
+pub(crate) async fn keep_lesson(
+    State(served): State<Served>,
+    Path(NamedLesson { lesson_id }): Path<NamedLesson>,
+) -> Response {
+    match served.retros().keep_lesson(lesson_id).await {
         Ok(lesson) => answer(StatusCode::OK, &lesson, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -120,8 +183,8 @@ pub(crate) async fn disagree_lesson<D: Retros>(
 
 /// Read the open items together and say which are worth a person's time.
 /// **One model call, nothing stored.** The body may be left out.
-pub(crate) async fn review_lessons<D: Retros>(
-    State(served): State<Served<D>>,
+pub(crate) async fn review_lessons(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let review: ipc::ReviewLessons = if body.is_empty() {
@@ -133,15 +196,15 @@ pub(crate) async fn review_lessons<D: Retros>(
         }
     };
     let manifest = review.manifest_id.map(ipc::ManifestId::carried);
-    match served.daemon().review_lessons(manifest).await {
+    match served.retros().review_lessons(manifest).await {
         Ok(review) => answer(StatusCode::OK, &review, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Ask a question about one item, answered from its record.
-pub(crate) async fn ask_lesson<D: Retros>(
-    State(served): State<Served<D>>,
+pub(crate) async fn ask_lesson(
+    State(served): State<Served>,
     Path(NamedLesson { lesson_id }): Path<NamedLesson>,
     body: Bytes,
 ) -> Response {
@@ -149,7 +212,7 @@ pub(crate) async fn ask_lesson<D: Retros>(
         Ok(ask) => ask,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().ask_lesson(lesson_id, ask).await {
+    match served.retros().ask_lesson(lesson_id, ask).await {
         Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
         Err(refusal) => refused(refusal),
     }

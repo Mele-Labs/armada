@@ -228,6 +228,8 @@ pub const THEME: &[(&str, Slot)] = &[
     ("--step-", Slot::NsFull("color")),
     // The colours an agent may give a part of a sketch, aliased from the status hues.
     ("--sketch-", Slot::NsFull("color")),
+    // The stages of an idea, aliased from the status hues in status.css below Job level.
+    ("--stage-", Slot::NsFull("color")),
     // The live phase's edge and wash, aliased in status.css below Job level.
     ("--phase-", Slot::NsFull("color")),
     // What a call DOES, from tools.css. Its own family and never a status —
@@ -239,6 +241,8 @@ pub const THEME: &[(&str, Slot)] = &[
     ("--ask-", Slot::NsFull("color")),
     // Which series a mark of a graph belongs to, from chart.css. Never a status, never text.
     ("--chart-", Slot::NsFull("color")),
+    // The first mate's pixel figure, from colors.css. Fixed inks, never a status.
+    ("--mate-", Slot::NsFull("color")),
     ("--verdict-", Slot::NsFull("color")),
     ("--run-", Slot::NsFull("color")),
     // A worktree slot's bay, aliased in status.css below Job level.

@@ -12,7 +12,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     ManifestId, Owners, SessionFact, SessionList, SessionRecord, SessionReport, SessionState,
@@ -35,7 +34,7 @@ use crate::timeline::{Doer, FileAct};
 const NATIVE_WALK_REFUSED: &str = "fleet.native_walk_refused";
 
 /// What a session's row reads from the store, taken under the lock.
-pub(crate) struct LedgerReads {
+pub struct LedgerReads {
     held: Vec<KeptAttachment>,
     hosting: Option<store::KeptHosting>,
     /// What the Job froze of its values when it started, where it froze any.
@@ -43,6 +42,7 @@ pub(crate) struct LedgerReads {
     waiting: WaitingReads,
     /// When the limit the session hit resets, while it is held for one.
     limited: Option<String>,
+    pace_held: Option<ipc::PaceHeld>,
     snoozed: Option<String>,
     /// The store names this Job as the prioritised one, whether or not it has ended.
     prioritised: bool,
@@ -73,8 +73,12 @@ pub(crate) struct LedgerReads {
     lanes: Option<crate::lane_keeping::LaneReads>,
     /// How the Job was started, and the Job that started it.
     started: Option<ipc::SessionStarted>,
-    /// The wait of a Session still waiting on another, and the title of the one it waits on.
-    wait: Option<(store::KeptWait, Option<String>, Option<String>)>,
+    /// The waits of a Session still waiting on others, the first first, each with the title of the one it waits on.
+    wait: Vec<(store::KeptWait, Option<String>, Option<String>)>,
+    /// A live Job's wait on another, with that Job's title and the plan part's.
+    live_wait: Option<(store::KeptLiveWait, Option<String>, Option<String>)>,
+    /// A Job another Job started with no wait, queued for a place below it.
+    queued: bool,
     /// The follow-ups its agent keeps for itself, still open.
     later: Vec<store::KeptLater>,
     /// The names of its live watches, the oldest first.
@@ -97,6 +101,18 @@ pub(crate) struct LedgerReads {
     away: Vec<(String, String)>,
     /// What the start card is drawn from, for a Job that waits on it.
     start: Option<crate::session_host::start_card::StartReads>,
+    /// For a live Job whose starter is live and not paused, the items it passed up to the person: present, what it
+    /// asks goes to that Job first (`started_jobs::parent_first`).
+    parent_first: Option<Vec<String>>,
+    /// For a live Job of a project whose first mate runs, the items the first mate passed up to the person: present, what it
+    /// asks goes to the first mate first (`started_jobs::first_mate_first`).
+    first_mate_first: Option<Vec<String>>,
+    /// Each item the Job above passed up, with when, so the first mate holds it from then.
+    parent_passed: Vec<(String, String)>,
+    /// The claim of a Job whose done stands, which its `done` item carries.
+    done_claim: Option<ipc::DoneClaim>,
+    /// The first mate's readings of its asks (`read_item`), drawn on those still open.
+    first_mate_readings: Vec<store::KeptFirstMateReading>,
 }
 
 /// A report that names nothing it can be kept against. A 422.
@@ -109,6 +125,7 @@ enum SubagentRow {
     Settled(String, ipc::ToolSubagentState),
 }
 
+internal! {
 mod ledger;
 /// The state a Jobs-list row draws, on `SessionRecord::mark`.
 pub(crate) mod marking;
@@ -116,26 +133,18 @@ pub(crate) mod marking;
 pub(crate) mod compact;
 mod shown;
 mod wire;
+}
 
-pub(crate) use ledger::{placed, Placed};
-pub(crate) use shown::steps_shown;
-pub(crate) use wire::{context_reading, mod_copy_version, mod_is_older};
+pub use ledger::{placed, Placed};
+pub use shown::steps_shown;
+pub use wire::{context_reading, mod_copy_version, mod_is_older};
 use shown::{brief_shown, origins_named, shows_a_page, sign_in_named, takes_shown, ONE_AT_A_TIME};
 use wire::{
     attachment_state, held_wire, mod_version_in, origin_text, session_state, session_wire,
     wire_instant,
 };
 
-impl<H, V, W> Sessions for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Sessions for Fleet {
     async fn report_session(&self, report: SessionReport) -> Result<SessionRecord, Refusal> {
         let id = report.session_id.as_str().trim().to_string();
         if id.is_empty() {
@@ -163,6 +172,7 @@ where
         let mut subagent_row: Option<SubagentRow> = None;
         // A turn ended: a subagent row still running whose transcript ended is settled once the store is let go.
         let mut turn_over = false;
+        let mut turn_began: Option<String> = None;
         // The words the mod sent a turn back with, kept as a notice once the store is let go.
         let mut sent_back: Option<String> = None;
         // What a Job wrote under a `scenes/` folder, which a prototype it showed is redrawn from once the store is let go.
@@ -244,7 +254,7 @@ where
                     return Err(self.ledger_unnamed("a kind and a target on an attachment"));
                 }
                 if attachment.kind == "artifact" {
-                    self.artifact_filed(&mut store, &session.id, &attachment.target, &attachment.detail, &now);
+                    self.feature_library().artifact_filed(&mut store, &session.id, &attachment.target, &attachment.detail, &now, &self.projects_held());
                     self.artifact_decided(&mut store, &session.id, &attachment.target, &attachment.detail, &now);
                 }
                 // A branch or pull request read from a slot the lease is another's is theirs, but a
@@ -262,7 +272,9 @@ where
                 if opened {
                     opened_pull = attachment.detail.get("address").map(|address| (manifest_of(&session), address.clone()));
                 }
-                // The mod reports a pull request again as it acts on it; a dismissal made since is not undone by it.
+                // The mod reports a pull request again as it acts on it, and every one it knows when its Job
+                // wakes, with no more than `gh pr create` printed: what the forge said of it stays, and so does a
+                // dismissal made since (armada-1p9g).
                 let mut detail = attachment.detail;
                 if attachment.kind == crate::pull_requesting::PR {
                     if let Some(held) = store
@@ -270,14 +282,29 @@ where
                         .ok()
                         .and_then(|rows| rows.into_iter().find(|one| one.kind == attachment.kind && one.target == attachment.target))
                     {
-                        detail = crate::pull_requesting::dismissal_kept(detail, &held.detail);
+                        let mut kept = held.detail;
+                        kept.extend(detail);
+                        detail = kept;
+                    }
+                    // Its own where it opened it or it stands on a branch the Session holds; else one it acts on.
+                    let own_branch = detail.get("branch").is_some_and(|branch| {
+                        store.attachments_of(&holder).is_ok_and(|rows| {
+                            rows.iter().any(|row| row.kind == "branch" && row.target == *branch && row.state == AttachmentState::Standing)
+                        })
+                    });
+                    if opened || own_branch {
+                        detail.insert(crate::pull_requesting::CLAIMED.to_string(), "true".to_string());
                     }
                 }
                 // A subagent's brief named a plan group as the agent wrote it; the plan's id for it is kept.
                 if attachment.kind == "subagent" {
                     detail = crate::plan_keeping::group_resolved(&store, &id, detail).map_err(fault)?;
                 }
-                if backed {
+                // A background task runs once, so one that ended stays ended: the mod tells each start again
+                // to a Fleet that came back, and never hears how a subagent's command ended.
+                let ended_before = attachment.kind == "background"
+                    && store.attachments_of(&holder).map_err(fault)?.iter().any(|one| one.kind == attachment.kind && one.target == attachment.target && one.state == AttachmentState::Spent);
+                if backed && !ended_before {
                     changed |= store
                         .attach(
                             &KeptAttachment {
@@ -322,7 +349,9 @@ where
                     .map_err(fault)?;
             }
             SessionFact::Measured { usage, plan, context_breakdown } => {
-                plan_moved = self.hosts().plan_read(plan, &now);
+                let read = self.hosts().plan_read(plan, &now);
+                // The pace is judged on the reading it moved with, so Bridge is told both at once.
+                plan_moved = self.pace_judged().or(read);
                 if let Some(kept) = plan_moved.as_ref().and_then(|usage| ipc::encode(usage).ok()) {
                     store.keep_plan_reading(&kept).map_err(fault)?;
                 }
@@ -376,7 +405,7 @@ where
                 // A turn begun again is work the agent had said was over, and ends the reply the turn
                 // before left. A hosted session's own process says so, so only a terminal's is read here.
                 if terminal {
-                    self.hosts().terminals().turn_began(&id);
+                    self.hosts().terminals().turn_began(&id, &now);
                     self.hosts().of(&id).state().carded = false;
                     store.clear_done(&id).map_err(fault)?;
                     store.clear_session_gate_hold(&id).map_err(fault)?;
@@ -386,6 +415,7 @@ where
             }
             SessionFact::TurnCompleted { said } => {
                 session.last_turn_at = Some(now.clone());
+                turn_began = if terminal { self.hosts().terminals().turn_began_at(&id) } else { None };
                 if terminal {
                     self.hosts().terminals().turn_over(&id);
                     self.timeline().close_bursts_of(&Doer::of_session(&session));
@@ -570,7 +600,7 @@ where
         }
         // A walk built from a commit the Job has moved past is built again, with no one asking.
         if turn_over {
-            Box::pin(self.walk_builds_moved(&session.id)).await;
+            Box::pin(self.walk_builds_moved(&session.id, true, turn_began.as_deref())).await;
         }
         if let Some((tool, address)) = reminder {
             let row = ipc::SessionRow::BrowserReminder { id: self.row_id(&session.id), at: self.instant(), tool, address };
@@ -601,6 +631,10 @@ where
         self.started_listed(caller).await
     }
 
+    async fn get_job_map(&self, session_id: ipc::SessionId) -> Result<ipc::JobMap, Refusal> {
+        self.job_map_read(&session_id).await
+    }
+
     async fn command_started_sessions(
         self: Arc<Self>,
         caller: Option<api::Caller>,
@@ -615,6 +649,14 @@ where
         change: ipc::ChangeWaiting,
     ) -> Result<ipc::SessionWait, Refusal> {
         self.waiting_changed(caller, change).await
+    }
+
+    async fn change_places(
+        self: Arc<Self>,
+        caller: Option<api::Caller>,
+        change: ipc::ChangePlaces,
+    ) -> Result<ipc::PlacesChanged, Refusal> {
+        self.places_changed(caller, change).await
     }
 
     async fn fork_this_session(
@@ -783,7 +825,7 @@ where
         // A native walk is built from the Job's commit, and says so on its row: nothing asks him until it opens.
         let (build, ask) = match native {
             true => {
-                let (build, ask) = Box::pin(self.walk_build_wanted(&id, &url)).await;
+                let (build, ask) = Box::pin(self.walk_build_wanted(&id, &url, &crate::walk_builds::walk_names(&url, &variations))).await;
                 (Some(build), ask)
             }
             false => (None, None),
@@ -807,7 +849,12 @@ where
         .await;
         // Asked once the row is out, so a build that ends at once finds the walk wanting it.
         if let Some(ask) = ask {
+            let short = ask.commit.get(..7).unwrap_or(&ask.commit).to_string();
+            let walk = ask.url.clone();
             self.walk_builds().asked(ask);
+            // Told on the notice loop's next look, so the agent does not tell him it is open: it reaches him marked Building, and opens once built.
+            let told = format!("{walk} is building from {short}. It reaches him now, marked Building, and opens once the build is done. Do not tell him it is open yet; Fleet tells you if the build fails.");
+            self.walk_builds().owed(&id, told, ipc::Notice::WalkBuilding);
         }
         // Read again past the row: a window it replaces stops waiting by it.
         let record = {
@@ -852,6 +899,10 @@ where
         withdraw: ipc::WithdrawDocument,
     ) -> Result<SessionRecord, Refusal> {
         self.document_withdrawn(caller, withdraw).await
+    }
+
+    async fn write_document(&self, caller: Option<api::Caller>, write: ipc::WriteDocument) -> Result<ipc::DocumentWritten, Refusal> {
+        self.document_written(caller, write).await
     }
 
     async fn show_sketch(
@@ -902,6 +953,18 @@ where
 
     async fn get_kept_styles(&self, hash: String) -> Result<ipc::KeptStyles, Refusal> {
         self.kept_styles_read(&hash).await
+    }
+
+    async fn get_design_library(&self, project: String) -> Result<ipc::DesignLibrary, Refusal> {
+        self.design_library_read(&project).await
+    }
+
+    async fn propose_component(&self, caller: Option<api::Caller>, proposed: ipc::ProposeComponent) -> Result<SessionRecord, Refusal> {
+        self.component_proposed(caller, proposed).await
+    }
+
+    async fn answer_component(self: Arc<Self>, answer: ipc::AnswerComponent) -> Result<(), Refusal> {
+        self.component_answered(answer).await
     }
 
     async fn record_plan(
@@ -958,6 +1021,10 @@ where
         self.handoff_brief_sent(caller, brief).await
     }
 
+    async fn withdraw_quiz(&self, caller: Option<api::Caller>, withdraw: ipc::WithdrawQuiz) -> Result<SessionRecord, Refusal> {
+        self.quiz_round_withdrawn(caller, withdraw).await
+    }
+
     async fn withdraw_draft(
         &self,
         caller: Option<api::Caller>,
@@ -975,7 +1042,14 @@ where
         if !known {
             return Err(self.ledger_unnamed("a job Fleet knows"));
         }
-        self.walk_ended(&id, closed.url.trim()).await;
+        let url = closed.url.trim();
+        // **A native walk he closes is only out of sight**: its app goes, and the walk stays open
+        // for his next Open, until his Approve, Ship it or notes end it.
+        if url.starts_with(crate::native_walks::PREFIX) {
+            self.native_walks().stopped_for_walk(&id, url);
+        } else {
+            self.walk_ended(&id, url).await;
+        }
         let store = self.store().lock().await;
         let session = store
             .session(&id)
@@ -1078,6 +1152,10 @@ where
         self.to_review_listed(project).await
     }
 
+    async fn answer_fleet_ask(self: std::sync::Arc<Self>, said: ipc::AnswerFleetAsk) -> Result<ipc::FleetAskAnswered, Refusal> {
+        self.fleet_ask_answered(said).await
+    }
+
     async fn all_done(
         &self,
         caller: Option<api::Caller>,
@@ -1132,38 +1210,6 @@ where
         conflict: ipc::RaiseConflict,
     ) -> Result<ipc::ConflictRaised, Refusal> {
         self.conflict_raised(caller, conflict).await
-    }
-
-    async fn raise_card(self: Arc<Self>, caller: Option<api::Caller>, card: ipc::RaiseCard) -> Result<ipc::CardRaised, Refusal> {
-        self.card_raised(caller, card).await
-    }
-
-    async fn revise_card(self: Arc<Self>, caller: Option<api::Caller>, revise: ipc::ReviseCard) -> Result<ipc::CardRevised, Refusal> {
-        self.card_revised(caller, revise).await
-    }
-
-    async fn settle_card(self: Arc<Self>, caller: Option<api::Caller>, settle: ipc::SettleCard) -> Result<ipc::OperatorCardSettled, Refusal> {
-        self.card_settled(caller, settle).await
-    }
-
-    async fn report_card(self: Arc<Self>, caller: Option<api::Caller>, report: ipc::ReportCard) -> Result<ipc::CardRevised, Refusal> {
-        self.card_reported(caller, report).await
-    }
-
-    async fn list_operator_acts(&self) -> Result<ipc::OperatorActsList, Refusal> {
-        self.operator_acts_listed().await
-    }
-
-    async fn set_operator_acts(&self, set: ipc::SetOperatorActs) -> Result<ipc::OperatorActsList, Refusal> {
-        self.operator_acts_set(set).await
-    }
-
-    async fn list_operator_settings(&self) -> Result<ipc::OperatorSettingsList, Refusal> {
-        self.operator_settings_listed().await
-    }
-
-    async fn set_operator_settings(self: Arc<Self>, set: ipc::SetOperatorSettings) -> Result<ipc::OperatorSettingsList, Refusal> {
-        self.operator_settings_set(set).await
     }
 
     async fn ask_held(
@@ -1238,7 +1284,11 @@ where
         self.note_claimed(caller, claim).await
     }
 
-    async fn mark_check_finding(&self, caller: Option<api::Caller>, mark: ipc::MarkCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
+    async fn ready_for_checks(self: Arc<Self>, caller: Option<api::Caller>, ready: ipc::ReadyForChecks) -> Result<ipc::ChecksStarted, Refusal> {
+        self.checks_readied(caller, ready).await
+    }
+
+    async fn mark_check_finding(self: Arc<Self>, caller: Option<api::Caller>, mark: ipc::MarkCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
         self.check_finding_marked(caller, mark).await
     }
 
@@ -1396,6 +1446,26 @@ where
         answer: ipc::AnswerBrowserRequest,
     ) -> Result<ipc::BrowserRequestAnswered, Refusal> {
         self.browser_request_answered(answer).await
+    }
+
+    async fn sign_in_account(
+        &self,
+        caller: Option<api::Caller>,
+        asked: ipc::AccountSignIn,
+    ) -> Result<ipc::AccountSignInAnswer, Refusal> {
+        self.sign_in_asked(caller, asked).await
+    }
+
+    async fn take_browser_secret(&self, asked: ipc::TakeBrowserSecret) -> Result<ipc::BrowserSecret, Refusal> {
+        self.browser_secret_taken(asked)
+    }
+
+    async fn get_sign_ins(
+        &self,
+        caller: Option<api::Caller>,
+        asked: ipc::GetAccountSignIns,
+    ) -> Result<ipc::AccountSignIns, Refusal> {
+        self.account_sign_ins(caller, asked).await
     }
 
     async fn raise_browser_ask(&self, ask: ipc::RaiseBrowserAsk) -> Result<ipc::BrowserAskNoted, Refusal> {
@@ -1564,6 +1634,10 @@ where
         stop: ipc::StopProcess,
     ) -> Result<ipc::ProcessStopped, Refusal> {
         self.process_stopped(caller, stop).await
+    }
+
+    async fn stop_running(self: Arc<Self>, stop: ipc::StopRunning) -> Result<ipc::RunningStopped, Refusal> {
+        self.running_stopped(stop).await
     }
 
     async fn get_session_usage(

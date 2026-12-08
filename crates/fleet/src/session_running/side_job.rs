@@ -4,7 +4,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ManifestId, StartSession, StartSideJob, SideJobStarted};
 
@@ -12,20 +11,11 @@ use super::{refusal, COLS, ROWS};
 use crate::daemon::Fleet;
 use crate::session_host::{Marked, SideStart};
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job, started with no workflow, no hold and no proposer, and its `t1` opened. **No agent
     /// process starts**: the first message does, as for any hosted Job. Everything is checked
     /// before the Job is made.
-    pub(crate) async fn started_side_job(
+    pub async fn started_side_job(
         self: Arc<Self>,
         start: StartSideJob,
     ) -> Result<SideJobStarted, Refusal> {
@@ -48,6 +38,7 @@ where
         // A title he did not type stays unset, so his first message names the Job as it does any other.
         let title = start.title.map(|title| title.trim().to_string()).filter(|title| !title.is_empty());
         let begun = StartSession {
+            harness: None,
             manifest_id,
             title,
             model: start.model.or_else(|| self.side_job_model()),
@@ -73,7 +64,7 @@ where
     /// The model a Side Job that names none starts on: **the Session default, never below
     /// Sonnet**. Its agent answers under every rule a Job carries, which a Haiku turn lost track of on
     /// 13 Nov 2026. `None` leaves the default to be read when the process starts.
-    pub(crate) fn side_job_model(&self) -> Option<String> {
+    pub fn side_job_model(&self) -> Option<String> {
         self.session_model().to_ascii_lowercase().contains("haiku").then(|| String::from("sonnet"))
     }
 

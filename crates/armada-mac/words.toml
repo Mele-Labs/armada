@@ -1,0 +1,305 @@
+# Every word Armada shows, by id. A view asks `words::get("theme.title")`; it never spells a word itself.
+#
+# To rename one, put the same id with your own word in `~/Library/Application Support/Armada/words.toml`.
+# What that file says wins; an id it leaves out keeps the word here.
+
+[window]
+title = "Armada"
+
+[theme]
+# The section's name, its field's and its list's.
+title = "Theme"
+# Armada's own two themes.
+dark = "Dark"
+light = "Light"
+# The list's groups.
+group.dark = "Dark"
+group.light = "Light"
+group.mods = "From mods"
+# Under the field when the pick could not be kept.
+not_saved = "The theme was not saved"
+
+[menu]
+app = "Armada"
+quit = "Quit Armada"
+view = "View"
+customise = "Customise"
+next_layout = "Next layout"
+undo = "Undo change"
+export = "Export layout"
+
+# The window's modules, by id: what Customise names each one.
+[module]
+rail = "Rail"
+themes = "Themes"
+bar = "Bar"
+ready = "Ready to try"
+tokens = "Tokens"
+tokens_tip = "Change the values this module draws with"
+drag = "Drag onto another module's edge to move it"
+# The line between two modules, which is dragged to resize them.
+resize = "Resize"
+# The band along a module's top that holds its name.
+band = "Modules"
+# A module this build doesn't know, kept in the layout.
+unknown = "Module"
+
+[rail]
+voyages = "Voyages"
+projects = "Projects"
+settings = "Settings"
+
+[bar]
+placeholder = "Write a post"
+attach = "Attach"
+post = "Post"
+
+# A Ready to try card, drawn from a fixture: its buttons send nothing.
+[ready]
+state = "Ready to try"
+state_tip = "Waiting on you to try it"
+job = "Reader keeps your place"
+about = "The reader opens where you left it"
+answers = "Answers"
+fixture = "Sent nothing: this card is a fixture"
+looks_good = "Looks good"
+looks_good_tip = "It does what you asked: the Job lands it"
+ask_for_changes = "Ask for changes"
+ask_for_changes_tip = "Send it back with what should change"
+more = "More"
+more_tip = "Show me how, Skip, Remind me and what you moved here. Hold a button and drop it here to add it"
+explain = "Explain"
+explain_tip = "The Job says what this build changed"
+discuss = "Discuss"
+discuss_tip = "Talk it over with the Job"
+show_me_how = "Show me how"
+show_me_how_tip = "Go through the steps"
+skip = "Skip"
+skip_tip = "Land it without trying it in your preview"
+remind_me = "Remind me"
+remind_me_tip = "Bring this build back later"
+
+# A row of buttons with a More menu: a held button lifts and moves along the row or into More.
+[button_row]
+menu = "Move"
+to_more = "Move to More"
+to_row = "Move to the row"
+left = "Move left"
+right = "Move right"
+up = "Move up"
+down = "Move down"
+
+# A live card on the playground's fake feed, which moves between the window's card slots.
+[card]
+build = "Build"
+event = "Event"
+whole = "Every event arrived"
+missed = "Some events were missed"
+move = "Move"
+move_tip = "Move this card to the next place that takes it"
+ready_cards = "Cards above the build"
+window_cards = "Cards along the top"
+
+# The steps the fake build goes through.
+[feed]
+compiling = "Compiling"
+testing = "Testing"
+linking = "Linking"
+checking = "Checking"
+
+# A block's field panel in Customise.
+[fields]
+title = "Edit"
+reset = "Reset"
+reset_tip = "Back to how this ships"
+locked = "Locked"
+locked_tip = "Locked: an agent wrote this, so it stays as written"
+shown = "Shown"
+hidden = "Hidden"
+
+# A field's name in the panel, by its name in blocks.json.
+[field]
+label = "Label"
+colour = "Colour"
+key = "Key"
+does = "Does"
+header = "Header"
+body = "Body"
+name_shown = "Name"
+avatar_shown = "Avatar"
+time_shown = "Time"
+reactions = "Reactions"
+messages = "Messages"
+height = "Height"
+buttons = "Buttons"
+text_box = "Text box"
+name = "Name"
+blocks = "Blocks"
+
+# A colour field's choices: the theme's state hues.
+[hue]
+status-completed-success = "Green"
+status-running = "Blue"
+status-awaiting-review = "Amber"
+status-completed-failed = "Red"
+status-escalated = "Purple"
+status-not-started = "Grey"
+
+# A thread's reactions.
+[reaction]
+thumbs-up = "Thumbs up"
+heart = "Heart"
+check = "Done"
+eye = "Seen"
+party-popper = "Party"
+
+# A thread's frame on two fixed messages, in Customise's playground.
+[thread]
+main = "Thread"
+agent = "Builder"
+avatar = "Builder's avatar"
+first = "The parser now runs in two passes."
+first_at = "10:42"
+second = "Tests pass on both. Ready for a look."
+second_at = "10:44"
+
+[customise]
+title = "Customise"
+undo = "Undo"
+undo_tip = "Undo the last change"
+reset_layout = "Reset layout"
+reset_layout_tip = "Put this layout back as Armada ships it"
+tokens = "Tokens"
+tokens_tip = "Change the values every module draws with"
+export = "Export"
+export_tip = "Write this layout, your tokens and your words to one file in a mod's shape"
+exported = "Exported to"
+export_failed = "The export was not written"
+not_saved = "Your change was not saved"
+done = "Done"
+done_tip = "Leave Customise. Your changes are already saved"
+layouts = "Layouts"
+hide = "Hide"
+show = "Show"
+hidden = "Hidden. Press Show to bring it back"
+drag_button = "Drag to reorder"
+# Beside a file in the support folder that has a line Armada can't read. The file's name and TOML's own reason follow.
+unread = "A line in this file can't be read. Your changes to it wait until it's fixed"
+
+# Shown when the window opened on the defaults because the recovery key was held.
+[safe]
+said = "Opened on the defaults. Your own setup is kept."
+open_mine = "Open my setup"
+open_mine_tip = "Open on your own setup again"
+start_fresh = "Start from the defaults"
+start_fresh_tip = "Keeps your setup as a version, then saves the defaults over it"
+
+[tokens]
+title = "Tokens"
+this_module = "This module"
+everywhere = "Everywhere"
+colours = "Colours"
+type = "Type"
+spacing = "Spacing"
+borders = "Borders and corners"
+weight = "Weight"
+density = "Density"
+reset = "Reset"
+reset_tip = "Back to the theme's value"
+low_contrast = "Hard to read on this module's background"
+# A value in look.toml that isn't a colour, a length or a number the token takes.
+unreadable = "This value can't be read, so the theme's is drawn"
+close = "Close"
+# Beside a type role's two values.
+font = "Font"
+size = "Size"
+
+# The toolbar over a picked part, and the ways to open it.
+[pick]
+toolbar = "Change this"
+rename = "Rename"
+colour = "Colour"
+hide = "Hide"
+show = "Show"
+show_tip = "Show it again"
+fields = "Fields"
+fields_tip = "Every field it has"
+ask = "Ask for a change"
+done = "Done"
+done_tip = "Close the toolbar. Your changes are already saved"
+customise_this = "Customise this"
+grip = "Drag to move"
+holding = "Keep holding to change it"
+menu = "Change"
+
+# The Colour popover under a picked part.
+[colour]
+title = "Colour"
+shipped = "As it ships"
+reset = "Reset"
+reset_tip = "Back to how this ships"
+custom = "Custom"
+square = "Saturation and brightness"
+hue = "Hue"
+hex = "Hex"
+not_theme = "Not a theme colour"
+not_theme_tip = "It stays this colour in every theme"
+eyedropper = "Pick from the screen"
+eyedropper_tip = "Picking from the screen is not built yet"
+role.accent = "Accent"
+role.status = "Status"
+role.surface = "Surface"
+name.accent = "Accent"
+name.accent-hover = "Accent hover"
+name.accent-muted = "Accent muted"
+name.status-completed-success = "Green"
+name.status-running = "Blue"
+name.status-awaiting-review = "Amber"
+name.status-completed-failed = "Red"
+name.status-escalated = "Purple"
+name.status-ready = "Lavender"
+name.status-not-started = "Grey"
+name.status-handed-in = "Teal"
+name.surface-canvas = "Canvas"
+name.surface-card = "Card"
+name.surface-well = "Well"
+name.surface-floating = "Floating"
+name.surface-row-selected = "Selected row"
+
+# The note under a picked part, sent to the Job that owns the feature.
+[ask]
+title = "Ask for a change"
+placeholder = "What should change"
+send = "Send"
+send_tip = "Send it to the Job that owns this feature"
+sending = "Sending"
+sent = "Sent"
+not_sent = "Not sent"
+no_fleet = "Fleet is not running"
+other_fleet = "Fleet is a different build"
+no_repository = "Fleet holds no repository"
+refused = "Fleet refused it"
+
+[rename]
+title = "Rename"
+save = "Rename"
+save_tip = "Keep this name"
+reset = "Reset"
+reset_tip = "Back to Armada's word"
+
+[agents]
+title = "Agents"
+loading = "Loading agents"
+refresh = "Refresh"
+install = "Install"
+sign_in = "Sign in"
+installing = "Installing"
+installed = "Installed"
+not_installed = "Not installed"
+signing_in = "Signing in"
+signed_in = "Signed in"
+signed_out = "Signed out"
+install_unavailable = "Claude installer unavailable in Armada"
+fleet_unavailable = "Fleet unavailable"
+protocol_mismatch = "Fleet version incompatible"
+request_failed = "Fleet request failed"

@@ -1,10 +1,10 @@
-//! The Vitals page on fixtures, as Fleet would answer `get_vitals` and `change_limit`: the day up to tonight's stall, 28 Nov 2026
+//! The Vitals page on fixtures, as Fleet would answer `get_vitals`, `change_limit` and `clean_disk`: the day up to tonight's stall, 28 Nov 2026
 //! 04:00 to 04:45Z, the settings that limit it, and the changes made to them. The stall is a reading every 10 s, its last three
 //! minutes the load gate Job's own samples; the day before it is a reading a minute. The page draws these through the same path
 //! as Fleet's answers (`mod.rs`).
 
 use chrono::NaiveDate;
-use ipc::{ChangeLimit, CompileCores, LimitChange, LimitChanged, LimitChangedBy, Setting, SettingApplies, SettingKind, SettingValue, SettingsList, Vitals, VitalsGate, VitalsReading, VitalsShort, VitalsSpan};
+use ipc::{ChangeLimit, CompileCores, DiskCleanup, LimitChange, LimitChanged, LimitChangedBy, Setting, SettingApplies, SettingKind, SettingValue, SettingsList, Vitals, VitalsDoing, VitalsGate, VitalsReading, VitalsShare, VitalsShort, VitalsSpan, VitalsWho};
 
 use super::model::Span;
 use crate::settings::wire::Refused;
@@ -56,9 +56,47 @@ impl Sample {
             compiler_pool: Some(CORES as u32 - 4),
             drones_working: count(self.drones),
             compile_cores: Some(CompileCores { armada_check: self.by_who[0], fleet_build: self.by_who[1], rust_analyzer: self.by_who[2], bare_cargo: self.by_who[3] }),
+            by_job: self.by_job(),
+            by_job_ms: Some(4 + (4. * (wobble(31, self.at as f64 / 10_000.) + 1.)).round() as u32),
+            by_job_skipped: false,
         }
     }
+
+    /// The machine by whom it is used: other apps a steady 0.7 cores, Fleet its own CPU, and the Jobs up the rest, the load
+    /// gate Job a part of it until it ended at 03:58.
+    fn by_job(&self) -> Vec<VitalsShare> {
+        let fleet = self.fleet / 100.;
+        let jobs = (self.busy - fleet - OTHER_CORES).max(0.);
+        let load_gate = self.at < tonight(3, 58, 0);
+        let mut shares: Vec<VitalsShare> = JOBS
+            .iter()
+            .filter(|(id, ..)| load_gate || *id != LOAD_GATE)
+            .map(|(id, title, part, memory_gb, doing)| {
+                // While the load gate Job is up it takes its part, and the rest share what is left.
+                let part = if load_gate && *id != LOAD_GATE { part * 0.8 } else { *part };
+                VitalsShare { who: VitalsWho::Job { session_id: (*id).into(), title: (*title).into() }, cores: jobs * part, memory_gb: *memory_gb, doing: Some(*doing) }
+            })
+            .collect();
+        shares.sort_by(|a, b| b.cores.total_cmp(&a.cores));
+        shares.push(VitalsShare { who: VitalsWho::Fleet, cores: fleet, memory_gb: 1.1, doing: None });
+        shares.push(VitalsShare { who: VitalsWho::OtherApps, cores: OTHER_CORES, memory_gb: 7.4, doing: None });
+        shares
+    }
 }
+
+/// The Jobs up tonight: id, title, their part of what the Jobs use, resident memory in GB, and what each is doing.
+const JOBS: [(&str, &str, f64, f64, VitalsDoing); 4] = [
+    ("2a7f91c3-train-board", "Train board, build and Keep", 0.55, 6.1, VitalsDoing::CargoCheck),
+    ("9c04be17-block-documents", "Block documents", 0.3, 4.8, VitalsDoing::Agent),
+    ("5e3d0a68-app-ux", "App UX and Life", 0.15, 3.2, VitalsDoing::WalkBuild),
+    (LOAD_GATE, "Load gate", 0.2, 2.6, VitalsDoing::Tests),
+];
+
+/// The load gate Job, whose change is in the log.
+const LOAD_GATE: &str = "6f2c4d1a-load-gate";
+
+/// Every app that is no Job's and not Fleet's, in cores.
+const OTHER_CORES: f64 = 0.7;
 
 /// The machine's Check slots.
 const CHECK_SLOTS: u32 = 8;
@@ -140,7 +178,7 @@ fn day() -> Vec<Sample> {
             let pressure = if hours > 22.2 { 2. } else { 1. };
             let tokens = (2. + 9. * busy_day + 3. * late + 2. * wobble(7, t / 7.)).round().clamp(0., 14.);
             let drones = (1. + 2. * busy_day + wobble(8, t / 41.)).round().clamp(1., 3.);
-            let disk = 142. - 64. * hours / 23.25 + 3. * wobble(9, t / 120.);
+            let disk = 142. - 88. * hours / 23.25 + 3. * wobble(9, t / 120.);
             let fleet = 8. + 10. * busy_day + 4. * wobble(10, t / 5.);
             let check = running * 1.4;
             let by_who = [check, (1.2 * busy_day * (wobble(11, t / 60.) + 1.)).max(0.), 1.2 + 1.3 * busy_day + 0.4 * wobble(12, t / 3.), (0.8 * busy_day * wobble(13, t / 25.)).max(0.)];
@@ -180,7 +218,7 @@ fn stall() -> Vec<Sample> {
                 longest: if held { minutes - 7. } else { 0. },
                 tokens: (13. + wobble(27, t / 4.)).round().clamp(0., 14.),
                 drones: 3.,
-                disk: 78.4 - 0.05 * minutes,
+                disk: 54.4 - 0.05 * minutes,
                 fleet,
                 by_who: [1.6, 0.3 + 0.2 * wobble(28, t / 8.), 2.5 + 0.4 * wobble(29, t / 3.), 0.8],
             }
@@ -205,7 +243,7 @@ fn stall() -> Vec<Sample> {
             longest: if started { minutes - 20. } else { minutes - 7. },
             tokens: if started { 14. } else { 13. },
             drones: 3.,
-            disk: 76.3,
+            disk: 52.3,
             fleet: 90. + 2. * wobble(30, minutes),
             by_who: [holders * 1.3, 0.2, 2.4, 0.8],
         });
@@ -236,7 +274,7 @@ fn gate() -> VitalsGate {
 /// Three changes, newest first: the load gate Job's, then two of his.
 fn changes() -> Vec<LimitChange> {
     let change = |id: u64, by: LimitChangedBy, key: &str, at_ms: i64, from: i64, to: i64| LimitChange { id, at_ms, key: key.into(), from: SettingValue::Integer(from), to: SettingValue::Integer(to), by, undoes: None, undone_by: None };
-    let job = LimitChangedBy::Job { session_id: "6f2c4d1a-load-gate".into(), title: "Load gate".into() };
+    let job = LimitChangedBy::Job { session_id: LOAD_GATE.into(), title: "Load gate".into() };
     vec![
         change(3, job, "limits.loadLimit", tonight(3, 58, 0), 0, 24),
         change(2, LimitChangedBy::Owner, "limits.memorySparePercent", tonight(1, 20, 0), 10, 15),
@@ -252,24 +290,45 @@ pub struct MockVitals {
     held_before: std::collections::BTreeMap<u64, Option<SettingValue>>,
     /// Every change it was asked for, oldest first.
     pub asked: Vec<ChangeLimit>,
+    /// The free space the newest reading shows once a cleanup has freed some, in GiB.
+    cleaned_to: Option<f64>,
+    /// How many cleanups it was asked for.
+    pub cleanups: u32,
 }
 
 impl MockVitals {
     pub fn new() -> MockVitals {
         let limits = settings().settings;
         let held_before = [(3, None), (2, Some(SettingValue::Integer(10))), (1, None)].into_iter().collect();
-        MockVitals { limits, changes: changes(), held_before, asked: Vec::new() }
+        MockVitals { limits, changes: changes(), held_before, asked: Vec::new(), cleaned_to: None, cleanups: 0 }
     }
 
     /// `get_vitals` for `span`.
     pub fn vitals(&self, span: Span) -> Vitals {
-        Vitals { span: span.wire(), readings: readings(span.wire()), cores: CORES as u32, memory_gb: Some(MEMORY_GB), limits: self.limits.clone(), gate: gate(), changes: self.changes.clone() }
+        let mut readings = readings(span.wire());
+        if let Some(free) = self.cleaned_to {
+            if let Some(last) = readings.last_mut() {
+                last.disk_free_gib = Some(free);
+            }
+        }
+        Vitals { span: span.wire(), readings, cores: CORES as u32, memory_gb: Some(MEMORY_GB), limits: self.limits.clone(), gate: gate(), changes: self.changes.clone() }
+    }
+
+    /// `clean_disk`: the first press frees the build files nothing uses, a press after it finds none.
+    pub fn clean(&mut self) -> Result<DiskCleanup, Refused> {
+        const GIB: u64 = 1 << 30;
+        self.cleanups += 1;
+        let first = self.cleaned_to.is_none();
+        let freed_bytes = if first { 321 * GIB } else { 0 };
+        let free_after = self.cleaned_to.unwrap_or(52.3) + (freed_bytes / GIB) as f64;
+        self.cleaned_to = Some(free_after);
+        Ok(DiskCleanup { freed_bytes, free_after_bytes: Some((free_after * GIB as f64) as u64), dead_files: if first { 18_412 } else { 0 }, folders_removed: if first { 9 } else { 0 }, at: chrono::Utc::now().to_rfc3339() })
     }
 
     /// `change_limit`, as Fleet checks and logs it, by the owner.
     pub fn change(&mut self, ask: &ChangeLimit) -> Result<LimitChanged, Refused> {
         self.asked.push(ask.clone());
-        let refused = |code: &str, said: String| Refused { key: ask.key.clone(), said, code: Some(code.into()) };
+        let refused = |code: &str, said: String| Refused { refusal: None, key: ask.key.clone(), said, code: Some(code.into()) };
         let (key, to, undoes) = match (ask, ask.undo) {
             (ChangeLimit { key: Some(key), value: Some(value), undo: None }, _) => (key.clone(), Some(value.clone()), None),
             (ChangeLimit { key: None, value: None, .. }, Some(id)) => {
@@ -359,4 +418,17 @@ pub fn settings() -> SettingsList {
         setting("timeouts.resourcePollSeconds", "Timeouts", "Machine reading", "How stale a reading of the machine's memory and disk may be before it is taken again.", SettingKind::Seconds { min: 1, max: 300 }, 5, 5, Live),
     ]);
     SettingsList { path: held.path, refused: None, settings }
+}
+
+/// How long a skipped reading's count took, in milliseconds: over the 50 Fleet allows.
+#[cfg(test)]
+const SKIPPED_MS: u32 = 74;
+
+#[cfg(test)]
+impl MockVitals {
+    /// `reading` as Fleet sends it when its per-Job count ran over the budget: no shares, the time it took, and the skip.
+    /// Only the tests draw it; the walk's fixtures are all counted.
+    pub fn skipped(reading: &VitalsReading) -> VitalsReading {
+        VitalsReading { by_job: Vec::new(), by_job_ms: Some(SKIPPED_MS), by_job_skipped: true, ..reading.clone() }
+    }
 }

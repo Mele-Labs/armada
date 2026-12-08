@@ -19,7 +19,6 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Event, PlanGate, SessionRecord, SessionRow, SessionVoice, DOCUMENT_SETTLED_AT};
 use store::{Holder, KeptApproval, KeptAttachment, KeptGate, KeptPlan, SessionState, Store};
 use tokio::sync::{mpsc, Notify};
@@ -34,7 +33,7 @@ use crate::started_jobs::STARTED_TO;
 
 /// One fact a gate can close on.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Seen {
+pub struct Seen {
     pub gate: PlanGate,
     /// What it is, such as `pr:3360`, so it closes one gate of its kind and no other.
     pub source: String,
@@ -42,6 +41,10 @@ pub(crate) struct Seen {
     /// and no other.
     pub group: Option<String>,
     pub at: String,
+    /// When what the fact is about was raised, where Fleet can tell: the card or item he approved, or the
+    /// newest walk of those he approved. **A fact about work raised before a group opened closes none of
+    /// its gate**, whenever he gave it (armada-u25a). Absent where the fact is about no such thing.
+    pub raised: Option<String>,
     /// One line, as a person reads it.
     pub fact: String,
     pub commit: Option<String>,
@@ -49,11 +52,13 @@ pub(crate) struct Seen {
 
 /// A Job this Job started, as `jobs_ended` reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Started {
+pub struct Started {
     /// What the Job is called, for the fact's line.
     pub name: String,
     /// When it started, as the parent's `started_to` row has it.
     pub since: String,
+    /// The plan group it was handed, by the `group` its `started_to` row carries.
+    pub group: Option<String>,
     /// When it merged or ended, whichever was first. Absent while it is live and unmerged.
     pub done_at: Option<String>,
 }
@@ -62,7 +67,7 @@ pub(crate) struct Started {
 /// handed on for context is followed to its successor**, whose work is the work that was started.
 /// **A Job Fleet cannot find counts as ended**, at the latest time Fleet knows of for it, or at the time
 /// it was started if nothing else: one that is gone would otherwise hold the gate open for good.
-pub(crate) fn started_of(store: &Store, held: &[KeptAttachment]) -> Vec<Started> {
+pub fn started_of(store: &Store, held: &[KeptAttachment]) -> Vec<Started> {
     let mut started: Vec<Started> = Vec::new();
     for link in held.iter().filter(|one| one.kind == STARTED_TO && one.state != store::AttachmentState::GivenBack) {
         let (mut id, mut visited) = (link.target.clone(), vec![link.target.clone()]);
@@ -96,7 +101,7 @@ pub(crate) fn started_of(store: &Store, held: &[KeptAttachment]) -> Vec<Started>
             }
         }
         if !started.iter().any(|one| one.name == name && one.since == link.since) {
-            started.push(Started { name, since: link.since.clone(), done_at });
+            started.push(Started { name, since: link.since.clone(), group: link.detail.get(crate::session_host::linking::GROUP).cloned(), done_at });
         }
     }
     started
@@ -104,7 +109,21 @@ pub(crate) fn started_of(store: &Store, held: &[KeptAttachment]) -> Vec<Started>
 
 /// The fact that his Approve stands on every one of `shown`, the walks of one group or of no group: a
 /// window a newer one of its page replaced or one taken back waits on nothing, and his last Approve is it.
+/// With none approved there is no fact: a walk taken back was never looked at, so the gate waits for a new
+/// one, or for a plan recorded without it (armada-8t04).
 fn walk_fact(rows: &[SessionRow], dismissed: &[String], shown: &[&str], group: Option<&str>) -> Option<Seen> {
+    // A walk of no group is whichever plan group opens its gate next, so it counts for a group only when one
+    // of the walks was shown after the group opened. A walk shown for a group is tied to it already.
+    let raised = match group {
+        Some(_) => None,
+        None => rows
+            .iter()
+            .filter_map(|row| match row {
+                SessionRow::Window { url, at, .. } if shown.contains(&url.as_str()) => Some(at.as_str().to_string()),
+                _ => None,
+            })
+            .max(),
+    };
     let waiting = shown
         .iter()
         .any(|url| !replaced(rows, url) && !dismissed.contains(&format!("walk:{url}")) && walk_approval(rows, url).is_none());
@@ -117,13 +136,35 @@ fn walk_fact(rows: &[SessionRow], dismissed: &[String], shown: &[&str], group: O
         source: format!("walk:{}", at.as_str()),
         group: group.map(str::to_string),
         at: at.as_str().to_string(),
+        raised,
         fact: format!("You approved the walk of {url}"),
         commit: None,
     })
 }
 
+/// When the group's gate opened, which it keeps through every later version that leaves the gate be. One kept
+/// before that time was written falls back on the version that added it; one older still reads none.
+pub fn group_opened<'a>(plan: &'a KeptPlan, group: &'a store::KeptPlanGroup) -> Option<&'a str> {
+    group.added_at.as_deref().or_else(|| {
+        plan.changes.as_ref().is_some_and(|changes| changes.iter().any(|one| one.kind == "added" && one.id == group.id)).then_some(plan.recorded_at.as_str())
+    })
+}
+
+/// When the walk at `url` was first shown to the Job's window, as a gate reads when what he approved was raised.
+pub fn walk_shown_at(store: &Store, id: &str, url: &str) -> Option<String> {
+    store
+        .session_rows(id)
+        .ok()?
+        .iter()
+        .filter_map(|body| ipc::decode::<SessionRow>("a job row", body.as_bytes()).ok())
+        .find_map(|row| match row {
+            SessionRow::Window { url: shown, at, .. } if shown == url => Some(at.as_str().to_string()),
+            _ => None,
+        })
+}
+
 /// When the plan was first recorded: what a gate's fact must come after to count.
-pub(crate) fn plan_first_recorded(plan: &KeptPlan, rows: &[SessionRow]) -> String {
+pub fn plan_first_recorded(plan: &KeptPlan, rows: &[SessionRow]) -> String {
     rows.iter()
         .find_map(|row| match row {
             SessionRow::Plan { at, .. } => Some(at.as_str().to_string()),
@@ -133,12 +174,12 @@ pub(crate) fn plan_first_recorded(plan: &KeptPlan, rows: &[SessionRow]) -> Strin
 }
 
 /// When the last of `started`, the Jobs started since the plan, was done: absent while one is live, and with none started.
-pub(crate) fn last_done<'a>(started: &[&'a Started]) -> Option<&'a str> {
+pub fn last_done<'a>(started: &[&'a Started]) -> Option<&'a str> {
     started.iter().map(|one| one.done_at.as_deref()).collect::<Option<Vec<_>>>().and_then(|all| all.into_iter().max())
 }
 
 /// Whether every Job started since the plan was first recorded is done, and one was: what `jobs_ended` reads.
-pub(crate) fn jobs_have_ended(plan: &KeptPlan, rows: &[SessionRow], started: &[Started]) -> bool {
+pub fn jobs_have_ended(plan: &KeptPlan, rows: &[SessionRow], started: &[Started]) -> bool {
     let since = plan_first_recorded(plan, rows);
     let started: Vec<&Started> = started.iter().filter(|one| one.since.as_str() >= since.as_str()).collect();
     last_done(&started).is_some()
@@ -148,7 +189,7 @@ pub(crate) fn jobs_have_ended(plan: &KeptPlan, rows: &[SessionRow], started: &[S
 /// sketch, of a page's newest revision and of an item the agent raised asking for it, the merge of a
 /// pull request tied to a group, own or `handed`, and the end of the last of the Jobs it started. **Only what happened once the plan was first recorded** (`since`): a walk he approved
 /// before there was a plan is not its gate's.
-pub(crate) fn facts_seen(
+pub fn facts_seen(
     plan: &KeptPlan,
     rows: &[SessionRow],
     held: &[KeptAttachment],
@@ -165,6 +206,7 @@ pub(crate) fn facts_seen(
             source: format!("plan:v{}", plan.asked_version),
             group: None,
             at: at.clone(),
+            raised: None,
             fact: format!("You approved plan v{}", plan.asked_version),
             commit: None,
         });
@@ -201,7 +243,27 @@ pub(crate) fn facts_seen(
                     source: format!("sketch:{id}"),
                     group: None,
                     at: at.as_str().to_string(),
+                    raised: None,
                     fact: format!("You approved the sketch {title}"),
+                    commit: None,
+                });
+            }
+        }
+    }
+    // A sketch that holds takes is answered by his pick, and Approve never stands in for one (armada-vio3).
+    for one in held.iter().filter(|one| one.kind == "artifact" && one.detail.get("form").map(String::as_str) == Some("sketch")) {
+        for part in crate::session_host::artifact_parts::stored(&one.detail) {
+            let Some(answer) = part.answer.as_ref().filter(|_| part.state == ipc::PartState::Picked) else { continue };
+            let at = answer.at.as_ref().map_or_else(|| one.changed_at.clone(), |at| at.as_str().to_string());
+            if at >= since {
+                let title = one.detail.get("title").cloned().unwrap_or_else(|| one.target.clone());
+                seen.push(Seen {
+                    gate: PlanGate::SketchApproved,
+                    source: format!("sketch-pick:{}:{}@{}", one.target, part.id, part.revision),
+                    group: None,
+                    at,
+                    raised: None,
+                    fact: format!("You picked a take on the sketch {title}"),
                     commit: None,
                 });
             }
@@ -218,6 +280,7 @@ pub(crate) fn facts_seen(
                     source: format!("document:{}@{revision}", one.target),
                     group: None,
                     at,
+                    raised: None,
                     fact: format!("You approved {title}, revision {revision}"),
                     commit: None,
                 });
@@ -232,20 +295,30 @@ pub(crate) fn facts_seen(
             source: format!("approval:{}@{}", one.item_id, one.at),
             group: None,
             at: one.at.clone(),
+            raised: one.raised_at.clone(),
             fact: format!("You approved \"{}\"", one.text),
             commit: None,
         });
     }
-    // The Jobs started once the plan was recorded: when every one is done, the last to finish is the fact.
-    let started: Vec<&Started> = started.iter().filter(|one| one.since.as_str() >= since.as_str()).collect();
-    if let Some(at) = last_done(&started) {
-        let mut names: Vec<&str> = started.iter().map(|one| one.name.as_str()).collect();
-        names.sort_unstable();
-        let fact = match names.join(", ") {
-            named if named.len() <= 80 => format!("Every Job it started has ended: {named}"),
-            _ => "Every Job it started has ended".to_string(),
-        };
-        seen.push(Seen { gate: PlanGate::JobsEnded, source: format!("jobs:{}@{at}", started.len()), group: None, at: at.to_string(), fact, commit: None });
+    // The Jobs a group's `jobs_ended` gate reads: those started after the group opened, for it or, where the
+    // group is not handed to a Job of its own, for none. **One handed to another group is that group's**, and a
+    // group with no Job started has nothing that ended: the last of its Jobs to finish is the fact.
+    for group in plan.groups.iter().filter(|group| group.gate.as_deref() == Some(PlanGate::JobsEnded.word())) {
+        let opened = group_opened(plan, group).unwrap_or(&since).max(since.as_str());
+        let mine: Vec<&Started> = started
+            .iter()
+            .filter(|one| one.since.as_str() >= opened && one.group.as_deref().map_or(!group.own_job, |handed| handed == group.id))
+            .collect();
+        if let Some(at) = last_done(&mine) {
+            let mut names: Vec<&str> = mine.iter().map(|one| one.name.as_str()).collect();
+            names.sort_unstable();
+            let fact = match names.join(", ") {
+                named if named.len() <= 80 => format!("Every Job it started has ended: {named}"),
+                _ => "Every Job it started has ended".to_string(),
+            };
+            let source = format!("jobs:{}:{}@{at}", group.id, mine.len());
+            seen.push(Seen { gate: PlanGate::JobsEnded, source, group: Some(group.id.clone()), at: at.to_string(), raised: None, fact, commit: None });
+        }
     }
     seen
 }
@@ -255,7 +328,7 @@ pub(crate) fn facts_seen(
 /// was approved after the newest close; a merge closes the gate of the group it is tied to; any other
 /// fact, oldest first, closes the first open gate of its kind in plan order, and a fact a row already
 /// names closes nothing more.
-pub(crate) fn closing(plan: &KeptPlan, kept: &[KeptGate], seen: &[Seen]) -> Vec<KeptGate> {
+pub fn closing(plan: &KeptPlan, kept: &[KeptGate], seen: &[Seen]) -> Vec<KeptGate> {
     let mut closed: Vec<KeptGate> = Vec::new();
     let is_closed = |closed: &[KeptGate], group: &str, gate: &str| {
         kept.iter().chain(closed).any(|one| one.closes(group, gate, plan.asked_version))
@@ -297,6 +370,14 @@ pub(crate) fn closing(plan: &KeptPlan, kept: &[KeptGate], seen: &[Seen]) -> Vec<
             }
             continue;
         }
+        // The Jobs of one group ended: that group's gate, and no other.
+        if let (PlanGate::JobsEnded, Some(group)) = (fact.gate, &fact.group) {
+            let named = plan.groups.iter().any(|one| one.id == *group && one.gate.as_deref() == Some(word));
+            if named && !is_closed(&closed, group, word) {
+                closed.push(row(&closed, group));
+            }
+            continue;
+        }
         // A merge tied to a group closes that group's gate; one tied to none closes nothing. One pull
         // request may land several groups, so a merge is kept once per group, not once per source.
         if fact.gate == PlanGate::Merged {
@@ -310,7 +391,14 @@ pub(crate) fn closing(plan: &KeptPlan, kept: &[KeptGate], seen: &[Seen]) -> Vec<
         if kept.iter().chain(&closed).any(|one| one.gate == word && one.source == fact.source) {
             continue;
         }
-        if let Some(group) = gated.into_iter().find(|group| !is_closed(&closed, &group.id, word)) {
+        // **A fact from before a group's gate opened closes none of it**: that gate was not open when the fact
+        // was given, so an old Keep never closes a new preview group (armada-4oty), nor an old walk of no group a
+        // walk group (armada-apxf). **Nor does one about work raised before it opened** (armada-u25a): his Looks
+        // good on a card the Job raised earlier is about that card, however late he gave it.
+        let added_since = |group: &store::KeptPlanGroup| {
+            group_opened(plan, group).is_some_and(|opened| fact.at.as_str() < opened || fact.raised.as_deref().is_some_and(|raised| raised < opened))
+        };
+        if let Some(group) = gated.into_iter().find(|group| !is_closed(&closed, &group.id, word) && !added_since(group)) {
             closed.push(row(&closed, &group.id));
         }
     }
@@ -347,16 +435,7 @@ fn look_of(record: &SessionRecord) -> u64 {
 
 /// Start keeping the gates of Jobs that name any. Production starts it beside the rules' tap, and a test
 /// calls [`Fleet::gates_kept`] itself.
-pub fn keep_the_gates<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_gates(fleet: Arc<Fleet>) -> JoinHandle<()> {
     // A Job heard again while its sweep is owed is swept once.
     let owed: Arc<Mutex<HashSet<String>>> = Arc::default();
     let woken = Arc::new(Notify::new());
@@ -409,6 +488,22 @@ where
             pushes.gate_checks_started();
         }
     });
+    // A push where the Check bay is on queues a car, which runs behind every Check.
+    let cars = Arc::clone(&fleet);
+    tokio::spawn(async move {
+        loop {
+            cars.check_bay().woken().await;
+            cars.check_bay_started();
+        }
+    });
+    // A car boarding the train queues its tests in the lane, which runs behind every Check.
+    let lane = Arc::clone(&fleet);
+    tokio::spawn(async move {
+        loop {
+            lane.previewing().lane.woken().await;
+            lane.train_lane_started();
+        }
+    });
     tokio::spawn(async move {
         loop {
             woken.notified().await;
@@ -420,19 +515,10 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep every gate of the Job whose fact Fleet now sees, and draw the Job again where one closed.
     /// Answers the gates it closed.
-    pub(crate) async fn gates_kept(self: &Arc<Self>, id: &str) -> Vec<KeptGate> {
+    pub async fn gates_kept(self: &Arc<Self>, id: &str) -> Vec<KeptGate> {
         let closed = {
             let mut store = self.store().lock().await;
             let Ok(Some(plan)) = store.session_plan(id) else { return Vec::new() };
@@ -445,7 +531,7 @@ where
                 .iter()
                 .filter_map(|body| ipc::decode::<SessionRow>("a job row", body.as_bytes()).ok())
                 .collect();
-            let held = store.attachments_of(&Holder::session(id)).unwrap_or_default();
+            let held = crate::session_host::replacing::held_healed(&store, id).unwrap_or_default();
             let dismissed = store.dismissed_waiting(id).unwrap_or_default();
             let kept = store.session_gates(id).unwrap_or_default();
             let started = if plan.groups.iter().any(|group| group.gate.as_deref() == Some(PlanGate::JobsEnded.word())) {

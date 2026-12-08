@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::sessions::{SessionId, WaitingOption, WaitingSource};
+use crate::sessions::{SessionId, WaitingItem, WaitingOption, WaitingSource};
 use crate::BuildSource;
 
 /// A Job's Needs you: ordered sections, and what the band's head reads off them.
@@ -26,6 +26,25 @@ pub struct NeedsYou {
     /// The marks on the band's head, in order: each row of Questions, To do, Walks, Commands and PRs, named by
     /// its text, then, where `review_in_band`, each row of To review, named by what it is.
     pub glyphs: Vec<NeedsYouGlyph>,
+    /// The open asks of every Job below this one, as `list_started_sessions` reads the tree, in its order: the tail of
+    /// the Job's needs-first list, after its own `waiting_for`. Each `order` follows on from the Job's own last and its
+    /// `why` is Fleet's. Empty where none waits, and on an older Fleet. Since 1 Dec 2026.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub started: Vec<StartedAsk>,
+}
+
+/// A Job below the one whose queue an ask stands in: answering the ask goes to this Job, by its own path.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartedFrom {
+    pub session_id: SessionId,
+    pub title: String,
+}
+
+/// One open ask of a Job below, as it stands in its starter's queue.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartedAsk {
+    pub from: StartedFrom,
+    pub item: WaitingItem,
 }
 
 /// One group of rows, under its label.
@@ -76,6 +95,10 @@ pub struct NeedsYouRow {
     /// none, which means this Mac. A Bridge on another Mac offers no Run for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<String>,
+    /// The Job below that asks it, where the row is one of its asks in its starter's band: `id`, the act and the
+    /// dismissal are that Job's. Absent for the Job's own. Since 1 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<StartedFrom>,
 }
 
 /// A mark and the words a tooltip names it by.
@@ -107,8 +130,6 @@ pub enum NeedsYouGlyphKind {
     Waiting,
     /// A Job this one's agent started, held on its start card.
     LinkedJob,
-    /// What the Operator would do.
-    Operator,
     /// Something he does, then says is done.
     Todo,
     Plan,
@@ -153,6 +174,8 @@ pub enum NeedsYouAct {
     ApprovePr { target: String },
     /// Open the Job whose id this is.
     OpenJob { id: String },
+    /// Open the page of the component of this name in the Design place of the project whose id this is.
+    OpenComponent { project: String, name: String },
     /// Go to the Job's message box.
     Message,
     /// The merge queue of the repository at `root` is stuck: the row offers main's merge card's acts for it, read off

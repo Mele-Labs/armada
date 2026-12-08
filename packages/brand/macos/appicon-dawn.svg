@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Armada">
+  <defs>
+    <filter id="df1-shadow" color-interpolation-filters="sRGB" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#04070B" flood-opacity="0.48"/>
+    </filter>
+    <filter id="df1-blur" color-interpolation-filters="sRGB" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="28"/>
+    </filter>
+    <clipPath id="df1-clip">
+      <rect x="100" y="100" width="824" height="824" rx="185"/>
+    </clipPath>
+    <linearGradient id="df1-body" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1D2838"/>
+      <stop offset="55%" stop-color="#121A26"/>
+      <stop offset="100%" stop-color="#0C1116"/>
+    </linearGradient>
+    <linearGradient id="df1-rim" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A8C4E0" stop-opacity="0.22"/>
+      <stop offset="35%" stop-color="#A8C4E0" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+    </linearGradient>
+    <radialGradient id="df1-glow" cx="512" cy="560" r="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F2A65A" stop-opacity="0.42"/>
+      <stop offset="40%" stop-color="#F2A65A" stop-opacity="0.16"/>
+      <stop offset="75%" stop-color="#4A9EDB" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#4A9EDB" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#df1-body)" filter="url(#df1-shadow)"/>
+  <g clip-path="url(#df1-clip)">
+    <circle cx="512" cy="560" r="360" fill="url(#df1-glow)"/>
+    <circle cx="512" cy="535" r="135" fill="#F2A65A" opacity="0.30" filter="url(#df1-blur)"/>
+    <path d="M 266 610 Q 512 686 758 610 C 766 608 768 618 760 621 Q 512 738 264 621 C 256 618 258 608 266 610 Z" fill="#4A9EDB"/>
+    <path d="M 374 692 Q 512 736 650 692 C 656 690 658 698 651 701 Q 512 766 373 701 C 366 698 368 690 374 692 Z" fill="#4A9EDB"/>
+    <path d="M 262 552 Q 325 562 388 542 Q 380 564 358 576 Q 315 583 274 574 Z" fill="#E4E9EF"/>
+    <path d="M 324 378 C 298 432 276 488 268 530 Q 296 522 324 528 L 324 560 L 336 560 L 336 382 Q 330 375 324 378 Z" fill="#E4E9EF"/>
+    <path d="M 412 580 Q 518 598 614 566 Q 604 598 568 618 Q 500 627 430 615 Z" fill="#E4E9EF"/>
+    <path d="M 512 288 C 470 370 426 470 414 554 Q 464 542 514 550 L 514 592 L 530 592 L 530 292 Q 521 284 512 288 Z" fill="#E4E9EF"/>
+    <path d="M 548 350 Q 582 448 610 546 Q 581 540 552 546 Q 560 450 548 350 Z" fill="#E4E9EF"/>
+    <path d="M 638 552 Q 701 562 764 542 Q 756 564 734 576 Q 691 583 650 574 Z" fill="#E4E9EF"/>
+    <path d="M 700 378 C 674 432 652 488 644 530 Q 672 522 700 528 L 700 560 L 712 560 L 712 382 Q 706 375 700 378 Z" fill="#E4E9EF"/>
+    <rect x="100" y="100" width="824" height="824" rx="185" fill="none" stroke="url(#df1-rim)" stroke-width="4"/>
+  </g>
+</svg>

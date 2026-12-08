@@ -272,6 +272,21 @@ async fn the_mark_check_finding_tool_reaches_its_route_with_its_body() {
     assert!(!body.contains("undecodable"), "the body did not decode: {body}");
 }
 
+/// The agent's ready tool reaches its route: the fake answers the tools it started.
+#[tokio::test]
+async fn the_ready_for_checks_tool_reaches_its_route() {
+    let app = wired(holding_one());
+    let (status, body) = call(
+        &app,
+        r#"{"jsonrpc":"2.0","id":8,"method":"tools/call",
+            "params":{"name":"ready_for_checks","arguments":{"body":{}}}}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("risks") && body.contains("9a8b7c6"), "{body}");
+    assert!(!body.contains("undecodable"), "the body did not decode: {body}");
+}
+
 /// The handshake says which Manifest the session is inside and what stands in
 /// for the stream it does not get.
 #[tokio::test]
@@ -378,7 +393,7 @@ async fn read_only_refuses_every_command_and_still_reads() {
             WORDS,
             &calling(
                 row.operation,
-                r#"{"studio_id":"01STUDIO","pid":"1","task_id":"T1","drone_id":"01DRONE","lesson_id":"01LESSON-0","repository":"01REPO","number":"1","body":{}}"#,
+                r#"{"studio_id":"01STUDIO","pid":"1","task_id":"T1","drone_id":"01DRONE","lesson_id":"01LESSON-0","repository":"01REPO","number":"1","row":"R1","project":"01PROJECT","page":"P1","body":{}}"#,
             ),
         )
         .await;

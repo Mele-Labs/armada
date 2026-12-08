@@ -1,13 +1,13 @@
 # Armada v2 — Cargo workspace.
 #
-# Thirteen crates under `crates/`, and `xtask`, the gate. ARCHITECTURE.md,
+# The crates under `crates/`, and `xtask`, the gate. ARCHITECTURE.md,
 # *The crate graph*, draws how they depend on each other.
 [workspace]
 resolver = "2"
 members = ["xtask", "crates/*"]
 # gpui pulls hundreds of crates and Linux system libraries, which every Linux CI job and the
-# whole-workspace test map would build. The native Bridge has a workspace and a lockfile of its own.
-exclude = ["crates/bridge-native"]
+# whole-workspace test map would build. The native Bridge and Armada each have a workspace and a lockfile of their own.
+exclude = ["crates/bridge-native", "crates/armada-mac"]
 
 [workspace.package]
 edition = "2021"

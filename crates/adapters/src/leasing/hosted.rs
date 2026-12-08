@@ -10,31 +10,37 @@ use adapter_traits::{
     WorktreeSpec,
 };
 
-use super::{Holder, LeaseRefused, Leased, ParkRefused, Parked, Pool, SlotState, Unshaped};
+use super::{Holder, LeaseRefused, Leased, ParkRefused, Parked, Pool, SeedFn, SlotState, Unshaped};
 
 fn pool(slots: &SlotPool) -> Pool {
-    Pool::at(
+    let pool = Pool::at(
         Path::new(slots.repo_root()),
         slots.slots() as usize,
         slots.base(),
         slots.keep().to_vec(),
-    )
+    );
+    match slots.trim() {
+        Some(trim) => pool.trimming(super::Trim { older_than: trim.older_than, ceiling_bytes: trim.ceiling_bytes }),
+        None => pool,
+    }
 }
 
-/// Fleet clones a new slot's build itself, because it knows when a warm-up is
-/// under way and writes what the run sheet reads.
+/// A lease whose version control was built with no [`SeedFn`], or a review's, which builds nothing:
+/// the slot clones no build.
 fn not_here(_: &Path, _: &Path) -> Result<(), String> {
-    Err(String::from("Fleet seeds a hosted job's slot"))
+    Err(String::from("this lease clones no build"))
 }
 
 pub(crate) fn lease(
     slots: &SlotPool,
     spec: &WorktreeSpec,
     holder: &str,
+    seed: Option<SeedFn>,
 ) -> Result<SlotLeased, LeaseRefused> {
     let since = since();
     let branch = spec.branch();
-    match pool(slots).try_lease(&branch, &Holder::hosted(holder), since, &not_here)? {
+    let seed = seed.unwrap_or(not_here);
+    match pool(slots).try_lease(&branch, &Holder::hosted(holder), since, &seed)? {
         Leased::Full(_) => Ok(SlotLeased::Full),
         Leased::Took(lease) => Ok(SlotLeased::Took {
             slot: lease.slot() as u32,
@@ -46,7 +52,7 @@ pub(crate) fn lease(
 
 /// Make slot `slot`'s checkout where it is not made, and leave it free.
 pub(crate) fn make(slots: &SlotPool, slot: u32) -> Result<(), String> {
-    pool(slots).make(slot as usize, &not_here).map_err(|refused| refused.said())
+    pool(slots).make(slot as usize).map_err(|refused| refused.said())
 }
 
 /// Whether slot `slot` holds files no commit has. A slot not made holds none.
@@ -63,8 +69,10 @@ pub(crate) fn lease_existing(
     slots: &SlotPool,
     branch: &str,
     holder: &str,
+    seed: Option<SeedFn>,
 ) -> Result<SlotLeased, LeaseRefused> {
-    match pool(slots).try_lease_existing(branch, &Holder::hosted(holder), since(), &not_here)? {
+    let seed = seed.unwrap_or(not_here);
+    match pool(slots).try_lease_existing(branch, &Holder::hosted(holder), since(), &seed)? {
         Leased::Full(_) => Ok(SlotLeased::Full),
         Leased::Took(lease) => Ok(SlotLeased::Took {
             slot: lease.slot() as u32,
@@ -226,13 +234,19 @@ pub(crate) fn hand(slots: &SlotPool, slot: u32, from: &str, to: &str) -> Result<
 }
 
 /// [`park_hosted`] for a slot a terminal session stood in, once the process
-/// that leased it has ended. Refused while that process still runs.
+/// that leased it has ended. Refused while that process still runs. **A slot
+/// handed to the session is held as a Job of its id** ([`hand`]), with no
+/// process to outlive it, so it is parked as soon as the session has ended
+/// (armada-2436).
 pub(crate) fn park_ended_session(
     slots: &SlotPool,
     slot: u32,
     session: &str,
 ) -> Result<SlotParked, SlotParkRefused> {
-    answered(pool(slots).park_left(slot as usize, &format!("job {session}")))
+    match pool(slots).state(slot as usize) {
+        SlotState::Held { holder: Holder::Hosted(id), .. } if id == session => park_hosted(slots, slot, session),
+        _ => answered(pool(slots).park_left(slot as usize, &format!("job {session}"))),
+    }
 }
 
 fn parked_as(

@@ -5,14 +5,13 @@ use std::time::Duration;
 use gpui::{div, prelude::*, AnyView, Bounds, Context, Entity, Modifiers, Pixels, Render, Role, TestAppContext, VisualTestContext, Window};
 use ipc::BoardLayout;
 
-use super::super::layout::{join, preset, split};
+use super::super::layout::{plain, preset};
 use super::{HomeScreen, SAVE_AFTER};
 use crate::features::{mock, FeaturesScreen};
 use crate::grid::View;
-use crate::home::{HomeBlockKind, NeedsScope};
+use crate::home::HomeBlockKind;
 use crate::jobs::{JobsList, JobsScreen};
-use crate::operator::page::OperatorPageView;
-use crate::operator::OperatorScreen;
+use crate::cockpit::CockpitScreen;
 
 fn ready(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -20,6 +19,7 @@ fn ready(cx: &mut TestAppContext) {
         crate::look::init(cx);
         crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
         crate::titlebar::bind(cx);
+        crate::hand_in_screens(cx);
     });
 }
 
@@ -60,9 +60,8 @@ fn home_alone(cx: &mut TestAppContext) -> (Entity<HomeScreen>, &mut VisualTestCo
     let (_, cx) = cx.add_window_view(|window, cx| {
         let records = crate::mock::jobs("jobs-many").expect("the fixture decodes");
         let list = cx.new(|cx| JobsList::mock(&records, cx));
-        let page = cx.new(|cx| OperatorPageView::mock(window, cx));
         let features = cx.new(|cx| FeaturesScreen::mock_holding(mock::floor_library(), window, cx));
-        let home = cx.new(|cx| HomeScreen::mock(page, features, list, cx));
+        let home = cx.new(|cx| HomeScreen::mock(features, list, cx));
         held = Some(home.clone());
         Rooted(home.into())
     });
@@ -115,6 +114,14 @@ fn hiding_every_block_shows_nothing_here_yet_with_add_block(cx: &mut TestAppCont
     assert!(!drawn(cx, Role::Region, "Floor plan"));
 }
 
+#[test]
+fn a_block_is_hidden_only_where_the_preset_draws_it_and_his_layout_does_not() {
+    let mut layout = preset();
+    assert!(super::left_off(&layout).is_empty());
+    layout.hide(HomeBlockKind::FloorPlan);
+    assert_eq!(super::left_off(&layout), [HomeBlockKind::FloorPlan], "System stats ships off, so it is no hide of his");
+}
+
 #[gpui::test]
 fn add_block_lists_the_kinds_that_are_off_the_grid_and_a_pick_puts_it_on(cx: &mut TestAppContext) {
     let (home, cx) = home_alone(cx);
@@ -129,6 +136,30 @@ fn add_block_lists_the_kinds_that_are_off_the_grid_and_a_pick_puts_it_on(cx: &mu
     assert!(kinds(&home, cx).contains(&HomeBlockKind::FloorPlan));
     assert!(drawn(cx, Role::Region, "Floor plan"));
     assert!(!drawn(cx, Role::Menu, "Blocks to add"), "the menu shuts on a pick");
+}
+
+#[gpui::test]
+fn the_grid_stands_as_far_from_the_right_edge_as_from_the_left(cx: &mut TestAppContext) {
+    let (_, cx) = home_alone(cx);
+    let home = find(cx, Role::Group, "Home").expect("the home is drawn");
+    let needs = find(cx, Role::Region, "Needs you").expect("the Needs block runs the full width");
+    let left = needs.left() - home.left();
+    let right = home.right() - needs.right();
+    assert!((right - left).abs() < gpui::px(1.), "the grid's right margin {right:?} is its left margin {left:?}");
+}
+
+#[gpui::test]
+fn the_add_block_menu_shuts_on_a_press_outside_it(cx: &mut TestAppContext) {
+    let (home, cx) = home_alone(cx);
+    press(cx, Role::Button, "Edit");
+    press(cx, Role::Button, "Hide Floor plan");
+    press(cx, Role::Button, "Add block");
+    assert!(drawn(cx, Role::Menu, "Blocks to add"));
+    let below = find(cx, Role::Group, "Home").expect("the home is drawn").bottom_left() + gpui::point(gpui::px(40.), gpui::px(-40.));
+    cx.simulate_click(below, Modifiers::none());
+    redraw(cx);
+    assert!(!drawn(cx, Role::Menu, "Blocks to add"), "a press outside the menu shuts it");
+    assert!(!kinds(&home, cx).contains(&HomeBlockKind::FloorPlan), "and puts nothing on the grid");
 }
 
 #[gpui::test]
@@ -201,52 +232,36 @@ fn a_layout_with_blocks_this_build_does_not_know_sends_them_back_as_they_came(cx
     assert!(sent.blocks.iter().any(|block| block.kind == "weather"), "the stranger goes back");
 }
 
-// -- the Needs block's scope -------------------------------------------------------------------------
+// -- the Needs block's old scope -------------------------------------------------------------------------
 
 #[gpui::test]
-fn the_needs_scope_is_kept_with_the_layout_and_is_the_scope_again_when_it_is_read(cx: &mut TestAppContext) {
+fn a_layout_saved_with_the_all_scope_still_loads_and_the_next_save_drops_the_word(cx: &mut TestAppContext) {
     let (home, cx) = home_alone(cx);
-    assert_eq!(home.read_with(cx, |home, _| home.scope()), NeedsScope::Selected);
-    press(cx, Role::Button, "Needs you in all projects");
-    assert_eq!(home.read_with(cx, |home, _| home.scope()), NeedsScope::All, "the header's control sets it");
-    kept_after_wait(cx);
-    let kept = home.read_with(cx, |home, _| home.kept().cloned()).expect("a scope change keeps the layout");
-    let needs = kept.blocks.iter().find(|block| block.kind == "needs-cards").expect("needs block");
-    assert_eq!(needs.view, "cards:all", "the scope rides in the view word");
-    home.update(cx, |home, cx| {
-        home.stored.scope = NeedsScope::Selected;
-        home.reread_layout(cx);
-    });
+    let block = |kind: &str, y: u8, view: &str| ipc::BoardBlock { kind: kind.into(), x: 0, y, w: 6, h: 2, view: view.into() };
+    let kept = BoardLayout { blocks: vec![block("needs-cards", 0, "list:all"), block("floor-plan", 2, "picture")] };
+    home.update(cx, |home, cx| home.apply_kept(Some(kept), cx));
     redraw(cx);
-    assert_eq!(home.read_with(cx, |home, _| home.scope()), NeedsScope::All, "read back, the scope is All");
-    assert!(drawn(cx, Role::Group, "Scope of Needs you"), "and the control is in the block's header");
-    // A change after it keeps the scope.
+    assert_eq!(home.read_with(cx, |home, _| home.layout().block(HomeBlockKind::NeedsCards).map(|placed| placed.view)), Some(View::List), "read as its view, on the window's project");
+    assert!(!drawn(cx, Role::Group, "Scope of Needs you"), "the header has no scope control");
     press(cx, Role::Button, "Edit");
     press(cx, Role::Button, "Hide Floor plan");
     kept_after_wait(cx);
     let after = home.read_with(cx, |home, _| home.kept().cloned()).expect("kept");
-    assert_eq!(after.blocks.iter().find(|block| block.kind == "needs-cards").map(|block| block.view.as_str()), Some("cards:all"));
+    assert_eq!(after.blocks.iter().find(|block| block.kind == "needs-cards").map(|block| block.view.as_str()), Some("list"));
 }
 
 #[test]
-fn the_scope_word_is_split_from_the_view_and_a_word_not_known_is_the_default() {
-    let block = |view: &str| ipc::BoardBlock { kind: "needs-cards".into(), x: 0, y: 0, w: 6, h: 2, view: view.into() };
-    let (plain, scope) = split(&BoardLayout { blocks: vec![block("list:all")] });
-    assert_eq!((plain.blocks[0].view.as_str(), scope), ("list", NeedsScope::All));
-    let (plain, scope) = split(&BoardLayout { blocks: vec![block("cards")] });
-    assert_eq!((plain.blocks[0].view.as_str(), scope), ("cards", NeedsScope::Selected), "a layout saved before the scope was kept has the default");
-    let (_, scope) = split(&BoardLayout { blocks: vec![block("cards:everything")] });
-    assert_eq!(scope, NeedsScope::Selected);
-    let joined = join(BoardLayout { blocks: vec![block("cards")] }, NeedsScope::Selected);
-    assert_eq!(joined.blocks[0].view, "cards", "the default is left off");
-    let joined = join(BoardLayout { blocks: vec![block("list")] }, NeedsScope::All);
-    assert_eq!(joined.blocks[0].view, "list:all");
+fn the_old_scope_word_is_taken_off_the_view_and_nothing_else_is() {
+    let block = |kind: &str, view: &str| ipc::BoardBlock { kind: kind.into(), x: 0, y: 0, w: 6, h: 2, view: view.into() };
+    let read = plain(&BoardLayout { blocks: vec![block("needs-cards", "cards:all"), block("needs-cards", "list:selected"), block("needs-cards", "cards"), block("floor-plan", "picture:all")] });
+    let views: Vec<&str> = read.blocks.iter().map(|block| block.view.as_str()).collect();
+    assert_eq!(views, ["cards", "list", "cards", "picture:all"], "only a Needs block's word goes");
 }
 
 // -- the Cockpit -----------------------------------------------------------------------------------------
 
 /// A window that draws the screen as the app does.
-struct Hosted(Entity<OperatorScreen>);
+struct Hosted(Entity<CockpitScreen>);
 
 impl Render for Hosted {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -254,68 +269,60 @@ impl Render for Hosted {
     }
 }
 
-fn cockpit(off: bool, cx: &mut TestAppContext) -> (Entity<OperatorScreen>, &mut VisualTestContext) {
+fn cockpit(cx: &mut TestAppContext) -> (Entity<CockpitScreen>, &mut VisualTestContext) {
     ready(cx);
     let (host, cx) = cx.add_window_view(|window, cx| {
         let records = crate::mock::jobs("jobs-many").expect("the fixture decodes");
         let list = cx.new(|cx| JobsList::mock(&records, cx));
-        let threads = crate::operator::scenes::page_threads().expect("the threads decode");
+        let threads = crate::mock::threads("job-view").expect("the threads decode");
         let jobs = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
-        Hosted(cx.new(|cx| OperatorScreen::mock_cockpit_holding(jobs, mock::floor_library(), window, cx)))
+        Hosted(cx.new(|cx| CockpitScreen::mock_cockpit_holding(jobs, mock::floor_library(), window, cx)))
     });
     cx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(1200.)));
     let screen = host.read_with(cx, |host, _| host.0.clone());
     redraw(cx);
-    if off {
-        screen.read_with(cx, |screen, _| screen.page.clone()).update(cx, |page, cx| page.scene("off", cx).expect("the off scene"));
-        redraw(cx);
-    }
     (screen, cx)
 }
 
 #[gpui::test]
-fn with_the_operator_off_the_right_side_is_the_home_under_a_slim_strip_with_switch_on(cx: &mut TestAppContext) {
-    let (_screen, cx) = cockpit(true, cx);
-    assert!(drawn(cx, Role::Group, "Home"), "the home stands in the page's place");
+fn the_right_side_is_the_home_under_a_slim_strip_with_edit(cx: &mut TestAppContext) {
+    let (screen, cx) = cockpit(cx);
+    assert!(screen.read_with(cx, |screen, cx| screen.home_shown(cx)));
+    assert!(drawn(cx, Role::Group, "Home"), "the home stands at the right");
     for title in ["Needs you", "Floor plan", "System overview"] {
         assert!(drawn(cx, Role::Region, title), "{title} is a block");
     }
-    assert!(drawn(cx, Role::Status, "Operator off"), "the strip says the Operator is off");
-    assert!(drawn(cx, Role::Button, "Switch the Operator on"), "and holds the page's Switch on");
     assert!(drawn(cx, Role::Button, "Edit"));
     assert!(!drawn(cx, Role::Region, "Floor"), "the old Floor view is gone");
     assert!(drawn(cx, Role::Region, "Feature map"), "the floor plan block draws the map");
 }
 
 #[gpui::test]
-fn a_press_on_switch_on_turns_the_operator_on_and_the_page_comes_back(cx: &mut TestAppContext) {
-    let (screen, cx) = cockpit(true, cx);
-    press(cx, Role::Button, "Switch the Operator on");
-    let page = screen.read_with(cx, |screen, _| screen.page.clone());
-    assert!(page.read_with(cx, |page, _| !page.is_off()), "the Operator reads on");
-    assert!(!drawn(cx, Role::Group, "Home"), "the home gives the side back");
-    assert!(drawn(cx, Role::TextInput, "Message"), "the Operator's page is at the right again");
-}
-
-#[gpui::test]
-fn with_the_operator_on_the_page_is_unchanged_and_there_is_no_home(cx: &mut TestAppContext) {
-    let (_screen, cx) = cockpit(false, cx);
-    assert!(!drawn(cx, Role::Group, "Home"));
-    assert!(!drawn(cx, Role::Button, "Switch the Operator on"));
-    assert!(drawn(cx, Role::TextInput, "Message"));
+fn close_on_the_cockpit_shuts_the_add_block_menu_and_leaves_the_home(cx: &mut TestAppContext) {
+    let (screen, cx) = cockpit(cx);
+    press(cx, Role::Button, "Edit");
+    press(cx, Role::Button, "Hide Floor plan");
+    press(cx, Role::Button, "Add block");
+    assert!(drawn(cx, Role::Menu, "Blocks to add"));
+    // Esc is bound to Close everywhere, and a Close taken above the home never reaches its keys.
+    cx.update(|window, cx| window.dispatch_action(Box::new(crate::keymap::Act { id: "close", slot: 0, digit: None }), cx));
+    redraw(cx);
+    assert!(!drawn(cx, Role::Menu, "Blocks to add"), "Close shuts the menu");
+    assert!(screen.read_with(cx, |screen, cx| screen.home_shown(cx)), "and the home stays");
+    assert!(drawn(cx, Role::Button, "Done"), "still in edit");
 }
 
 #[gpui::test]
 fn a_job_open_takes_the_right_side_from_the_home(cx: &mut TestAppContext) {
-    let (screen, cx) = cockpit(true, cx);
+    let (screen, cx) = cockpit(cx);
     press(cx, Role::Row, "Fix the merge line freshness chip");
-    assert!(!screen.read_with(cx, |screen, cx| screen.page_shown(cx)), "the press opened the Job");
+    assert!(!screen.read_with(cx, |screen, cx| screen.home_shown(cx)), "the press opened the Job");
     assert!(!drawn(cx, Role::Group, "Home"), "an open Job fills the right side");
 }
 
 #[gpui::test]
 fn a_press_on_a_jobs_chip_in_the_floor_plan_opens_that_job(cx: &mut TestAppContext) {
-    let (screen, cx) = cockpit(true, cx);
+    let (screen, cx) = cockpit(cx);
     press(cx, Role::Button, "Native Bridge foundation, Working");
-    assert!(!screen.read_with(cx, |screen, cx| screen.page_shown(cx)));
+    assert!(!screen.read_with(cx, |screen, cx| screen.home_shown(cx)));
 }

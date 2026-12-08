@@ -444,9 +444,15 @@ Rules that follow:
 - **A failing `pre_pr` Check refuses the command with its log tail**, and the
   agent fixes the change and runs the command again.
   Every `pre_pr` Check that applies runs, so one answer holds every failure.
-- **It is quiet where Fleet cannot tell.**
-  A Fleet that is out of reach or slow, a Job with no slot, a diff that will
-  not read and a Drone each let the pull request open, and CI is the gate.
+- **Fleet answers within 270 s, under the 300 s the hook waits.**
+  Each Check is given its budget or what is left, whichever is less, and the
+  kept looks the rest. What the time does not reach is named as not run, not
+  failed, so the hook always has an answer to read.
+- **Checks that did not run are said once, with why.**
+  Checks the time ran out on, a Fleet that is out of reach, refuses, is still
+  running or answers what will not read each turn the first `gh pr create` away
+  with that reason, and the second opens the pull request with CI as the gate.
+  A Job with no slot, a diff that will not read and a Drone let it open at once.
 - **It is frozen with the workflow**, beside the Check's command.
 
 ## Which runner drives a Check
@@ -859,6 +865,27 @@ when_base_moves:
   - code_graph
 ```
 
+## What the Check bay runs
+
+Added 3 December 2026, with `check_bay`.
+
+| field | type | required | default | meaning |
+|---|---|---|---|---|
+| `check_bay` | list of Command names | no | none | Commands Fleet's Check bay runs, in order, on each commit a Job pushes |
+
+`concepts/manifest.md`, *The Check bay*, states the rule.
+Each name resolves against `commands:` as a `setup.requires` entry does: an undeclared, destructive or server name is refused, and so is an empty list.
+The root's to say: a workspace's file that names `check_bay` is refused.
+It applies only while the machine setting `features.checkBay` is on, and that setting ships off.
+A red run goes back to the Job that pushed, with the file and line of each error.
+It is not `Live`: it is read from the Manifest Fleet started with, and a save that changes it is reported as frozen.
+
+```yaml
+check_bay:
+  - bay_check
+  - bay_check_native
+```
+
 ## How a repository's walks are made
 
 Added 28 November 2026, with `walks`.
@@ -870,13 +897,14 @@ Added 28 November 2026, with `walks`.
 | `walks.list` | command | yes | none | Prints the walks the program plays, one a line |
 | `walks.open` | command | yes | none | Opens one walk on the person's screen |
 | `walks.take` | command | no | none | What one take adds to `open` |
-| `walks.shots` | command | yes | none | Plays a walk with no window and writes a picture a step |
-| `walks.against` | command | yes | none | Plays it, compares it with the pictures kept, and writes `report.json` |
+| `walks.shots` | command | with `against` | none | Plays a walk with no window and writes a picture a step |
+| `walks.against` | command | with `shots` | none | Plays it, compares it with the pictures kept, and writes `report.json` |
 | `walks.seed` | path in the tree | no | none | A folder a first build starts from, cloned from the preview checkout's |
 
 `concepts/manifest.md`, *Walks*, states the rule.
 A command is a `run` line with `${name}` in it: `list` is given `${binary}`; `open` `${binary}`, `${walk}`, `${job}`, `${url}` and `${fleet_port}`; `take` `${name}` and `${walk}`; `shots` `${binary}`, `${walk}` and `${shots}`; `against` those and `${against}` and `${out}`; `build` none.
 A command that names a `${...}` it is not given, or never names one it is given, is refused, and so is an unknown key and a `binary` or `seed` that is absolute, climbs out of the tree or holds `*` or `?`.
+`shots` and `against` are written together or neither, and one without the other is refused at the key left out; neither is an app with no headless play, whose walks are not played after a build.
 Absent `walks` means the repository has no native walk, and `show_window` on `armada://walk/<name>` is refused.
 The root's to say: a workspace's file that names `walks` is refused.
 It is not `Live`: it is read from the Manifest Fleet started with, and a save that changes it is reported as frozen.

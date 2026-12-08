@@ -35,6 +35,8 @@ pub enum ActKind {
     RunAgent,
     /// Run the project's review tools on the Job's pull request.
     RunReviewTools,
+    /// Run judges on the Job's pull request.
+    RunJudges,
 }
 
 impl ActKind {
@@ -48,6 +50,7 @@ impl ActKind {
         ActKind::RunCommand,
         ActKind::RunAgent,
         ActKind::RunReviewTools,
+        ActKind::RunJudges,
     ];
 
     pub fn as_wire(self) -> &'static str {
@@ -61,6 +64,7 @@ impl ActKind {
             ActKind::RunCommand => "run_command",
             ActKind::RunAgent => "run_agent",
             ActKind::RunReviewTools => "run_review_tools",
+            ActKind::RunJudges => "run_judges",
         }
     }
 
@@ -73,7 +77,7 @@ impl ActKind {
     pub fn default_autonomy(self) -> Autonomy {
         match self {
             ActKind::TrackerWrite | ActKind::ForgeWrite | ActKind::Draft | ActKind::StartJob => Autonomy::Asks,
-            ActKind::StartWatch | ActKind::TellAgent | ActKind::RunCommand | ActKind::RunAgent | ActKind::RunReviewTools => Autonomy::Acts,
+            ActKind::StartWatch | ActKind::TellAgent | ActKind::RunCommand | ActKind::RunAgent | ActKind::RunReviewTools | ActKind::RunJudges => Autonomy::Acts,
         }
     }
 }
@@ -123,7 +127,11 @@ pub enum Act {
     /// Run these review tools, each by its id and narrowed as its pick says, on the Job's pull
     /// request. At least one. **A tool whose narrowing does not admit the Job is skipped**
     /// ([`Narrowing::admits`](super::Narrowing::admits)), not failed.
-    RunReviewTools { tools: Vec<ReviewToolPick> },
+    /// **`cap_cents` is what the tools may spend on one pull request**; absent is no cap.
+    RunReviewTools { tools: Vec<ReviewToolPick>, cap_cents: Option<u32> },
+    /// Run these judges, by the ids they have in the project's judges, on the Job's pull request.
+    /// At least one. **Config cannot know the judges**, so the ids are checked where Fleet knows them.
+    RunJudges { judges: Vec<Words> },
 }
 
 impl Act {
@@ -138,6 +146,7 @@ impl Act {
             Act::RunCommand { .. } => ActKind::RunCommand,
             Act::RunSkill { .. } | Act::RunDrone { .. } => ActKind::RunAgent,
             Act::RunReviewTools { .. } => ActKind::RunReviewTools,
+            Act::RunJudges { .. } => ActKind::RunJudges,
         }
     }
 

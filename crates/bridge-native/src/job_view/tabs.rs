@@ -2,10 +2,12 @@
 //! `PaneView` draws them.
 //!
 //! **+ offers one list in every pane**, Electron's order of kinds, the ones built here: the thread
-//! where none is open, Done, Now, Open and Deferred, Plan and the rest the right column's top pane has
-//! held, then the kinds other parts of the app put there (`view_tabs.rs`), the Terminal first. The tab
+//! where none is open, Now and Deferred, Plan and the rest the right column's top pane has held, then
+//! the kinds other parts of the app put there (`view_tabs.rs`), the Terminal first. Spine, Done and
+//! Open are not offered: the Plan tab took them in (30 Nov 2026). The tab
 //! opens in the pane whose + was pressed, as a new one even where a tab of the kind is open, as
-//! Classic's `addTab`. The thread is the one kind there is one of.
+//! Classic's `addTab`. The thread is the one kind there is one of. The first mate's + offers its own two,
+//! Record and Does on its own, first; a Job's never does.
 
 use gpui::{div, prelude::*, Anchor, Context, DismissEvent, Entity, Focusable, Pixels, Point, Role, SharedString, Stateful, Subscription, Window};
 
@@ -28,9 +30,7 @@ pub(super) const KINDS: &[(&str, &str, &str)] = &[
     ("browser", "Browser", "globe"),
     ("for_you", "For you", "user-check"),
     ("qa", "Q&A", "messages-square"),
-    ("done", "Done", "circle-check"),
     ("now", "Now", "activity"),
-    ("open", "Open", "circle"),
     ("deferred", "Deferred", "circle-dashed"),
     ("plan", "Plan", "list-checks"),
     ("story", "Story", "book-open"),
@@ -41,13 +41,12 @@ pub(super) const KINDS: &[(&str, &str, &str)] = &[
     ("children", "Child Jobs", "git-branch"),
     ("ledger", "Ledger", "files"),
     ("files", "Files", "folder-tree"),
-    (crate::api_client::KIND, crate::api_client::NAME, "arrow-right-left"),
+    (crate::job_view::api_client::KIND, crate::job_view::api_client::NAME, "arrow-right-left"),
     ("subagents", "Subagents", "zap"),
     ("checks", "Checks", "shield-check"),
     ("workflow", "Workflow", "workflow"),
     ("system", "System", "cpu"),
     ("bays", "Bays", "layout-grid"),
-    ("spine", "Spine", "waypoints"),
     ("judge", "Judge", "scale"),
     ("artifacts", "Artifacts", "shapes"),
     ("walks", "Walks", "footprints"),
@@ -57,14 +56,30 @@ pub(super) const KINDS: &[(&str, &str, &str)] = &[
     ("prototype", "Prototype", "app-window"),
 ];
 
-/// Done or Open switched off in Settings › Layout: neither drawn nor offered by +. Open is the registry's `next`.
+/// The first mate's own kinds, which only its + offers, first, while it has none of them open (`pane_tree::MATE_KINDS`).
+pub(super) const MATE_KINDS: &[(&str, &str, &str)] = &[("record", "Record", "scroll-text"), ("on_its_own", "Does on its own", "bot")];
+
+/// A tab hidden in Settings › Layout or by its own Hide, or one whose part of Armada is switched off: neither drawn nor
+/// offered by +.
 pub(super) fn laid_off(tab: &str) -> bool {
-    let panel = match tab {
-        "done" => "done",
-        "open" => "next",
-        _ => return false,
-    };
-    crate::settings::layout::hidden("job.panels", panel)
+    if (tab == "story" && !crate::switches::job_story()) || (tab == super::feature_tab::KIND && !crate::switches::feature_catalog()) {
+        return true;
+    }
+    match layout_row(tab) {
+        Some((region, id)) => crate::settings::layout::hidden(region, &id),
+        None => false,
+    }
+}
+
+/// Where a kind of tab is hidden: its region in the layout and its id there. The thread and Now are never hidden.
+pub(super) fn layout_row(tab: &str) -> Option<(&'static str, String)> {
+    match tab {
+        "thread" | "now" => None,
+        other => {
+            let id = other.replace('_', "-");
+            crate::settings::layout::row_of("job.tabs", &id).map(|_| ("job.tabs", id))
+        }
+    }
 }
 
 impl JobView {
@@ -96,7 +111,7 @@ impl JobView {
             if self.rearrange(None, false, move |arrangement| tree::add_tab(arrangement, &target, kind, Extras::default()), cx) {
                 self.focus_in_pane(pane, window, cx);
                 // The API Client takes the keys in its address, where the others leave them on their tab.
-                if kind == crate::api_client::KIND {
+                if kind == crate::job_view::api_client::KIND {
                     self.focus_api_client(window, cx);
                 }
             }
@@ -112,8 +127,12 @@ impl JobView {
         let into = super::panes_place::view_pane_of(&arrangement, pane);
         // Prototype is offered where the Job has a scene: it is the way back to a tab he closed.
         let prototype = self.shown.as_ref().is_some_and(|job| self.has_prototype(job));
-        let entries: Vec<Entry> = KINDS
+        let mate = self.shown.as_ref().is_some_and(|job| self.is_mate(job, cx));
+        let own: &[(&str, &str, &str)] = if mate { MATE_KINDS } else { &[] };
+        let entries: Vec<Entry> = own
             .iter()
+            .filter(|&&(id, _, _)| !tree::has_kind(&arrangement, id))
+            .chain(KINDS.iter())
             .filter(|&&(id, _, _)| !laid_off(id) && !(id == "thread" && tree::has_kind(&arrangement, id)) && (id != "prototype" || prototype))
             .map(|&(id, word, glyph)| Entry::Item { id, label: word.into(), icon: Some(glyph), danger: false, key: None, off: None })
             .chain(offers.iter().map(|offer| Entry::Item { id: offer.id, label: offer.label.clone(), icon: Some(offer.glyph), danger: false, key: None, off: None }))
@@ -141,7 +160,7 @@ impl JobView {
                 this.open_prototype_tab(window, cx);
                 return;
             }
-            if let Some(kind) = KINDS.iter().map(|one| one.0).find(|kind| kind == id) {
+            if let Some(kind) = MATE_KINDS.iter().chain(KINDS).map(|one| one.0).find(|kind| kind == id) {
                 this.add_to_pane(&target, kind, window, cx);
             }
         });
@@ -162,7 +181,7 @@ impl JobView {
     pub(super) fn add_button(&mut self, pane: &str, look: &Look, cx: &mut Context<Self>) -> impl IntoElement {
         let name = match super::panes_place::slot_of(pane) {
             super::panes_place::Slot::Thread => "Add tab: Thread",
-            super::panes_place::Slot::Top => "Add tab: Done",
+            super::panes_place::Slot::Top => "Add tab: Job column",
             super::panes_place::Slot::Now => "Add tab: Now",
             super::panes_place::Slot::Other => "Add tab",
         };
@@ -218,4 +237,20 @@ pub(super) fn frame(look: &Look, id: impl Into<gpui::ElementId>, icon: &'static 
         .cursor_pointer()
         .hover(move |style| style.bg(ground).text_color(hover))
         .child(gpui::svg().path(icon_path(icon)).size(look.length(token::SPACE_4)).text_color(ink))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plus_offers_plan_and_workflow_and_not_spine_done_or_open() {
+        let offered: Vec<&str> = KINDS.iter().map(|(id, _, _)| *id).collect();
+        for gone in ["spine", "done", "open"] {
+            assert!(!offered.contains(&gone), "{gone} is not offered: the Plan tab took it in");
+        }
+        for kept in ["plan", "workflow", "now", "deferred"] {
+            assert!(offered.contains(&kept), "{kept} is still offered");
+        }
+    }
 }

@@ -107,6 +107,14 @@ impl Store {
         rows.collect::<Result<_, _>>().map_err(failed(doing))
     }
 
+    pub fn feature_pictures_by_job(&self, job: &str) -> Result<Vec<KeptPicture>, WriteError> {
+        let doing = "reading the feature pictures made by a Job";
+        let mut query = self.conn.prepare(&format!("SELECT {COLUMNS} FROM feature_pictures WHERE job = ?1"))
+            .map_err(failed(doing))?;
+        let rows = query.query_map([job], picture_of).map_err(failed(doing))?;
+        rows.collect::<Result<_, _>>().map_err(failed(doing))
+    }
+
     /// One picture by its id, removed or not.
     pub fn feature_picture(&self, id: &str) -> Result<Option<KeptPicture>, WriteError> {
         self.conn

@@ -52,10 +52,10 @@ A page may say what it is for in one line shown under its title. Put it in the
 
 The `content` is one sentence: what the page serves and what his answer
 changes. Fleet keeps the first 200 characters. Each `<link rel="armada-for">`
-links what it serves. Fleet keeps the first 5 whose `href` starts `http://` or
-`https://`, and tells you which it dropped. Fleet adds the task you have in
-progress, its plan step and the open pull requests you hold, so leave those
-out.
+links the pull request or issue it serves. Fleet keeps at most 2 links whose
+`href` starts `http://` or `https://` and is a pull request's or an issue's, and
+tells you which it dropped. Fleet adds your plan and the open pull requests you
+hold, and they come first, so leave those out.
 
 ## Which features it serves
 
@@ -109,6 +109,25 @@ sits on. Fleet runs these three acts only. Anything that lands, merges, deletes
 or stops is a `message` button whose label says what you will do, such as
 `Merge it`, and you do it when the message arrives. Fleet names each action
 that will not run when it keeps the page.
+
+A `message` button opens a box for his words before it sends. Where the label
+says it all, such as `Merge it` or `Mark done`, write `words="none"` and his
+press sends at once.
+
+## Ticks on a row
+
+A tick is a box he ticks, such as a Keep column. It messages nobody: his press
+saves the page as his own revision with `checked` added or taken off that tag,
+and you are not woken. Read it with `get_artifact`, which returns the newest
+revision with each `checked` as he left it. The `label` is the box's name and
+tooltip; in a column headed Keep the box alone is enough.
+
+```html
+<td><armada-tick id="keep-redis" label="Keep Redis" checked></armada-tick></td>
+```
+
+Give every tick an `id` unique on the page. Write `checked` for a box that starts
+ticked, and leave the rest of the tag as it is.
 
 ## Votes inside a page
 
@@ -352,9 +371,16 @@ says it all. A table and a sketch are enough for most pages.
 
 - Inline `<script>` only. A `<script src>` is refused.
 - Wire events with `addEventListener`. An `onclick="..."` attribute is refused.
-- No network: no `fetch`, XHR or WebSocket. Images are `data:` URLs or inline
-  `<svg>`. All data lives in the page.
-- No form that submits, no navigation, no new window. An in-page `#anchor` is fine.
+- No network: no `fetch`, XHR or WebSocket. Images are `<img>` with a `data:`
+  URL, a `<canvas>` the script draws on, or inline `<svg>`. All data lives in
+  the page.
+- Controls are kept: `<input>`, `<select>`, `<textarea>`, `<button>`. Read
+  them in a script and write the result into the page, as a calculator or a
+  filter does. `crates/bridge-native/fixtures/page-scripts-source.html` holds
+  a small calculator and a canvas chart.
+- No form that submits, no navigation, no new window. Call `preventDefault()`
+  on a form's `submit` event; the policy refuses the submit anyway
+  (`form-action 'none'`). An in-page `#anchor` is fine.
 - Do not rely on `localStorage` or cookies.
 - Shortcuts use plain keys or ⇧ only. Bridge takes Esc and almost every ⌘
   key before the page hears it, so a ⌘J listener never fires. ⌘C, ⌘V, ⌘X, ⌘A
@@ -399,9 +425,9 @@ error:
 |---|---|
 | `<script src>`, event handler attributes such as `onclick` | An inline `<script>` and `addEventListener`. See A page that moves |
 | `style="…"` attributes | A class and a rule in `<style>` |
-| `<img>`, `<canvas>`, `<video>`, `<audio>` | An inline `<svg>`, a table, a bar, a sketch |
+| `<img>` with an address other than `data:`, `<video>`, `<audio>` | A `data:` image, an inline `<svg>`, a table, a bar, a sketch |
 | In an `<svg>`: `<script>`, `<foreignObject>`, `<use>`, `<image>`, an `<a>` with an address, gradients and filters, `style="…"` | Shapes, text and `<g>`, coloured by class |
-| `<iframe>`, `<object>`, `<embed>`, a `<form>` that submits | Words |
+| `<iframe>`, `<object>`, `<embed>`, a `<form>` that submits | Words. `<input>`, `<select>`, `<textarea>`, `<button>` and `<canvas>` are kept |
 | Any `<link>` but `armada-kit.css` and a repository stylesheet's path | `<style>` |
 | A CSS rule with `url(…)`, `@import`, `@font-face`, `@keyframes` | System fonts, no motion |
 | A link that is not `#id` or `http(s)://` | A full address |
@@ -461,3 +487,7 @@ naming its thread, such as `m1`, the section and the quoted passage.
   revision, and Fleet tells you which one. Build on that revision.
 - When he settles a thread, add its outcome to the page's Decisions section
   and write the page again.
+- A comment on a line of your plan is a margin thread too, naming the group
+  and the line. Answer it the same way. `suggest_edit` works only while the
+  plan waits on his approval, and his Accept records the plan's next version.
+  Once he has approved, record a new version with `ask_again` instead.

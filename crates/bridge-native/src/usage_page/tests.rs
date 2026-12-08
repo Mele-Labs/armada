@@ -450,8 +450,7 @@ mod screen {
 
     use crate::jobs::{JobsList, JobsScreen};
     use crate::labels::LabelBook;
-    use crate::operator::screen::Front;
-    use crate::operator::OperatorScreen;
+    use crate::cockpit::{CockpitScreen, Front};
     use crate::usage_page::UsageScreen;
 
     fn ready(cx: &mut TestAppContext) {
@@ -460,6 +459,7 @@ mod screen {
             crate::look::init(cx);
             crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
             crate::titlebar::bind(cx);
+            crate::hand_in_screens(cx);
         });
     }
 
@@ -480,17 +480,17 @@ mod screen {
         cx.new(|cx| JobsScreen::new(list, None, window, cx))
     }
 
-    /// The operator's screen with Usage in front, on a scenario.
-    fn page<'a>(cx: &'a mut TestAppContext, scenario: &'static str) -> (Entity<OperatorScreen>, &'a mut VisualTestContext) {
+    /// The Cockpit's screen with Usage in front, on a scenario.
+    fn page<'a>(cx: &'a mut TestAppContext, scenario: &'static str) -> (Entity<CockpitScreen>, &'a mut VisualTestContext) {
         ready(cx);
         cx.add_window_view(move |window, cx| {
             let jobs = jobs_screen(scenario, window, cx);
-            OperatorScreen::mock_usage(jobs, window, cx)
+            CockpitScreen::mock_usage(jobs, window, cx)
         })
     }
 
     /// The kind whose panel is open. The label book keeps every frame a test draws, so a panel shut is read from the page and not from the book.
-    fn opened(screen: &Entity<OperatorScreen>, cx: &mut VisualTestContext) -> Option<String> {
+    fn opened(screen: &Entity<CockpitScreen>, cx: &mut VisualTestContext) -> Option<String> {
         let page: Entity<UsageScreen> = screen.read_with(cx, |screen, _| screen.usage_for_test().expect("the screen holds the page"));
         page.read_with(cx, |page, _| page.selection.opened.clone())
     }
@@ -608,7 +608,7 @@ mod screen {
         ready(cx);
         let (screen, cx) = cx.add_window_view(|window, cx| {
             let jobs = jobs_screen("usage-week", window, cx);
-            OperatorScreen::mock_reviews(jobs, window, cx)
+            CockpitScreen::mock_reviews(jobs, window, cx)
         });
         redraw(cx);
         assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Jobs);
@@ -620,7 +620,7 @@ mod screen {
     }
 
     /// The rows the page draws for the settings, as the model reads them.
-    fn rows(screen: &Entity<OperatorScreen>, cx: &mut VisualTestContext) -> Vec<crate::usage_page::model::SettingRow> {
+    fn rows(screen: &Entity<CockpitScreen>, cx: &mut VisualTestContext) -> Vec<crate::usage_page::model::SettingRow> {
         let page: Entity<UsageScreen> = screen.read_with(cx, |screen, _| screen.usage_for_test().expect("the screen holds the page"));
         page.read_with(cx, |page, _| page.changing.rows(page.board()))
     }

@@ -7,7 +7,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{Instant, SessionRecord, WaitingAct, WaitingActKind, WaitingItem, WaitingOption, WaitingSource};
 use store::{secret_command_standing as standing, KeptSecretCommands};
@@ -16,20 +15,20 @@ use super::waiting::SESSION_WAITING_EMPTY;
 use crate::daemon::Fleet;
 
 /// The id of the item for one environment's commands: `secret_commands:<row id>`.
-pub(crate) const SECRET_COMMANDS: &str = "secret_commands:";
+pub const SECRET_COMMANDS: &str = "secret_commands:";
 
 /// Choice 0 allows the commands as they read.
-pub(crate) const ALLOW: u32 = 0;
+pub const ALLOW: u32 = 0;
 /// Choice 1 refuses them, until a later send asks again.
-pub(crate) const REFUSE: u32 = 1;
+pub const REFUSE: u32 = 1;
 
 /// The question, naming the environment.
-pub(crate) fn asked_text(environment: &str) -> String {
+pub fn asked_text(environment: &str) -> String {
     format!("Allow the commands {environment}'s secrets run?")
 }
 
 /// The items for the asks standing on a Job, oldest first.
-pub(crate) fn secret_command_items(asks: &[KeptSecretCommands]) -> Vec<WaitingItem> {
+pub fn secret_command_items(asks: &[KeptSecretCommands]) -> Vec<WaitingItem> {
     asks.iter().filter(|ask| ask.state == standing::ASKED).map(secret_command_item).collect()
 }
 
@@ -63,9 +62,16 @@ fn secret_command_item(ask: &KeptSecretCommands) -> WaitingItem {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
+        done: None,
+        quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+        check_leftovers: None,
+        check_ask: None,
+        first_mate: None,
     }
 }
 
@@ -74,7 +80,7 @@ fn row_of(item: &str) -> Option<i64> {
 }
 
 /// What the agent is told of his answer.
-pub(crate) fn answered_words(environment: &str, allowed: bool) -> String {
+pub fn answered_words(environment: &str, allowed: bool) -> String {
     match allowed {
         true => format!("Fleet: the owner allowed the commands {environment}'s secrets run. Send the request again."),
         false => format!(
@@ -84,20 +90,11 @@ pub(crate) fn answered_words(environment: &str, allowed: bool) -> String {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Ask the person, on `session`'s Needs you, to allow `commands` for `environment` of the
     /// repository keyed `repository`. **Best effort**: the send is refused whether or not the ask
     /// was kept, and an ask already standing is left where it is.
-    pub(crate) async fn secret_commands_asked(&self, session: &str, repository: &str, environment: &str, commands: &[String]) {
+    pub async fn secret_commands_asked(&self, session: &str, repository: &str, environment: &str, commands: &[String]) {
         let at = self.now().as_str().to_string();
         let kept = {
             let mut store = self.store().lock().await;
@@ -110,7 +107,7 @@ where
 
     /// `answer_waiting` on a `secret_commands` item. **Settled in the store first**: a second answer
     /// finds it settled, a 409. The agent is told the answer.
-    pub(crate) async fn secret_commands_chosen(
+    pub async fn secret_commands_chosen(
         self: &Arc<Self>,
         session: &str,
         item: &str,
@@ -150,7 +147,7 @@ where
     }
 
     /// Dismissing the item is Refuse.
-    pub(crate) async fn secret_commands_skipped(self: &Arc<Self>, session: &str, item: &str) -> Result<(), Refusal> {
+    pub async fn secret_commands_skipped(self: &Arc<Self>, session: &str, item: &str) -> Result<(), Refusal> {
         self.secret_commands_chosen(session, item, Some(REFUSE)).await.map(|_| ())
     }
 }

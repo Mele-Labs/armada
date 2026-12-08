@@ -5,7 +5,6 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use store::{AttachmentState, Holder};
 
 use super::Who;
@@ -18,48 +17,59 @@ const TERMINAL_GONE: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// Where one holder writes: a Job's one worktree, or every slot a Session holds.
 #[derive(Clone, Debug)]
-pub(crate) struct Standing {
-    pub(crate) manifest: String,
-    pub(crate) worktrees: Vec<PathBuf>,
+pub struct Standing {
+    pub manifest: String,
+    pub worktrees: Vec<PathBuf>,
 }
 
 /// How the other side is named to an agent.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Peer {
+pub enum Peer {
     Session {
         id: String,
         /// `s-` and the first eight characters of the id: what `SendMessage` takes.
         address: String,
         title: Option<String>,
         branch: Option<String>,
-        /// Paused by the person: a message waits for his Resume, so it cannot answer.
+        /// Paused by the person: it cannot be messaged, so no clash with it is told.
         paused: bool,
     },
 }
 
 impl Peer {
     /// What a person would call it.
-    pub(crate) fn label(&self) -> String {
+    pub fn label(&self) -> String {
         match self {
             Peer::Session { address, title, .. } => title.clone().unwrap_or_else(|| address.clone()),
         }
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Where `who` writes, or `None` once it is over, however that came about.
-    pub(crate) async fn writing_in(&self, who: &Who) -> Option<Standing> {
+    pub async fn writing_in(&self, who: &Who) -> Option<Standing> {
         match who {
             Who::Session(id) => self.session_standing(id).await,
+        }
+    }
+
+    /// Where `who` writes for a clash check: [`Self::writing_in`], and **nothing while the person has
+    /// it paused**, so no clash is kept or told with a Job that cannot answer. Its Resume checks it
+    /// again as if new ([`Self::writes_credited`]).
+    pub async fn clashing_in(&self, who: &Who) -> Option<Standing> {
+        if self.paused_now(who).await {
+            return None;
+        }
+        self.writing_in(who).await
+    }
+
+    /// Whether the person has `who` paused, a Resume that waits for a slot included.
+    pub async fn paused_now(&self, who: &Who) -> bool {
+        match who {
+            Who::Session(id) => {
+                let store = self.store().lock().await;
+                store.hosting(id).ok().flatten().is_some_and(|one| one.paused_at.is_some())
+            }
         }
     }
 
@@ -123,7 +133,7 @@ where
     }
 
     /// How an agent is to reach `who`, and what to call it.
-    pub(crate) async fn peer_of(&self, who: &Who) -> Option<Peer> {
+    pub async fn peer_of(&self, who: &Who) -> Option<Peer> {
         match who {
             Who::Session(id) => {
                 let store = self.store().lock().await;

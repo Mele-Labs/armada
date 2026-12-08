@@ -90,7 +90,7 @@ The order is the owner's, 29 Oct 2026.
 
 A Job that runs acceptance scenarios against a test environment and writes the results back to the sheet they came from. It writes no code.
 The workflow declares `carries_no_code: true`: the Job is never asked for a branch, a worktree slot, tests, a push, a pull request or a merge, and Fleet sends it none of the notices about them.
-Its commands and scripts run without a leased slot; only a write into the checkout, such as its own document, takes one.
+Its commands, scripts and its own pages under `.armada/documents`, which git ignores, run without a leased slot; any other write into the checkout takes one.
 
 | Step | The agent | Ends when |
 |---|---|---|
@@ -194,23 +194,35 @@ The timeline enters each change as `session.copy`, naming what changed and who.
 
 ### A rule that runs review tools
 
-**A rule's act `run_review_tools` runs review tools on the Job's pull request when it opens.**
+**A rule's act `run_review_tools` runs review tools on the Job's pull request, each at the moments its `on` names.**
 It is one act in a rule's `do`, and `crates/core-model/src/rule/act.rs` lists the acts a rule has.
 [Pull review](pull-review.md), *Agent runs*, owns what Fleet does with the tools it started.
 
-A tool is a bare id, or `{ id, only }` where it is narrowed.
+A tool is a bare id, or `{ id, on, blocking, off, ask, only }` with the keys it needs.
 At least one tool is named.
+
+| Key | Holds | Default |
+|---|---|---|
+| `on` | A list of `opened`, `push`, `ready`, `others`. `others` offers the tool on a pull request no Job opened and replaces the project's `review_on_new_pr`, which is still read so nothing is lost | `opened` |
+| `blocking` | `true` or `false` | `false` |
+| `off` | `true` keeps the tool and its settings in the rule and never runs it | `false` |
+| `ask` | `true` is Ask me: where a moment matches, the tool waits for the owner's OK on the pull request's ask instead of running ([Pull review](pull-review.md#ask-me)) | `false` |
+| `only` | The narrowing below | Always |
+
+**`cap_cents` is a key of the act, beside `tools`**: the most one pull request's runs may cost, in cents.
+[Pull review](pull-review.md), *Agent runs*, owns what happens at the cap.
 
 ```yaml
 version: 1
-rule_id: review-my-prs
+rule_id: review_my_prs
 name: Review my PRs
 when: { job: pull_request_opened }
 do:
   - run_review_tools:
+      cap_cents: 400
       tools:
         - risks
-        - { id: adversarial, only: { workflow: [feature], files: ['src/billing/**'], feature: [billing] } }
+        - { id: adversarial, on: [opened, push], blocking: true, only: { workflow: [feature], files: ['src/billing/**'], feature: [billing] } }
 ```
 
 `only` has three lists, and a list left out does not narrow.
@@ -218,7 +230,7 @@ do:
 | Key | Holds | Matches when |
 |---|---|---|
 | `workflow` | Workflow ids | The Job follows one of them |
-| `files` | Globs, `*` within a directory, `**` across | The pull request changes a file one matches |
+| `files` | Lines in `.gitignore` form, over paths from the repository root | The pull request changes a file the lines pick |
 | `feature` | Feature-library slugs | A changed file belongs to one of them |
 
 **Rule.** An empty narrowing means always; within a list any entry matches; across the lists that are written, all must.
@@ -227,10 +239,48 @@ Why: `workflow: [feature]` with `files: ['src/billing/**']` is a feature Job tha
 **Rule.** Fleet sets aside a rule that names a tool no review tool has, and names the tool and the reason.
 Why: config cannot know the tools, so Fleet hands the ids in when it reads the rules (`crates/fleet/src/piece_places.rs`).
 
-**Rule.** The act runs when the Job's pull request opens, and a later push starts nothing.
+| `on` | Runs the tool when |
+|---|---|
+| `opened` | The Job opens its pull request |
+| `push` | A push to the head touches a file `only.files` matches, or any file where the tool has none |
+| `ready` | The Job calls `ready_for_checks` |
+
+**Rule.** A tool runs at each moment its `on` names and at no other.
+Why: a tool with no `on` runs on `opened` alone, as every tool did before `on` existed.
+
+**Rule.** A blocking tool's open finding holds Armada's landing of the pull request and the Job's `all_done`.
+Why: [Pull review](pull-review.md), *Agent runs*, owns the hold and the three ways a finding clears.
 
 The keys are read by `crates/config/src/rule/acts.rs`, the narrowing by `crates/core-model/src/rule/narrowing.rs`.
 [Settings › Pull requests](pull-review.md#switching-review-tools-on) edits one such rule, and the Workflow editor shows it with the Do field *Run review tools*.
+
+### A rule that runs judges
+
+**A rule's act `run_judges` starts a [Judge](judge.md) reading of the Job's pull request for each judge type it names.**
+Settings › Pull requests › Judges saves one such rule for each judge he sets to run, with `rule_id` `judge_<id>`, the id's hyphens as underscores, since a rule id holds none.
+A `changes` condition limits it to a pull request that changes a file its lines pick.
+
+```yaml
+version: 1
+rule_id: judge_system_design
+name: Judge the migrations
+when: { job: pull_request_opened }
+if:
+  - job: { changes: ['db/migrations/', '!db/migrations/README.md'] }
+do:
+  - run_judges: { judges: [system-design] }
+```
+
+`changes` holds lines in `.gitignore` form, over paths from the repository root, as `files` does above.
+Fleet reads the files from the forge only for a rule heard now that has the condition, and a pull request the forge will not answer for changes nothing, so the rule does not run.
+
+**Rule.** Each judge keeps its own reading of the pull request, and a press on one judge's reading leaves the others'.
+Why: two judges a rule runs on one pull request read for different things, so neither may replace the other.
+
+**Rule.** The act runs when the Job's pull request opens, and a later push starts nothing.
+A judge whose reading is still going is not started again.
+Fleet sets aside a rule that names a judge type no place defines, and a type gone by the time the act runs is named in what the act says, while the others start.
+`crates/fleet/src/lifecycles/judges.rs` does the act.
 
 ### Where a definition comes from
 
@@ -298,12 +348,12 @@ A draft that would not load carries the loader's sentence as `unfit`, and is sti
 Where the draft moved while the agent wrote, the change stays ready for Approve, as before drafts.
 **A draft of one of Armada's own has no scope**, since the carried set is written nowhere: the copy is made on Publish, at the scope he picks, the repository's own, Kit's or one Project's.
 Lifecycles, rules and autonomy defaults get drafts the same way, kept in Kit.
-**`save_workflow` is unchanged and still writes at once**, as does Approve on a drafted change, since the Classic Bridge uses both.
+**`save_workflow` is unchanged and still writes at once**, as does Approve on a drafted change, since the Electron Bridge uses both.
 `docs/practices/protocol/protocol-23-95-a-workflow-edited-as-a-draft-and-published.md` owns the operations.
 
 **Each publish is a version, which the owner can go back to.** Fleet keeps the whole text of every publish in a place, numbered from 1. Where the text in the place is not the latest version kept, before the first publish or after a hand edit, a publish keeps it first as a version of its own (`found`), so the history has no hole.
 Going back puts that version's text in the draft as a change of his and publishes nothing, so he reads it and presses Publish, which is a version of its own.
-`save_workflow` and Classic's Approve write no version.
+`save_workflow` and the Electron Bridge's Approve write no version.
 **A copy of one of Armada's remembers the text it began from**, so when Armada ships a new version of a workflow he copied he sees what changed and chooses what to take into his draft: Fleet marks the copy where Armada's carried text no longer matches what it began from, and serves both texts; the native editor does the diff and the choosing.
 A copy made before Fleet kept it has no such text, and none is guessed for it; deleting a copy drops its versions and what it began from, and resetting it begins them again from Armada's text.
 `docs/practices/protocol/protocol-23-96-a-workflow-with-versions-and-a-base.md` owns the operations.
@@ -366,7 +416,7 @@ The page carries none of the gate boxes, retries or passes the old editor offere
 | To | He |
 |---|---|
 | Change a step's words | Edits them where they stand, and the page saves them in the place that copy is |
-| Change a workflow's shape | Types the change under *Tell an agent what to change*; an agent drafts the whole definition, the page shows it beside what it was, and he approves it, sends it back with notes, or dismisses it. On the native editor the drafted definition also lands in his draft, marked as the agent's, and is written by Publish ([Drafts and Publish](#drafts-and-publish)); on the Classic Bridge nothing saves without his Approve |
+| Change a workflow's shape | Types the change under *Tell an agent what to change*; an agent drafts the whole definition, the page shows it beside what it was, and he approves it, sends it back with notes, or dismisses it. On the native editor the drafted definition also lands in his draft, marked as the agent's, and is written by Publish ([Drafts and Publish](#drafts-and-publish)); on the Electron Bridge nothing saves without his Approve |
 | Change one Armada carries | In the project's lanes, changes it where it stands: the first change makes his own copy, written to Kit under the same id for every repository on this Mac, and nothing says copy. In the column of steps Armada's rows are read-only, and he presses Make my copy, which writes the same file. Or he presses Propose to Armada, which starts a Job on Armada's repository that lands it as a pull request for every install |
 | See how a copy differs | Presses Compare with Armada's, and each step's words show beside Armada's |
 | Go back to Armada's | Presses Reset to Armada's on a copy, which replaces the file with Armada's definition |
@@ -377,6 +427,17 @@ Fleet no longer lists the Jobs that drifted at a step, and no longer drafts a su
 A change to a workflow is typed under *Tell an agent what to change*, or proposed by a Job.
 A change to one of Armada's own lands in a draft with no scope, and the copy is made when it is published; it can also be made in the lanes, which makes a copy, or be Make my copy or Propose to Armada.
 Approve saves the drafted definition at once, and refuses one of Armada's own, which has no file to write.
+
+## The Lifecycles page
+
+**What runs on every Job has its own page**, Settings › Lifecycles, beside Workflows (the owner's pick, 30 Nov 2026).
+It draws the lifecycles that apply, with the rules that name no workflow, and no workflow lane.
+Fleet runs those on every Job in scope, whatever workflow it follows and with none, so they are not any one workflow's.
+Fleet serves them through `get_lifecycle_lanes`; `docs/practices/protocol/a-jobs-lanes-fleet-works-out.md` owns the operation.
+
+**Where an edit saves follows the Editing picker**: a project picked saves for that project, and All saves for every repository.
+Add rule and Add lifecycle make a draft of the piece, as on a workflow's lanes, and Publish writes it; a rule added here names no workflow.
+A workflow's own page still draws these rules over its steps, unchanged.
 
 ## What is not a workflow
 

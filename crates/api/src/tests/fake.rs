@@ -36,13 +36,14 @@ mod retros;
 mod sessions;
 mod studios;
 mod teaching;
+mod standing_rules;
 mod watches;
 mod graphs;
 
 pub use accounts::profile;
 pub use app_runs::THE_RUN;
 pub use lifecycles::{THE_KEPT_PIECE, THE_LIFECYCLE_JOB};
-pub use other_macs::THE_PRIVATE_STUDIO;
+pub use other_macs::{THE_PRIVATE_STUDIO, THE_UNSHARED_JOB};
 pub use studios::{the_studio, THE_FRAME, THE_STUDIO};
 pub use watches::THE_WATCH;
 
@@ -121,6 +122,8 @@ pub struct FakeDaemon {
     pub session_on: Mutex<Option<u16>>,
     /// Whether the session at [`Self::session_on`] is the Operator's own.
     pub session_is_the_operator: Mutex<bool>,
+    /// Every act of the first mate the door kept, as the operation and whether it was done, in order.
+    pub first_mate_acts: Mutex<Vec<(&'static str, bool)>>,
     /// Acts the Operator's project switched off, and acts it holds until he has said so.
     pub operator_switched_off: Mutex<Vec<&'static str>>,
     pub operator_unsaid: Mutex<Vec<&'static str>>,
@@ -170,6 +173,7 @@ impl FakeDaemon {
             words_on: Mutex::new(None),
             session_on: Mutex::new(None),
             session_is_the_operator: Mutex::new(false),
+            first_mate_acts: Mutex::new(Vec::new()),
             operator_switched_off: Mutex::new(Vec::new()),
             operator_unsaid: Mutex::new(Vec::new()),
             opened: std::sync::Arc::default(),

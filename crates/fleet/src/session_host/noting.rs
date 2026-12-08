@@ -8,7 +8,6 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     NoteCrop, NoteSent, NoteState, NotesSent, SendSessionMessage, SendSessionNote, SendSessionNotes, SessionNote,
@@ -24,17 +23,8 @@ const NOTES_EMPTY: &str = "fleet.session_notes_empty";
 /// A file larger than this is not a page's source.
 const LARGEST_READ: u64 = 1024 * 1024;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) async fn note_sent(self: Arc<Self>, sent: SendSessionNote) -> Result<NoteSent, Refusal> {
+impl Fleet {
+    pub async fn note_sent(self: Arc<Self>, sent: SendSessionNote) -> Result<NoteSent, Refusal> {
         self.note_sent_after(sent, None).await
     }
 
@@ -67,13 +57,14 @@ where
         if in_a_window(&note) {
             self.window_noted(&id).await;
         }
+        self.walk_notes_reached(&id, &note.address).await;
         self.notes_kept(&id, NoteShown::pinned(&note).into_iter().collect()).await;
         Ok(NoteSent { session, candidates: found.candidates })
     }
 
     /// `send_session_notes`: one turn, each note numbered with its words and its own lines, and the
     /// handoff once. The thread keeps the words alone, numbered; a batch of one is a single note.
-    pub(crate) async fn notes_sent(self: Arc<Self>, sent: SendSessionNotes) -> Result<NotesSent, Refusal> {
+    pub async fn notes_sent(self: Arc<Self>, sent: SendSessionNotes) -> Result<NotesSent, Refusal> {
         let SendSessionNotes { session_id, mut notes } = sent;
         if notes.len() == 1 {
             let note = notes.remove(0);
@@ -86,12 +77,16 @@ where
         let id = session_id.as_str().to_string();
         let terminal = self.terminal_session(&id).await?;
         let (mut said, mut blocks, mut candidates) = (Vec::new(), Vec::new(), Vec::new());
-        // Only a note with a crop adds an attachment, so its picture is the next one after those before it.
-        let mut pictures = 0;
+        // Notes taken on one window arrive with the same picture, every ring drawn on it by Bridge: it is attached
+        // once, and each of those notes names that image and its own ring.
+        let mut pictures: Vec<&NoteCrop> = Vec::new();
         for (at, note) in notes.iter().enumerate() {
-            let shot = note.crop.is_some().then(|| {
-                pictures += 1;
-                (at + 1, pictures)
+            let shot = note.crop.as_ref().map(|crop| {
+                let image = pictures.iter().position(|seen| seen.data == crop.data).unwrap_or_else(|| {
+                    pictures.push(crop);
+                    pictures.len() - 1
+                });
+                (at + 1, image + 1)
             });
             let found = self.note_found(&id, note).await;
             let words = format!("{}. {}", at + 1, note.said.trim());
@@ -108,17 +103,18 @@ where
         let sent = SendSessionMessage {
             session_id,
             text: said.join("\n"),
-            attachments: notes
-                .iter()
-                .enumerate()
-                .filter_map(|(at, note)| Some(picture(note.crop.as_ref()?, &format!("pinned-note-{}.png", at + 1))))
-                .collect(),
+            attachments: pictures.iter().enumerate().map(|(at, crop)| picture(crop, &format!("pinned-note-{}.png", at + 1))).collect(),
             mentions: Vec::new(),
             sketches: Vec::new(),
         };
         let session = Arc::clone(&self).send_known_added(terminal, sent, None, Some(instead)).await?;
         if notes.iter().any(in_a_window) {
             self.window_noted(&id).await;
+        }
+        let mut walks: Vec<&str> = notes.iter().map(|note| note.address.as_str()).collect();
+        walks.dedup();
+        for walk in walks {
+            self.walk_notes_reached(&id, walk).await;
         }
         self.notes_kept(&id, notes.iter().filter_map(NoteShown::pinned).collect()).await;
         Ok(NotesSent { session, candidates })
@@ -160,9 +156,14 @@ where
     }
 }
 
-/// A note taken in a window, whose page the Session will now change.
+/// A note taken in a window, whose page the Session will now change: a web page's, or a native walk's
+/// (`armada://walk/<name>`). A note on Bridge itself (`armada://native/...`) is on no page the Job showed.
 fn in_a_window(note: &SessionNote) -> bool {
-    note.address.starts_with("http://") || note.address.starts_with("https://")
+    in_a_window_at(&note.address)
+}
+
+fn in_a_window_at(address: &str) -> bool {
+    ["http://", "https://", "armada://walk/"].iter().any(|scheme| address.starts_with(scheme))
 }
 
 fn picture(crop: &NoteCrop, name: &str) -> SessionUpload {
@@ -295,4 +296,16 @@ fn state_line(state: &NoteState) -> Option<String> {
         parts.push(format!("scenario {scenario}"));
     }
     (!parts.is_empty()).then(|| parts.join("; "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_a_window_at;
+
+    #[test]
+    fn a_note_on_a_native_walk_is_taken_in_its_window_and_one_on_bridge_itself_is_not() {
+        assert!(in_a_window_at("armada://walk/native-blocks-document"), "a native walk's page changes after his notes");
+        assert!(in_a_window_at("http://localhost:5173/one"));
+        assert!(!in_a_window_at("armada://native/Jobs"), "Bridge itself is no page the Job showed");
+    }
 }

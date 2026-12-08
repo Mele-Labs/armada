@@ -1,65 +1,53 @@
 //! A Session's retro: gathered from what Fleet keeps of it since the last one,
 //! one model call, kept. `docs/concepts/retro.md`, *A Session's retro*.
 //!
-//! **Written on a person's press, and once a Session ends** (off the turn, on
-//! the road a Job's retro takes, one at a time). Each covers from where the
+//! **Written on a person's press, and when a Job claims done** (off the turn,
+//! once the claim's turn ends: `crate::done_claims`). Each covers from where the
 //! one before ended, so a Session that is pressed twice gets two.
 
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant as Clock};
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Vcs, WorkProduct};
+use adapter_traits::Ask;
 use api::Refusal;
 use ipc::{
-    Retro, RetroItem, RetroRecord, RetroSession, RetroStage, RetroState, SessionRow,
+    ManifestId, PlanLandsInState, RecordLanded, Retro, RetroRecord, RetroStage, RetroState, SessionRow,
     SessionTurn, SessionVoice, WireError,
 };
 use store::{KeptSession, KeptSessionRetro, RetroLine};
 
-use super::live::Live;
-use super::record::cites;
-use super::serving::{item_named, session_lesson_id};
+use fleet_retro::live::Live;
+use fleet_retro::record::cites;
+use fleet_retro::serving::{item_of, session_lesson_id};
+use fleet_retro::session_missed::{add, later_lines, Missed};
+use fleet_retro::session_question::{question_with, Resolved};
+use fleet_retro::session_record::{assembled, has_news, SessionSources};
+use fleet_retro::session_writing::{note_asked, session_of};
 use super::session_files::transcripts_of;
-use super::session_question::question;
-use super::session_record::{assembled, has_news, SessionSources};
+use crate::clashing::{base_of, Who};
 use crate::daemon::Fleet;
-use crate::session_host::address_of;
+use crate::plan_keeping::pulls_read;
+use crate::session_host::replacing::held_healed;
 
 /// A second press, while the first is still writing.
 const BEING_WRITTEN: &str = "fleet.session_retro_being_written";
-/// A Session with nothing since its last retro, or nothing yet.
-const NOTHING_NEW: &str = "fleet.session_retro_nothing_new";
 /// No Session by that id: the session host's own code, since one code is one failure.
 use crate::session_host::NO_SUCH_SESSION;
 /// The retro call failed or its answer would not read.
 const RETRO_FAILED: &str = "fleet.session_retro_failed";
 
+/// The most earlier items the model is shown to match friction that came back.
+const MOST_RESOLVED: u32 = 40;
+
 /// How long Fleet waits for a live agent to answer what got in its way. A
 /// turn that has not ended by then is left, and the retro is written without.
 const NOTE_WAIT: Duration = Duration::from_secs(90);
 
-/// What the agent is asked. **One fixed message**, so no model writes to it.
-fn note_asked(since: Option<&str>) -> String {
-    format!(
-        "What got in your way since {}? One line per thing, or 'nothing'.",
-        since.unwrap_or("this job began")
-    )
-}
-
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep that a Session's process came back. **A restart that will not
     /// keep fails nothing**: the process is already back.
-    pub(crate) async fn kept_restart(&self, session: &str, kind: &str, said: Option<&str>) {
+    pub async fn kept_restart(&self, session: &str, kind: &str, said: Option<&str>) {
         let at = self.now();
         let _ = self
             .store()
@@ -71,7 +59,7 @@ where
     /// Write a Session's retro now, covering what happened since its last.
     /// **Answers when it is written.** Refused while one is being written for
     /// the Session, and where there is nothing new to write about.
-    pub(crate) async fn write_session_retro(
+    pub async fn write_session_retro(
         self: &Arc<Self>,
         session_id: &str,
     ) -> Result<Retro, Refusal> {
@@ -93,7 +81,7 @@ where
         if !has_news(&gathered.thread, since.as_deref(), &until) {
             return match last {
                 Some(kept) => self.session_retro_view(&session, Some(kept)).await,
-                None => Err(self.nothing_new(session_id)),
+                None => Err(self.retro_book().nothing_new(session_id)),
             };
         }
         let asking = self.askable(session_id).await;
@@ -122,7 +110,7 @@ where
 
     /// The newest retro of a Session as the wire has it, `pending` where it
     /// has none.
-    pub(crate) async fn read_session_retro(
+    pub async fn read_session_retro(
         &self,
         session_id: &str,
         retro: Option<i64>,
@@ -152,15 +140,7 @@ where
         self.session_retro_view(&session, kept).await
     }
 
-    fn nothing_new(&self, id: &str) -> Refusal {
-        Refusal::Unacceptable(WireError::raised(
-            NOTHING_NEW,
-            format!("job {id} has nothing since its last retro to write about"),
-            self.run_id(),
-        ))
-    }
-
-    async fn session_and_last_retro(
+    pub(super) async fn session_and_last_retro(
         &self,
         id: &str,
     ) -> Result<(KeptSession, Option<KeptSessionRetro>), Refusal> {
@@ -191,15 +171,19 @@ where
         live: &mut Live,
     ) -> Result<KeptSessionRetro, Refusal> {
         let note_ref = note.as_ref().map(|(at, said)| (at.as_str(), said.as_str()));
-        let gathered = self
+        let mut gathered = self
             .session_sources(session, since, until, note_ref)
             .await?;
+        self.missed_in(&mut gathered, session, since, until).await?;
+        let resolved = self.resolved_items(session).await?;
         let failed =
             |why: &str| Refusal::Fault(WireError::raised(RETRO_FAILED, why, self.run_id()));
         let explaining = self
             .writing_retros()
             .map_err(|_| failed("the call could not be put together on this machine"))?;
-        let question = question(&self.prompts(), &gathered.record, session.title.as_deref())
+        // A store that will not say what the Job worked with costs that part, never the retro.
+        let worked = fleet_retro::worked::listed(&*self.store().lock().await, &session.id, &gathered.thread).unwrap_or_default();
+        let question = question_with(&self.prompts(), &gathered.record, session.title.as_deref(), &resolved, &worked)
             .ok_or_else(|| failed("its record would not encode"))?;
         let ask = Ask::put(
             explaining.model.clone(),
@@ -213,8 +197,10 @@ where
             .await
             .map_err(|why| failed(&format!("the call failed: {why}")))?;
         let known = cites(&gathered.record);
-        let items: Vec<RetroLine> = super::writing::read(&said, &known)
+        let handed = resolved.into_iter().map(|one| one.id).collect();
+        let mut items: Vec<RetroLine> = fleet_retro::writing::read(&said, &known, &handed)
             .map_err(|why| failed(&format!("the answer would not read: {why}")))?;
+        items.extend(later_lines(&gathered.record));
         let at = self.now();
         let model = ask.model().as_str().to_string();
         let mut store = self.store().lock().await;
@@ -229,6 +215,10 @@ where
                 &at,
             )
             .map_err(|why| self.refusal(crate::adrift::Adrift::Writing(why)))?;
+        let kept = fleet_retro::worked::kept(&said, &worked);
+        store
+            .keep_session_retro_worked(retro_id, &kept, &fleet_retro::worked::nothing_to_add(&worked, &kept))
+            .map_err(|why| self.refusal(crate::adrift::Adrift::Writing(why)))?;
         Ok(KeptSessionRetro {
             retro_id,
             session_id: session.id.clone(),
@@ -242,7 +232,7 @@ where
     }
 
     /// The record of a Session between two moments, with what it is read from.
-    pub(crate) async fn session_sources(
+    pub async fn session_sources(
         &self,
         session: &KeptSession,
         since: Option<&str>,
@@ -276,7 +266,7 @@ where
         } else {
             files.drawn.clone()
         };
-        let timing = self.timing_of(&session.id).await?;
+        let timing = self.retro_book().timing_of(&session.id).await?;
         let record = assembled(&SessionSources {
             since,
             until,
@@ -288,6 +278,79 @@ where
             timing: timing.as_ref(),
         });
         Ok(Gathered { record, thread })
+    }
+
+    /// Add what the Job may have missed to its record: the Logbook's distil reads the record without it.
+    async fn missed_in(
+        &self,
+        gathered: &mut Gathered,
+        session: &KeptSession,
+        since: Option<&str>,
+        until: &str,
+    ) -> Result<(), Refusal> {
+        let (pulls, laters) = {
+            let store = self.store().lock().await;
+            let held = held_healed(&store, &session.id).map_err(|why| self.ledger_fault(why))?;
+            let pulls = pulls_read(&store, &session.id, &held).map_err(|why| self.ledger_fault(why))?;
+            (pulls, store.laters_said(&session.id).map_err(|why| self.ledger_fault(why))?)
+        };
+        let mut landed: Vec<RecordLanded> = pulls
+            .into_iter()
+            .map(|pull| RecordLanded {
+                cite: format!("pr:{}", pull.number),
+                what: pull.title,
+                state: Some(
+                    match pull.state {
+                        PlanLandsInState::Open => "open",
+                        PlanLandsInState::Draft => "draft",
+                        PlanLandsInState::Merged => "merged",
+                        PlanLandsInState::Closed => "closed",
+                    }
+                    .to_string(),
+                ),
+            })
+            .collect();
+        landed.extend(self.commits_made(&session.id).await);
+        add(&mut gathered.record, Missed { since, until, thread: &gathered.thread, landed, laters: &laters });
+        Ok(())
+    }
+
+    /// The commits in a Job's checkouts that are on no base. **None where git will not say**: the pull requests stand.
+    async fn commits_made(&self, id: &str) -> Vec<RecordLanded> {
+        let Some(standing) = self.writing_in(&Who::Session(id.to_string())).await else {
+            return Vec::new();
+        };
+        let Ok(served) = self.served_named(Some(&ManifestId::carried(standing.manifest))) else {
+            return Vec::new();
+        };
+        let base = base_of(&served);
+        let read = move || {
+            let listed = standing.worktrees.iter().flat_map(|at| adapters::feature_commits::commits_since(at, &base).unwrap_or_default());
+            listed.map(|(sha, what)| RecordLanded { cite: format!("commit:{sha}"), what, state: None }).collect()
+        };
+        tokio::task::spawn_blocking(read).await.unwrap_or_default()
+    }
+
+    /// The items of other Jobs' retros the person resolved before this Job started. **Friction that comes back is matched by the model
+    /// that writes the retro**: the same trouble has other words and cites in another Job, so no key holds it.
+    async fn resolved_items(&self, session: &KeptSession) -> Result<Vec<Resolved>, Refusal> {
+        let kept = self
+            .store()
+            .lock()
+            .await
+            .resolved_session_lessons(&session.id, session.manifest_id.as_deref(), &session.started_at, MOST_RESOLVED)
+            .map_err(|why| {
+                self.refusal(crate::adrift::Adrift::Reading(
+                    store::ReadError::Unreadable(why),
+                ))
+            })?;
+        let shown = |one: store::KeptSessionLesson| Resolved {
+            id: session_lesson_id(&one.session_id, one.retro_id, one.ordinal as usize),
+            title: one.line.title,
+            what: one.line.what,
+            fix: one.line.fix,
+        };
+        Ok(kept.into_iter().map(shown).collect())
     }
 
     /// The runtime of a Session whose live, idle agent can be asked what got in its way.
@@ -321,8 +384,9 @@ where
         runtime: Arc<crate::session_host::Runtime>,
     ) -> Option<(String, String)> {
         let asked_at = self.instant();
-        // The note is waited for, so only a Session that has the ask is waited on.
-        if !matches!(self.noticed_by_fleet(id, &note_asked(since), ipc::Notice::RetroNote).await, Ok(told) if told.sent()) {
+        // The note is waited for, so only a Session that has the ask is waited on. It asks nothing of the work, so
+        // a done claim the retro was written for still stands.
+        if !matches!(self.noticed_news_by_fleet(id, &note_asked(since), ipc::Notice::RetroNote).await, Ok(told) if told.sent()) {
             return None;
         }
         let began = Clock::now();
@@ -378,7 +442,7 @@ where
             ),
             None => (None, self.now().as_str().to_string(), None),
         };
-        let gathered = self
+        let mut gathered = self
             .session_sources(
                 session,
                 since.as_deref(),
@@ -386,6 +450,7 @@ where
                 note.as_ref().map(|(at, said)| (at.as_str(), said.as_str())),
             )
             .await?;
+        self.missed_in(&mut gathered, session, since.as_deref(), &until).await?;
         let mut retro = Retro {
             state: RetroState::Pending,
             at: None,
@@ -409,40 +474,16 @@ where
                         store::ReadError::Unreadable(why),
                     ))
                 })?;
-            retro.items = answers
-                .into_iter()
-                .map(|answer| {
-                    let mut item: RetroItem = item_named(
-                        session_lesson_id(&session.id, answer.retro_id, answer.ordinal as usize),
-                        answer.line,
-                    );
-                    item.state = Some(answer.state.into());
-                    item.session_proposed = answer.session_proposed;
-                    item.applied = answer.applied.then(|| item.change.clone()).flatten();
-                    item
-                })
-                .collect();
+            retro.items = answers.into_iter().map(item_of).collect();
+            self.mark_for_cleanup(&mut retro.items, session.manifest_id.as_deref());
         }
         Ok(retro)
     }
 }
 
-/// The Session a retro or an item names.
-pub(crate) fn session_of(session: &KeptSession) -> RetroSession {
-    RetroSession {
-        id: session.id.clone(),
-        title: session.title.clone(),
-    }
-}
-
-/// How a Session's address reads: its handle.
-pub(crate) fn handle_of(session: &str) -> String {
-    address_of(session)
-}
-
-pub(crate) struct Gathered {
-    pub(crate) record: RetroRecord,
-    pub(crate) thread: Vec<SessionRow>,
+pub struct Gathered {
+    pub record: RetroRecord,
+    pub thread: Vec<SessionRow>,
 }
 
 struct FreeOnDrop(Arc<crate::session_host::Runtime>);

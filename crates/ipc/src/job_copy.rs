@@ -10,13 +10,15 @@ use serde::{Deserialize, Serialize};
 use crate::{Instant, ManifestId, PieceScope, SessionId, WorkflowId};
 
 /// Who made a change to a Job's copy.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChangedBy {
     /// The Job's agent, with a tool.
     Job,
     /// The owner, from the Job's lanes or its rail.
     You,
+    /// A Job above this one, through `command_started_sessions`: its id, and its title as it read then.
+    Parent { id: String, title: String },
 }
 
 /// One edit to the steps of a Job's copy of its workflow. `change_session_steps`.

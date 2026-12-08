@@ -6,7 +6,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Story};
 use ipc::{Ask, ChangeAsk, FeatureAsks, FileAsk, JobAsks, JobStory, MessageSorting, MessageSortings, SessionId, SetMessageKind};
 use ipc::{JobQuestion, JobQuestions, MarkAnswerRead};
@@ -14,6 +13,7 @@ use ipc::{JobQuestion, JobQuestions, MarkAnswerRead};
 use crate::daemon::Fleet;
 use crate::session_host::serving::NO_SUCH_SESSION;
 
+internal! {
 mod asks;
 mod outside;
 mod progress;
@@ -21,18 +21,10 @@ pub(crate) mod questions;
 mod reading;
 pub(crate) mod sorting;
 pub(crate) mod telling;
+}
 
 
-impl<H, V, W> Story for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Story for Fleet {
     async fn list_message_kinds(&self, session_id: SessionId) -> Result<MessageSortings, Refusal> {
         self.message_kinds_listed(&session_id).await
     }

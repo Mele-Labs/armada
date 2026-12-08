@@ -84,6 +84,7 @@ fn a_session_has_the_task_tools_so_its_build_ring_has_pieces() {
                 .and(crate::conversing::TASK_TOOLS, "1")
                 .and_then(|env| env.and("CLAUDE_CODE_MCP_STARTUP_WAIT_MS", "0"))
                 .and_then(|env| env.and("MCP_TIMEOUT", "120000"))
+                .and_then(|env| env.and("CLAUDE_CODE_SUBAGENT_MODEL", "sonnet"))
                 .expect("a legal name"),
             crate::browser_shell::found().as_deref(),
         )
@@ -213,7 +214,7 @@ fn every_launch_tells_the_job_its_id_once_after_the_rules() {
 fn the_operator_is_told_no_job_id_and_runs_with_its_own_style() {
     let operator = rendered(&launching(false, SessionMode::Auto).as_operator(OperatorPrompt::default()));
     let told = appended(&operator);
-    assert!(told.contains("You are the Operator of one project"), "{told}");
+    assert!(told.contains("You are the first mate of one project"), "{told}");
     assert!(!told.contains("job id"), "{told}");
     assert!(!told.contains(rules()), "{told}");
     let settings = value_after(&operator, "--settings").expect("settings");
@@ -233,6 +234,79 @@ fn the_operator_is_told_every_story_kind_from_the_file() {
         assert!(told.contains(&format!("- `{}`, {}, \"{} …\": {}", kind.id, kind.name, kind.opening, kind.starts)), "{} is told: {told}", kind.id);
     }
     assert!(!crate::hosted_session::OPERATOR_RULES.contains("design_plan"), "the rules name no kind's workflow themselves");
+}
+
+/// The first mate's rules name the acts Fleet's door offers it, hold its two hard lines, and give it no merge.
+#[test]
+fn the_first_mates_rules_name_its_acts_and_its_hard_lines() {
+    let told = crate::hosted_session::operator_rules();
+    for act in ["list_jobs", "tell_session", "wait_on_job", "clear_wait", "pause_session", "resume_session", "stop_session", "prioritise_session", "set_hold", "list_holds", "lift_hold", "list_first_mate_acts", "set_reminder", "list_reminders", "drop_reminder", "start_another_job", "settle_start", "list_held_starts", "get_vitals", "file_ask", "settle_note", "list_notes", "write_brings_example", "set_errand", "list_errands", "end_errand", "propose_draft", "join_talk", "read_item", "start_lead"] {
+        assert!(told.contains(&format!("`{act}`")), "`{act}` is named: {told}");
+    }
+    assert!(told.contains("you act only on your own project's Jobs, and you cannot change your own contract"), "{told}");
+    assert!(told.contains("you never merge"), "{told}");
+    assert!(told.contains("Never poll, loop or sleep"), "it wakes only on events: {told}");
+    for gone in ["raise_card", "merge_pull_request", "enable_auto_merge", "Operator"] {
+        assert!(!told.contains(gone), "{gone}: {told}");
+    }
+}
+
+/// **Every body the first mate's rules show is one Fleet reads**, decoded into the act's own type, so a rename on the wire
+/// fails here and not in its calls. It got these wrong nine times: `item` for `item_id`, an outcome as a word, `after` as a
+/// string and a start with no repository.
+#[test]
+fn every_body_the_first_mates_rules_show_is_one_fleet_reads() {
+    let told = crate::hosted_session::operator_rules();
+    let shapes = told.split("\n\n").find(|block| block.starts_with("Call shapes.")).expect("a call shapes paragraph");
+    let mut read = Vec::new();
+    for span in shapes.split('`').skip(1).step_by(2) {
+        let bytes = span.as_bytes();
+        let decoded = match span {
+            _ if span.starts_with(r#"{"commands""#) => ipc::decode::<ipc::StartedCommands>("commands", bytes).map(drop),
+            _ if span.starts_with(r#"{"outcome""#) => ipc::decode::<ipc::SettleStart>("a settle", bytes).map(drop),
+            _ if span.starts_with(r#"{"kind""#) => ipc::decode::<ipc::StartOutcome>("an outcome", bytes).map(drop),
+            _ if span.starts_with(r#"{"manifest_id""#) => ipc::decode::<ipc::StartAnotherSessions>("a start", bytes).map(drop),
+            _ if span.starts_with(r#"{"session_id""#) => ipc::decode::<ipc::ReadItem>("a reading", bytes).map(drop),
+            _ if span.starts_with(r#"{"items""#) => ipc::decode::<ipc::SetWaitingFor>("a waiting list", bytes).map(drop),
+            _ if span.starts_with(r#""after": "#) => ipc::decode::<ipc::StartAfter>("a wait", span["\"after\": ".len()..].as_bytes()).map(drop),
+            _ => continue,
+        };
+        decoded.unwrap_or_else(|why| panic!("{span} does not read: {why:?}"));
+        read.push(span);
+    }
+    assert!(read.len() >= 9, "{read:?}");
+    for act in ["`command_started_jobs`", "\"act\": \"pass_up\", \"item_id\"", "`settle_start`", "`start_another_job`", "`read_item`", "`waiting_for`", "`report_bug`"] {
+        assert!(shapes.contains(act), "{act}: {shapes}");
+    }
+}
+
+/// A first mate's brief carries his words, the goal, findings with a path and line, what is ruled out, how the Job proves
+/// it works and the Jobs checked for overlap.
+#[test]
+fn the_first_mates_rules_say_what_a_brief_carries() {
+    let told = crate::hosted_session::operator_rules();
+    let briefing = told.split("\n\n").find(|block| block.starts_with("Briefing a Job.")).expect("a briefing paragraph");
+    for named in ["Quote his words", "goal", "path and line", "ruled out", "proves it works", "overlap", "`list_jobs`", "`orchestrate-milestone`"] {
+        assert!(briefing.contains(named), "{named}: {briefing}");
+    }
+}
+
+/// The first mate's rules say to pass its project's id as `:project`, never the project's name: a name is refused as another project.
+#[test]
+fn the_first_mates_rules_say_to_pass_its_projects_id_and_not_its_name() {
+    let told = crate::hosted_session::operator_rules();
+    assert!(told.contains("`/projects/project/:project/first_mate/errands`"), "a path with `:project` is named: {told}");
+    assert!(told.contains("Pass your project's id from your start note as `:project`, never its name"), "{told}");
+}
+
+/// The first mate asks with a `waiting_for` item and ends its turn, so his box reaches it: AskUserQuestion parks the turn.
+#[test]
+fn the_first_mates_rules_say_to_ask_with_a_waiting_item_and_to_answer_his_box_under_the_item() {
+    let told = crate::hosted_session::operator_rules();
+    let asking = told.split("\n\n").find(|block| block.starts_with("Asking him.")).expect("an asking paragraph");
+    for named in ["`waiting_for` item with options", "your pick first", "one question each", "end your turn", "Never use AskUserQuestion", "`join_talk`", "raise the item again"] {
+        assert!(asking.contains(named), "{named} in the asking paragraph: {asking}");
+    }
 }
 
 /// The Operator's style is the mod's file of that name, so a rename of either fails here.
@@ -272,12 +346,13 @@ fn the_rules_say_no_group_names_a_judge() {
     assert!(planning.contains("A group's subagent is the type that does its work, and Fleet runs judges itself, so no group names one."));
 }
 
-/// A plan reaches the person plain: a summary in his words, a line per group of what it gives him, and
-/// a plan he said he is not ready for is not recorded.
+/// A plan reaches the person plain: a headline in his words, a line of what he will see change, a line
+/// per group of what it gives him, and a plan he said he is not ready for is not recorded.
 #[test]
-fn the_rules_ask_for_a_plain_summary_and_a_gives_line_and_no_plan_until_he_asks() {
+fn the_rules_ask_for_a_plain_headline_and_a_gives_line_and_no_plan_until_he_asks() {
     let planning = rules().split("\n\n").find(|block| block.starts_with("Planning.")).expect("a planning paragraph");
-    assert!(planning.contains("a `summary`, a few lines in the person's own words saying what he gets, with no file names or types"));
+    assert!(planning.contains("a `headline`, one sentence of at most 90 characters in the person's own words saying what he gets, with no file names or types"));
+    assert!(planning.contains("a `you_see`, one line of at most 120 characters saying what he will see change"));
     assert!(planning.contains("a `gives` line"));
     assert!(planning.contains("If he says he is not ready for a plan, keep talking and record no plan until he asks for one."));
 }
@@ -305,7 +380,7 @@ fn the_rules_say_a_followup_is_deferred_through_the_call() {
 #[test]
 fn the_rules_say_which_subagent_and_which_model() {
     let subagents = rules().split("\n\n").find(|block| block.starts_with("Subagents.")).expect("a subagents paragraph");
-    for named in ["`.claude/agents/`", "`armada:`", "built-in", "`model`", "`haiku`", "`sonnet`", "the job's own model"] {
+    for named in ["`.claude/agents/`", "`armada:`", "built-in", "`model`", "`haiku`", "`sonnet`", "`opus`", "Fleet's default"] {
         assert!(subagents.contains(named), "{named}");
     }
 }
@@ -350,21 +425,22 @@ fn the_rules_say_a_wrong_fleet_notice_is_disputed_through_the_call() {
     }
 }
 
-/// A job is told when Armada's own fault is for `report_bug`, what to send with it, and that a wrong
-/// Fleet notice and a fault in the repository are not.
+/// A job is told when Armada's own fault is for `report_bug`, what to send with it, that a wrong
+/// Fleet notice and a fault in the repository are not, and that it then files it in beads for the Cleanup
+/// Job rather than asking the person who fixes it (4 Dec: Jobs asked him about the same faults again and again).
 #[test]
 fn the_rules_say_when_to_call_report_bug_and_with_what() {
     let bugs = rules().split("\n\n").find(|block| block.starts_with("Bugs in Armada.")).expect("a paragraph on bugs in Armada");
-    for named in ["`report_bug`", "`title`", "`what`", "`steps`", "`errors`", "`logs`", "`dispute_fleet`", "posted nowhere"] {
+    for named in ["`report_bug`", "`title`", "`what`", "`steps`", "`errors`", "`logs`", "`dispute_fleet`", "posted nowhere", "never ask the person who fixes it", "`bd search`", "turn on a Cleanup Job"] {
         assert!(bugs.contains(named), "{named}");
     }
 }
 
-/// A job is told when to call `raise_conflict` and `ask_held`, with what, and that the Operator may answer in the thread.
+/// A job is told when to call `raise_conflict` and `ask_held`, with what, and that his answer comes in the thread.
 #[test]
 fn the_rules_say_when_to_call_raise_conflict_and_ask_held() {
-    let asking = rules().split("\n\n").find(|block| block.starts_with("Asking the Operator.")).expect("a paragraph on asking the Operator");
-    for named in ["`raise_conflict`", "`with`", "`files`", "`wire`", "`mine`", "`theirs`", "`breaks`", "`ask_held`", "`withdraw_held`", "`pull`", "`branch`", "reach the Operator, an agent that watches every project", "It may answer in your thread"] {
+    let asking = rules().split("\n\n").find(|block| block.starts_with("Asking about another Job.")).expect("a paragraph on asking about another Job");
+    for named in ["`raise_conflict`", "`with`", "`files`", "`wire`", "`mine`", "`theirs`", "`breaks`", "`ask_held`", "`withdraw_held`", "`pull`", "`branch`", "stand on your Needs you", "his answer comes in your thread"] {
         assert!(asking.contains(named), "{named}");
     }
 }
@@ -381,7 +457,7 @@ const HOSTED_ONLY: &str = "Fleet's notices.";
 fn the_output_style_carries_the_rules_verbatim() {
     let style = include_str!("../../../../plugins/armada/output-styles/armada.md");
     let blocks: Vec<&str> = rules().split("\n\n").skip(1).filter(|block| !block.starts_with(HOSTED_ONLY)).collect();
-    assert_eq!(blocks.len(), 12, "tools, needs, drafts, progress, planning, subagents, showing, watching, finishing, bugs, the feature library, the Operator");
+    assert_eq!(blocks.len(), 12, "tools, needs, drafts, progress, planning, subagents, showing, watching, finishing, bugs, the feature library, asking about another Job");
     for block in blocks {
         assert!(style.contains(block), "the style has drifted from: {block}");
     }
@@ -905,35 +981,18 @@ fn a_launch_without_connectors_tells_the_cli_not_to_fetch_them() {
     );
 }
 
-/// An Operator's prompt is his words, then its role's rules, then the Operator's rules, then his own addition, and its
-/// output style is the one he picked.
+/// An Operator's prompt is his words, then the Operator's rules, then his own addition, and its output style is the one
+/// it was given.
 #[test]
-fn the_operator_prompt_is_his_words_then_the_role_then_the_rules_then_his_addition() {
-    let prompt = OperatorPrompt { words: "WORDS: watch the billing repository.".into(), role: ipc::OperatorRole::Reviewer, extra: "EXTRA: never mention weather.".into(), style: "terse".into(), decisions: Default::default() };
+fn the_operator_prompt_is_his_words_then_the_rules_then_his_addition() {
+    let prompt = OperatorPrompt { words: "WORDS: watch the billing repository.".into(), extra: "EXTRA: never mention weather.".into(), style: "terse".into() };
     let rendered = rendered(&launching(false, SessionMode::Auto).as_operator(prompt));
     let told = appended(&rendered);
     let at = |needle: &str| told.find(needle).unwrap_or_else(|| panic!("{needle} is told: {told}"));
-    let (words, role, rules, extra) = (at("WORDS:"), at("Your role is reviewer"), at("You are the Operator of one project"), at("EXTRA:"));
-    assert!(words < role && role < rules && rules < extra, "order {words} {role} {rules} {extra}");
-    assert!(!told.contains("Your role is partner"), "{told}");
+    let (words, rules, extra) = (at("WORDS:"), at("You are the first mate of one project"), at("EXTRA:"));
+    assert!(words < rules && rules < extra, "order {words} {rules} {extra}");
     let settings = value_after(&rendered, "--settings").expect("settings");
     assert!(settings.contains("\"outputStyle\":\"terse\""), "{settings}");
-}
-
-/// **A project that asks its decisions in the talk gets a paragraph after the rules, before his addition**, that says to ask each as one
-/// question with numbered options and never to raise a card. A project that asks on cards is told none of it.
-#[test]
-fn a_chat_projects_prompt_gains_the_paragraph_for_decisions_in_the_talk_after_the_rules() {
-    let told_with = |decisions| {
-        let prompt = OperatorPrompt { extra: "EXTRA: never mention weather.".into(), decisions, ..OperatorPrompt::default() };
-        appended(&rendered(&launching(false, SessionMode::Auto).as_operator(prompt)))
-    };
-    let chat = told_with(ipc::OperatorDecisions::Chat);
-    let at = |needle: &str| chat.find(needle).unwrap_or_else(|| panic!("{needle} is told: {chat}"));
-    let (rules, paragraph, extra) = (at("You are the Operator of one project"), at("Decisions in the talk."), at("EXTRA:"));
-    assert!(rules < paragraph && paragraph < extra, "order {rules} {paragraph} {extra}");
-    assert!(chat.contains("two to four numbered options, your pick first, a cost on each") && chat.contains("never call it"), "{chat}");
-    assert!(!told_with(ipc::OperatorDecisions::Cards).contains("Decisions in the talk."), "cards say nothing of it");
 }
 
 /// rust-analyzer compiles the workspace on every save the agent makes; a Job's process swaps the
@@ -1008,4 +1067,37 @@ fn the_official_plugin_counts_as_enabled_only_where_the_person_turned_it_on() {
     assert!(!official_enabled_in(b"{}"));
     assert!(!official_enabled_in(b"{not json"));
     assert!(!crate::quiet_analyzer::official_enabled("/nonexistent/home"));
+}
+
+/// The first call of a Job that read a design page with Python leased a slot before it had
+/// written anything.
+#[test]
+fn a_python_script_that_only_reads_is_a_read() {
+    for read in [
+        "python3 -I -c 'import json,re; print(len(open(\"/repo/page.html\").read()))'",
+        "ls docs && wc -l docs/a.html && python3 -c \"import re\nprint(re.findall('a', open('x').read()))\"",
+    ] {
+        assert!(reads_only(read), "{read}");
+    }
+    for write in [
+        "python3 -c 'open(\"x\", \"w\").write(\"y\")'",
+        "python3 -c 'import os; os.remove(\"x\")'",
+        "python3 -c 'import subprocess; subprocess.run([\"rm\", \"x\"])'",
+        "python3 -c 'from pathlib import Path; Path(\"x\").unlink()'",
+        "python3 script.py",
+        "python3 - <<EOF\nprint(1)\nEOF",
+    ] {
+        assert!(!reads_only(write), "{write}");
+    }
+}
+
+/// A subagent dispatched with no model runs on sonnet, not on the Job's own model: Opus subagents were
+/// the largest part of a week's usage (5 Dec 2026). The CLI's spelling is pinned here.
+#[test]
+fn a_session_runs_its_subagents_on_sonnet_unless_a_dispatch_names_another() {
+    let launch = HeadlessAgent::at("/usr/local/bin/agent")
+        .render_hosted_session(&launching(false, SessionMode::Auto))
+        .expect("renders");
+    let vars = launch.environment().vars();
+    assert!(vars.iter().any(|(n, v)| n == "CLAUDE_CODE_SUBAGENT_MODEL" && v == "sonnet"), "{vars:?}");
 }

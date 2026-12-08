@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type {
+  AnswerQuizRound,
   AnswerSessionAsk,
   AnswerWaiting,
   AnswerDocument,
@@ -10,13 +11,16 @@ import type {
   ApprovePlan,
   BeginSession,
   ChangeWaiting,
+  DiscussQuizQuestion,
   DismissWaiting,
   KeptStyles,
+  LaterWaiting,
   SendPlanChanges,
-  SendSessionMessage,
+  SendSessionMessageBody,
   SessionThread as WireThread,
   StartSessionRun,
   StartWaitingNow,
+  StopRunning,
   TuneSession,
 } from "./wire";
 
@@ -187,14 +191,22 @@ export function useJob(
 export type Acts = {
   answerAsk: (body: AnswerSessionAsk) => Promise<void>;
   answerWaiting: (body: AnswerWaiting) => Promise<void>;
+  /** A round of a quiz, sent once with every answer and how he ends it. */
+  answerQuizRound: (body: AnswerQuizRound) => Promise<void>;
+  /** His words on one question of a round, which the agent answers in the question's talk. */
+  discussQuizQuestion: (body: DiscussQuizQuestion) => Promise<void>;
   answerSketch: (body: AnswerSketch) => Promise<void>;
   answerDocument: (body: AnswerDocument) => Promise<void>;
   approvePlan: (body: ApprovePlan) => Promise<void>;
   planChanges: (body: SendPlanChanges) => Promise<void>;
-  message: (body: SendSessionMessage) => Promise<void>;
+  message: (body: SendSessionMessageBody) => Promise<void>;
   dismissWaiting: (body: DismissWaiting) => Promise<void>;
+  /** Puts one ask off: it moves to the end of the Job's order. */
+  later: (body: LaterWaiting) => Promise<void>;
   begin: (body: BeginSession) => Promise<void>;
   stop: (body: JobOnly) => Promise<void>;
+  /** Stops one subagent or background command of the Job, by its id; the turn goes on. */
+  stopRunning: (body: StopRunning) => Promise<void>;
   pause: (body: JobOnly) => Promise<void>;
   resume: (body: JobOnly) => Promise<void>;
   close: (body: JobOnly) => Promise<void>;
@@ -219,14 +231,18 @@ export function actsOn(machine: Machine, reread: () => void): Acts {
   return {
     answerAsk: send("/api/sessions/ask/answer"),
     answerWaiting: send("/api/sessions/waiting/answer"),
+    answerQuizRound: send("/api/sessions/quiz/answer"),
+    discussQuizQuestion: send("/api/sessions/quiz/discuss"),
     answerSketch: send("/api/sessions/sketch/answer"),
     answerDocument: send("/api/sessions/document/answer"),
     approvePlan: send("/api/sessions/plan/approve"),
     planChanges: send("/api/sessions/plan/changes"),
     message: send("/api/sessions/message"),
     dismissWaiting: send("/api/sessions/waiting/dismiss"),
+    later: send("/api/sessions/waiting/later"),
     begin: send("/api/sessions/begin"),
     stop: send("/api/sessions/stop"),
+    stopRunning: send("/api/sessions/stop_running"),
     pause: send("/api/sessions/pause"),
     resume: send("/api/sessions/resume"),
     close: send("/api/sessions/close"),

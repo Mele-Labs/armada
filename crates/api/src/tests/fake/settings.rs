@@ -8,6 +8,8 @@ use ipc::{
 };
 
 use super::FakeDaemon;
+use std::sync::Arc;
+
 use crate::{Refusal, Settings};
 
 /// The fake's one setting, at what it ships.
@@ -43,7 +45,7 @@ impl Settings for FakeDaemon {
         };
         Ok(ipc::Vitals {
             span,
-            readings: Vec::new(),
+            readings: vec![ipc::VitalsReading { at_ms: 1, ..Default::default() }, ipc::VitalsReading { at_ms: 2, load1: Some(3.5), ..Default::default() }],
             cores: 18,
             memory_gb: None,
             limits: settings().settings,
@@ -54,6 +56,10 @@ impl Settings for FakeDaemon {
 
     async fn change_limit(&self, _caller: Option<crate::Caller>, _change: ipc::ChangeLimit) -> Result<ipc::LimitChanged, Refusal> {
         Err(Refusal::Unacceptable(ipc::WireError::raised("fleet.not_a_limit", "the fake logs no change".to_string(), crate::tests::shapes::run_id())))
+    }
+
+    async fn clean_disk(&self) -> Result<ipc::DiskCleanup, Refusal> {
+        Ok(ipc::DiskCleanup { freed_bytes: 0, free_after_bytes: None, dead_files: 0, folders_removed: 0, at: "2026-11-30T00:00:00Z".to_string() })
     }
 
     async fn get_phone(&self) -> Result<ipc::PhoneGateway, Refusal> {
@@ -70,6 +76,18 @@ impl Settings for FakeDaemon {
 
     async fn set_up_mac(&self) -> Result<ipc::MacSetup, Refusal> {
         Ok(ipc::MacSetup { step: ipc::MacSetupStep::Gateway, working: true, login: None, why: None, address: None })
+    }
+
+    async fn get_harness_setup(&self) -> Result<ipc::HarnessSetups, Refusal> {
+        Ok(ipc::HarnessSetups::default())
+    }
+
+    async fn install_harness(self: Arc<Self>, install: ipc::InstallHarness) -> Result<ipc::HarnessSetup, Refusal> {
+        Ok(ipc::HarnessSetup { harness: install.harness, installing: true, ..Default::default() })
+    }
+
+    async fn sign_in_harness(self: Arc<Self>, sign_in: ipc::SignInHarness) -> Result<ipc::HarnessSetup, Refusal> {
+        Ok(ipc::HarnessSetup { harness: sign_in.harness, installed: true, signing_in: true, ..Default::default() })
     }
 
     async fn get_settings(&self) -> Result<SettingsList, Refusal> {

@@ -7,18 +7,15 @@
 //! Send back does.
 
 use chrono::{DateTime, Local};
-use gpui::{div, prelude::*, Animation, AnimationExt, AnyElement, Context, FontWeight, KeyDownEvent, MouseButton, Role, SharedString};
-use ipc::{
-    ApprovePlan, DismissWaiting, PlanCardState, PlanChanges, PlanMark, PlanTaskState, SendPlanChanges, SessionId, SessionPlan, SessionPlanGroup,
-    ThreadPlan,
-};
+use gpui::{div, prelude::*, Animation, AnimationExt, AnyElement, Context, FontWeight, MouseButton, Role, SharedString};
+use ipc::{ApprovePlan, DismissWaiting, PlanCardState, PlanMark, PlanTaskState, SendPlanChanges, SessionId, SessionPlan, ThreadPlan};
 
 use std::rc::Rc;
 
-use super::acts::{button, refusal, Answer, Mode, Tone};
-use super::dock::first_line;
+use super::acts::{button, refusal, Answer, Mode, Tone, SHEET};
 use super::judge::{plan_readings, Pinned};
 use super::keys::{Card, Run};
+use super::plan_track::{first_sentence, rows_of, Hooks, Row, Stand, Track};
 use super::rows::{eyebrow, glyph, mono, tip, Size};
 use super::{JobView, Page};
 use crate::keymap::Act;
@@ -40,35 +37,19 @@ pub(super) fn task_look(state: PlanTaskState) -> (&'static str, crate::look::Tok
     }
 }
 
-/// One group of the plan against what the last version said (`PlanRevisionView`).
-struct Revised<'a> {
-    group: &'a SessionPlanGroup,
-    added: Vec<&'a str>,
-    renamed: Vec<(&'a str, &'a str)>,
-    moved: Vec<&'a str>,
-    gone: Vec<&'a str>,
+/// Where a waiting plan's Suggest goes: the card's note box, or, on the Plan tab, the plan's editor under `key`, `open`
+/// already or held open by his marks.
+pub(super) enum Suggests {
+    Note,
+    Editor { key: String, open: bool, marked: bool },
 }
 
-impl Revised<'_> {
-    fn changed(&self) -> bool {
-        !(self.added.is_empty() && self.renamed.is_empty() && self.moved.is_empty() && self.gone.is_empty())
+/// Approve on a plan's answers, for the card `key` drawn at `ix`.
+fn approve_of(ix: usize, key: String, version: u32) -> impl Fn(&mut JobView, &mut gpui::Window, &mut Context<JobView>) + Clone + 'static {
+    move |this: &mut JobView, window: &mut gpui::Window, cx: &mut Context<JobView>| {
+        let session_id = SessionId::carried(this.shown.clone().unwrap_or_default().to_string());
+        this.settle(ix, key.clone(), Answer::Approved, "/sessions/plan/approve", encoded(&ApprovePlan { session_id, version }), window, cx);
     }
-}
-
-fn revised<'a>(plan: &'a SessionPlan, changes: &'a PlanChanges) -> Vec<Revised<'a>> {
-    plan.groups
-        .iter()
-        .map(|group| {
-            let has = |id: &str| group.tasks.iter().any(|task| task.id == id);
-            Revised {
-                group,
-                added: changes.added.iter().map(String::as_str).filter(|id| has(id)).collect(),
-                renamed: changes.renamed.iter().filter(|one| has(&one.id)).map(|one| (one.id.as_str(), one.from.as_str())).collect(),
-                moved: changes.moved.iter().map(|one| one.id.as_str()).filter(|id| has(id)).collect(),
-                gone: changes.removed.iter().filter(|one| one.group == group.id).map(|one| one.text.as_str()).collect(),
-            }
-        })
-        .collect()
 }
 
 impl JobView {
@@ -76,13 +57,9 @@ impl JobView {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn plan_card(&self, ix: usize, card: &ThreadPlan, page: &Page, look: &Look, now: DateTime<Local>, cx: &Context<Self>) -> AnyElement {
         let _ = now;
-        let key = card.id.clone();
         let job = self.shown.clone().unwrap_or_default();
-        let record = self.record(&job, cx).and_then(|record| record.plan.as_ref()).filter(|plan| plan.version == card.version);
-        let answer = page.cards.answers.get(&key);
-        let (reading, earlier) = self.record(&job, cx).map(|held| plan_readings(held, card.version)).unwrap_or_default();
+        let answer = page.cards.answers.get(&card.id);
         let approved = card.state == PlanCardState::Approved || matches!(answer, Some(Answer::Approved | Answer::Going));
-        let going = matches!(answer, Some(Answer::Going));
         let aside = !approved && (card.state == PlanCardState::SetAside || matches!(answer, Some(Answer::SetAside)));
         let item = format!("plan:{}", card.version);
         // While it asks, the first card is the one place it is answered: here it is a line that opens the sheet on it.
@@ -91,61 +68,31 @@ impl JobView {
                 return self.ask_pointer(&format!("thread:{item}"), &ask, super::ask_line::Stands::Thread, look, cx);
             }
         }
-        // Once he answered it, his answer card stands where he gave it, and the plan folds.
-        let answered = self.record(&job, cx).is_some_and(|held| held.answers.iter().any(|one| one.item == item));
-        let folded = self.folded(&key, aside || (approved && (record.is_none() || answered)));
+        self.plan_card_whole(ix, card, None, page, look, cx)
+    }
+
+    /// The plan's card drawn whole, with its own answers. The first card draws it too while the plan is the ask it holds, `named`
+    /// as that card is, so a walk or a reader finds it by the same words.
+    pub(super) fn plan_card_whole(&self, ix: usize, card: &ThreadPlan, named: Option<String>, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let key = card.id.clone();
+        let job = self.shown.clone().unwrap_or_default();
+        let record = self.record(&job, cx).and_then(|record| record.plan.as_ref()).filter(|plan| plan.version == card.version);
+        let answer = page.cards.answers.get(&key);
+        let (readings, earlier) = self.record(&job, cx).map(|held| plan_readings(held, card.version)).unwrap_or_default();
+        let approved = card.state == PlanCardState::Approved || matches!(answer, Some(Answer::Approved | Answer::Going));
+        let going = matches!(answer, Some(Answer::Going));
+        let aside = !approved && (card.state == PlanCardState::SetAside || matches!(answer, Some(Answer::SetAside)));
+        // A waiting plan stays whole; one he approved is a line that opens the Plan tab; one put away folds by a press.
+        let folded = aside && self.folded(&key, true);
         let target = self.is_target(&key);
-        let mark_said = if going { "Sending" } else if approved { "Plan approved" } else { "Plan waiting for approval" };
-        let (mark_icon, mark_ink) = if approved { ("badge-check", token::STEP_ADVANCED) } else { ("bell-ring", token::STEP_WAITING) };
-        let mut mark = div().id(SharedString::from(format!("plan-mark:{key}"))).flex_none().tooltip(tip(mark_said));
-        mark = if going {
-            mark.child(
-                glyph(look, "loader-circle", Size::Mark, look.color(token::FG_MUTED)).with_animation(
-                    "plan-going",
-                    Animation::new(look.duration(token::DURATION_SPIN)).repeat(),
-                    |mark, delta| mark.with_transformation(gpui::Transformation::rotate(gpui::percentage(delta))),
-                ),
-            )
-        } else {
-            mark.child(glyph(look, mark_icon, Size::Mark, look.color(mark_ink)))
-        };
-        let band_key = key.clone();
-        let word = if aside { "Plan set aside" } else { "Plan" };
-        let band = labelled(
-            div()
-                .id(SharedString::from(format!("plan-band:{key}")))
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .items_center()
-                .gap(look.length(token::SPACE_2))
-                .cursor_pointer()
-                .text_color(look.color(if aside { token::FG_SUBTLE } else { token::FG_MUTED }))
-                .hover(|style| style.text_color(look.color(token::FG_DEFAULT)))
-                .child(glyph(look, "list-checks", Size::Small, look.color(token::FG_MUTED)))
-                .child(eyebrow(look, word))
-                .child(div().flex_none().font_family(mono(look)).text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(format!("v{}", card.version)))
-                .children((!aside).then_some(mark))
-                .child(div().flex_1())
-                .child(glyph(look, if folded { "chevron-right" } else { "chevron-down" }, Size::Small, look.color(token::FG_MUTED)))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.aim(&band_key);
-                    this.fold_card(ix, &band_key, aside, cx)
-                })),
-            Role::Button,
-            word,
-        );
-        let approve = {
-            let (approve_key, version) = (key.clone(), card.version);
-            move |this: &mut JobView, window: &mut gpui::Window, cx: &mut Context<JobView>| {
-                let session_id = SessionId::carried(this.shown.clone().unwrap_or_default().to_string());
-                this.settle(ix, approve_key.clone(), Answer::Approved, "/sessions/plan/approve", encoded(&ApprovePlan { session_id, version }), window, cx);
-            }
-        };
+        let approve = approve_of(ix, key.clone(), card.version);
         {
             let (suggest_key, aside_key) = (key.clone(), key.clone());
             let version = card.version;
-            let title = record.map(|plan| first_line(&plan.summary).to_string()).filter(|line| !line.is_empty()).unwrap_or_else(|| format!("version {version}"));
+            let title = record
+                .and_then(|plan| plan.headline.clone().filter(|line| !line.trim().is_empty()).or_else(|| Some(first_sentence(&plan.summary))))
+                .filter(|line| !line.is_empty())
+                .unwrap_or_else(|| format!("version {version}"));
             let approve_run = approve.clone();
             page.keys.set(
                 &key,
@@ -169,68 +116,83 @@ impl JobView {
                 }),
             );
         }
-        let head_approve = (folded && !approved && !aside).then(|| {
-            let approve = approve.clone();
-            labelled(
-                button(look, SharedString::from(format!("plan-approve-head:{key}")), "Approve", Tone::Primary, false, target.then_some("\u{2325}\u{21b5}"), true)
-                    .on_click(cx.listener(move |this, _, window, cx| approve(this, window, cx))),
-                Role::Button,
-                "Approve",
-            )
-        });
-        let head = div().flex().items_center().justify_between().gap(look.length(token::SPACE_3)).child(band).children(head_approve);
-        let mut column = div().flex().flex_col().gap(look.length(token::SPACE_2)).child(head);
-        // The Judge's notes are pinned to the plan while it waits and is open; its keys answer wherever focus is on the card.
         let live = !folded && !approved;
-        let pinned = record.filter(|_| live).map(|plan| Pinned::on_card(ix, &key, reading, &earlier, plan)).unwrap_or_default();
-        if !folded {
-            if let Some(plan) = record {
-                column = column.child(self.plan_body(ix, &key, plan, approved, &pinned, page, look, cx));
-            }
-            if let Some(why) = page.cards.said.get(&key) {
-                column = column.child(refusal(look, &key, why.clone()));
-            }
-            // Sent back or dismissed, here or in the sheet, it waits for the Job's next plan with nothing to press.
-            if !approved && !matches!(answer, Some(Answer::SentBack(_) | Answer::Dismissed | Answer::Withdrawn)) {
-                column = column.child(self.plan_answers(ix, &key, card.version, record, reading, &earlier, aside, target, page, look, approve, cx));
+        let mut column = div().flex().flex_col().gap(look.length(token::SPACE_2));
+        if approved {
+            column = column.child(self.plan_folded(&key, record, going, look, cx));
+        } else {
+            let head = if aside {
+                let band_key = key.clone();
+                labelled(
+                    div()
+                        .id(SharedString::from(format!("plan-band:{key}")))
+                        .flex()
+                        .items_center()
+                        .gap(look.length(token::SPACE_2))
+                        .cursor_pointer()
+                        .text_color(look.color(token::FG_SUBTLE))
+                        .hover(|style| style.text_color(look.color(token::FG_DEFAULT)))
+                        .child(glyph(look, "list-checks", Size::Small, look.color(token::FG_MUTED)))
+                        .child(eyebrow(look, "Plan set aside"))
+                        .child(div().flex_none().font_family(mono(look)).text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(format!("v{}", card.version)))
+                        .child(div().flex_1())
+                        .child(glyph(look, if folded { "chevron-right" } else { "chevron-down" }, Size::Small, look.color(token::FG_MUTED)))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.aim(&band_key);
+                            this.fold_card(ix, &band_key, true, cx)
+                        })),
+                    Role::Button,
+                    "Plan set aside",
+                )
+                .into_any_element()
+            } else {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::STEP_WAITING)).child("Plan to approve"))
+                    .children((card.version >= 2).then(|| {
+                        div().flex_none().font_family(mono(look)).text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(format!("v{}", card.version))
+                    }))
+                    .into_any_element()
+            };
+            column = column.child(head);
+            // The Judge's notes are pinned to the plan while it waits and is open; its keys answer wherever focus is on the card.
+            let pinned = record.filter(|_| live).map(|plan| Pinned::on_card(ix, &key, &readings, &earlier, plan)).unwrap_or_default();
+            if !folded {
+                if let Some(plan) = record {
+                    column = column.child(self.plan_body(ix, &key, plan, &pinned, page, look, cx));
+                }
+                if let Some(why) = page.cards.said.get(&key) {
+                    column = column.child(refusal(look, &key, why.clone()));
+                }
+                // Sent back or dismissed, here or in the sheet, it waits for the Job's next plan with nothing to press.
+                if !matches!(answer, Some(Answer::SentBack(_) | Answer::Dismissed | Answer::Withdrawn)) {
+                    column = column.child(self.plan_answers(ix, &key, card.version, record, &readings, &earlier, aside, page, look, approve, Suggests::Note, cx));
+                }
             }
         }
         let aim = key.clone();
-        let name = if approved { "Plan approved" } else if aside { "Plan set aside" } else { "Plan to approve" };
+        let name = named.unwrap_or_else(|| if approved { "Plan approved" } else if aside { "Plan set aside" } else { "Plan to approve" }.to_string());
         let spot = page.keys.spot(&format!("plan-card:{key}"), cx);
-        let (act_key, press_focus) = (key.clone(), spot.focus.clone());
+        let act_key = key.clone();
         let version = card.version;
-        // `u` opens the unchanged groups of a revision, or shuts them all.
-        let unchanged: Vec<String> = match record.and_then(|plan| plan.changes.as_ref().map(|changes| (plan, changes))) {
-            Some((plan, changes)) if live && plan.version >= 2 && !changes.is_empty() => {
-                revised(plan, changes).into_iter().filter(|one| !one.changed()).map(|one| format!("{key}:unchanged:{}", one.group.id)).collect()
-            }
-            _ => Vec::new(),
-        };
         labelled(
             div()
                 .id(SharedString::from(format!("plan:{key}")))
                 .track_focus(&spot.focus)
                 .key_context("plan")
                 .on_action(cx.listener(move |this, act: &Act, window, cx| this.plan_act(act, ix, &act_key, version, live, window, cx)))
-                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                    let plain = !event.keystroke.modifiers.modified();
-                    if event.keystroke.key != "u" || !plain || unchanged.is_empty() {
-                        return;
-                    }
-                    let on_card = this.shown.as_ref().and_then(|job| this.pages.get(job)).is_some_and(|page| press_focus.is_focused(window) || page.keys.found_focused(window).is_some());
-                    if !on_card {
-                        return;
-                    }
-                    cx.stop_propagation();
-                    this.toggle_unchanged(ix, &unchanged, cx);
-                }))
-                .mx(-(look.length(token::SPACE_4) + look.length(token::SPACE_1)))
-                .p(look.length(token::SPACE_3))
-                .rounded(look.length(token::RADIUS_MD))
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(if target && !approved { token::ACCENT } else { token::BORDER_DEFAULT }))
-                .bg(look.color(token::BG_RAISED))
+                // An approved plan's line stands as wide as the thread's other cards, reaching past the words only where they do.
+                .when(!approved || self.band_narrow(look), |card| card.mx(-(look.length(token::SPACE_4) + look.length(token::SPACE_1))))
+                // An approved plan is one bordered line, and that line is its own frame: nothing is drawn round it.
+                .when(!approved, |card| {
+                    card.p(look.length(token::SPACE_3))
+                        .rounded(look.length(token::RADIUS_MD))
+                        .border(look.length(token::BORDER_WIDTH))
+                        .border_color(look.color(if target { token::ACCENT } else { token::BORDER_DEFAULT }))
+                        .bg(look.color(token::BG_RAISED))
+                })
                 .when(aside && folded, |card| card.py(look.length(token::SPACE_1)))
                 .on_mouse_down(MouseButton::Left, cx.listener({
                     let focus = spot.focus.clone();
@@ -250,378 +212,173 @@ impl JobView {
         .into_any_element()
     }
 
-    /// What the plan says: what the person gets, and the groups behind it.
+    /// A plan waiting on him, on the Plan tab: the thread's card as it reads there, its kick, headline, You'll see, track
+    /// and answers, with Suggest opening the plan's editor under them. A plan he has marked opens with the editor open.
+    pub(super) fn plan_on_tab(&self, id: &SharedString, plan: &SessionPlan, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let card = self.thread(id, cx).and_then(|held| held.head.plan.clone()).filter(|card| card.version == plan.version);
+        let key = card.as_ref().map_or_else(|| format!("plan-tab:{id}"), |card| card.id.clone());
+        let record = self.record(id, cx);
+        let page = self.pages.get(id.as_str());
+        let answer = page.and_then(|page| page.cards.answers.get(&key));
+        let aside = card.as_ref().is_some_and(|card| card.state == PlanCardState::SetAside) || matches!(answer, Some(Answer::SetAside));
+        let edit = format!("pane:{id}:edit");
+        let marked = !self.plan_marks(id).is_empty();
+        let open = marked || self.panes.plan_open.contains(&edit);
+        let kick = div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::STEP_WAITING)).child(if aside { "Plan set aside" } else { "Plan to approve" }))
+            .children((plan.version >= 2).then(|| div().flex_none().font_family(mono(look)).text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(format!("v{}", plan.version))));
+        let mut column = div().flex().flex_col().gap(look.length(token::SPACE_2)).child(kick);
+        let Some(page) = page else { return column.into_any_element() };
+        let pinned = record.map(|record| Pinned::of_plan(SHEET, &key, record, plan)).unwrap_or_default();
+        column = column.child(self.plan_body(SHEET, &key, plan, &pinned, page, look, cx));
+        if let Some(why) = page.cards.said.get(&key) {
+            column = column.child(refusal(look, &key, why.clone()));
+        }
+        let answered = matches!(answer, Some(Answer::Approved | Answer::Going | Answer::SentBack(_) | Answer::Dismissed | Answer::Withdrawn));
+        if let (Some(card), Some(record), false) = (card.as_ref(), record, answered) {
+            let (readings, earlier) = plan_readings(record, card.version);
+            let suggests = Suggests::Editor { key: edit, open, marked };
+            column = column.child(self.plan_answers(SHEET, &key, card.version, Some(plan), &readings, &earlier, aside, page, look, approve_of(SHEET, key.clone(), card.version), suggests, cx));
+        }
+        if open {
+            if let Some(job) = record {
+                column = column.children(self.now_plan(id, job, look, cx));
+            }
+        }
+        column.into_any_element()
+    }
+
+    /// The plan he approved, as the thread keeps it: its standing and the step it is at, and a press opens the Job's Plan tab.
+    fn plan_folded(&self, key: &str, record: Option<&SessionPlan>, going: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let step = record.map(|plan| {
+            let rows = rows_of(plan, true);
+            let steps = rows.iter().filter(|row| matches!(row, Row::Step { .. })).count();
+            let done = rows.iter().filter(|row| matches!(row, Row::Step { stand: Stand::Done, .. })).count();
+            format!("Step {} of {steps}", (done + 1).min(steps))
+        });
+        let mark = if going {
+            glyph(look, "loader-circle", Size::Large, look.color(token::FG_MUTED))
+                .with_animation(
+                    "plan-going",
+                    Animation::new(look.duration(token::DURATION_SPIN)).repeat(),
+                    |mark, delta| mark.with_transformation(gpui::Transformation::rotate(gpui::percentage(delta))),
+                )
+                .into_any_element()
+        } else {
+            div().id(SharedString::from(format!("plan-mark:{key}"))).flex_none().tooltip(tip("Plan approved")).child(glyph(look, "circle-check", Size::Large, look.color(token::STEP_ADVANCED))).into_any_element()
+        };
+        let line = div()
+            .id(SharedString::from(format!("plan-open:{key}")))
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .px(look.length(token::SPACE_3))
+            .py(look.length(token::SPACE_2))
+            .rounded(look.length(token::RADIUS_MD))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_DEFAULT))
+            .bg(look.color(token::BG_RAISED))
+            .text_size(look.length(token::TEXT_XS))
+            .text_color(look.color(token::FG_MUTED))
+            .cursor_pointer()
+            .focusable()
+            .tab_stop(true)
+            .hover(|style| style.bg(look.color(token::BG_HOVER)))
+            .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+            .child(mark)
+            .child(div().flex_none().font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::STEP_ADVANCED)).child(if going { "Sending" } else { "Plan approved" }))
+            .children(step.map(|step| div().flex_none().child(SharedString::from(step))))
+            .child(div().flex_1())
+            .child(div().flex_none().text_color(look.color(token::ACCENT)).child("Open plan"))
+            .child(glyph(look, "chevron-right", Size::Small, look.color(token::ACCENT)))
+            .on_click(cx.listener(|this, _, window, cx| this.add_tab("plan", window, cx)))
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                let key = &event.keystroke;
+                if matches!(key.key.as_str(), "enter" | "space") && !key.modifiers.modified() {
+                    cx.stop_propagation();
+                    this.add_tab("plan", window, cx);
+                }
+            }));
+        labelled(line, Role::Button, "Open plan").into_any_element()
+    }
+
+    /// What the plan says: the headline, what he will see and the track of its steps and his stops.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn plan_body(&self, ix: usize, key: &str, plan: &SessionPlan, approved: bool, pinned: &[Pinned], page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let revising = !approved && plan.version >= 2 && plan.changes.as_ref().is_some_and(|changes| !changes.is_empty());
-        let technical_key = format!("{key}:technical");
-        let plain = !plan.summary.trim().is_empty();
+    pub(super) fn plan_body(&self, ix: usize, key: &str, plan: &SessionPlan, pinned: &[Pinned], page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let changes = plan.changes.as_ref().filter(|changes| plan.version >= 2 && !changes.is_empty());
         // Its sketches measure their width under a key of their own place: the review sheet and the thread draw this plan at
         // once, and one key read at both widths redrew the drawing at each in turn (his note of 27 Nov: it flickers).
         let sketched = format!("{key}@{ix}");
-        let technical = !plain || page.cards.opened.contains(&technical_key);
-        let mut body = div().flex().flex_col().gap(look.length(token::SPACE_2));
-        if let (Some(changes), false) = (&plan.changes, revising) {
-            if !changes.is_empty() && approved {
-                body = body.child(self.plan_changes_list(plan, changes, look));
-            }
-        }
-        if plain {
-            body = body
-                .child(
-                    div()
-                        .text_size(look.length(token::TEXT_SM))
-                        .line_height(look.length(token::LEADING_SM))
-                        .text_color(look.color(token::FG_DEFAULT))
-                        .child(SharedString::from(plan.summary.clone())),
-                )
-                .children(self.plan_sketches(&sketched, plan, None, page, look, cx))
-                .children(self.plan_notes(pinned, page, look, cx))
-                .child(labelled(
-                    div()
-                        .id(SharedString::from(format!("gives:{key}")))
-                        .flex()
-                        .flex_col()
-                        .gap(look.length(token::SPACE_1))
-                        .pl(look.length(token::SPACE_4))
-                        .text_size(look.length(token::TEXT_SM))
-                        .line_height(look.length(token::LEADING_SM))
-                        .text_color(look.color(token::FG_MUTED))
-                        .children(plan.groups.iter().map(|group| {
-                            let gives = self.gives_row(group.gives.clone().unwrap_or_else(|| group.title.clone()), group, pinned, page, look, cx);
-                            match self.plan_sketches(&sketched, plan, Some((&group.id, &group.title)), page, look, cx) {
-                                Some(sketches) => div().flex().flex_col().gap(look.length(token::SPACE_2)).child(gives).child(sketches).into_any_element(),
-                                None => gives,
-                            }
-                        })),
-                    Role::List,
-                    "What each group gives",
-                ))
-                .child({
-                    let flip = technical_key.clone();
-                    let said = if technical { "Show less" } else { "Details" };
-                    div().flex().child(labelled(
-                        button(look, SharedString::from(format!("details:{key}")), said, Tone::Ghost, false, None, true)
-                            .on_click(cx.listener(move |this, _, _, cx| this.flip_in_card(ix, &flip, cx))),
-                        Role::Button,
-                        said,
-                    ))
-                });
-        }
-        if technical {
-            if !plain {
-                body = body.children(self.plan_sketches(&sketched, plan, None, page, look, cx));
-            }
-            let inner = if revising {
-                self.plan_revision(ix, key, plan, plan.changes.as_ref().expect("revising holds changes"), (!plain).then_some(sketched.as_str()), page, look, cx)
-            } else {
-                self.plan_groups(&sketched, plan, approved, plain, pinned, page, look, cx)
-            };
-            // With no plain view the notes about the plan as a whole stand above the groups.
-            body = match self.plan_notes(pinned, page, look, cx).filter(|_| !plain) {
-                Some(whole) => body.child(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(whole).child(inner)),
-                None => body.child(inner),
-            };
-        }
-        body.into_any_element()
-    }
-
-    fn plan_changes_list(&self, plan: &SessionPlan, changes: &PlanChanges, look: &Look) -> AnyElement {
-        let text_of = |id: &str| -> String {
-            plan.groups
-                .iter()
-                .find(|group| group.id == id)
-                .map(|group| group.title.clone())
-                .or_else(|| plan.groups.iter().flat_map(|group| &group.tasks).find(|task| task.id == id).map(|task| task.text.clone()))
-                .unwrap_or_else(|| id.to_string())
-        };
-        let line = |icon: &'static str, ink: crate::look::Token, said: &'static str, struck: Option<String>, text: Option<String>| {
-            div()
-                .flex()
-                .items_start()
-                .gap(look.length(token::SPACE_2))
-                .child(div().id(SharedString::from(format!("change:{said}:{}", text.clone().or(struck.clone()).unwrap_or_default()))).child(glyph(look, icon, Size::Small, look.color(ink))).tooltip(tip(said)))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .min_w_0()
-                        .text_color(look.color(if said == "Removed" { token::FG_MUTED } else { token::FG_DEFAULT }))
-                        .children(struck.map(|from| div().text_color(look.color(token::FG_MUTED)).line_through().child(from)))
-                        .children(text.map(|text| div().child(text))),
-                )
-        };
-        let mut lines: Vec<gpui::Div> = Vec::new();
-        for id in &changes.added {
-            lines.push(line("plus", token::STEP_ADVANCED, "Added", None, Some(text_of(id))));
-        }
-        for one in &changes.renamed {
-            lines.push(line("pencil", token::STEP_RUNNING, "Renamed", Some(one.from.clone()), Some(text_of(&one.id))));
-        }
-        for one in &changes.removed {
-            lines.push(line("trash", token::STEP_FAILED, "Removed", Some(one.text.clone()), None));
-        }
-        labelled(
-            div()
-                .id("changed-since")
-                .flex()
-                .flex_col()
-                .gap(look.length(token::SPACE_1))
-                .text_size(look.length(token::TEXT_XS))
-                .line_height(look.length(token::LEADING_SM))
-                .children(lines),
-            Role::List,
-            "Changed since the last plan",
-        )
-        .into_any_element()
-    }
-
-    /// The groups of the plan with their tasks' marks and agents (B2.3, 3c).
-    #[allow(clippy::too_many_arguments)]
-    fn plan_groups(&self, key: &str, plan: &SessionPlan, approved: bool, plain: bool, pinned: &[Pinned], page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let mut runs: Vec<(String, Vec<&SessionPlanGroup>)> = Vec::new();
-        for group in &plan.groups {
-            let label = group.lands_in.label.clone();
-            match runs.iter_mut().find(|(one, _)| *one == label) {
-                Some((_, groups)) => groups.push(group),
-                None => runs.push((label, vec![group])),
-            }
-        }
-        let bare = runs.len() == 1 && runs[0].1.iter().all(|group| !group.own_job) && runs[0].1.iter().all(|group| group.lands_in.pull_request.is_none());
-        let list = |groups: &Vec<&SessionPlanGroup>| {
-            div().flex().flex_col().gap(look.length(token::SPACE_2)).children(groups.iter().map(|group| {
-                let row = self.plan_group(group, approved, plain, pinned, page, look, cx);
-                // The plain view above already draws each group's sketches under what it gives.
-                match self.plan_sketches(key, plan, Some((&group.id, &group.title)), page, look, cx).filter(|_| !plain) {
-                    Some(sketches) => div().flex().flex_col().gap(look.length(token::SPACE_2)).child(row).child(sketches).into_any_element(),
-                    None => row,
-                }
-            }))
-        };
-        let inner: AnyElement = if bare {
-            list(&runs[0].1).into_any_element()
-        } else {
-            div()
-                .flex()
-                .flex_col()
-                .gap(look.length(token::SPACE_3))
-                .children(runs.iter().map(|(label, groups)| {
-                    let pr = groups.iter().find_map(|group| group.lands_in.pull_request.as_ref());
-                    let said = match pr {
-                        Some(pr) => format!("Lands in #{} {}", pr.number, pr.title),
-                        None => format!("Lands in {label}"),
-                    };
-                    labelled(
-                        div()
-                            .id(SharedString::from(format!("landing:{label}")))
-                            .flex()
-                            .flex_col()
-                            .gap(look.length(token::SPACE_2))
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(look.length(token::SPACE_2))
-                                    .text_size(look.length(token::TEXT_XS))
-                                    .text_color(look.color(token::FG_MUTED))
-                                    .child(glyph(look, "git-pull-request", Size::Small, look.color(token::FG_MUTED)))
-                                    .child(SharedString::from(said.clone())),
-                            )
-                            .child(div().ml(look.length(token::SPACE_3)).pl(look.length(token::SPACE_3)).border_l(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).child(list(groups))),
-                        Role::Region,
-                        said,
-                    )
-                }))
-                .into_any_element()
-        };
-        labelled(div().id("plan-groups").child(inner), Role::List, "Plan").into_any_element()
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn plan_group(&self, group: &SessionPlanGroup, approved: bool, plain: bool, pinned: &[Pinned], page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let marks = group.tasks.iter().map(|task| {
-            let (icon, ink, said) = task_look(task.state);
-            div().id(SharedString::from(format!("task:{}", task.id))).child(glyph(look, icon, Size::Small, look.color(ink))).tooltip(tip(said))
-        });
-        let row = div()
-            .id(SharedString::from(format!("group:{}", group.id)))
+        let headline = plan.headline.clone().filter(|line| !line.trim().is_empty()).unwrap_or_else(|| first_sentence(&plan.summary));
+        let you_see = plan.you_see.clone().filter(|line| !line.trim().is_empty());
+        let head = div()
             .flex()
-            .items_center()
-            .justify_between()
-            .gap(look.length(token::SPACE_3))
-            .text_size(look.length(token::TEXT_XS))
-            .line_height(look.length(token::LEADING_SM))
-            .child(
+            .flex_col()
+            .gap(look.length(token::SPACE_1))
+            .children((!headline.is_empty()).then(|| {
                 div()
-                    .flex_1()
-                    .min_w_0()
+                    .text_size(look.length(token::TEXT_BASE))
+                    .line_height(look.length(token::LEADING_BASE))
                     .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
                     .text_color(look.color(token::FG_DEFAULT))
-                    .child(SharedString::from(group.title.clone())),
-            )
-            .children((!approved).then(|| div().flex().flex_wrap().justify_end().max_w(look.length(token::SPACE_12) * 4.).gap(look.length(token::SPACE_1)).children(marks)))
-            .child(
+                    .child(SharedString::from(headline))
+            }))
+            .children(you_see.map(|line| {
                 div()
-                    .id(SharedString::from(format!("agent:{}", group.id)))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_1))
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_XS))
                     .text_color(look.color(token::FG_MUTED))
-                    .tooltip(tip("Subagent type"))
-                    .child(glyph(look, "bot", Size::Small, look.color(token::FG_MUTED)))
-                    .child(div().font_family(mono(look)).child(SharedString::from(group.agent.clone()))),
-            );
-        // Its paths take a line of their own under the title: beside it they squeezed the title a letter to a line (his note
-        // of 27 Nov).
-        let paths = (plain && !group.paths.is_empty()).then(|| {
-            div()
-                .flex()
-                .flex_wrap()
-                .gap_x(look.length(token::SPACE_3))
-                .text_size(look.length(token::TEXT_XS))
-                .font_family(mono(look))
-                .text_color(look.color(token::FG_SUBTLE))
-                .children(group.paths.iter().map(|path| div().child(path.clone())))
-        });
-        // The Judge's notes on the group open under its line; the plain view draws them under what the group gives.
-        let notes = Some(pinned).filter(|_| !plain).and_then(|at| self.group_findings(at, group, page, look, cx));
-        if paths.is_none() && notes.is_none() {
-            return row.into_any_element();
-        }
-        div().flex().flex_col().gap(look.length(token::SPACE_1)).child(row).children(paths).children(notes).into_any_element()
-    }
-
-    /// The plan read against the version before it (B2.5): what changed in the open, the rest folded. With
-    /// `sketches`, the key they are kept under, each group's sketches stand under it.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn plan_revision(&self, ix: usize, key: &str, plan: &SessionPlan, changes: &PlanChanges, sketches: Option<&str>, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let mark = |icon: &'static str, ink: crate::look::Token, said: &'static str| {
-            div().id(SharedString::from(format!("rev:{said}:{icon}"))).flex_none().child(glyph(look, icon, Size::Small, look.color(ink))).tooltip(tip(said))
+                    .child(SharedString::from(format!("You'll see: {line}")))
+            }));
+        let under = |group: &ipc::SessionPlanGroup| -> Option<AnyElement> {
+            let sketches = self.plan_sketches(&sketched, plan, Some((&group.id, &group.title)), page, look, cx);
+            let findings = self.group_findings(pinned, group, page, look, cx);
+            (sketches.is_some() || findings.is_some())
+                .then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).children(sketches).children(findings).into_any_element())
         };
-        let groups = revised(plan, changes).into_iter().map(|one| {
-            let group = one.group;
-            if one.changed() {
-                let tasks = group.tasks.iter().map(|task| {
-                    let (icon, ink, said) = task_look(task.state);
-                    let added = one.added.contains(&task.id.as_str());
-                    let renamed = one.renamed.iter().find(|(id, _)| *id == task.id).map(|(_, from)| *from);
-                    let moved = one.moved.contains(&task.id.as_str());
-                    let carries = added || renamed.is_some() || moved;
-                    div()
-                        .flex()
-                        .items_start()
-                        .gap(look.length(token::SPACE_2))
-                        .text_color(look.color(if carries { token::FG_DEFAULT } else { token::FG_MUTED }))
-                        .child(div().w(look.length(token::SPACE_3)).children(if added {
-                            Some(mark("plus", token::STEP_ADVANCED, "Added"))
-                        } else if renamed.is_some() {
-                            Some(mark("pencil", token::STEP_RUNNING, "Renamed"))
-                        } else if moved {
-                            Some(mark("move-right", token::STEP_RUNNING, "Moved"))
-                        } else {
-                            None
-                        }))
-                        .child(div().id(SharedString::from(format!("task:{}", task.id))).child(glyph(look, icon, Size::Small, look.color(ink))).tooltip(tip(said)))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .children(renamed.map(|from| div().text_color(look.color(token::FG_MUTED)).line_through().child(from.to_string())))
-                                .child(SharedString::from(task.text.clone())),
-                        )
-                });
-                let gone = one.gone.iter().map(|text| {
-                    div()
-                        .flex()
-                        .items_start()
-                        .gap(look.length(token::SPACE_2))
-                        .text_color(look.color(token::FG_MUTED))
-                        .child(div().w(look.length(token::SPACE_3)).child(mark("trash", token::STEP_FAILED, "Removed")))
-                        .child(div().line_through().child(text.to_string()))
-                });
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(look.length(token::SPACE_1))
-                    .child(div().font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(group.title.clone())))
-                    .child(div().flex().flex_col().gap(look.length(token::SPACE_1)).pl(look.length(token::SPACE_3)).children(tasks).children(gone))
-                    .into_any_element()
-            } else {
-                let fold_key = format!("{key}:unchanged:{}", group.id);
-                let open = page.cards.opened.contains(&fold_key);
-                let flip = fold_key.clone();
-                let tasks = open.then(|| {
-                    div().flex().flex_col().gap(look.length(token::SPACE_1)).pl(look.length(token::SPACE_4)).children(group.tasks.iter().map(|task| {
-                        let (icon, ink, said) = task_look(task.state);
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(look.length(token::SPACE_2))
-                            .text_color(look.color(token::FG_MUTED))
-                            .child(div().id(SharedString::from(format!("task:{}", task.id))).child(glyph(look, icon, Size::Small, look.color(ink))).tooltip(tip(said)))
-                            .child(SharedString::from(task.text.clone()))
-                    }))
-                });
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(labelled(
-                        div()
-                            .id(SharedString::from(format!("unchanged:{fold_key}")))
-                            .flex()
-                            .items_center()
-                            .gap(look.length(token::SPACE_2))
-                            .px(look.length(token::SPACE_2))
-                            .py(look.length(token::SPACE_1))
-                            .rounded(look.length(token::RADIUS_MD))
-                            .cursor_pointer()
-                            .text_color(look.color(token::FG_MUTED))
-                            .hover(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
-                            .tooltip(tip(if open { "Hide tasks" } else { "Show tasks" }))
-                            .child(glyph(look, if open { "chevron-down" } else { "chevron-right" }, Size::Small, look.color(token::FG_MUTED)))
-                            .child(SharedString::from(group.title.clone()))
-                            .on_click(cx.listener(move |this, _, _, cx| this.flip_in_card(ix, &flip, cx))),
-                        Role::Button,
-                        group.title.clone(),
-                    ))
-                    .children(tasks)
-                    .into_any_element()
-            }
-        });
-        // `revised` keeps the plan's groups in their order, one for one.
-        let groups = groups.zip(&plan.groups).map(|(drawn, group)| match sketches.and_then(|at| self.plan_sketches(at, plan, Some((&group.id, &group.title)), page, look, cx)) {
-            Some(sketches) => div().flex().flex_col().gap(look.length(token::SPACE_2)).child(drawn).child(sketches).into_any_element(),
-            None => drawn,
-        });
-        labelled(
-            div().id("plan-revision").flex().flex_col().gap(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).children(groups),
-            Role::List,
-            "Plan",
-        )
-        .into_any_element()
+        let beside = |group: &ipc::SessionPlanGroup| self.notes_chip(pinned, group, page, look, cx);
+        let pressed = |at: &str| page.cards.opened.contains(at);
+        let track = self.plan_track(
+            Track { scope: sketched.clone(), plan, live: false, changes, ground: token::BG_RAISED },
+            Hooks { pressed: &pressed, flip: Rc::new(move |this, at, cx| this.flip_in_card(ix, at, cx)), beside: &beside, under: &under, menu: false },
+            look,
+            cx,
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .child(head)
+            .children(self.plan_sketches(&sketched, plan, None, page, look, cx))
+            .children(self.whole_plan_notes(pinned, page, look, cx))
+            .child(track)
+            .into_any_element()
     }
 
     /// Approve, Suggest and Not yet (B2.7), with the box a suggestion is typed in, and the Judge's press at the end.
     #[allow(clippy::too_many_arguments)]
-    fn plan_answers(
+    pub(super) fn plan_answers(
         &self,
         ix: usize,
         key: &str,
         version: u32,
         record: Option<&SessionPlan>,
-        reading: Option<&ipc::JudgeReading>,
+        readings: &[&ipc::JudgeReading],
         earlier: &[&ipc::JudgeReading],
         aside: bool,
-        target: bool,
         page: &Page,
         look: &Look,
         approve: impl Fn(&mut JobView, &mut gpui::Window, &mut Context<JobView>) + Clone + 'static,
+        suggests: Suggests,
         cx: &Context<Self>,
     ) -> AnyElement {
-        let noting = page.cards.modes.get(key) == Some(&Mode::Note);
+        let noting = matches!(suggests, Suggests::Note) && page.cards.modes.get(key) == Some(&Mode::Note);
+        // With the editor open its own Send changes and Approve answer, so the row keeps Suggest, to shut it, and the Judge.
+        let editing = matches!(suggests, Suggests::Editor { open: true, .. });
         let note_blank = self.typed_in(key, Mode::Note, cx).trim().is_empty();
-        let chip = |text: &'static str| target.then_some(text);
         let first_group = record.and_then(|plan| plan.groups.first()).map(|group| group.id.clone());
         // In a narrow thread the presses wrap to a second row rather than be cut at the card's edge.
         let row = div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2));
@@ -654,21 +411,39 @@ impl JobView {
             ))
         } else {
             let (suggest_key, aside_key) = (key.to_string(), key.to_string());
-            row.child(labelled(
-                button(look, SharedString::from(format!("plan-approve:{key}")), "Approve", Tone::Primary, false, chip("\u{2325}\u{21b5}"), true)
-                    .on_click(cx.listener(move |this, _, window, cx| approve(this, window, cx))),
-                Role::Button,
-                "Approve",
-            ))
-            .when(!aside, |row| {
-                row.child(labelled(
-                    button(look, SharedString::from(format!("plan-suggest:{key}")), "Suggest", Tone::Secondary, false, chip("\u{2325}E"), true)
+            let suggest = match suggests {
+                Suggests::Editor { marked: true, .. } => None,
+                Suggests::Editor { key: edit, .. } => Some(
+                    button(look, SharedString::from(format!("plan-suggest:{key}")), "Suggest", Tone::Secondary, false, None, true)
+                        .tooltip(tip(if editing { "Shut the editor" } else { "Edit the plan" }))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if !this.panes.plan_open.remove(&edit) {
+                                this.panes.plan_open.insert(edit.clone());
+                            }
+                            cx.notify();
+                        })),
+                ),
+                Suggests::Note => Some(
+                    button(look, SharedString::from(format!("plan-suggest:{key}")), "Suggest", Tone::Secondary, false, None, true)
+                        .tooltip(tip("Suggest (\u{2325}E)"))
                         .on_click(cx.listener(move |this, _, window, cx| this.open_box(ix, &suggest_key, Mode::Note, "", window, cx))),
+                ),
+            };
+            row.when(!editing, |row| {
+                row.child(labelled(
+                    button(look, SharedString::from(format!("plan-approve:{key}")), "Approve", Tone::Primary, false, None, true)
+                        .tooltip(tip("Approve (\u{2325}\u{21b5})"))
+                        .on_click(cx.listener(move |this, _, window, cx| approve(this, window, cx))),
                     Role::Button,
-                    "Suggest",
+                    "Approve",
                 ))
-                .child(labelled(
-                    super::acts::gated(button(look, SharedString::from(format!("plan-not-yet:{key}")), "Not yet", Tone::Secondary, false, chip("\u{2325}R"), true), self.off_shown(cx)).on_click(cx.listener(
+            })
+            .when(!aside, |row| {
+                row.children(suggest.map(|suggest| labelled(suggest, Role::Button, "Suggest")))
+            })
+            .when(!aside && !editing, |row| {
+                row.child(labelled(
+                    super::acts::gated(button(look, SharedString::from(format!("plan-not-yet:{key}")), "Not yet", Tone::Secondary, false, None, true).tooltip(tip("Not yet (\u{2325}R)")), self.off_shown(cx)).on_click(cx.listener(
                         move |this, _, window, cx| {
                             let session_id = SessionId::carried(this.shown.clone().unwrap_or_default().to_string());
                             let body = encoded(&DismissWaiting { session_id, item_id: format!("plan:{version}"), reason: None, misread: false });
@@ -684,19 +459,9 @@ impl JobView {
         if noting {
             column = column.children(self.box_of(key, Mode::Note, "Note", look, cx));
         }
-        let row = row.child(self.judge_press(ix, key, super::judge::plan_artifact(version), reading, earlier, page, look, cx));
+        let row = row.child(self.judge_press(ix, key, super::judge::plan_artifact(version), readings, earlier, page, look, cx));
         column
             .child(labelled(super::acts::gated(row.id(SharedString::from(format!("answers:{key}"))), self.off_shown_to("/sessions/plan/approve", cx)), Role::Toolbar, "Answers"))
             .into_any_element()
-    }
-
-    /// `u`: open every unchanged group of the revision, or, once all are open, shut them all.
-    pub(super) fn toggle_unchanged(&mut self, ix: usize, folds: &[String], cx: &mut Context<Self>) {
-        let all_open = folds.iter().all(|fold| self.open_in_card(fold));
-        for fold in folds {
-            if self.open_in_card(fold) == all_open {
-                self.flip_in_card(ix, fold, cx);
-            }
-        }
     }
 }

@@ -10,21 +10,11 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Commands, Refusal};
 
 use crate::daemon::Fleet;
 
-impl<H, V, W> Commands for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Commands for Fleet {
     /// A corrected Manifest, written and nothing more —
     /// [`editing`](mod@crate::editing). Where a form's edit is pending, the
     /// text goes into its pull request instead.
@@ -137,6 +127,16 @@ where
     /// His answer on a Ready to try card — [`crate::build_noting`].
     async fn answer_ready_to_try(self: Arc<Self>, asked: ipc::AnswerReadyToTry) -> Result<ipc::ThreadReadyToTry, Refusal> {
         self.ready_to_try_answered(asked).await
+    }
+
+    /// He takes a car off the train — `crate::train_lane`.
+    async fn switch_off_car(self: Arc<Self>, asked: ipc::SwitchOffCar) -> Result<ipc::CarSwitchedOff, Refusal> {
+        self.car_switched_off(asked).await
+    }
+
+    /// His press of Try it on a Ready to try card — [`crate::try_running`].
+    async fn try_ready_to_try(self: Arc<Self>, asked: ipc::TryReadyToTry) -> Result<ipc::ReadyTryStarted, Refusal> {
+        self.ready_to_try_tried(asked).await
     }
 
     /// Start the swap onto the snapshot — [`crate::building`]. **Not `budgeted`**, `revert_fleet_build`'s reason.

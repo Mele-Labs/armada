@@ -10,18 +10,23 @@ import tailwindcss from "@tailwindcss/vite";
 
 import { answer, type Posted } from "./src/fixture/gateway";
 import { pairing, STORE_AT } from "./src/fixture/store";
-import { PARTS_JOB, toReviewTry } from "./src/fixture/artifacts";
+import { PARTS_JOB, scoreArtifact, toReviewTry } from "./src/fixture/artifacts";
+import { blockSources } from "./src/fixture/blocks";
 import {
   ARTIFACTS_JOB,
   artifactsJob,
+  BLOCKS_JOB,
+  blocksJob,
   everyState,
   fixtureMacs,
   markedJobs,
   markWaiting,
   mediaJob,
   partsJob,
+  quizJob,
   type FixtureMac,
 } from "./src/fixture/wire";
+import { walksJob } from "./src/fixture/walks";
 
 const read = (request: IncomingMessage): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -150,8 +155,7 @@ function serve(mac: () => FixtureMac, posted: Posted[]) {
  * `pnpm fixture`: the app on a fixture Gateway with two Macs. The Mac serving the app is `studio`; the
  * one on the next port, with CORS as the real Gateway answers it, is `laptop`. `src/fixture/seed.ts`
  * pairs the phone with both on first load. `POCKET_FIXTURE_UNPAIRED=laptop` makes that Mac answer 401, as a
- * Mac that forgot the phone does. `POCKET_FIXTURE_ASLEEP=laptop` makes it answer nothing, and a send to it through
- * `studio` waits there.
+ * Mac that forgot the phone does. `POCKET_FIXTURE_ASLEEP=laptop` makes it answer nothing.
  *
  * The store's path plays too: `/pair/store` on `studio`, a fixture store under `/fixture-store/v1/` (a code, two pending answers,
  * then signed in) and three Macs it lists: `studio`, already paired; `mini` on the port after `laptop`, which vouches; and `desk`
@@ -171,6 +175,11 @@ function fixtureGateway(): Plugin {
   macs["studio"]!.live.unshift(parts.listed);
   macs["studio"]!.needs.unshift(parts.listed);
   macs["studio"]!.threads[PARTS_JOB] = parts.thread;
+  // The Job waiting on a round of a quiz, after the one that waits on the parts.
+  const quizzed = quizJob(now);
+  macs["studio"]!.live.splice(1, 0, quizzed.listed);
+  macs["studio"]!.needs.splice(1, 0, quizzed.listed);
+  macs["studio"]!.threads[quizzed.thread.session.id] = quizzed.thread;
   // The Job that showed a sketch, a document and a draft, one archived: the Artifacts screen's list.
   const showed = artifactsJob(now);
   macs["studio"]!.live.push(showed.listed);
@@ -178,9 +187,20 @@ function fixtureGateway(): Plugin {
   macs["studio"]!.threads[ARTIFACTS_JOB] = showed.thread;
   macs["studio"]!.shown[ARTIFACTS_JOB] = showed.shown;
   macs["studio"]!.artifacts = {
-    [PARTS_JOB]: parts.artifacts,
+    // With a score vote beside them, which only its reader draws: `/jobs/studio/f2/artifact?id=sketch:Report shape`.
+    [PARTS_JOB]: [
+      ...parts.artifacts,
+      scoreArtifact(now),
+    ],
     [ARTIFACTS_JOB]: showed.artifacts,
   };
+  // The Job that wrote documents as blocks, which the phone draws itself: `/jobs/studio/b4`.
+  const wrote = blocksJob(now);
+  macs["studio"]!.live.push(wrote.listed);
+  macs["studio"]!.needs.push(wrote.listed);
+  macs["studio"]!.threads[BLOCKS_JOB] = wrote.thread;
+  macs["studio"]!.artifacts[BLOCKS_JOB] = wrote.artifacts;
+  macs["studio"]!.blocks = blockSources();
   // A second Job ready to try, so To review shows its one Ready to try card with two Jobs in it.
   const second = toReviewTry(now);
   macs["studio"]!.threads["rv"]?.session.waiting_for?.unshift(second.item);
@@ -196,6 +216,10 @@ function fixtureGateway(): Plugin {
   const media = mediaJob(now);
   macs["studio"]!.live.unshift(media.listed);
   macs["studio"]!.threads[media.listed.id] = media.thread;
+  // The Job that showed walks in every state the thread's card draws.
+  const walks = walksJob(now);
+  macs["studio"]!.live.unshift(walks.listed);
+  macs["studio"]!.threads[walks.listed.id] = walks.thread;
   // The two Macs only the store lists: no Jobs, so a paired one opens on an empty list.
   for (const name of [
     "mini",
@@ -214,13 +238,9 @@ function fixtureGateway(): Plugin {
       usage: macs["laptop"]!.usage,
       models: macs["laptop"]!.models,
     };
-  const sleeping = process.env["POCKET_FIXTURE_ASLEEP"];
-  if (sleeping !== undefined)
-    macs["studio"]!.asleep = [
-      sleeping,
-    ];
   macs["studio"]!.media = {
     [media.listed.id]: media.files,
+    [walks.listed.id]: walks.files,
   };
   return {
     name: "pocket-fixture-gateway",

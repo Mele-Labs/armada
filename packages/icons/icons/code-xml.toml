@@ -1,0 +1,7 @@
+[icons.code-xml]
+  means = "Two angle brackets with a slash between them: code"
+  group = "Subagents"
+  size = "12px"
+  status = "Proposed"
+  reserved = "The mark of a subagent of type implementer, on its tinted square. Never a Job's state."
+  notes = "Added 3 Dec 2026 for the subagent marks: an implementer writes the code. `hammer` is reserved to a Job putting main right, and the registry had no glyph for code."

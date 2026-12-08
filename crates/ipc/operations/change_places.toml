@@ -1,0 +1,15 @@
+[operations.change_places]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Set how many Jobs run at once below a Job. Body: places, 1 to 8, and session_id for the person's call"
+notes = """
+`POST /sessions/change_places`, body `ChangePlaces` `{ session_id?, places }`. Answered 200 with `PlacesChanged` `{ session_id, places }`: the Job and the number now in force for it. `docs/concepts/session/a-job-that-started-jobs.md`, *Places*.
+
+**The number is for the Job alone.** Until a Job sets one, the Jobs below it run at most `limits.startedJobsAtOnce` at once (2 as it ships). A Job whose waits all hold stays `queued` while that many of the Jobs it started run, and Fleet begins it, in the order the Jobs were started, when one ends, merges or pauses. **Only a begun Job takes a place**: one on its start card, or still waiting, takes none. Raising the number begins queued Jobs at once; lowering it stops nothing that runs. Fleet sends `job_map.changed` for the Job, and `get_job_map` answers the number in `places`.
+
+**Whose call it is.** An agent's call is placed by its connection and sets its own Job's number; `session_id`, where it names one, must be that Job's own, and another's is refused 422 `fleet.places_not_yours`. A call placing no Job and naming none is refused 422 `fleet.places_unplaced`. Bridge's call (no connection) names the Job with `session_id` and sets any Job's. A Job Fleet does not host is refused 404 `fleet.no_such_session`. `places` outside 1 to 8 is refused 422 `fleet.places_out_of_range`. **A lead runs two at a time**: a lead's agent setting its own is refused 422 `fleet.places_of_a_lead`, and only Bridge's call changes a lead's number.
+
+`agent_access` is `Yes`: a Job that started Jobs knows how many of them its machine can carry beside its own work.
+"""

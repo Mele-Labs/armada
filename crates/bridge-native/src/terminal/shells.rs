@@ -621,7 +621,6 @@ impl gpui::Global for Held {}
 
 /// Fleet's shells, reached on the port the connection holds now.
 pub fn hold_live(fleet: &gpui::Entity<crate::fleet::FleetConnection>, cx: &mut App) {
-    super::tabs::follow(fleet, cx);
     let fleet = fleet.clone();
     cx.set_global(Held(Rc::new(Live { port: Rc::new(move |cx: &App| fleet.read(cx).held().port()) })));
 }

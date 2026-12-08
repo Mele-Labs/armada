@@ -70,6 +70,9 @@ pub struct KeptPlanGroup {
     pub issue: Option<String>,
     /// The last edit seen under one of the paths.
     pub worked_at: Option<String>,
+    /// When the group's gate opened, kept through every later version that leaves the gate be; a gate put on or
+    /// changed on an older group opens when that version is recorded. Absent for one kept before this was.
+    pub added_at: Option<String>,
     pub tasks: Vec<KeptPlanTask>,
     /// The titles of the sketches shown beside the group, as the agent named them.
     pub sketches: Vec<String>,
@@ -187,7 +190,7 @@ impl Store {
         let mut groups = self
             .conn
             .prepare(
-                "SELECT group_id, agent, title, paths, worked_at, issue, issue_reference, gives, lands_in, own_job, seen, gate, sketches, look, preview, rounds FROM session_plan_groups
+                "SELECT group_id, agent, title, paths, worked_at, issue, issue_reference, gives, lands_in, own_job, seen, gate, sketches, look, preview, rounds, added_at FROM session_plan_groups
                  WHERE session_id = ?1 ORDER BY position",
             )
             .map_err(reading)?;
@@ -210,6 +213,7 @@ impl Store {
                     title: row.get(2)?,
                     paths: paths.lines().map(str::to_string).collect(),
                     worked_at: row.get(4)?,
+                    added_at: row.get(16)?,
                     // A group kept before keys has its number in `issue` alone.
                     issue: row.get::<_, Option<String>>(6)?.or(row.get::<_, Option<i64>>(5)?.map(|number| number.to_string())),
                     tasks: Vec::new(),
@@ -329,8 +333,8 @@ impl Store {
         for (at, group) in plan.groups.iter().enumerate() {
             kept.execute(
                 "INSERT INTO session_plan_groups
-                     (session_id, position, group_id, agent, title, paths, worked_at, issue, issue_reference, gives, lands_in, own_job, seen, gate, sketches, look, preview, rounds)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+                     (session_id, position, group_id, agent, title, paths, worked_at, issue, issue_reference, gives, lands_in, own_job, seen, gate, sketches, look, preview, rounds, added_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
                 params![
                     session_id,
                     at as i64,
@@ -351,6 +355,7 @@ impl Store {
                     group.look,
                     group.preview,
                     group.rounds,
+                    group.added_at,
                 ],
             )
             .map_err(keeping)?;

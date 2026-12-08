@@ -20,7 +20,7 @@ unsafe fn run_as_app() {
     if std::env::var_os(AS_APP).is_none() {
         return;
     }
-    let code = crate::main();
+    let code = crate::run();
     std::io::Write::flush(&mut std::io::stdout()).ok();
     std::process::exit(if code == ExitCode::SUCCESS { 0 } else { 1 });
 }

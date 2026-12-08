@@ -38,9 +38,11 @@ mod session_focus;
 mod session_viewed;
 mod session_rail;
 mod session_limit;
+mod held_notices;
 mod session_priority;
 mod kept_looks;
 mod session_snooze;
+mod live_waits;
 mod session_open_turn;
 mod session_loadout;
 mod fleet_builds;
@@ -69,6 +71,8 @@ mod feature_changes;
 mod catalog_rules;
 mod feature_decisions;
 mod features;
+/// A project's catalog moved to another project, or the part that is another repository's taken out.
+mod catalog_moves;
 /// When a project's librarian ran, what it read through and which parts ran.
 mod librarian_asks;
 mod librarian_runs;
@@ -108,6 +112,7 @@ mod word_asks;
 mod job_renames;
 /// A Job's artifacts archived as stale, kept apart from their attachments.
 mod artifact_archives;
+mod project_artifacts;
 /// The revisions of a Job's artifacts the person wrote, kept apart from their attachments.
 mod artifact_owner_revisions;
 /// The presses of the actions a Job's pages declare, kept apart from their attachments.
@@ -120,6 +125,25 @@ mod artifact_seen;
 mod margin_threads;
 /// A Job's page moved to its own id, with everything kept by the old one.
 mod page_moves;
+/// The rounds of the quizzes a Job runs through Fleet.
+mod quizzes;
+/// Each project's first mate contract.
+mod first_mate_contracts;
+/// The pauses a first mate asked for on its Jobs.
+mod first_mate_pauses;
+mod first_mate_reminders;
+/// The starts a Job asked for that wait on its project's first mate.
+mod first_mate_starts;
+mod first_mate_days;
+mod project_holds;
+/// The errands he handed a project's first mate.
+mod first_mate_errands;
+/// The examples a first mate wrote under the lines of what it brings him.
+mod first_mate_brings_examples;
+/// Every act a project's first mate made through Fleet's door.
+mod first_mate_acts;
+/// The notes and bug reports about Armada held for Armada's first mate, and what it did with each.
+mod first_mate_notes;
 /// What was said on top of a Job's For you: order, lines, withdrawals and added rows.
 mod for_you;
 /// The order a Job set on its open asks, and why each stands there.
@@ -132,6 +156,7 @@ mod note_claims;
 mod job_graphs;
 /// The runs of a saved request, by the owner or a Job's agent, kept after the Job ends.
 mod request_runs;
+mod retention;
 /// What a Job holds standing in the states of its lifecycles, and the moves between them.
 mod lifecycle_instances;
 /// The lifecycles and rules a Job started with, and the acts those rules planned for it.
@@ -139,6 +164,7 @@ mod job_copies;
 mod job_copy_edits;
 mod rule_acts;
 mod secret_command_allows;
+mod sign_ins;
 mod plan_beads;
 /// A Job's Judge readings, one an artifact, with their notes.
 mod judge_readings;
@@ -154,34 +180,31 @@ mod notice_mutes;
 mod issue_queries;
 /// The projects a person keeps, across repositories: tasks he wrote and linked issues, in order.
 mod projects;
+/// What a task is as an idea: its stage, the record of its moves, what a Job proposed and what it links to.
+mod project_idea_facts;
+mod project_ideas;
+/// The pages a project keeps: an idea's, a note and a sub project's.
+mod project_pages;
 /// What Fleet learned for a project, which the person did not set.
 mod project_learned;
 /// Where each project's file is kept, and the committed Workspace files imported as projects.
 mod project_places;
 mod session_init;
 mod session_waiting;
+/// A done claim's retro, and the Job ending when its pull request merges.
+mod session_done_claims;
 /// A repository's Autopilot and what it picked. #2092.
 mod autopilot;
 mod autopilot_decisions;
-mod operator_dispatches;
 mod parked_ideas;
 /// What his other Macs share with this one, kept whole.
 mod other_macs;
 /// Acts across his Macs: what waits for one that cannot be reached, and what this Mac ran for one.
 mod mac_acts;
-/// The Operator's Log of rulings. `armada-ehhu`.
-mod operator_rulings;
-mod operator_orders;
-mod operator_switches;
-mod operator_feed;
-mod operator_turn;
-/// The person's own answers to a Job's questions, which the Operator may follow.
-mod operator_answer;
-mod operator_suggestions;
-/// The pairs of Jobs the Operator keeps in touch. `armada-ehhu`.
-mod operator_in_touch;
 /// The line for a slot, kept across a restart. `armada-ehhu`.
 mod slot_line;
+/// The cars the Check bay owes, kept across a restart.
+mod check_bay_cars;
 /// Kit's MCP servers, and each Manifest's word over one. `#1275`.
 mod kit;
 /// The 113 migrations the numbered list held, frozen.
@@ -223,6 +246,8 @@ mod clash_told;
 mod review_offered;
 /// Each claim Fleet told a Job another holds, so a restart does not tell it again.
 mod claims_told;
+/// Rules kept for every Job, and which Job was told which.
+mod standing_rules;
 /// Two Jobs that write the same files, and the order they settled.
 mod job_clashes;
 /// A Job's terminals: their numbers, names, and the shell its agent last saw in each.
@@ -230,6 +255,9 @@ mod job_shells;
 /// A Session dispatched to wait on another, until its condition is met.
 mod run_memory;
 mod session_waits;
+/// How many Jobs run at once below a Job that started Jobs, where it set its own number.
+mod started_places;
+mod started_queue;
 /// What Fleet learnt from every Session of a repository.
 mod logbook;
 /// What Fleet told the owner of a pull request, so it is told once.
@@ -241,8 +269,12 @@ mod repositories;
 mod retro;
 /// What an agent said about one pull request, kept for the commit it read.
 mod review_runs;
+mod check_asks;
+pub use check_asks::KeptCheckAsk;
+mod component_proposals;
+pub use component_proposals::KeptComponentProposal;
 mod check_sets;
-pub use check_sets::{KeptCheckMark, KeptCheckSet};
+pub use check_sets::{KeptCheckCard, KeptCheckMark, KeptCheckSet};
 pub mod review_lists_kept;
 mod practice_catalogue;
 mod walk_places;
@@ -257,6 +289,8 @@ mod session_ledger;
 mod blank_sessions;
 mod attachment_versions;
 mod session_retro;
+/// The retro's *What it worked with* part.
+mod session_retro_worked;
 /// The Finding a rescue Scout brought back from a stranded slot. Since V106;
 /// its verdict and items since V107.
 mod slot_rescues;
@@ -286,6 +320,9 @@ pub use logbook::{
 };
 pub use stop_nudges::KeptStop;
 pub use session_waits::KeptWait;
+pub use live_waits::KeptLiveWait;
+pub use held_notices::KeptHeldNotice;
+pub use standing_rules::StandingRule;
 pub use session_open_turn::KeptOpenTurn;
 pub use session_build::{KeptBuild, KeptTask, LandedPull, RoadAsk, RoadTimes, WorkTimes};
 pub use fleet_builds::{KeptFleetBuild, KeptBuildSplit, KeptPullRequestWait, NewBuild};
@@ -326,18 +363,29 @@ pub use workflow_changes::{
 };
 pub use workflow_drafts::{DraftKey, KeptDraft, KeptDraftChange, NewDraftChange, BY_AGENT as DRAFT_BY_AGENT, BY_YOU as DRAFT_BY_YOU};
 pub use workflow_versions::{KeptBase, KeptVersion, NewVersion, WorkflowPlace, ORIGIN_FOUND as VERSION_FOUND, ORIGIN_PUBLISHED as VERSION_PUBLISHED};
-pub use session_later::{KeptHanded, KeptLater};
+pub use session_later::{KeptHanded, KeptLater, KeptLaterSaid};
 pub use job_shells::KeptJobTerminal;
 pub use watches::{KeptWatch, KeptWatchPart, KeptWatchReading, KeptWatchSetAside, KeptWatchTaken, KeptWatchVerdict, KeptWatchWhole, READINGS_KEPT};
 pub use notice_mutes::LiveMutes;
 pub use word_asks::KeptWordAsk;
 pub use job_renames::KeptRename;
 pub use artifact_archives::KeptArchive;
+pub use project_artifacts::{KeptProjectArtifact, ProjectArtifactEntry, ProjectArtifactSource};
 pub use artifact_owner_revisions::KeptOwnerRevision;
 pub use page_presses::KeptPress;
 pub use page_votes::KeptVote;
 pub use artifact_seen::KeptArtifactSeen;
-pub use margin_threads::{KeptMarginMessage, KeptMarginNote, KeptMarginRound, KeptMarginSuggestion, KeptMarginThread};
+pub use quizzes::KeptQuizRound;
+pub use first_mate_contracts::KeptFirstMate;
+pub use first_mate_pauses::KeptFirstMatePause;
+pub use first_mate_acts::KeptFirstMateAct;
+pub use first_mate_notes::KeptFirstMateNote;
+pub use first_mate_reminders::KeptFirstMateReminder;
+pub use first_mate_starts::KeptFirstMateStart;
+pub use project_holds::KeptProjectHold;
+pub use first_mate_errands::KeptErrand;
+pub use first_mate_brings_examples::KeptBringsExample;
+pub use margin_threads::{KeptMarginMessage, KeptMarginNote, KeptMarginPlanSpot, KeptMarginRound, KeptMarginSuggestion, KeptMarginThread};
 pub use for_you::{KeptForYouAdded, KeptForYouMark, NewForYouAdded};
 pub use waiting_order::KeptWaitingPlace;
 pub use sub_projects::KeptSubProject;
@@ -354,18 +402,25 @@ pub use job_copies::{KeptCopy, KeptPiece, PieceKind};
 pub use job_copy_edits::{KeptCopyMark, KeptWorkflowCopy};
 pub use rule_acts::{standing as rule_act_standing, KeptRuleAct, KeptSeen, NewRuleAct};
 pub use secret_command_allows::{allow_standing as secret_command_standing, KeptSecretCommands};
+pub use sign_ins::KeptSignIn;
 pub use plan_beads::KeptBead;
 pub use judge_readings::{KeptJudgeNote, KeptJudgeReading};
 pub use fleet_calls::KeptCall;
 pub use preview_offers::KeptPreviewOffer;
 pub use preview_offered::{KeptPreviewOffered, KeptStep};
-pub use build_notes::{KeptApproved, KeptBuildNote, KeptCard};
+pub use build_notes::{KeptApproved, KeptBuildNote, KeptCard, KeptLane};
 pub use issue_queries::KeptIssueQuery;
+pub use project_idea_facts::KeptLanded;
+pub use project_ideas::{
+    normalised_title, KeptIdeaLink, KeptIdeaMove, KeptIdeaProposal, KeptMoveBy, KeptMoveKind, KeptStage, KeptTaskIdea, MoveUndone,
+};
+pub use project_pages::{KeptPage, KeptPageKind, KeptPageRef, KeptPageWrite};
 pub use projects::{
     Edited, KeptAsked, KeptHolder, KeptProject, KeptProjectRow, KeptProjects, KeptRowItem, KeptTaskIssue, KeptTaskPull, KeptTaskState, LOOSE as LOOSE_PROJECT,
 };
 pub use session_init::KeptInit;
-pub use session_waiting::{KeptApproval, KeptClosed, KeptWaiting};
+pub use session_waiting::{KeptApproval, KeptClosed, KeptFirstMateReading, KeptWaiting};
+pub use session_done_claims::KeptDoneClaim;
 pub use session_checks::KeptSessionCheck;
 pub use kept_looks::KeptLook;
 pub use session_gates::{KeptGate, KeptGateChecks, KeptGateHold, CHECKS_GREEN, PLAN_APPROVED, WALK_APPROVED};
@@ -373,18 +428,11 @@ pub use test_map::{StaleTest, TestsReaching};
 pub use model_downshift::KeptDownshift;
 pub use autopilot::{KeptAutopilot, KeptPick};
 pub use autopilot_decisions::KeptDecision;
-pub use operator_dispatches::KeptDispatch;
 pub use parked_ideas::KeptIdea;
 pub use mac_acts::{KeptActRun, KeptQueuedAct};
 pub use other_macs::{FromMac, KeptFromMac, KeptProjectAct};
-pub use operator_rulings::KeptRuling;
-pub use operator_orders::{KeptOrder, KeptTalk};
-pub use operator_switches::KeptSwitch;
-pub use operator_feed::KeptFeed;
-pub use operator_turn::{KeptPage, KeptTurn};
-pub use operator_answer::KeptAnswer;
-pub use operator_suggestions::KeptSuggestion;
 pub use slot_line::KeptInLine;
+pub use check_bay_cars::KeptBayCar;
 pub use limits::SavedLimits;
 pub use main_ci::{MainCi, MainFailedJob, MainMerge, MainState};
 pub use main_fix::{MainFix, TakenBy, TakenHow};
@@ -398,7 +446,8 @@ pub use practice_catalogue::KeptPractices;
 pub use walk_places::{HeldReviewWalk, KeptWalkPlace};
 pub use pull_request_notes::KeptPullRequestNote;
 pub use pull_review_memory::{KeptIgnore, KeptPullOpened, KeptReviewLayout, KeptReviewRequest, KeptSeenHead, KeptViewedFile, KeptWrittenReview};
-pub use session_retro::{KeptRestart, KeptSessionLesson, KeptSessionRetro};
+pub use session_retro::{KeptReopened, KeptRestart, KeptSessionLesson, KeptSessionRetro};
+pub use session_retro_worked::KeptWorked;
 pub use attachment_versions::KeptAttachmentVersion;
 pub use session_ledger::{
     AttachmentState, Holder, HolderKind, KeptAttachment, KeptSession, SessionFigures,
@@ -407,6 +456,7 @@ pub use session_ledger::{
 pub use slot_rescues::{KeptRescue, RescueState, RescueVerdict};
 pub use slot_strandings::KeptStranding;
 pub use studio::{StudioError, Unreadable, UnreadableContent};
+pub use retention::Retention;
 pub use timeline::{KeptTimeline, TimelineEntry, TimelineWindow};
 mod glossary;
 pub use glossary::{KeptTerm, SEED_JOB as GLOSSARY_SEED_JOB};
@@ -420,9 +470,16 @@ mod feature_pictures;
 pub use feature_pictures::{picture_by, KeptPicture};
 mod test_cases;
 pub use test_cases::{case_source, KeptCaseStep, KeptCaseVersion, KeptTestCase};
+mod uat_rounds;
+pub use uat_rounds::{KeptCaseRun, KeptEnvironmentChange, KeptRound, KeptRoundCase, KeptRoundSession, KeptSetUp};
+mod uat_asks;
+pub use uat_asks::{uat_ask_standing, KeptUatAsk, NewUatAsk};
+/// What Fleet asks the person itself, in no Job's list.
+mod fleet_asks;
+pub use fleet_asks::{KeptFleetAsk, NewFleetAsk};
 /// The Vitals page's readings, kept a day, and the log of changes to limits.
 mod vitals;
-pub use vitals::{KeptChanger, KeptLimitChange, KeptVitals, READINGS_KEPT_MS};
+pub use vitals::{KeptChanger, KeptLimitChange, KeptShare, KeptVitals, KeptWho, READINGS_KEPT_MS};
 pub use open_pull_files::KeptOpenPull;
 
 /// What a Job read before it changed a feature's files.

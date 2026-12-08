@@ -1,8 +1,9 @@
 # Retro
 
 **What it is:** What got in the way while one Job ran, whose way it got in —
-the agent's, the owner's or Fleet's — and where each fix lands, written on a press
-and once when the Job ends, and read on the Retros page.
+the agent's, the owner's or Fleet's — where each fix lands, who reads it and what
+the Job missed, written on a press and when the Job claims done, and read on the
+Retros page.
 
 ---
 
@@ -39,6 +40,40 @@ two items. The Retros page narrows by it, and **an item written before
 23.15 names none**: it reads with the field absent and is listed under All
 alone, never given a place after the fact.
 
+## Who reads an item
+
+**Every item names its reader, apart from where its fix lands.** The owner's
+decision, 1 Dec 2026. The reader says what can be done with the item.
+
+| `reader` | Means | His acts |
+| --- | --- | --- |
+| `owner` | The fix is a change to Armada, to Kit or to the repository, or work the Job missed | File, Drop and Resolve alone, and a tick for Start one Job or File for cleanup |
+| `future_jobs` | Later Jobs of the repository need to know something. `fix` is the line | Keep, which puts the line in the [Logbook](logbook.md), or Drop |
+| `first_mate` | How the first mate should start, brief or order his Jobs. `fix` is the line | Keep or Drop |
+
+**An item the model gives no reader is `owner`**, and one kept before this has the
+field absent. A reader that is none of the three drops its item alone.
+**A saved `The retro of a job` prompt needs the reader line added**: one saved
+before 2 Dec 2026 does not ask who reads an item, so every item it writes is
+`owner`. It does not ask for `repeats` or for what the job missed either.
+
+## Friction that comes back
+
+**An item the owner resolved that comes back in a later Job is reopened, linked to
+its fix, and comes first in its retro.** The owner's decision, 1 Dec 2026. The new
+item carries `reopened`: the earlier item and the Job started, the issue filed or
+the Logbook entry it was resolved with. The earlier item keeps its answer.
+
+**The model that writes the retro says which item repeats which.** The same trouble
+has other words and other cites in another Job, so no key holds it. Fleet hands the
+call the newest 40 items of other Jobs' retros that are `agreed` or `accepted`, a
+`manifest` item only to a Job of the same repository, and the model answers with the
+item's id as `repeats`. An id Fleet did not hand it is left off, and the item stays.
+
+**An item counts only where he resolved it before the Job started**, since a Job
+that began before the fix met the friction without it. An item answered before
+2 Dec 2026 holds no time and is not matched.
+
 ## Items
 
 **An item has parts, so it can be read at a glance and acted on.** The owner's
@@ -50,7 +85,7 @@ named no root cause and blamed the wrong party.
 | `title` | A headline of about eight words |
 | `what` | One or two short sentences: what happened, and to whom |
 | `fix` | One sentence naming what to change |
-| `who`, `lands_in`, `evidence` | As above |
+| `who`, `lands_in`, `reader`, `evidence` | As above |
 | `id` | Names the item for an act. The Job's id, `-r`, the retro's number, a hyphen and the item's place in its retro |
 
 **`statement` stays, and repeats `what`** on an item written since, so a reader
@@ -70,10 +105,20 @@ Every item starts `open`.
 | State | Means |
 | --- | --- |
 | `open` | Nobody has answered it. What the Retros page lists by default |
-| `agreed` | A Job was started for it, and `session_proposed` names that |
-| `discarded` | Disagreed with, or moved into the Logbook (*What the Logbook takes*). The row stays |
+| `agreed` | A Job was started for it, and `session_proposed` names that, or an issue was filed, and `issue_filed` names it |
+| `accepted` | Kept: `logbook_entry` names the Logbook entry of a `future_jobs` item, and a `first_mate` item has none |
+| `discarded` | Dropped, or moved into the Logbook (*What the Logbook takes*). The row stays |
 
-**Start Job agrees with an item by starting a Job on it.**
+| Act | Operation |
+| --- | --- |
+| Resolve alone | `start_lesson_session`: starts a Job and sends it the item, with no second approval |
+| Start one Job | `start_lessons_session`: starts one Job and sends it every ticked item |
+| File for cleanup | `start_lessons_session`, where the repository keeps a cleanup queue: files each ticked item there, and starts no Job |
+| File | `file_lesson`: files a beads issue |
+| Keep | `keep_lesson`: teaches the Logbook the line, by the road Teach takes, or accepts a `first_mate` item |
+| Drop | `disagree_lesson` |
+
+**Resolve alone, Start Job on the Retros page, starts a Job on the item.**
 `start_lesson_session` sends the Job the item as its first message. A
 `manifest` fix goes to the repository the item's own Job was started in, and
 an `armada` fix to Armada's own repository, the Manifest named `armada`. Where
@@ -81,8 +126,9 @@ Fleet does not serve that one it refuses with `fleet.lesson_armada_not_served`
 and the item stays open. The other refusals are `fleet.no_such_lesson` and
 `fleet.lesson_names_no_place`, and the first press wins: the write that
 moves the item off `open` is the claim, so two presses make one Job and send
-one message. A `kit` item is refused with `fleet.lesson_session_nothing_to_work_on`,
-since Kit is no repository. An item kept before `lands_in` names no place, so it
+one message. Kit is no repository, so a `kit` item's Job starts in the repository
+the item's own Job was in, and its brief says the fix is in Kit (1 Dec 2026, refused
+until then). An item kept before `lands_in` names no place, so it
 is refused: where its Job would go is not Fleet's to guess.
 
 The brief is the item: its title, what happened, the fix and a line naming the
@@ -94,7 +140,40 @@ words for why; pressing again answers with that Job, sets `send_failed`
 again, and sends nothing. An item already answered, or discarded, answers 409
 `fleet.lesson_not_open`.
 
-**Disagreeing never takes back a Job** already started.
+**File files the item where Resolve alone would work on it**: its title, what happened,
+the fix and the source Job. A repository with no tracker is refused with
+`fleet.lesson_not_filable`, and a tracker that refuses leaves the item open
+(`fleet.lesson_not_filed`). **Keep puts the line in the Logbook of the repository the
+item's Job was in**, with the item's first cite as its evidence, and what Teach
+refuses it refuses. There is no first mate to tell yet, so a kept `first_mate` item
+stands `accepted` and goes nowhere. A press on an item answered the same way answers
+it as it stands, and on one answered another way is a 409.
+
+**The owner's items tick, and one press gives every ticked one to one Job** (4 Dec 2026). In a
+Job's retro pane each `owner` item has a tick at its row's left, ticked by a press or Space, and a bar at the pane's foot, drawn
+while one is ticked, holds Start one Job (⌘↩) and Clear (Esc). The press is
+`start_lessons_session`, with `start_lesson_session`'s rules held for the set:
+every item is claimed or none is, and pressing twice makes one Job. Every item
+must be `open` (`fleet.lessons_not_open`) and worked in one repository
+(`fleet.lessons_in_two_repositories`). The brief lists each item, numbered. Once
+the Job starts, each item names it as Resolve alone does, and the bar names it
+too. Resolve alone stays in each item opened in place, at the far right, so a Job is never started
+by the item's first press. **Where the items' repository keeps a cleanup queue,
+the press reads File for cleanup and starts no Job** (the owner's ruling, 4 Dec
+2026): each ticked item becomes a beads bug the project's Cleanup Job works, or a
+comment on an open issue that already says it. Fleet answers the press at once and
+files the items one by one after, a few seconds each, so the press reads Filing and
+each row says Filing until its issue lands as a chip, Filed for the Cleanup Job or
+Added to that issue. One beads refuses is open again with its reason, and the rest
+carry on. Until a project's own
+switch for cleanup exists, a repository whose main checkout has a `.beads` folder
+keeps a queue. Without one, the Job's brief ends by asking it to ask the owner
+whether to start one.
+
+**An item that is a Later item settles it**: filed with its issue, or dropped where
+it was dropped or a Job was started for it.
+
+**Dropping never takes back a Job** already started.
 
 ## The record it is read from
 
@@ -112,6 +191,10 @@ ended.
 | `corrections` | Every message the person sent, unfiltered. The call reads which of them redirected the agent |
 | `subagents` | What went wrong in each subagent's own transcript |
 | `notes` | What the agent said got in its way, below |
+| `brief` | The Job's first message, the person's or the Job's that started it, whole to 6000 characters. `brief:1`, whatever stretch the retro covers |
+| `landed` | The pull requests on the Job's ledger and of the Jobs its plan was handed to, `pr:812`, and the commits in its checkouts that are on no base, `commit:1a2b3c4d`. A commit goes with its checkout |
+| `promises` | The agent's sentences that say it will do something or left something ("I will", "not touched", "for later", "follow-up") and that no Later item holds |
+| `laters` | The Job's Later items, open and settled, `later:2` for `later-2` |
 | `time` | The Job's whole time in each bucket beside the usual for its workflow, and the buckets far over it. **A single row, present only where some bucket is far over**: twice its usual and at least ten minutes beyond it. It covers the Job, not only the stretch since the last retro, and is `time:1` |
 
 Every row carries a `cite`, `ask:1` and the like, unique within the record.
@@ -124,6 +207,56 @@ message from Fleet, "What got in your way since <time>? One line per thing, or
 'nothing'.", and waits a bounded time for the reply, which becomes the note. A
 Job mid-turn, asleep or ended is written without. The message is Fleet's
 and is never read back as one of the person's corrections.
+
+## What the Job missed
+
+**The retro looks for what the Job missed.** The owner's decision, 1 Dec 2026. The
+call reads each ask in `brief` against `landed` and against what he changed on the
+way, and each row of `promises` against `landed`, and writes an item for one that
+was not done. `brief`, `landed`, `promises` and `laters` are in a retro's record
+alone: the Logbook's distil reads the record without them.
+
+**Every Later item still open is an item too**, for him to go over: reader `owner`,
+its sentence as the fix, citing its `later` row. Fleet writes these after the
+model's, so none is left out. One he has not answered is listed again in the next
+claim's retro.
+
+**His own part is said plainly**: a brief that did not say what was wanted, or a long
+wait on him, citing `brief:1`, the ask or `time:1`.
+
+## What it worked with
+
+**After the items, each feature and design entry the Job read or changed, with one update suggested for it.** The owner's ruling, 4 Dec 2026.
+He ticks the updates he wants and presses Send to the Job, and the same Job writes them before it lands.
+
+**The entries are Fleet's record, never the model's.**
+Each is listed once, at the first fact that names it:
+
+| Entry | Touched | From |
+| --- | --- | --- |
+| A feature | `changed` | A commit of the Job whose `Feature:` line names it, or a commit link filed under it |
+| A feature | `read` | Its page handed to the Job, when the brief named it or the Job read one of its files |
+| A feature | `read` | A doc or ticket the Job read, filed under it |
+| A design entry | `read` | A Design tag in one of his messages to the Job |
+
+**Fleet keeps no other record of the design catalogue in a Job.**
+`get_design_catalogue` is a cache that records no reader, and a write to a catalogue file is not filed against an entry, so a design entry is never `changed`.
+
+**The suggestions come from the retro call.**
+The list is handed to it as `worked_with`, each feature with its page's written sections as `page`, and it answers `worked` beside `items`: at most one update per entry, a section of a feature's page (`test`, `runs`, `observe`, `debt` or `glossary`), the repository's house patterns, or a doc.
+It writes only what the record shows, and "unclear" is an allowed answer.
+Where an update makes a line of a section wrong or pays it off, it names that line in `removes`, word for word, and its words are what takes its place; with no words it only takes lines out.
+An update naming an entry it was not handed is dropped, and so is one with neither words nor lines to take out, a dash, a section on a design entry, or a pattern or doc naming no file.
+**An entry with no update is not served**, and its name is listed under *nothing to add*.
+The updates are kept with the retro, in `session_retro_worked`, so the part is the newest retro's.
+
+**A section's update is drawn in place.**
+Fleet reads the section as it is now, marks each line the update takes out, and puts its lines after the last of them, or at the end where it takes none out.
+A line to take out that is no longer on the page draws nothing, and Bridge shows the words alone.
+A pattern or a doc is its words alone.
+
+**Send to the Job is one message of his** naming each ticked update and where it goes, with each line it takes out under it, sent as any message he types is.
+Each is then kept handed, and Bridge marks it with the Job until it lands.
 
 ## The retro call
 
@@ -164,8 +297,18 @@ cap, as the Judge's calls never have.
 ## When it is written
 
 **A Job's retro is written on a press** (the Retro icon on the Job header
-and on each row of Jobs), **and once when the Job ends.** Each covers from
-where the last ended (`covers_from`, `covers_to`).
+and on each row of Jobs), **and when the Job claims done** (owner, 1 Dec
+2026), before the done card asks him whether the goal was met, so the card
+shows the result and the retro together. His Yes only ends the Job, and
+writes none. Each covers from where the last ended (`covers_from`,
+`covers_to`).
+
+**A claim's retro is written once the claim's turn ends**, off the request
+path (`crates/fleet/src/done_claims.rs`), so the live agent is asked first as
+a press asks it. The question goes as Fleet's news, so it leaves the claim
+standing. The `done` item's `done.retro` says where it stands: `pending`,
+then `written` or `failed`. A claim taken back, by his No or any word of
+his, and made again writes a fresh retro covering what happened since.
 
 | State | Means |
 | --- | --- |
@@ -178,8 +321,8 @@ Bridge shows the writing mark until then and opens it; for a hosted Job it
 draws the retro as it is written, in *A Job's retro, in its thread*. **A second
 press while one is writing is refused** (409), and **a Job with nothing since
 its last retro answers with that retro**, or is refused (422) where it has none. A
-Job that ends is written a retro, and one with nothing new, or whose call
-failed, is given up on and not tried again.
+claim with nothing new since the last retro, or whose call failed, reads
+`failed` and is not tried again.
 
 **A hosted Job shows its retro being written, in its thread.** The owner's
 request, 12 Oct 2026: after the press, a person should see the retro come, and
@@ -210,7 +353,7 @@ budget and the model are the same, and a call that fails fails as it did. A row
 that was never updated, or a client that missed every frame, keeps the same retro.
 A row a Fleet restart left in `asking_agent`, `reading_record` or `writing` is
 read as `failed` with "Fleet restarted while it was written", and kept so.
-The retro written when a hosted Job ends gets a row the same way. **A terminal
+The retro written when a hosted Job claims done gets a row the same way. **A terminal
 Job has no rows of Fleet's**, so it is written as before, with the writing
 mark until the press answers.
 
@@ -318,16 +461,22 @@ transcript, and a press answered with the last retro, which adds no row.
 | `list_lessons` | `GET /lessons?manifest_id=&lands_in=&state=&most=` | Items across Jobs, newest retro first; `lands_in` absent is all three and `state` absent is `open` |
 | `get_session_retro` | `GET /sessions/:session_id/retro?n=` | A Job's retro, the one numbered `n` (the `r<n>` of an item's id) or the newest: the record as it stands, the retro's state and items. The wire's `job_id` holds the Job's id and `session` is present |
 | `write_session_retro` | `POST /sessions/:session_id/retro` | The same, once the retro is written |
+| `get_retro_worked_with` | `GET /sessions/:session_id/retro/worked_with` | `WorkedWith`: the newest retro's entries, each with its update and whether it was handed. `entries: []` where no retro is written |
+| `hand_retro_worked_with` | `POST /sessions/:session_id/retro/worked_with/hand` | The same, once the updates named are sent to the Job and kept handed. Body `{ suggestion_ids }`. The person's own |
 | `disagree_lesson` | `POST /lessons/:lesson_id/disagree` | The `Lesson`, `discarded` |
+| `file_lesson` | `POST /lessons/:lesson_id/file` | The `Lesson`, `agreed` with `issue_filed` |
+| `keep_lesson` | `POST /lessons/:lesson_id/keep` | The `Lesson`, `accepted`, with `logbook_entry` where the Logbook took it |
 | `start_lesson_session` | `POST /lessons/:lesson_id/session` | `{ lesson, session_id, brief }`: the item `agreed` with `session_proposed` set, the Job started, and the `brief` Fleet sent as its first message. No body. On your words |
+| `start_lessons_session` | `POST /lessons/session` | `{ lessons, session_id, brief }`: every item `agreed` with the one Job in `session_proposed`, and the `brief` listing them all. Where the repository keeps a cleanup queue, `{ lessons, filed }` instead: each item `agreed` with `issue_filed`, and no Job. Body `{ lesson_ids }`. On your words |
 | `review_lessons` | `POST /lessons/review` | `LessonReview`: the open items grouped, ordered and set aside, from one model call. Body `{ manifest_id? }` |
 | `ask_lesson` | `POST /lessons/:lesson_id/ask` | `{ answer }`, from one model call over the item and the record rows it cites. Body `{ question, history }` |
 
 The wire shapes are `crates/ipc/src/retro.rs`, and
 `docs/practices/protocol.md` *Protocol 23.12* has the change, *Protocol 23.15*
 `lands_in`, *Protocol 23.26* the parts and `state`, and *Protocol 23.74* the
-review. Both acts are On your words: a person presses them in Bridge, and a Job on your words may
-when a person asks. So are the two calls under *Reviewing*.
+review, and *What a Job worked with* the part after the items. `start_lesson_session`, `start_lessons_session` and `disagree_lesson` are On your words: a person presses them in
+Bridge, and a Job on your words may when a person asks. `file_lesson` and `keep_lesson` are the
+person's press alone. On your words too are the two calls under *Reviewing*.
 
 ## Reviewing
 
@@ -372,10 +521,8 @@ as a retro's call is. The two prompts are `prompts.retroReview` and
 
 ## What the Logbook takes
 
-**A fact about a repository, the owner or this Mac stops going to the Retros page.** [Logbook](logbook.md) takes it, and a retro keeps only what Armada itself got wrong.
-
-**The retro prompt writes no item whose fix is only that an agent should know something:** a command, a tool missing on this Mac, how a repository does things, a gotcha.
-An item stays where its fix is a change to Armada, to the Kit (skills, MCP servers, settings) or to the repository's code or `armada.yml`.
+**An item whose fix is only that an agent should know something is a `future_jobs` item**: a command, a tool missing on this Mac, how a repository does things, a gotcha.
+It is a Logbook line proposed to him, which he keeps or drops. Until 1 Dec 2026 the prompt wrote no such item.
 
 **The open items that are really repository facts are moved into the Logbook once, and closed.**
 The pass runs off the turn after Fleet starts and keeps a marker in the store, so it never runs twice.

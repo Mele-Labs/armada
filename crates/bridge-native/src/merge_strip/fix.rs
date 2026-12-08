@@ -15,9 +15,6 @@ use crate::labels::labelled;
 use crate::look::{token, Look};
 use crate::titlebar::parts::{card, glyph, mono, small, Btn, Weight};
 
-/// A claim held this long reads as stale by its mark and age alone.
-const STALE_AFTER_MINUTES: i64 = 60;
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Which {
     Back,
@@ -306,7 +303,8 @@ impl MergeStrip {
 /// Another machine's claim: who holds it, and for how long. A claim long held reads as stale by its mark and age alone.
 pub(super) fn held_by(held: &FixingElsewhere, look: &Look, act: Option<AnyElement>) -> AnyElement {
     let since = chrono::DateTime::parse_from_rfc3339(held.since.as_str()).ok().map(|at| (chrono::Utc::now() - at.with_timezone(&chrono::Utc)).num_minutes().max(0));
-    let stale = since.is_some_and(|minutes| minutes >= STALE_AFTER_MINUTES);
+    // A claim held this long reads as stale by its mark and age alone.
+    let stale = since.is_some_and(|minutes| minutes >= crate::dials::claim_stale_minutes());
     let age = since.map(|minutes| match minutes {
         0 => "now".to_string(),
         1..=59 => format!("{minutes}m"),

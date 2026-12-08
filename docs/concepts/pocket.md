@@ -34,13 +34,13 @@ Setup is in [Set up the phone app](../journeys/set-up-the-phone-app.md).
 
 ## What the app keeps in its own folder
 
-Pocket imports nothing from Bridge Classic's packages, `classic-final:packages/components` and `classic-final:packages/screens`.
+Pocket imports nothing from the Electron Bridge's packages, `classic-final:packages/components` and `classic-final:packages/screens`.
 The components and screen modules it draws are in `apps/pocket/src/kit/`, copied from those packages and trimmed to what Pocket calls.
 `kit/components/` holds the components with their stylesheets, and `kit/screens/` holds the wire mapping, the page reader for a Job's document and the copy.
 Pocket still shares `@armada/tokens` and `@armada/brand`, which are no one surface's.
 Its wire types in `apps/pocket/src/wire/` are generated from the Rust types in `crates/ipc` ([Pocket's wire types are generated](../practices/protocol/pockets-wire-types-are-generated.md)).
-Classic can be deleted without breaking Pocket.
-A change to a Classic component does not reach Pocket's copy, and a change to the copy does not reach Classic.
+The Electron Bridge can be deleted without breaking Pocket.
+A change to an Electron Bridge component does not reach Pocket's copy, and a change to the copy does not reach the Electron Bridge.
 
 ## The way in
 
@@ -180,11 +180,12 @@ The phone asks once more for an address when one lapses, and the video keeps its
 | Jobs | Every live Job, drawn as native's Jobs list: a heading per project, and in it Needs you first, then working, held and done. Each row has its lamp, state glyph, last turn and, with more than one Mac, its Mac's dot. A Job another started folds under its starter, which carries a glyph per state while folded. A project dropdown narrows the list to one project, and All lists a Job in no project too, under its repository's heading. A scope narrows the list to Needs you, Active, Paused, Drafts or All, and a search to titles | `GET /api/sessions` |
 | A row's second line | A waiting Job says what holds it, since a phone has no hover. A done Job says its summary and has an End button. Any other says its pull request, issue, workflow step and what it is doing now. Only Needs you rows pulse | `GET /api/sessions` |
 | A row's state | Fleet's `mark` where the Gateway sends one, else what the phone reads off the row's fields. Without a mark a reply reads as idle, since the phone keeps no record of what the owner read | `GET /api/sessions` |
-| To review | Every Job's asks and each Operator's open cards, grouped by sub project goal, then feature, each answered in place; an item with a form draws it above its options, and a card's takes are its options; each Job ready to try says whether the preview holds it, wants a Refresh, is being checked or failed its check | `GET /api/sessions/to_review`, `POST /api/sessions/items/answer`, `POST /api/sessions/waiting/done`, `POST /api/operator/page/answer`, `GET /api/fleet/build/offers` (cut to the Jobs the phone sees) |
+| To review | Every Job's asks, grouped by sub project goal, then feature, each answered in place; an item with a form draws it above its options; each Job ready to try says whether the preview holds it, wants a Refresh, is being checked or failed its check | `GET /api/sessions/to_review`, `POST /api/sessions/items/answer`, `POST /api/sessions/waiting/done`, `GET /api/fleet/build/offers` (cut to the Jobs the phone sees) |
 | A Job | Its whole thread, as Bridge reads it | `GET /api/sessions/one?session_id=` |
 | A file | A file the Job showed: its text, or a picture, drawn in the thread | `GET /api/sessions/shown?session_id=&path=` |
 | A video | A video the Job showed, played in the thread, with its place kept | `GET /api/sessions/shown/address?session_id=&path=`, signed, then `GET /shown/<ticket>`, unsigned |
 | A document | A revision the Job kept of its page, as text | `GET /api/sessions/shown?session_id=&path=`, `path` one its record's `revisions` names |
+| A walk's step picture | A picture a build of the Job's walk took of one step, drawn in the walk card's strip | `GET /api/sessions/shown?session_id=&path=`, `path` one its `window` row's `build.shots` names |
 | This Mac | The name its dot's tooltip and the menu give it: the first label of its address, or its host name | `GET /api/machine` |
 | A project's features | What `@` in a Job's message box offers after the other Jobs: the features of the Job's project, each with its area. A project the phone does not share is asked as one that does not exist | `GET /api/features?project=` |
 
@@ -210,14 +211,14 @@ A row carries what native's Jobs-list row reads: its mark, project, last turn, p
 
 | The phone gets | The phone never gets |
 |---|---|
-| A Job's whole thread and its record, its folder on the Mac among it | A walk's window: its row says to open it on the Mac |
+| A Job's whole thread and its record, its folder on the Mac among it, and each walk's card with its step pictures | A walk's window: its card says it opens on the Mac |
 | A file the Job showed: text up to 1 MiB, or a picture's bytes up to 8 MiB | A file the Job did not show, or text over 1 MiB or a picture over 8 MiB (413) |
 | A video the Job showed, of any size, in ranges from the Mac's disk | A video the Job did not show, or one through an address that has lapsed or whose phone is unpaired |
 | A revision the Job kept of its document, up to 1 MiB, as text | The page in the worktree, or a revision another Job kept |
 | A sketch the Job drew, from the scene its record carries | A terminal the phone opens, resizes or stops: it follows the ones the Mac opened |
 | The terminals the Mac opened in a Job, what they printed so far and what they print next, and keys typed into them | A run Fleet has ended and forgotten (422), or keys the Gateway could not deliver, which are never queued |
 
-**`/api/sessions/shown`** is Fleet's `get_shown_file`, which reads only a path the Job's record holds as an artifact of form `file` it showed, or one a `document` artifact's `revisions` names.
+**`/api/sessions/shown`** is Fleet's `get_shown_file`, which reads only a path the Job's record holds as an artifact of form `file` it showed, one a `document` artifact's `revisions` names, or one a build of its walk took as a step's picture, as its `window` row's `build.shots` names it.
 **The phone asks for a revision by its kept path**, as the record names it, oldest first, so a page has no route of its own.
 A picture (`png`, `jpg`, `jpeg`, `gif`, `webp`, `heic`, `svg`) comes as its bytes under its type, up to 8 MiB, since a retina screenshot often passes 1 MiB and whatever `show_file` accepts should open.
 A video (`mp4`, `mov`, `webm`) is never read: it comes as `{ path, media_type, bytes }`, whatever its size, and plays through the address above.
@@ -286,14 +287,13 @@ The Gateway's own 409 for a signature sent before carries no such code.
 The Gateway maps the label to Fleet's manifest id, refuses one it does not know or two repositories share, and starts a Job with `POST /sessions/start` carrying the text as `request`.
 It answers 201 with the Job.
 
-**Dispatch to the Operator.** `POST /api/sessions/dispatch` takes `{text, repository, kind?, mac?}` and nothing else, and sends Fleet's `POST /sessions/dispatch` as Bridge's composer does: the text as the request and as the first message, `kind` as a plain field that picks nothing.
+**Dispatch.** `POST /api/sessions/dispatch` takes `{text, repository, kind?, mac?}` and nothing else, and sends Fleet's `POST /sessions/dispatch` as Bridge's composer does: the text as the request and as the first message, `kind` as a plain field that picks nothing.
 `mac` names another Mac by the name the phone knows it by, or its id, and is left out for the Mac the call is made to.
 The phone calls the chosen Mac's own Gateway with no `mac` where it answers, and another Mac's with `mac` set only where the chosen Mac is asleep, so the send waits.
 For another Mac the Gateway also names the shared project that Mac holds, since the phone knows no project, and answers 409 where the repository is in none.
-It answers 200 with what the dispatch came to (`session` or `operator`, the Job trimmed as the lists trim it), or 202 with the `Queued` act where that Mac does not answer and the send waits for it.
-A dispatch an earlier Fleet held, started as asked when Fleet starts, comes on `/api/live`.
+It answers 200 with what the dispatch came to (`session`, the Job trimmed as the lists trim it), or 202 with the `Queued` act where that Mac does not answer and the send waits for it.
 
-**`/api/live`** is Fleet's `/events` narrowed to `session.changed`, written as `{change: "session", session_id}`, to `operator.dispatched`, written as `{change: "operator", dispatched}`, to `queued.changed`, written as `{change: "queued"}` for the phone to read `/api/queued` again, and `{change: "resync"}` where the phone's lists may be behind.
+**`/api/live`** is Fleet's `/events` narrowed to `session.changed`, written as `{change: "session", session_id}`, to `queued.changed`, written as `{change: "queued"}` for the phone to read `/api/queued` again, and `{change: "resync"}` where the phone's lists may be behind.
 The app keeps one per Mac and reads again on a session change or a resync.
 While Fleet is quiet it writes a `: beat` comment line every 15 seconds, so the phone can tell a waiting stream from a dead one.
 

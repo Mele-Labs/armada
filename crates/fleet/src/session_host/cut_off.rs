@@ -9,7 +9,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
+use config::settings as keys;
 use core_model::Timestamp;
 use store::{AttachmentState, Holder, KeptAttachment};
 
@@ -18,20 +18,9 @@ use crate::daemon::Fleet;
 
 /// How long work may show nothing before it stops holding its process: a subagent since its
 /// transcript's last line, a background task since it started, as it writes nowhere Fleet reads.
-/// **An hour, and nothing measured it.** Longer than any one tool call of a subagent, and a server
-/// left running gives its process up in the end.
-const HUNG_AFTER: Duration = Duration::from_secs(60 * 60);
+/// `timeouts.workHungMinutes` says it, and its comment carries the argument for the hour it ships at.
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether the Job has a subagent or a background task working, which ending its process takes
     /// down. The turn is over, so this is work the agent left running. With no process there is
     /// nothing to take down, whatever its rows still say.
@@ -42,9 +31,9 @@ where
 
     /// Each subagent and background task of the Job still working, off `held`, its attachments: what
     /// kind, what it is and since when. **The one read of what is running**, so `work_beyond_the_turn`
-    /// and what the listings and the Operator say of a Job are the same rule. Takes the attachments
+    /// and what the listings say of a Job are the same rule. Takes the attachments
     /// rather than the store, so a caller holding the store's lock reads it too.
-    pub(crate) fn running_of(&self, id: &str, held: &[KeptAttachment]) -> Vec<ipc::RunningWork> {
+    pub fn running_of(&self, id: &str, held: &[KeptAttachment]) -> Vec<ipc::RunningWork> {
         if self.hosts().of(id).state().process.is_none() {
             return Vec::new();
         }
@@ -56,7 +45,14 @@ where
                     "subagent" => (ipc::RunningKind::Subagent, said("description").or(said("type"))),
                     _ => (ipc::RunningKind::BackgroundTask, said("task").or(said("command"))),
                 };
-                ipc::RunningWork { kind, what: what.unwrap_or(&one.target).to_string(), since: ipc::Instant::carried(one.since.as_str()) }
+                let pid = if kind == ipc::RunningKind::BackgroundTask { said("pid").and_then(|pid| pid.parse().ok()) } else { None };
+                ipc::RunningWork {
+                    kind,
+                    id: one.target.clone(),
+                    pid,
+                    what: what.unwrap_or(&one.target).to_string(),
+                    since: ipc::Instant::carried(one.since.as_str()),
+                }
             })
             .collect()
     }
@@ -70,14 +66,15 @@ where
             _ => return false,
         };
         let now = self.now().epoch_millis();
-        now.zip(Timestamp::from_rfc3339(last).epoch_millis()).is_some_and(|(now, last)| now - last < HUNG_AFTER.as_millis() as i64)
+        let hung_after = Duration::from_secs(60 * u64::try_from(self.machine_settings().now().get(keys::WORK_HUNG_MINUTES)).unwrap_or(0));
+        now.zip(Timestamp::from_rfc3339(last).epoch_millis()).is_some_and(|(now, last)| now - last < hung_after.as_millis() as i64)
     }
 
-    /// Make each move that waited on working agents, once they have ended. **Called on the quiet
-    /// sweep's timer, and by a test**, which would not wait for one. A turn's end makes the move
-    /// itself, so this is for agents that end with no turn after them. **Boxed**, as
+    /// Make each move and each restart that waited on working agents, once they have ended. **Called
+    /// on the quiet sweep's timer, and by a test**, which would not wait for one. A turn's end makes
+    /// them itself, so this is for agents that end with no turn after them. **Boxed**, as
     /// `processes_moved_onto_mod` is: the move starts a process, whose start spawns the timer.
-    pub(crate) fn held_moves_made(self: &Arc<Self>) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+    pub fn held_moves_made(self: &Arc<Self>) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
         let fleet = Arc::clone(self);
         Box::pin(async move {
             for (id, runtime) in fleet.hosts().all() {
@@ -87,6 +84,22 @@ where
                     let taken = runtime.state().mac_move_taken();
                     if let Some(mac) = taken {
                         fleet.carried_to_mac_apart(&id, mac);
+                    }
+                    continue;
+                }
+                // A restart owed onto what the Job names, between turns: the next line starts its replacement.
+                let restart_due = { let state = runtime.state(); state.restart_after_turn && state.moving.is_none() && state.between_turns() };
+                if restart_due && !fleet.work_beyond_the_turn(&id).await {
+                    let made = {
+                        let mut state = runtime.state();
+                        let still = state.restart_after_turn && state.moving.is_none() && state.between_turns();
+                        if still {
+                            Self::let_go(&mut state);
+                        }
+                        still
+                    };
+                    if made {
+                        let _ = fleet.published_hosted(&id).await;
                     }
                     continue;
                 }
@@ -109,7 +122,7 @@ where
     /// The subagents the session's last process had not finished, one line each. **Called
     /// where a new process starts for a session that has run**, so nothing it names can still be
     /// working. Their ledger rows are given back: they were let go before they were used.
-    pub(crate) async fn cut_off_subagents(&self, id: &str) -> Vec<String> {
+    pub async fn cut_off_subagents(&self, id: &str) -> Vec<String> {
         let holder = Holder::session(id);
         let at = self.now().as_str().to_string();
         let mut store = self.store().lock().await;

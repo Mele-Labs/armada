@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, RescueRefused, SlotRescue, Vcs, WorkProduct};
+use adapter_traits::{RescueRefused, SlotRescue};
 use api::Refusal;
 use core_model::{ScoutEnded, ScoutLook, ScoutOutcome};
 use api::HostedSessions;
@@ -22,7 +22,7 @@ use store::{KeptRescue, RescueState, RescueVerdict};
 use tokio::sync::mpsc;
 
 use crate::daemon::Fleet;
-use crate::leasing::{pool_of, NO_SUCH_SLOT, SLOT_BUSY, SLOT_UNCHANGED};
+use crate::leasing::{NO_SUCH_SLOT, SLOT_BUSY, SLOT_UNCHANGED};
 
 /// A slot that is not stranded. A 409, as are the rest below.
 const NOT_STRANDED: &str = "fleet.slot_not_stranded";
@@ -43,7 +43,7 @@ const RESCUE_UNREAD: &str = "fleet.rescue_unread";
 const RESCUE_NOTHING_LEFT: &str = "fleet.rescue_nothing_left";
 
 /// Why a Finding left reading across a restart, in its own words.
-pub(crate) const LOST: &str =
+pub const LOST: &str =
     "Fleet stopped while the scout was reading, so nothing read it to its end";
 
 /// The key a scout reading a slot is listed under.
@@ -51,25 +51,16 @@ fn listed_as(manifest: &str, slot: u32) -> String {
     format!("rescue:{manifest}:{slot}")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// One act on a stranded slot, from Cleanup's bay grid.
-    pub(crate) async fn rescue_slot(
+    pub async fn rescue_slot(
         self: Arc<Self>,
         asked: RescueSlot,
         manifest_id: Option<&ManifestId>,
     ) -> Result<ipc::SlotRescued, Refusal> {
         let served = self.served_named(manifest_id)?;
         let manifest = served.manifest().id().as_str().to_string();
-        let pool = pool_of(&served);
+        let pool = self.slot_pool(&served);
         let slot = asked.slot;
         let answered = |branch, branch_kept, committed| ipc::SlotRescued {
             manifest_id: ManifestId::from(served.manifest().id()),
@@ -167,6 +158,7 @@ where
                     tokio::spawn(async move {
                         let started = fleet
                             .start_session(StartSession {
+                                harness: None,
                                 project: None,
                                 manifest_id: on,
                                 title: Some(format!("Continue {branch}")),
@@ -275,7 +267,7 @@ where
 
     /// Every Finding a restart left reading, ended as failed and keeping what
     /// it read. Read once, at start: no scout outlives the Fleet reading it.
-    pub(crate) async fn rescues_left_reading(&self) {
+    pub async fn rescues_left_reading(&self) {
         let _ = self.store().lock().await.rescues_left_reading(LOST);
     }
 

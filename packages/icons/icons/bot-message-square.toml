@@ -1,0 +1,7 @@
+[icons.bot-message-square]
+  means = "A robot's head in a speech bubble"
+  group = "Subagents"
+  size = "12px"
+  status = "Proposed"
+  reserved = "The mark of a subagent of type general-purpose, and any type with no mark of its own, on its tinted square. Never a Job's state."
+  notes = "Added 3 Dec 2026 for the subagent marks: a subagent is an agent spoken to. `bot` is reserved to a Record row about a Drone and already means a Drone at work on Now's line, where these marks also stand."

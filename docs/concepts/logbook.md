@@ -26,7 +26,7 @@ Of the open retro items, "Chrome is not in /Applications" had been learned by 8 
 A `repo` section belongs to one repository, and a Job in another never sees it. `habits` and `machine` have no repository and go to every Job on this Mac.
 
 A fourth section, `project`, belongs to one project and goes to every Job in a repository that project holds.
-It is taught from a place with no repository, such as the Operator's thread, with `save_teaching` at the `project` reach.
+It is taught from a place with no repository, such as a project session's thread, with `save_teaching` at the `project` reach.
 It is kept in the store only, and Distil, Tidy and Organize never read it as a repository's.
 
 ## An entry
@@ -188,7 +188,7 @@ A `repo` section follows the place that repository's Armada configuration is kep
 
 | Existing | Relation |
 |---|---|
-| [Retro](retro.md) | Keeps only what Armada itself got wrong: bugs for Fleet or Bridge. A repository fact stops going to the Retros page, and Distil takes it. The open items that are really repository facts move into the Logbook once, and close as `discarded` (*What the Logbook takes* in Retro) |
+| [Retro](retro.md) | Names each item's reader. A line for later Jobs is proposed to the person, and Keep teaches it here by the road Teach takes, with the item's record row as its evidence. Distil reads the same Job apart from it. The open items that are really repository facts move into the Logbook once, and close as `discarded` (*What the Logbook takes* in Retro) |
 | Run memory, in [Kit](kit.md) (*What a repository runs*) | Kept apart. It keeps every command that worked word for word, so its facts are not entries: folded in, one-off runs buried what Jobs learnt. The owner's decision, 23 Oct 2026 |
 | The machine note, in [Machine](machine.md) (*What a Job is told about this Mac*) | Keeps its detector. Its facts become entries of the `machine` section, and its note is part of the Logbook note |
 | The start note | The machine note becomes part of the Logbook note |

@@ -8,16 +8,22 @@
 //! Read-only by construction all the same: `Reading::checkout` gives the call the three read tools and no
 //! other.
 //!
-//! **Only a press starts one.** An ask answers at once with the reading `reading`; the call goes on a
+//! **A press starts one, or a rule the person saved** (`run_judges`, `crate::lifecycles`), through the one
+//! door [`Fleet::judge_started`]. An ask answers at once with the reading `reading`; the call goes on a
 //! task of its own, and the Job's `session.changed` is published when it starts, when it ends, when a
 //! note is settled and when the notes are opened.
+//!
+//! **One reading a judge type an artifact**, so two judges on one pull request keep a reading each, and
+//! a press with a judge answers or replaces that judge's reading alone.
 
 use std::num::NonZeroU8;
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Reading, Vcs, WorkProduct};
+use adapter_traits::{Ask, Reading};
+use adapters::HostedHarness;
 use api::{JudgeReadings, Refusal};
+use config::judge_types::ADVERSARIAL;
 use core_model::{Component, Envelope, FieldValue, Level};
 use ipc::{
     AskJudge, DeleteJudgeType, DismissJudgeNote, JudgeNoteHow, JudgeReading, JudgeTypes, ManifestId, MarkJudgeRead, SaveJudgeType,
@@ -41,40 +47,41 @@ const NO_SUCH_JUDGE_NOTE: &str = "fleet.no_such_judge_note";
 const READ_TURNS: NonZeroU8 = NonZeroU8::new(40).expect("forty is not zero");
 
 /// What marks a reading going in this process, in the set an agent run's keys share.
-fn going_key(session: &str, kind: &str, artifact: &str) -> String {
-    format!("judge:{session}:{kind}:{artifact}")
+fn going_key(session: &str, kind: &str, artifact: &str, judge: &str) -> String {
+    format!("judge:{session}:{kind}:{artifact}:{judge}")
+}
+
+/// What a start found: a reading it started, or the judge's reading of the artifact already going.
+pub enum Judged {
+    Started(JudgeReading),
+    Going(JudgeReading),
+}
+
+impl Judged {
+    pub fn reading(self) -> JudgeReading {
+        match self {
+            Judged::Started(reading) | Judged::Going(reading) => reading,
+        }
+    }
 }
 
 /// What the call answered, or why it did not, and what it cost either way.
 type Read = Result<(Vec<KeptJudgeNote>, Option<u64>), (String, Option<u64>)>;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    /// `ask_judge`. A reading going for the artifact is answered whatever the press said; a finished one
-    /// is replaced by a fresh reading with a fresh `id`.
-    pub(crate) async fn judge_asked(self: Arc<Self>, ask: AskJudge) -> Result<JudgeReading, Refusal> {
+impl Fleet {
+    /// `ask_judge`.
+    pub async fn judge_asked(self: Arc<Self>, ask: AskJudge) -> Result<JudgeReading, Refusal> {
+        self.judge_started(ask).await.map(Judged::reading)
+    }
+
+    /// Start the judge type `ask.judge` reading the artifact. That judge's reading going for the artifact
+    /// is answered whatever the ask said; a finished one is replaced by a fresh reading with a fresh `id`,
+    /// and another judge's reading of the artifact is left as it is.
+    pub(crate) async fn judge_started(self: Arc<Self>, ask: AskJudge) -> Result<Judged, Refusal> {
         let id = ask.session_id.as_str().trim().to_string();
         let (session, hosting) = self.judged_job(&id).await?;
         if session.state == store::SessionState::Ended {
             return Err(self.closed(&id));
-        }
-        let (kind, artifact) = (kind_word(ask.artifact.kind), ask.artifact.id.trim().to_string());
-        let key = going_key(&id, kind, &artifact);
-        let kept = self.store().lock().await.judge_reading_of(&id, kind, &artifact).map_err(|why| self.ledger_fault(why))?;
-        if let Some(mut kept) = kept.filter(|kept| kept.state == READING) {
-            if self.review_going().lock().await.contains(&key) {
-                return Ok(reading_of(&kept));
-            }
-            kept = self.died(kept);
-            self.judge_kept(&id, &kept).await;
         }
         // The type the press reads as, named and worded now, so an id nobody defines refuses the ask and a type
         // edited while the call runs changes nothing it was asked.
@@ -85,11 +92,23 @@ where
         };
         let project = self.project_of_job(&id).await;
         let chosen = self.judge_type_chosen(root.as_deref(), project.as_deref(), ask.judge.as_deref())?;
+        // `models.judgeHarness`, refused here where it is not installed, so a press spends nothing.
+        let harness = self.judge_harness()?;
+        let (kind, artifact) = (kind_word(ask.artifact.kind), ask.artifact.id.trim().to_string());
+        let key = going_key(&id, kind, &artifact, &chosen.id);
+        let kept = self.store().lock().await.judge_reading_of(&id, kind, &artifact, &chosen.id).map_err(|why| self.ledger_fault(why))?;
+        if let Some(mut kept) = kept.filter(|kept| kept.state == READING) {
+            if self.review_going().lock().await.contains(&key) {
+                return Ok(Judged::Going(reading_of(&kept)));
+            }
+            kept = self.died(kept);
+            self.judge_kept(&id, &kept).await;
+        }
         if !self.review_going().lock().await.insert(key.clone()) {
             // Another press started it between the read and here.
-            let kept = self.store().lock().await.judge_reading_of(&id, kind, &artifact).ok().flatten();
+            let kept = self.store().lock().await.judge_reading_of(&id, kind, &artifact, &chosen.id).ok().flatten();
             if let Some(kept) = kept {
-                return Ok(reading_of(&kept));
+                return Ok(Judged::Going(reading_of(&kept)));
             }
         }
         let reading = KeptJudgeReading {
@@ -110,13 +129,13 @@ where
         };
         self.judge_kept(&id, &reading).await;
         let answer = reading_of(&reading);
-        tokio::spawn(async move { self.judge_driven(id, reading, key, chosen.prompt).await });
-        Ok(answer)
+        tokio::spawn(async move { self.judge_driven(id, reading, key, chosen.prompt, harness).await });
+        Ok(Judged::Started(answer))
     }
 
     /// `send_judge_note`: the note goes to the agent as the person's message, then it is settled. **Sent
     /// before it is settled**, so a send that fails leaves it waiting.
-    pub(crate) async fn judge_note_sent(self: Arc<Self>, send: SendJudgeNote) -> Result<JudgeReading, Refusal> {
+    pub async fn judge_note_sent(self: Arc<Self>, send: SendJudgeNote) -> Result<JudgeReading, Refusal> {
         let (id, kept, at) = self.judge_note_held(&send.session_id, &send.reading, &send.note).await?;
         let note = &kept.notes[at];
         let settling = self.hosts().settling(&id, &format!("judge:{}:{}", kept.id, note.id));
@@ -135,7 +154,7 @@ where
     }
 
     /// `dismiss_judge_note`: the note is settled and the agent is told nothing.
-    pub(crate) async fn judge_note_dismissed(self: Arc<Self>, dismiss: DismissJudgeNote) -> Result<JudgeReading, Refusal> {
+    pub async fn judge_note_dismissed(self: Arc<Self>, dismiss: DismissJudgeNote) -> Result<JudgeReading, Refusal> {
         let (id, kept, at) = self.judge_note_held(&dismiss.session_id, &dismiss.reading, &dismiss.note).await?;
         let settling = self.hosts().settling(&id, &format!("judge:{}:{}", kept.id, kept.notes[at].id));
         if kept.notes[at].settled.is_some() || settling.is_none() {
@@ -145,7 +164,7 @@ where
     }
 
     /// `mark_judge_read`: the person opened the notes. The agent is told nothing.
-    pub(crate) async fn judge_marked_read(self: Arc<Self>, read: MarkJudgeRead) -> Result<JudgeReading, Refusal> {
+    pub async fn judge_marked_read(self: Arc<Self>, read: MarkJudgeRead) -> Result<JudgeReading, Refusal> {
         let id = read.session_id.as_str().trim().to_string();
         self.judged_job(&id).await?;
         let kept = {
@@ -163,12 +182,13 @@ where
 
     /// The Job's readings on its record. One the store says is reading that no task of this process holds
     /// died with the Fleet that ran it, and reads as failed until a press keeps it so.
-    pub(crate) fn judge_readings_on_record(&self, id: &str, kept: &[KeptJudgeReading]) -> Vec<JudgeReading> {
+    pub fn judge_readings_on_record(&self, id: &str, kept: &[KeptJudgeReading]) -> Vec<JudgeReading> {
         kept.iter()
             .map(|one| {
                 // A set held this instant is a reading being started or ended, so it counts as going.
                 let going = || {
-                    self.review_going().try_lock().map_or(true, |going| going.contains(&going_key(id, &one.kind, &one.artifact_id)))
+                    let judge = one.judge.as_deref().unwrap_or(ADVERSARIAL);
+                    self.review_going().try_lock().map_or(true, |going| going.contains(&going_key(id, &one.kind, &one.artifact_id, judge)))
                 };
                 match one.state == READING && !going() {
                     true => reading_of(&self.died(one.clone())),
@@ -180,8 +200,8 @@ where
 
     /// The call, from the brief to the kept answer. **Whatever happens the reading ends**, so nothing is
     /// left reading.
-    async fn judge_driven(self: Arc<Self>, id: String, mut reading: KeptJudgeReading, key: String, looks_for: String) {
-        match self.judge_read(&id, &reading, &looks_for).await {
+    async fn judge_driven(self: Arc<Self>, id: String, mut reading: KeptJudgeReading, key: String, looks_for: String, harness: HostedHarness) {
+        match self.judge_read(&id, &reading, &looks_for, harness).await {
             Ok((notes, cost)) => {
                 reading.state = DONE.to_string();
                 reading.notes = notes;
@@ -198,10 +218,10 @@ where
         self.review_going().lock().await.remove(&key);
     }
 
-    /// One call on `models.review`, shown the person's words, the artifact's and the repository's rules.
-    async fn judge_read(&self, id: &str, reading: &KeptJudgeReading, looks_for: &str) -> Read {
+    /// One call on `models.review`, on `harness`, shown the person's words, the artifact's and the repository's rules.
+    async fn judge_read(&self, id: &str, reading: &KeptJudgeReading, looks_for: &str, harness: HostedHarness) -> Read {
         let spent = |said: &str| (said.to_string(), None);
-        let reviewing = self.reviewing().map_err(|why| (format!("no agent could be asked: {why:?}"), None))?;
+        let reviewing = self.reviewing_on(harness).map_err(|why| (why, None))?;
         let (session, hosting) = self.judged_job(id).await.map_err(|_| spent("the Job is gone"))?;
         // A Job in a folder with no Manifest is read in that folder, with no base and no standing rules.
         let served = match hosting.manifest_id.is_empty() {
@@ -230,11 +250,12 @@ where
             Some(served) => crate::judging::standing(served.manifest(), served.root(), cap),
             None => verification::Standing::unstated(),
         };
-        let standing = standing.told(&self.prompts().wording());
+        let standing = standing.told(&crate::prompts::wording(&self.prompts()));
         let asked = brief(&Shown { request: &request, later: &later, artifact: &content, looks_for, prompt: &reading.prompt, standing: &standing });
 
-        // The model the Job froze for a review, else `models.review`.
-        let model = match self.review_model_of_job(id).await {
+        // The model the Job froze for a review where the harness takes it, else the harness's own.
+        let frozen = self.review_model_of_job(id).await;
+        let model = match crate::review_harness::model_on(harness, frozen, &self.models_on()) {
             Some(frozen) => adapter_traits::Model::named(&frozen).map_err(|why| (format!("the Job's review model is not one: {why:?}"), None))?,
             None => reviewing.model.clone(),
         };
@@ -310,16 +331,7 @@ where
     }
 }
 
-impl<H, V, W> JudgeReadings for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl JudgeReadings for Fleet {
     async fn ask_judge(self: Arc<Self>, ask: AskJudge) -> Result<JudgeReading, Refusal> {
         self.judge_asked(ask).await
     }

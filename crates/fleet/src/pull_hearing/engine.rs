@@ -25,7 +25,8 @@ const OFF_FOR: Duration = Duration::from_secs(6 * 3600);
 /// Another try at the account's switch after a failure that was not the switch.
 const PROBE_AGAIN: Duration = Duration::from_secs(60);
 /// A pull request heard live is still read in full this often, for what no event says: a plain
-/// comment, and any event the stream missed. The owner chose ten minutes on 25 Nov 2026.
+/// comment, and any event the stream missed. The owner chose ten minutes on 25 Nov 2026, which is
+/// what `timeouts.pullSafetyReadMinutes` ships at; `keep_hearing_pulls` reads the setting.
 const SAFETY: Duration = Duration::from_secs(600);
 /// The forge's limit for one token. The newest pull requests are subscribed and the rest wait for the sweep.
 const MOST: usize = 100;
@@ -39,21 +40,21 @@ const LIMIT_WAIT: Duration = Duration::from_secs(300);
 
 /// The waits, so a test can run them in milliseconds.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Timing {
-    pub(crate) tick: Duration,
-    pub(crate) coalesce: Duration,
-    pub(crate) renew_before: Duration,
-    pub(crate) off_for: Duration,
-    pub(crate) probe_again: Duration,
-    pub(crate) reopen_after: Duration,
-    pub(crate) backoff_first: Duration,
-    pub(crate) backoff_longest: Duration,
-    pub(crate) limit_wait: Duration,
-    pub(crate) safety: Duration,
+pub struct Timing {
+    pub tick: Duration,
+    pub coalesce: Duration,
+    pub renew_before: Duration,
+    pub off_for: Duration,
+    pub probe_again: Duration,
+    pub reopen_after: Duration,
+    pub backoff_first: Duration,
+    pub backoff_longest: Duration,
+    pub limit_wait: Duration,
+    pub safety: Duration,
 }
 
 impl Timing {
-    pub(crate) const SHIPPED: Timing = Timing {
+    pub const SHIPPED: Timing = Timing {
         tick: TICK,
         coalesce: COALESCE,
         renew_before: RENEW_BEFORE,
@@ -69,25 +70,25 @@ impl Timing {
 
 /// A pull request Fleet wants to hear about.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Want {
-    pub(crate) manifest: String,
-    pub(crate) root: String,
-    pub(crate) number: u64,
+pub struct Want {
+    pub manifest: String,
+    pub root: String,
+    pub number: u64,
 }
 
 /// The pull requests whose stream is attached now, by root and number: **the minute sweep leaves
 /// these to their events** and the engine's own safety read. Written only by the engine.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Live(Arc<Mutex<BTreeSet<(String, u64)>>>);
+pub struct Live(Arc<Mutex<BTreeSet<(String, u64)>>>);
 
 impl Live {
-    pub(crate) fn contains(&self, root: &str, number: u64) -> bool {
+    pub fn contains(&self, root: &str, number: u64) -> bool {
         self.0.lock().is_ok_and(|live| live.contains(&(root.to_string(), number)))
     }
 
     /// A stream attached or stopped, as a test of the sweep stands in for the engine.
-    #[cfg(test)]
-    pub(crate) fn mark(&self, root: &str, number: u64, live: bool) {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn mark(&self, root: &str, number: u64, live: bool) {
         if let Ok(mut held) = self.0.lock() {
             match live {
                 true => held.insert((root.to_string(), number)),
@@ -105,7 +106,7 @@ impl Live {
 
 /// What a stream's reader tells the engine.
 #[derive(Debug)]
-pub(crate) enum Heard {
+pub enum Heard {
     /// The pull request changed.
     Changed(Want),
     /// The subscription's stream attached: it is read once, as nothing is replayed after a gap.
@@ -147,7 +148,7 @@ impl Drop for Held {
     }
 }
 
-pub(crate) struct Hearing {
+pub struct Hearing {
     source: Arc<dyn PullEvents>,
     timing: Timing,
     /// Where a change of state is said: a line for whoever reads Fleet's log.
@@ -165,7 +166,7 @@ pub(crate) struct Hearing {
 }
 
 impl Hearing {
-    pub(crate) fn opened(
+    pub fn opened(
         source: Arc<dyn PullEvents>,
         timing: Timing,
         told: Arc<dyn Fn(&str) + Send + Sync>,
@@ -189,19 +190,19 @@ impl Hearing {
     }
 
     /// What a stream is open for.
-    #[cfg(test)]
-    pub(crate) fn held(&self) -> Vec<Want> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn held(&self) -> Vec<Want> {
         self.held.keys().cloned().collect()
     }
 
-    #[cfg(test)]
-    pub(crate) fn is_off(&self) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn is_off(&self) -> bool {
         matches!(self.mode, Mode::Off { .. })
     }
 
     /// Make the subscriptions match `wanted`: end those no longer wanted or about to lapse,
     /// and make the newest of the rest, up to the forge's limit.
-    pub(crate) async fn pass(&mut self, wanted: &[Want]) {
+    pub async fn pass(&mut self, wanted: &[Want]) {
         let now = Instant::now();
         self.refused.retain(|one| wanted.contains(one));
         if let Mode::Off { until } = self.mode {
@@ -327,7 +328,7 @@ impl Hearing {
     }
 
     /// What a stream's reader said.
-    pub(crate) fn took(&mut self, heard: Heard) {
+    pub fn took(&mut self, heard: Heard) {
         match heard {
             Heard::Changed(want) => {
                 if self.held.contains_key(&want) {
@@ -383,12 +384,12 @@ impl Hearing {
     }
 
     /// When the next pull request is due to be read.
-    pub(crate) fn next_due(&self) -> Option<Instant> {
+    pub fn next_due(&self) -> Option<Instant> {
         self.due.values().min().copied()
     }
 
     /// The pull requests whose wait is over, each once.
-    pub(crate) fn due_now(&mut self) -> Vec<Want> {
+    pub fn due_now(&mut self) -> Vec<Want> {
         let now = Instant::now();
         let due: Vec<Want> = self.due.iter().filter(|(_, at)| **at <= now).map(|(want, _)| want.clone()).collect();
         for want in &due {
@@ -401,13 +402,13 @@ impl Hearing {
     }
 
     /// A pull request that merged or closed: its subscription is ended.
-    pub(crate) async fn over(&mut self, want: &Want) {
+    pub async fn over(&mut self, want: &Want) {
         self.ended(want).await;
     }
 
     /// Run until Fleet stops: read what is wanted every [`TICK`], and read a pull request again
     /// when its streams have said it changed. `reread` says whether the pull request is over.
-    pub(crate) async fn run<W, WF, R, RF>(
+    pub async fn run<W, WF, R, RF>(
         mut self,
         mut heard: mpsc::UnboundedReceiver<Heard>,
         wanted: W,

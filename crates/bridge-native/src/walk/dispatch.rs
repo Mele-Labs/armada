@@ -4,20 +4,20 @@
 
 use super::{answer, press_on, step, Step, Verb};
 
-pub static STEPS: [Step; 54] = [
+pub static STEPS: [Step; 53] = [
     step("⌘N opens the sheet over the screen, and the keys are in the request", Verb::Key("cmd-n"), "dialog", "Dispatch"),
     step("The Job's glyph stands at the start of the line", Verb::Look, "img", "Job"),
-    step("The project is one picker at the start of the band; Model and Effort sit by the act and show their default", Verb::Look, "combobox", "Project"),
+    step("The project is one picker at the start of the band; the agent button sits by the act and shows the agent and model a Job runs on", Verb::Look, "combobox", "Project"),
     press_on("Its list holds his projects, each with its repository on a line under the name, then every repository under No project", "combobox", "Project", "menuitemcheckbox", "Storefront, sample-web"),
     step("Esc shuts the list", Verb::Key("escape"), "textbox", "Request"),
-    press_on("The Model list opens under it", "combobox", "Model", "menu", "Model"),
+    press_on("The agent menu opens under it: the agents on the left, the picked one's models and effort on the right", "combobox", concat!(crate::settings::mock::own_agent!(), ", model Opus 5.5, effort auto"), "menu", "Agent"),
     step("Esc shuts the list and the keys go back to the request", Verb::Key("escape"), "textbox", "Request"),
     step("Typing reads the repository: the mark turns to a spinner", Verb::Typed("Fix the flaky login test in sample-api"), "img", "Project, finding"),
     answer("Fleet found sample-api in the words: the picker names its project, Storefront, with sample-api beside it", "found", "combobox", "Project Storefront, sample-api"),
     step("⌥7 picks sample-docs by hand, a folder in no project, without opening the list", Verb::Key("alt-7"), "combobox", "Repository sample-docs"),
     answer("Fleet took the Job: the sheet goes and the draft is cleared", "answer-start", "heading", "armada"),
     step("⌘N opens a sheet with nothing kept: the send cleared the draft", Verb::Key("cmd-n"), "dialog", "Dispatch"),
-    step("⌥A puts an @ in the request and opens the Jobs to tag", Verb::Key("alt-a"), "listbox", "Jobs and features"),
+    step("⌥A puts an @ in the request and opens the Jobs to tag", Verb::Key("alt-a"), "listbox", "Jobs, features, design and artifacts"),
     step("↓ moves down the Jobs", Verb::Key("down"), "option", "Native Bridge foundation"),
     step("Enter tags the Job in the words", Verb::Key("enter"), "textbox", "Request"),
     answer("A tagged Job's brief waits on it: the sentence stands over the request", "waiting", "group", "Start condition"),
@@ -42,7 +42,7 @@ pub static STEPS: [Step; 54] = [
     step("Esc shuts it", Verb::Key("escape"), "combobox", "Project"),
     answer("A project removed since the window picked it: Fleet's refusal, in its own words, over the band", "refuse-member", "alert", "there is no project storefront"),
     step("Esc shuts the sheet", Verb::Key("escape"), "heading", "armada"),
-    // Tab: the request, its +, Attach, Draw sketch and Talk, the project, Model, Effort, Queue for later, Draft, Start, then the card under the sheet.
+    // Tab: the request, its +, Attach, Draw sketch and Talk, the project, the agent, Queue for later, Draft, Start, then the card under the sheet.
     step("The sheet again from rest, to walk the order Tab takes", Verb::Fresh, "heading", "armada"),
     step("⌘N opens the sheet, and the keys are in the request", Verb::Key("cmd-n"), "dialog", "Dispatch"),
     step("A request that names a repository", Verb::Typed("Fix the flaky login test in sample-api"), "img", "Project, finding"),
@@ -52,8 +52,7 @@ pub static STEPS: [Step; 54] = [
     step("Tab goes on to Draw sketch", Verb::Key("tab"), "button", "Draw sketch"),
     step("Tab goes on to Talk", Verb::Key("tab"), "button", "Talk"),
     step("Tab goes on to the project", Verb::Key("tab"), "combobox", "Project Storefront, sample-api"),
-    step("Tab goes on to Model", Verb::Key("tab"), "combobox", "Model"),
-    step("Tab goes on to Effort", Verb::Key("tab"), "combobox", "Effort"),
+    step("Tab goes on to the agent", Verb::Key("tab"), "combobox", concat!(crate::settings::mock::own_agent!(), ", model Opus 5.5, effort auto")),
     step("Tab goes on to Queue for later", Verb::Key("tab"), "button", "Queue for later"),
     step("Tab goes on to Draft", Verb::Key("tab"), "button", "Draft"),
     step("Tab goes on to Start", Verb::Key("tab"), "button", "Start"),
@@ -63,10 +62,11 @@ pub static STEPS: [Step; 54] = [
 ];
 
 /// A send Fleet refused: straight to the failure toast, what it says and what it offers.
-pub static REFUSED: [Step; 6] = [
+pub static REFUSED: [Step; 7] = [
     step("⌘N opens the sheet over the screen, and the keys are in the request", Verb::Key("cmd-n"), "dialog", "Dispatch"),
     step("He writes the request; pasted screenshots ride with it", Verb::Typed("Fix the flaky login test in sample-api"), "img", "Project, finding"),
     answer("Fleet refused the send as too large: the failure toast says what failed and why, each fact on a row of its own", "refuse-too-large", "alert", "Toast: The Job was not dispatched: Fleet refused it as too large"),
+    step("Fleet sent no WireError, so the Answer row carries its own text", Verb::Look, "label", "Answer: Failed to buffer the request body: length limit exceeded"),
     step("Copy debug info puts the rows and Fleet's debug report on the clipboard", Verb::Hover, "button", "Copy debug info"),
     step("Dispatch job starts an Armada Job told all of it, and opens it", Verb::Hover, "button", "Dispatch job"),
     step("Dismiss puts it away", Verb::Gone, "button", "Dismiss"),
@@ -87,31 +87,6 @@ pub static START_FLOW: [Step; 13] = [
     press_on("Draft holds the start: the button turns to Drafting and Start waits", "button", "Draft", "button", "Drafting"),
     answer("Fleet took it: the Job opens held on its start card. Its first message is in the box, Workflow and Delivery are set, and Send reads Start", "answer-draft", "combobox", "Workflow"),
     press_on("Start begins the agent: the card goes and Send is Send again", "button", "Start", "button", "Send"),
-];
-
-/// The Operator on: his Start is a dispatch the Operator may rule on, and what it did comes as a toast he presses.
-pub static OPERATOR_FLOW: [Step; 21] = [
-    step("⌘N opens the sheet over the screen", Verb::Key("cmd-n"), "dialog", "Dispatch"),
-    step("Typing reads the repository", Verb::Typed("Fix the flaky login test in sample-api"), "img", "Project, finding"),
-    answer("Fleet found sample-api in the words", "found", "combobox", "Project Storefront, sample-api"),
-    press_on("Start sends the dispatch: the button turns to Starting", "button", "Start", "button", "Starting"),
-    answer("The Operator held it and started a Job: the sheet goes, he stays where he was, and the toast says what it did", "answer-operator-started", "alert", "Toast: Operator started Fix the flaky login test in sample-api"),
-    step("A press on the toast opens that Job, and the toast goes", Verb::Gone, "button", "Operator started Fix the flaky login test in sample-api"),
-    step("The Job is open on its empty thread", Verb::Look, "region", "Thread"),
-    step("⌘N opens a sheet with nothing kept", Verb::Key("cmd-n"), "dialog", "Dispatch"),
-    step("A second dispatch on the same ground", Verb::Typed("Retry the webhook sender on a 503 in sample-api"), "img", "Project, finding"),
-    answer("Fleet found sample-api in the words", "found", "combobox", "Project Storefront, sample-api"),
-    press_on("Start sends it", "button", "Start", "button", "Starting"),
-    answer("The Operator handed it to the live Job: the toast names that Job, and nothing opens", "answer-operator-handed", "alert", "Toast: Operator handed it to Fix the flaky login test in sample-api"),
-    step("A press on the toast opens the Job it was handed to", Verb::Gone, "button", "Operator handed it to Fix the flaky login test in sample-api"),
-    step("⌘N opens a sheet again", Verb::Key("cmd-n"), "dialog", "Dispatch"),
-    step("A third dispatch, a thought for later", Verb::Typed("Keep the scrollback between runs in sample-api"), "img", "Project, finding"),
-    answer("Fleet found sample-api in the words", "found", "combobox", "Project Storefront, sample-api"),
-    press_on("Start sends it", "button", "Start", "button", "Starting"),
-    answer("The Operator kept it as an idea: the toast says so, and nothing opens", "answer-operator-parked", "alert", "Toast: Operator kept it as an idea"),
-    step("The keys go to the Job's message box with the toast up: the toast stands above the box, and no control under it is hidden", Verb::Press, "textbox", "Message"),
-    step("A press on the toast opens the Operator's page, and the toast goes", Verb::Gone, "button", "Operator kept it as an idea"),
-    step("The Operator's page is in front", Verb::Look, "status", "The Operator's page is in front"),
 ];
 
 /// A sentence written into the box: the openings, an opening taken, its blanks filled from the keyboard, and the feature list.

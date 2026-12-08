@@ -8,19 +8,21 @@
 //! apply yet (tweak, layout, words, commands, tab, instrument), which come back with the mod-kit group.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
-use gpui::{canvas, div, prelude::*, px, svg, Pixels, AnyElement, App, Context, Entity, FocusHandle, Focusable, Hsla, KeyDownEvent, Keystroke, Role, SharedString, Subscription, Window};
+use gpui::{canvas, div, prelude::*, px, svg, Pixels, AnyElement, AnyView, App, Context, FocusHandle, Hsla, KeyDownEvent, Keystroke, Role, SharedString, Subscription, Window};
 use ipc::{AddressFound, Condition, Does, FleetFile, FleetRule, ModChecked, ModKind, ModOrigin, ModPromoted, ModSummary, RuleScope, TrackerTry, WordsFile};
 
 use super::overlay::SettingsOverlay;
 use super::view::{card, ghost, ringed, switch_track, tip};
 use crate::assets::icon_path;
-use crate::job_view::{notice_name, ModPanel, ModPanelAsked, OpenJobFrom};
+use crate::job_parts::words::notice_name;
+use crate::screens::{ModPanelAsked, OpenJobFrom};
 use crate::labels::labelled;
 use crate::look::{token, Look};
 
 /// A mod Armada ships is named `built-in:` and its folder's name; its title is the folder's name.
-const BUILT_IN: &str = "built-in:";
+pub(super) const BUILT_IN: &str = "built-in:";
 pub const BUILT_IN_SAID: &str = "Ships with Armada";
 
 /// What the mod changes, in words (`MOD_KIND_SAID`).
@@ -35,6 +37,7 @@ pub fn kind_said(kind: ModKind) -> &'static str {
         ModKind::Commands => "Commands",
         ModKind::Tab => "Tab",
         ModKind::Instrument => "Instrument",
+        ModKind::Plugin => "Plugin",
     }
 }
 
@@ -50,12 +53,13 @@ fn kind_glyph(kind: ModKind) -> &'static str {
         ModKind::Commands => "command",
         ModKind::Tab => "panel-top",
         ModKind::Instrument => "gauge",
+        ModKind::Plugin => "plug",
     }
 }
 
 /// All sorts its rows by kind in this order (`KIND_ORDER`).
 fn kind_rank(kind: ModKind) -> usize {
-    [ModKind::Theme, ModKind::Tweak, ModKind::Layout, ModKind::Words, ModKind::Fleet, ModKind::Tracker, ModKind::Tab, ModKind::Instrument].iter().position(|one| *one == kind).unwrap_or(0)
+    [ModKind::Theme, ModKind::Tweak, ModKind::Layout, ModKind::Words, ModKind::Fleet, ModKind::Tracker, ModKind::Tab, ModKind::Instrument, ModKind::Plugin].iter().position(|one| *one == kind).unwrap_or(0)
 }
 
 /// Which list a page draws.
@@ -167,7 +171,7 @@ fn day_of(at: &str) -> String {
 }
 
 /// A tracker mod's marks off its row: a row with no try is stale where its file was edited after one.
-fn tracked(row: &ModSummary, tried: Option<&TrackerTry>) -> Tracked {
+pub(super) fn tracked(row: &ModSummary, tried: Option<&TrackerTry>) -> Tracked {
     let (tried, words) = match tried {
         None if row.stale => (Tried::Stale, "Stale".to_string()),
         None => (Tried::Never, "Not tried".to_string()),
@@ -432,10 +436,12 @@ pub fn fleet_also(file: &FleetFile) -> Option<String> {
 
 // ---- the rows' own state ------------------------------------------------------------------------
 
-/// A mod's panel opened from its row, beside the page.
+/// A mod's panel opened from its row, beside the page: the Job view's, drawn here.
 pub struct Opened {
     pub name: String,
-    pub view: Entity<ModPanel>,
+    pub view: AnyView,
+    /// Where its keys go.
+    pub focus: FocusHandle,
     _asked: Subscription,
 }
 
@@ -486,7 +492,7 @@ impl SettingsOverlay {
 
     /// Whether a press on the row opens the mod's panel: only where Fleet lists it, so it never opens on nothing.
     fn opens(&self, name: &str, cx: &App) -> bool {
-        ModPanel::lists(name, self.wire.fleet().as_ref(), cx)
+        crate::job_parts::mods::listed(name, self.wire.fleet().as_ref(), cx)
     }
 
     /// A row's own controls, in the order Tab and the arrows reach them; what Promote opened is not among them.
@@ -602,13 +608,14 @@ impl SettingsOverlay {
             let _ = this.update(cx, |this, cx| {
                 if let Err(why) = answer {
                     this.mods.switched.remove(&name);
+                    let what = if on { "The mod was not enabled" } else { "The mod was not disabled" };
                     if is_taught(kind) {
-                        cx.defer(move |cx| crate::toasts::tell(why.said, cx));
+                        cx.defer(move |cx| why.tell(what, cx));
                     } else {
                         // Taken from outside the overlay, the refusal is said where he is.
                         if !this.open {
-                            let said = why.said.clone();
-                            cx.defer(move |cx| crate::toasts::tell(said, cx));
+                            let told = why.clone();
+                            cx.defer(move |cx| told.tell(what, cx));
                         }
                         this.mods.refused.insert(name, why.said);
                     }
@@ -640,7 +647,7 @@ impl SettingsOverlay {
                             window.focus(&keys[SWITCH], cx);
                         }
                     }
-                    Err(why) if is_taught(kind) => cx.defer(move |cx| crate::toasts::tell(why.said, cx)),
+                    Err(why) if is_taught(kind) => cx.defer(move |cx| why.tell("The mod was not promoted", cx)),
                     Err(why) => {
                         this.mods.refused.insert(name, why.said);
                     }
@@ -662,7 +669,7 @@ impl SettingsOverlay {
                     Ok(tried) => {
                         this.mods.tried.insert(name, tried);
                     }
-                    Err(why) => cx.defer(move |cx| crate::toasts::tell(why.said, cx)),
+                    Err(why) => cx.defer(move |cx| why.tell("The tracker mod was not tried", cx)),
                 }
                 cx.notify();
             });
@@ -683,7 +690,10 @@ impl SettingsOverlay {
                     }
                     this.close(window, cx);
                 }
-                Err(why) => cx.defer(move |cx| crate::toasts::tell(format!("Mod Job not started: {}", why.said), cx)),
+                Err(why) => cx.defer(move |cx| match why.refusal {
+                    Some(_) => why.tell("Mod Job not started", cx),
+                    None => crate::toasts::tell(format!("Mod Job not started: {}", why.said), cx),
+                }),
             });
         })
         .detach();
@@ -693,16 +703,21 @@ impl SettingsOverlay {
     /// opened from it closes Settings.
     fn open_panel(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
         let fleet = self.wire.fleet();
-        let view = cx.new(|cx| ModPanel::new(name.clone(), fleet, cx));
-        let asked = cx.subscribe_in(&view, window, |this, _, asked: &ModPanelAsked, window, cx| match asked {
-            ModPanelAsked::Close => this.close_panel(window, cx),
-            ModPanelAsked::OpenedJob => {
-                this.mods.panel = None;
-                this.close(window, cx);
-            }
+        let me = cx.entity().downgrade();
+        let asked = Rc::new(move |asked: &ModPanelAsked, window: &mut Window, cx: &mut App| {
+            let Some(me) = me.upgrade() else { return };
+            me.update(cx, |this, cx| match asked {
+                ModPanelAsked::Close => this.close_panel(window, cx),
+                ModPanelAsked::OpenedJob => {
+                    this.mods.panel = None;
+                    this.close(window, cx);
+                }
+            });
         });
-        window.focus(&view.focus_handle(cx), cx);
-        self.mods.panel = Some(Opened { name, view, _asked: asked });
+        // The panel is the Job view's: with none handed in, the row opens nothing.
+        let Some(opened) = crate::screens::mod_panel(name.clone(), fleet, asked, window, cx) else { return };
+        window.focus(&opened.focus, cx);
+        self.mods.panel = Some(Opened { name, view: opened.view, focus: opened.focus, _asked: opened.heard });
         cx.notify();
     }
 

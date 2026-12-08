@@ -116,6 +116,9 @@ pub enum Signal {
     /// `GET /agent/sign_in`, once per connection; `agent_sign_in.changed` carries it after that.
     AgentSignIn(ipc::AgentSignIn),
     AgentSignInFailed(String),
+    /// `GET /harness/setup`, once per connection; `harness_setup.changed` carries each harness after that.
+    HarnessSetups(ipc::HarnessSetups),
+    HarnessSetupsFailed(String),
     /// `GET /clashes/all`, on connect and after a `Missed`; `write_clashes.changed` carries it after that.
     Clashes(ipc::AllWriteClashes),
     ClashesFailed(String),
@@ -454,7 +457,14 @@ async fn fetch_plan(tx: Sender<Signal>, port: u16) {
         Ok(state) => Signal::AgentSignIn(state),
         Err(why) => Signal::AgentSignInFailed(why),
     };
-    let _ = tx.send(sign_in).await;
+    if tx.send(sign_in).await.is_err() {
+        return;
+    }
+    let setups = match read_with_retries::<ipc::HarnessSetups>(port, "/harness/setup", "harness setup").await {
+        Ok(state) => Signal::HarnessSetups(state),
+        Err(why) => Signal::HarnessSetupsFailed(why),
+    };
+    let _ = tx.send(setups).await;
 }
 
 /// `GET /fleet/build/offers`, retried as the Jobs are.

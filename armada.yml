@@ -367,6 +367,17 @@ checks:
       - "scripts/test_format_catch_up.py"
       - "armada.yml"
 
+  mod_test:
+    # The mod's own `*.test.ts`, which only Claude Code's test kit runs. A
+    # failure means a hook of the mod no longer does what its test says, or a
+    # new Claude Code changed the kit under it (armada-4oah: five failed on
+    # `main` for days with no Check to say so). Needs no sign-in.
+    run: claude plugin test plugins/armada
+    when:
+      - ".github/**"
+      - "plugins/armada/**"
+      - "armada.yml"
+
 # Commands gate nothing — they are what a Drone is given to run.
 commands:
   # `setup.requires` names this; a Drone is never given it. `--frozen-lockfile`
@@ -400,12 +411,25 @@ commands:
     # Exits non-zero on purpose, which is why it is not a Check.
     run: cargo xtask verify-foundations
 
-  # What `setup.seed` warms the base checkout with: the same build the `build`
-  # Check compiles, and every test binary without running one.
+  # What `setup.seed` warms Fleet's checkout of main with: the same build the
+  # `build` Check compiles, every test binary without running one, and the
+  # native app, which is a workspace of its own.
   warm_build:
     run: cargo build --workspace --locked
   warm_tests:
     run: cargo nextest run --workspace --no-run --locked
+  warm_native:
+    run: cargo build --locked --manifest-path crates/bridge-native/Cargo.toml
+  # What the Check bay runs on each commit a Job pushes, while `features.checkBay` is on:
+  # `check` over every target, tests included, so a test module that does not compile is caught too.
+  bay_check:
+    run: cargo check --workspace --all-targets --locked
+  # The native app is a workspace of its own, so the bay checks it apart.
+  bay_check_native:
+    run: cargo check --all-targets --locked --manifest-path crates/bridge-native/Cargo.toml
+  # The profile `walks.build` uses, so a Job's first walk compiles only its own crates.
+  warm_native_hot:
+    run: cargo build --locked --profile hot --manifest-path crates/bridge-native/Cargo.toml
 
   # The code graph every Job queries, built into this checkout's `.gitnexus/`.
   # docs/practices/code-graph.md.
@@ -455,15 +479,21 @@ standing_rules: docs/instructions/every-change.md
 setup:
   requires:
     - bootstrap
-  # What a new worktree's `target/` starts from: a copy-on-write clone of the
-  # base checkout's, warmed by the two Commands above. Measured 14 Sep 2026: a
-  # seeded worktree's build recompiled only this workspace's own 14 crates.
+  # What a slot's build folders start from at each lease: a copy-on-write clone
+  # of Fleet's warm build of main at `.armada/warm`, built by the Commands
+  # above each time main moves and at most every `timeouts.warmBuildMinutes`.
+  # A release drops them, so no Job starts from the last one's build. With no
+  # warm build ready a slot keeps its own and builds cold the first time.
+  # docs/spikes/shared-builds-warm-base.md has what a clone saves.
   seed:
     paths:
       - target
+      - crates/bridge-native/target
     warm:
       - warm_build
       - warm_tests
+      - warm_native
+      - warm_native_hot
 
 auto_merge: checks-pass
 
@@ -477,24 +507,31 @@ connectors: false
 # docs/practices/code-graph.md.
 when_base_moves: [code_graph]
 
+# What Fleet's Check bay runs on each commit a Job pushes, in one worktree it
+# keeps warm. Read only while the `features.checkBay` machine setting is on.
+# docs/concepts/manifest.md, *The Check bay*.
+check_bay: [bay_check, bay_check_native]
+
 # How Fleet builds, lists, opens and pictures a native walk of this repository:
 # the native Bridge on mock data, built from the Job's own commit. This is the
 # one declaration the walk build, the open press and the kept looks all read, so
 # another repository declares its own app the same way.
 # docs/concepts/manifest.md, *Walks*.
 #
-# **`env` carries the one variable, because a `run` gets no shell.** The build is
-# incremental, as a restart's is and the shipped app is not. **`seed`** is the
-# preview checkout's own `target`, cloned into the first tree so that build
-# compiles the Job's crates and not the world's.
+# **The build is the native Bridge's `hot` profile**, not `--release`: its own
+# code unoptimised, its dependencies optimised (crates/bridge-native/Cargo.toml).
+# A warm rebuild took 23 to 29 s and 7.5 GB, where `--release` took 17 s to
+# 6 min and 9.1 GB (1 Dec 2026). **`seed`** is the preview checkout's own
+# `target`, cloned into the first tree so that build compiles the Job's crates
+# and not the world's; `scripts/restart` keeps its `hot` dependencies warm.
 #
 # **`--hold 0` on both pictured commands**: none, since every walk that plays
 # drew the same pictures twice and six replayed with no hold matched their held
 # pictures (28 Nov 2026). It is the same on approval and on replay, which is what
 # a comparison needs.
 walks:
-  build: env CARGO_PROFILE_RELEASE_INCREMENTAL=true cargo build --release --manifest-path crates/bridge-native/Cargo.toml --target-dir crates/bridge-native/target
-  binary: crates/bridge-native/target/release/bridge-native
+  build: cargo build --profile hot --manifest-path crates/bridge-native/Cargo.toml --target-dir crates/bridge-native/target
+  binary: crates/bridge-native/target/hot/bridge-native
   list: ${binary} --list-walks
   open: ${binary} --walk ${walk} --job ${job} --url ${url} --fleet-port ${fleet_port}
   take: --take ${name}=${walk}

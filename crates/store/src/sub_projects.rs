@@ -24,9 +24,11 @@ pub struct KeptSubProject {
     pub not_yet_at: Option<String>,
     /// His Agree, which folded it away.
     pub ended_at: Option<String>,
+    /// The date it is meant to release, `YYYY-MM-DD`.
+    pub release: Option<String>,
 }
 
-const COLUMNS: &str = "id, project, name, goal, jobs, features, orchestrator, started_at, not_yet_at, ended_at";
+const COLUMNS: &str = "id, project, name, goal, jobs, features, orchestrator, started_at, not_yet_at, ended_at, release";
 
 fn failed(doing: &'static str) -> impl Fn(rusqlite::Error) -> WriteError {
     move |why| WriteError::Database(fault(doing)(why))
@@ -54,6 +56,7 @@ fn kept(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptSubProject> {
         started_at: row.get(7)?,
         not_yet_at: row.get(8)?,
         ended_at: row.get(9)?,
+        release: row.get(10)?,
     })
 }
 
@@ -63,8 +66,8 @@ impl Store {
         let doing = "keeping a sub project";
         self.conn
             .execute(
-                "INSERT INTO sub_projects (id, project, name, goal, jobs, features, orchestrator, started_at, not_yet_at, ended_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                "INSERT INTO sub_projects (id, project, name, goal, jobs, features, orchestrator, started_at, not_yet_at, ended_at, release)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     sub_project.id,
                     sub_project.project,
@@ -76,6 +79,7 @@ impl Store {
                     sub_project.started_at,
                     sub_project.not_yet_at,
                     sub_project.ended_at,
+                    sub_project.release,
                 ],
             )
             .map_err(failed(doing))?;
@@ -160,10 +164,31 @@ impl Store {
         Ok(moved > 0)
     }
 
-    /// Drop the sub project `id`. False where none is kept under it.
+    /// `job` added last to the Jobs of the open sub project `session` leads, where it leads one and `job` is not among
+    /// them already. The sub project's id where it was added.
+    pub fn join_led_sub_project(&mut self, session: &str, job: &str) -> Result<Option<String>, WriteError> {
+        let Some(mut led) = self.sub_project_orchestrated_by(session)? else { return Ok(None) };
+        if led.jobs.iter().any(|one| one == job) {
+            return Ok(None);
+        }
+        led.jobs.push(job.to_string());
+        let doing = "adding a Job to a sub project";
+        self.conn.execute("UPDATE sub_projects SET jobs = ?2 WHERE id = ?1", params![led.id, json(&led.jobs)]).map_err(failed(doing))?;
+        Ok(Some(led.id))
+    }
+
+    /// The date sub project `id` is meant to release, `YYYY-MM-DD`, or none. False where none is kept under it.
+    pub fn set_sub_project_release(&mut self, id: &str, release: Option<&str>) -> Result<bool, WriteError> {
+        let doing = "keeping a sub project's release date";
+        let set = self.conn.execute("UPDATE sub_projects SET release = ?2 WHERE id = ?1", params![id, release]).map_err(failed(doing))?;
+        Ok(set > 0)
+    }
+
+    /// Drop the sub project `id`, and its page. False where none is kept under it.
     pub fn drop_sub_project(&mut self, id: &str) -> Result<bool, WriteError> {
         let doing = "ungrouping a sub project";
         let dropped = self.conn.execute("DELETE FROM sub_projects WHERE id = ?1", [id]).map_err(failed(doing))?;
+        self.conn.execute("DELETE FROM project_pages WHERE kind = 'sub_project' AND id = ?1", [id]).map_err(failed(doing))?;
         Ok(dropped > 0)
     }
 }

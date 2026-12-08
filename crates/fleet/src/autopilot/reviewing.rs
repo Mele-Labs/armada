@@ -3,49 +3,16 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{HostedSessions, Refusal};
-use ipc::{
-    AutopilotDecided, AutopilotDecisions, OverrideAutopilotDecision, ReviewAutopilotDecision, SendSessionMessage,
-    WireError,
-};
-use store::KeptDecision;
+use ipc::{AutopilotDecisions, OverrideAutopilotDecision, ReviewAutopilotDecision, SendSessionMessage};
 
-use super::wire::decision_from_word;
 use crate::daemon::Fleet;
+use fleet_autopilot::reviewing::EMPTY;
 
-const NO_DECISION: &str = "fleet.autopilot_no_decision";
-const EMPTY: &str = "fleet.autopilot_decision_empty";
-
-/// An answer on the wire. **One of a kind this build does not know is left off** rather than guessed.
-fn decided(row: KeptDecision) -> Option<AutopilotDecided> {
-    Some(AutopilotDecided {
-        kind: decision_from_word(&row.kind)?,
-        id: row.id,
-        manifest_id: ipc::ManifestId::carried(row.manifest_id),
-        session_id: row.session_id.map(ipc::SessionId::carried),
-        who: row.who,
-        asked: row.asked,
-        chose: row.chose,
-        because: row.because,
-        at: ipc::Instant::carried(row.at),
-    })
-}
-
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_autopilot_decisions`.
     pub(super) async fn autopilot_decisions_state(&self) -> Result<AutopilotDecisions, Refusal> {
-        let rows = self.store().lock().await.autopilot_decisions_to_review().map_err(|why| self.ledger_fault(why))?;
-        Ok(AutopilotDecisions { to_review: rows.into_iter().filter_map(decided).collect() })
+        self.autopilot_book().decisions_state().await.map_err(|why| self.ledger_fault(why))
     }
 
     /// Publish the answers to review as they stand now.
@@ -56,17 +23,12 @@ where
     }
 
     fn no_decision(&self) -> Refusal {
-        Refusal::IllegalMove(WireError::raised(NO_DECISION, "no answer of Autopilot's holds that id", self.run_id()))
+        self.autopilot_book().no_decision()
     }
 
     /// `review_autopilot_decision`: the person kept one, so it leaves the review.
     pub(super) async fn autopilot_decision_reviewed(&self, review: ReviewAutopilotDecision) -> Result<AutopilotDecisions, Refusal> {
-        let kept = self
-            .store()
-            .lock()
-            .await
-            .review_autopilot_decision(&review.id)
-            .map_err(|why| self.ledger_fault(why))?;
+        let kept = self.autopilot_book().reviewed(&review.id).await.map_err(|why| self.ledger_fault(why))?;
         if !kept {
             return Err(self.no_decision());
         }
@@ -83,11 +45,8 @@ where
         if words.is_empty() {
             return Err(self.hosted_refusal(EMPTY, "a correction needs words"));
         }
-        let held = self.store().lock().await.autopilot_decision(&over.id).map_err(|why| self.ledger_fault(why))?;
-        let Some((held, session)) = held.and_then(|one| {
-            let session = one.session_id.clone()?;
-            Some((one, session))
-        }) else {
+        let held = self.autopilot_book().held_to_correct(&over.id).await.map_err(|why| self.ledger_fault(why))?;
+        let Some((held, session)) = held else {
             return Err(self.no_decision());
         };
         Arc::clone(&self)
@@ -99,11 +58,7 @@ where
                 sketches: Vec::new(),
             })
             .await?;
-        self.store()
-            .lock()
-            .await
-            .correct_autopilot_decision(&over.id, &words)
-            .map_err(|why| self.ledger_fault(why))?;
+        self.autopilot_book().corrected(&over.id, &words).await.map_err(|why| self.ledger_fault(why))?;
         self.autopilot_decisions_published().await
     }
 }

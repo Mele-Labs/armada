@@ -3,25 +3,15 @@
 // `SessionRecord` in `./wire`, and nothing here is generated.
 
 import type { SessionState } from "./kit/components/compositions/SessionFrame/SessionFrame";
-import type { SessionMode, SessionUpload } from "./wire";
+import type { ArtifactForm, SessionMode, SessionUpload } from "./wire";
 
 /**
- * One `data:` line of GET /api/live. `resync` means read the lists again. `operator` is what the Operator did with
- * a dispatch it held, and `queued` that what waits for a sleeping Mac changed: read `/api/queued` again.
+ * One `data:` line of GET /api/live. `resync` means read the lists again, `queued` that what waits for a sleeping
+ * Mac changed, which the phone does not read, and `to_review` that To review changed.
  */
 export type LiveChange = {
-  change: "session" | "resync" | "operator" | "queued";
+  change: "session" | "resync" | "queued" | "to_review";
   session_id?: string;
-  dispatched?: OperatorDispatched;
-};
-
-/** The fields of Fleet's event `operator.dispatched`: what became of a dispatch. */
-export type OperatorDispatched = {
-  dispatch_id: string;
-  manifest_id: string;
-  way: "started" | "handed" | "asked" | "parked";
-  session_id?: string;
-  title?: string;
 };
 
 export type PhoneChoice = {
@@ -133,6 +123,30 @@ export type PhoneSession = {
    * `ask` for Answer or Approve.
    */
   owes?: ("answer" | "run" | "approve" | "try" | "walk" | "read")[];
+  /** The project's id, as the first mate's routes take it in their path. Absent where it is in none. */
+  project_id?: string;
+  /** Its project's first mate: never a row of the list, pinned over it. Absent on every other Job. */
+  first_mate?: boolean;
+  /** A lead: the Job an open sub project names as its orchestrator, with its plan's groups as phases. */
+  lead?: PhoneLead;
+};
+
+/** A lead's phases, its plan's groups in order. Empty until it records a plan, which the row reads as Planning. */
+export type PhoneLead = {
+  /** The sub project's goal, in his words. */
+  goal: string;
+  phases: PhonePhase[];
+};
+
+export type PhonePhase = {
+  title: string;
+  /** Landed: its pull request merged, its gate closed or every task done. Building: a task is worked. Next otherwise. */
+  state: "landed" | "building" | "next";
+  /** Its tasks in order, each landed (done), building (worked or handed in) or next (open or failed). */
+  tasks: {
+    title: string;
+    state: "landed" | "building" | "next";
+  }[];
 };
 
 export type PhoneHold =
@@ -194,6 +208,30 @@ export type FeaturesBody = {
   }[];
 };
 
+/**
+ * GET /api/sessions/design_catalogue?area=components|patterns&session_id=<job>: Fleet's `DesignCatalogue`, the fields the
+ * `@` offer reads. A component's `file` is its path from the repository's root, empty where it has none. An empty list
+ * is left out.
+ */
+export type DesignCatalogueBody = {
+  components?: {
+    name: string;
+    file: string;
+  }[];
+  patterns?: {
+    name: string;
+  }[];
+};
+
+/** GET /api/sessions/project_artifacts?project=<id>: Fleet's `ProjectArtifact` list, newest first. */
+export type ProjectArtifactsBody = {
+  job: string;
+  job_title: string;
+  id: string;
+  form: ArtifactForm;
+  title: string;
+}[];
+
 /** GET /api/models: Fleet's `ModelChoices` as it is. */
 export type { ModelChoices as ModelsBody } from "./wire";
 
@@ -231,52 +269,4 @@ export type DispatchBody = {
 };
 export type DispatchedBody = {
   session: PhoneSession;
-};
-
-/**
- * POST /api/sessions/dispatch: the words go to the Operator. `mac` names another Mac, by the name the phone knows it by, and
- * is left out for the Mac the phone sends through. `kind` is a hint and nothing more. 400 for an unknown repository, 404 for
- * a Mac the Gateway does not know, 409 where the repository is in no project shared with that Mac.
- */
-export type OperatorBody = {
-  text: string;
-  repository: string;
-  kind?: "idea" | "feature" | "bug";
-  mac?: string;
-};
-
-/** The 200 answer (`JobDispatched`, its Job trimmed): exactly one is present. `operator` is the id `operator.dispatched` names. */
-export type OperatorAnswer = {
-  session?: PhoneSession;
-  operator?: string;
-  parked?: string;
-};
-
-/** One act kept for a Mac that did not answer (`Queued`): the 202 answer of a send to it, and a row of GET /api/queued. */
-export type QueuedAct = {
-  id: string;
-  /** The id of the Mac it waits for. */
-  mac: string;
-  /** `{ kind, body }`; a dispatch's body is the `DispatchJob` the phone sent, and any other kind is not the phone's. */
-  act: {
-    kind: string;
-    body?: {
-      request?: string;
-      kind?: "idea" | "feature" | "bug";
-      then?: {
-        message?: {
-          text: string;
-        };
-      }[];
-    };
-  };
-  /** Milliseconds since the epoch, on the Mac that kept it. */
-  since: number;
-  /** What the Mac said when it refused the act: it stays, and is no longer sent, until taken back. */
-  refused?: string;
-};
-
-/** GET /api/queued and POST /api/queued/take_back `{ id }`: 404 `fleet.queued_not_found`, 409 `fleet.queued_in_flight`. */
-export type QueuedBody = {
-  queued: QueuedAct[];
 };

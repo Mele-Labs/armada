@@ -19,7 +19,9 @@ use crate::FromOutside;
 /// How one CI job on a commit stands. The forge's own words for this are the
 /// adapter's; a conclusion it has no name for here is [`CiState::Failed`], the
 /// direction `WhatTheForgeRan::SomeFailed` takes: nothing reports a pass it
-/// cannot vouch for.
+/// cannot vouch for. **A check on a pull request is the exception**: a word
+/// with no name there is [`CiState::Pending`], since a failure there is told
+/// to a Job and a word the forge adds is not a failure of its change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CiState {
     Passed,

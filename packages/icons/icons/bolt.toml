@@ -1,0 +1,7 @@
+[icons.bolt]
+  means = "A hex nut with its bolt seen end on"
+  group = "Subagents"
+  size = "12px"
+  status = "Proposed"
+  reserved = "The mark of a subagent of type mechanic, on its tinted square. Never a Job's state."
+  notes = "Added 3 Dec 2026 for the subagent marks: a mechanic makes a change whose shape is decided, which is turning a bolt rather than designing one. `wrench` is reserved to awaiting repair, and the registry had no free tool glyph."

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Armada UI decisions and review ledger</title>
+<meta name="armada-for" content="Keeps owner feedback, app-wide implications, shared parts, and the routes that still need review in one place.">
+<link rel="stylesheet" href="armada-kit.css">
+</head>
+<body>
+<h1>Armada UI decisions and review ledger</h1>
+<p>Owner feedback applies wherever the same pattern appears. Record the decision, name every affected pattern, update the shared part, and walk its uses on both surfaces. A local fix closes only that occurrence.</p>
+
+<h2>Decisions that apply across the app</h2>
+<table>
+<thead><tr><th scope="col">Owner feedback</th><th scope="col">Rule to carry forward</th><th scope="col">Where to look for it</th><th scope="col">Current coverage</th></tr></thead>
+<tbody>
+<tr id="visual-roles" data-part="Visual hierarchy decision"><th scope="row">Pocket Arrange, headings, and navigation rows looked alike.</th><td>A heading, destination, state, decision, and layout tool differ in placement, shape, and weight. Hue reinforces meaning. The control tells you what opens or changes.</td><td>Home, Voyage overview, Settings, Pocket drawer, Sittings, Studio.</td><td>Shared navigation row in both Home queues and Pocket Voyage sections. Standalone toolbar and decision grouping need a pass in Mac Studio and settings.</td></tr>
+<tr id="return-context" data-part="Return to origin decision"><th scope="row">A tap took you to another place with no clear way home.</th><td>A destination identifies itself. Back names the place it returns to. Restore the originating row or control, scroll, filters, and draft. When a row is filtered out, focus the filter or heading.</td><td>Voyage items, PR and evidence, Inbox artifacts, tools, crew Talk, Sittings, Design previews.</td><td>Shared return code in both Voyage readers, review packets, captured walks and guided Sittings. Also Pocket Inbox, Voyage sections, and Design previews, and desktop Voyage decisions. Older auxiliary routes still need inventory.</td></tr>
+<tr id="decision-feedback" data-part="Decision receipt and motion decision"><th scope="row">A decision was just coloured text. Pocket’s animation snapped away.</th><td>Record an outcome on the item, with the reason visible after send-back. Give actions distinct motion and a lasting accessible receipt. Reduce Motion skips the effect. Pocket’s stamp has time to settle.</td><td>Sitting, plan review, native walk evidence, annotations where a verdict exists, and approvals in Context.</td><td>Shared seal and motion in both prototypes. Keep PR-specific evidence and actor details on its receipt. Audit decision receipts beyond the flows listed here.</td></tr>
+<tr id="control-density" data-part="Action hierarchy decision"><th scope="row">Too many buttons competed with the action in front of you.</th><td>Give the visible item one primary action. Put secondary choices in context or in a named disclosure. Group controls by whether they change the current item, navigate, or configure the page.</td><td>Pocket Sitting and Arrange, Mac Voyage toolbar, Studio canvas, setup and permissions.</td><td>Pocket arrangement has Done and Cancel with Templates folded. Mac Pause is beside its Plan. The shared action group covers captured walks, guided reviews, project setup, and in-context permissions. Mac Studio still needs a pass.</td></tr>
+<tr id="list-consistency" data-part="Row alignment and hit target decision"><th scope="row">Rows jumped sideways, partial background fills looked square, and empty crew columns shifted spacing.</th><td>Use consistent columns, icons aligned to labels, a full rounded hover area, and fixed crew columns. Long content wraps without moving trailing actions. Preserve a useful target on narrow Pocket.</td><td>Every Voyage, Inbox, settings and attachment list, crew strip, page tree and project chooser.</td><td>Common row layout used on Home Sitting queues and Pocket Voyage navigation. The two Home crew grids keep their platform layouts. Conversion of all remaining rows is still open.</td></tr>
+<tr id="stress-data" data-part="Realistic data decision"><th scope="row">Handcrafted happy paths hid what happens after a week of agent work.</th><td>Review representative long content, parallel posts of the same role, failed checks, history, send failure, and narrow screens. Walk what happens after each outcome.</td><td>Offline recovery, File viewer, New Project, Sitting, review drafts.</td><td>Offline recovery is the shared stress fixture. Reviewers must also exercise delayed and failed interactions, including fixture results that disagree.</td></tr>
+<tr id="customisation" data-part="In-place layout and setting decision"><th scope="row">Arrange exposed desktop controls on Pocket. Settings should be reachable from the affected part.</th><td>Arrange in the Voyage. Pocket orders pages in a focused editor. Mac can move typed modules. Save a layout without copying content. Settings are searchable by place, and their source and scope are visible.</td><td>Voyages, Home modules, context menus, Settings by place.</td><td>Both prototype routes are interactive. Canonical layout primitives and all setting types still need production mapping.</td></tr>
+<tr id="content-surfaces" data-part="Borderless content decision"><th scope="row">Cards and borders surrounded too much.</th><td>Thread artifacts and Studio takes are the content itself. Use space and background lightness for separation. Keep focused action states and accessible affordances.</td><td>Thread media, Studio, takes, plan evidence and visual reviews.</td><td>Carry this through the shared component spec. Audit quiet, hover, focus, touch and empty states.</td></tr>
+<tr id="project-drift" data-part="Project drift and catch-up decision"><th scope="row">A project has a history after setup. The Quartermaster can return with a backlog.</th><td>Distinguish failing verification from stale configuration. Show the observations and proposed action, allow Fix or Ignore per item, and keep the outcome and recovery in context.</td><td>Established project Home, Setup Sitting, project settings provenance.</td><td>Harbor Supply is a shared Mac and Pocket fixture with open and handled findings. CI recovery uses a sample database and no secrets.</td></tr>
+<tr id="crew-trust" data-part="Crew trust and creator decision"><th scope="row">Each post needs a visible trust level. New post starts the character creator.</th><td>Show both work state and trust, with accessible step and cap. Draft a character from a brief, then let the owner edit and save the sheet before it joins the crew.</td><td>Home crew strip, post sheets, character creator, project trust settings.</td><td>Both prototypes use the shared trust meter, Crew directory, individual post page, and character creator. Home shows posts. A post can have several crew assignments, even within one Voyage. The post’s mascot and trust belong to the post. Its working crew are listed by assignment and Voyage. Home portraits open the post page. Back returns to the originating Home tile, directory row, or Plan control. The puffin is the Docs keeper sample. Production generation is simulated.</td></tr>
+<tr id="app-debugging" data-part="Diagnostics and cleanup decision"><th scope="row">Report the part in context. Keep app feedback in one cleanup session.</th><td>A key and context action open the same bundle sheet. Show part and source, window capture, wire events, Fleet log and Voyage. Route the report to the Carpenter's queue. Feature work comes back as a Sitting item.</td><td>Report sheet, Settings, Debug place and the cleanup session in Mac looks A and B.</td><td>Prototype uses sample captures and diagnostics. Operation IDs are beside tool calls and block acts. Mac and Pocket reports share the same local feedback list. Pocket opens the sheet by holding a part or using Report this screen. Weekly cleanup spend and the crash-time bundle remain open.</td></tr>
+</tbody>
+</table>
+
+<h2>Shared prototype source</h2>
+<table>
+<thead><tr><th scope="col">Part</th><th scope="col">What the shared source owns</th><th scope="col">What a surface supplies</th></tr></thead>
+<tbody>
+<tr data-part="Navigation row source"><th scope="row">Navigation row</th><td>Aligned label and detail, optional leading icon, disclosure, full-row hover, focus outline, and readable tokens. The initial Sitting queue is shared HTML.</td><td>Destination, content and the action that opens it.</td></tr>
+<tr data-part="Return action source"><th scope="row">Return action</th><td>Named Back control, an origin record, scroll restoration, exact trigger focus and a visible fallback.</td><td>Route rendering and any special destination where the original control was replaced.</td></tr>
+<tr data-part="Action group source"><th scope="row">Action group</th><td>One primary control per group. Secondary actions share the quieter treatment and keep their own labels.</td><td>The active item and which action takes priority in that context.</td></tr>
+<tr data-part="Decision seal source"><th scope="row">Decision seal</th><td>Named outcomes, icon and colour semantics, consistent visual receipt, motion timing and Reduce Motion behavior.</td><td>The decision, reason, persistence and workflow result.</td></tr>
+</tbody>
+</table>
+<p>Author these parts under <code>.armada/prototype-library/</code>. Its embed step copies one CSS source, one behavior source, and one first-screen template into both HTML documents. The served prototypes stay self-contained. Production should carry the same part names and behavioral contracts into the shared library that generates HTML, Pocket, and gpui components.</p>
+
+<h2>Review coverage</h2>
+<ul>
+<li><strong>Previous panel.</strong> All three reviewers approved the specific routes they walked at Mac <code>a126d0ed</code> and Pocket <code>dcc253d4</code>. They checked crew heading, list alignment, PR evidence return, and the decision stamp. Those verdicts did not cover later builds or every screen.</li>
+<li><strong>Owner feedback after the panel.</strong> Pocket’s long Voyage, similar-looking controls, and Arrange remained awkward. Treat click-path completion and legible layout as separate evidence. A working route can still fail hierarchy or orientation.</li>
+<li><strong>Shared-part walkthrough.</strong> Mac <code>bbfdb172</code> at 1440 px and Pocket <code>e02c17b9</code> at 320 px. Opened a captured walk from the Sitting and returned to its trigger, read a durable approval with Reduce Motion, and returned from PR evidence to the original control. On Pocket, opened the Crew strip specimen and entered and left Studio playback. This was a manual walkthrough of those routes.</li>
+<li><strong>For every follow-up.</strong> Record affected flows across both platforms, the exact served revisions, the sizes or input methods walked, and any exceptions or unresolved findings. Say what the reviewer saw rather than declaring the app approved.</li>
+</ul>
+
+<h2>Pending owner decisions</h2>
+<p>The File viewer layout and project setup takes are open. The owner picked individual setup findings in the Sitting queue. Harbor Supply now mixes those findings with a Voyage review in the First mate’s order. The crew and setup source pages are proposals. The prototype uses sample trust steps and leaves the trust bottom, permission thresholds, and definition of small work undecided. Pocket project switching at the top of the drawer is the chosen direction. A working session handover belongs in context while its final presentation remains open.</p>
+<h2>Studio and project setup</h2>
+<p data-part="Preview versus vote decision">Feature takes can be switched and reset in the running preview without casting a vote. The File viewer shares its fixture across both takes. <a href="studio-prototyping-tools.html">Studio prototyping tools</a></p>
+<p data-part="Project setup location decision">Quartermaster results for a new project are reviewed on the project’s Home. Later setup drift appears as individual findings in the Sitting queue.</p>
+<h2>Pocket feedback review</h2>
+<ul>
+<li>The Sitting opens on an item list. A Voyage dropdown filters the list, and item detail has a route back to it.</li>
+<li>Start Skiff belongs in the project menu. Offline recovery uses the same page action as File viewer in the tree.</li>
+<li>The Theme caret uses an aligned icon. Settings search uses the Pocket search field styling.</li>
+<li>Trust needs a new progression design that conveys growth without showing the cap as the main label. The cap still governs what a post can do.</li>
+<li>The mobile Voyage section needs a layout pass across its heading, navigation, and content. Crew attribution on a plan item should read as part of the assignment and open the crew page.</li>
+</ul>
+<h2>Home, Voyage, and review controls</h2>
+<ul>
+<li>Trust is shown as a named progression with a simple progress meter. Post pages show workload and offer editing alongside assignments.</li>
+<li>Home blocks accept drops above and below a row, in a column, or beside a column to create one. Resize from the bottom corner of a block or the divider between columns.</li>
+<li>Prototype tools has a searchable take catalogue. File viewer layout and Plan density each show their active take. Request simulations have their own controls.</li>
+<li>Crew and Sittings are Places. The Pages tree can group user pages under their Voyage. Sittings opens the current Sitting above past sittings, newest first.</li>
+<li>Voyage sections use tab styling distinct from Arrange. Plan searches share their available width, crew names on plan items link to their post, and the decision badge opens the decision.</li>
+<li>The desktop rail holds the global commands. Report snapshots outline a part with space to see its own border.</li>
+</ul>
+<h2>Desktop navigation feedback</h2>
+<ul>
+<li>Inbox should collect work and notifications for this project, including a tagged pull request. Artifacts need their own destination.</li>
+<li>Skiffs need their own place in the left rail.</li>
+<li>The Voyage folder in Pages now lists its pages. Enter the Voyage from Voyages.</li>
+<li>Reorder Places directly in the rail using handles on hover. The right-click menu offers Customize, Report, and Hide.</li>
+</ul>
+<h2>Voyage navigation and search</h2>
+<p>Use one section switcher for Plan, Notes and evidence, Pull requests where available, and Thread. Pocket enters at the overview and shares the section switcher in its readers. Arrange changes layout and stays separate from navigation. Search this Voyage groups direct results by section, keeps the query on Back, and returns keyboard focus to the result. The Plan status filter stays with the Plan. Project search remains a separate scope.</p>
+<h2>Shared crew, Sitting, and Artifact patterns</h2>
+<ul>
+<li>A post has a short path back to its origin, a labelled pencil beside its name, and an availability action in the heading’s right-hand action area.</li>
+<li>Disabling a post preserves its existing assignments. The prototype saves availability per project in this browser. Production needs an assignment gate.</li>
+<li>The owner appears as You on the current Sitting and outgoing messages. The specimen uses a Y avatar.</li>
+<li>Artifacts and App cleanup share the search field and filter layout. Artifacts keeps Kind filtering independent of grouping.</li>
+</ul>
+</body>
+</html>

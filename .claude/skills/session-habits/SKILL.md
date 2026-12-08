@@ -32,7 +32,11 @@ are not repeated: see `how-the-owner-decides`, `armada-voice` and
   tests.** Writing them is fine, and so are `tsc` and `cargo check` (8 and 12 Oct).
 - **A phone-sized UI is the real app on fixtures at a plain url** he narrows. No
   frame, captions or scripted walk (8 Oct).
-- **Armada Classic's mock walks are gone** with the Electron Bridge; a walk of
+- **To try a Pocket change on the phone in his hand, offer the branch with
+  `offer_preview`** (3 Dec). His Refresh preview builds `apps/pocket` from the
+  preview and installs it where the Phone Gateway serves his phone from
+  (`scripts/restart`, `install_pocket_app`); the steps end on reloading Pocket.
+- **The Electron Bridge's mock walks are gone**; a walk of
   the Bridge is native, as above.
 
 ## Asking and handing over

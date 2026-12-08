@@ -23,7 +23,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{
     NSDate, NSDictionary, NSError, NSJSONSerialization, NSJSONWritingOptions, NSKeyValueObservingOptions, NSObjectNSKeyValueObserverRegistration, NSNumber, NSObject, NSObjectProtocol, NSPoint, NSRect, NSRunLoop,
-    NSSize, NSString, NSHTTPURLResponse, NSURL, NSURLRequest, NSURLResponse, NSUUID,
+    NSSize, NSString, NSHTTPCookie, NSHTTPURLResponse, NSURL, NSURLRequest, NSURLResponse, NSUUID,
 };
 use objc2_web_kit::{
     WKContentRuleList, WKContentRuleListStore, WKContentWorld, WKDownload, WKDownloadDelegate, WKFrameInfo, WKNavigationResponse, WKNavigationResponsePolicy, WKWindowFeatures, WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
@@ -284,7 +284,7 @@ define_class!(
         }
 
         #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
-        fn decide(&self, _: &WKWebView, action: &WKNavigationAction, handler: &DynBlock<dyn Fn(WKNavigationActionPolicy)>) {
+        fn decide(&self, view: &WKWebView, action: &WKNavigationAction, handler: &DynBlock<dyn Fn(WKNavigationActionPolicy)>) {
             // A sealed page is given its text once and goes nowhere after: a link, a redirect or a form is refused.
             // SAFETY: `action` is the live action WebKit passed this call, read on the main thread.
             let (kind, is_blank) = unsafe {
@@ -314,7 +314,14 @@ define_class!(
                 handler.call((answer,));
                 return;
             }
-            let allowed = !self.ivars().sealed || (kind == WKNavigationType::Other && is_blank);
+            // A contents link jumps to a place in the page it is on, which loads nothing.
+            // SAFETY: the live view and action WebKit passed this call, read on the main thread.
+            let jump = unsafe {
+                let loaded = view.URL().and_then(|url| url.absoluteString()).map(|text| text.to_string()).unwrap_or_default();
+                let wanted = action.request().URL().and_then(|url| url.absoluteString()).map(|text| text.to_string()).unwrap_or_default();
+                acts::same_page_jump(&loaded, &wanted)
+            };
+            let allowed = !self.ivars().sealed || (kind == WKNavigationType::Other && is_blank) || jump;
             handler.call((if allowed { WKNavigationActionPolicy::Allow } else { WKNavigationActionPolicy::Cancel },));
         }
 
@@ -1322,6 +1329,30 @@ impl Native {
         unsafe {
             let none = NSDictionary::<NSString, AnyObject>::new();
             self.view.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(&NSString::from_str(body), Some(&none), None, &world, Some(&block));
+        }
+    }
+}
+
+impl Native {
+    /// Puts the cookie a `Set-Cookie` line makes for `url` into this page's store, and answers once the store has it: false where
+    /// the line made no cookie or the address is none. **The line is a secret: it is read nowhere but here.**
+    pub fn set_cookie(&self, url: &str, line: &str, done: impl FnOnce(bool) + 'static) {
+        let Some(url) = NSURL::URLWithString(&NSString::from_str(url)) else { return done(false) };
+        let fields = NSDictionary::from_retained_objects(&[&*NSString::from_str("Set-Cookie")], &[NSString::from_str(line)]);
+        let cookies = NSHTTPCookie::cookiesWithResponseHeaderFields_forURL(&fields, &url);
+        if cookies.is_empty() {
+            return done(false);
+        }
+        let done = RefCell::new(Some(done));
+        let block = RcBlock::new(move || {
+            if let Some(done) = done.borrow_mut().take() {
+                done(true);
+            }
+        });
+        // SAFETY: on the main thread, with the cookies just made and a block WebKit copies; the store is the page's own.
+        unsafe {
+            let store = self.view.configuration().websiteDataStore().httpCookieStore();
+            store.setCookies_completionHandler(&cookies, Some(&block));
         }
     }
 }

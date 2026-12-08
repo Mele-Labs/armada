@@ -14,8 +14,8 @@ use serde::de::{DeserializeOwned, IgnoredAny};
 use super::model::{self, Critique, Verdict};
 use super::ReviewsScreen;
 use crate::fleet::{FleetConnection, ReviewListsMoved, ReviewRunsMoved};
-use crate::job_view::pane_tree::Arrangement;
-use crate::job_view::wire::encoded;
+use crate::pane_tree::Arrangement;
+use crate::job_parts::words::encoded;
 
 mod judge;
 mod kept;
@@ -154,6 +154,8 @@ impl ReviewsScreen {
         this.sent_findings = HashMap::new();
         this.review_tools = Vec::new();
         this.judging.mock.clear();
+        // Kept on this Mac by the live screen alone: a walk draws at the default and leaves his width be.
+        this.rail_width = super::rail_width::load();
         let moved = cx.subscribe_in(fleet, window, |this, _, moved: &ReviewRunsMoved, window, cx| this.runs_moved(moved, window, cx));
         let lists_moved = cx.subscribe_in(fleet, window, |this, _, moved: &ReviewListsMoved, window, cx| this.lists_moved(moved, window, cx));
         this.live = Some(Live {
@@ -177,6 +179,13 @@ impl ReviewsScreen {
 
     pub(super) fn is_live(&self) -> bool {
         self.live.is_some()
+    }
+
+    /// The Files rail's width kept for the next launch, by the live screen only.
+    pub(super) fn keep_rail_width(&self) {
+        if self.is_live() {
+            super::rail_width::keep(self.rail_width);
+        }
     }
 
     fn port(&self, cx: &gpui::App) -> Option<u16> {
@@ -502,7 +511,7 @@ impl ReviewsScreen {
     #[allow(clippy::too_many_arguments)]
     fn start_run(&mut self, number: u64, kind: ReviewRunKind, name: String, since: Option<String>, again: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(manifest) = self.manifest_of(number) else { return };
-        let body = ipc::encode(&ipc::StartReviewRun { number, kind, name: name.clone(), again, place: None, finding: None, since }).ok();
+        let body = ipc::encode(&ipc::StartReviewRun { number, kind, name: name.clone(), again, place: None, finding: None, since, harness: None, model: None }).ok();
         let key = format!("run:{number}:{kind:?}:{name}");
         self.call(key, Verb::Post, runs_route(&manifest), body, "ReviewRun", window, cx, move |this, answer: Result<ReviewRun, String>, window, cx| {
             let Some(pull) = this.live.as_mut().and_then(|live| live.pulls.get_mut(&number)) else { return };
@@ -708,7 +717,10 @@ impl ReviewsScreen {
             .filter(|draft| draft.number == number && !bare)
             .map(|draft| {
                 let body = self.boxes.get(&draft.id).map(|boxed| boxed.state.read(cx).value().to_string()).unwrap_or_else(|| draft.body.clone());
-                ipc::PullReviewComment::Line { path: draft.path.clone(), line: draft.line, side: ipc::DiffSide::Right, body, start_line: None }
+                match draft.on_file {
+                    true => ipc::PullReviewComment::File { path: draft.path.clone(), body },
+                    false => ipc::PullReviewComment::Line { path: draft.path.clone(), line: draft.line, side: if draft.left { ipc::DiffSide::Left } else { ipc::DiffSide::Right }, body, start_line: None },
+                }
             })
             .collect();
         let summary = self.summary.as_ref().filter(|_| !bare).map(|boxed| boxed.state.read(cx).value().trim().to_string()).filter(|said| !said.is_empty());
@@ -753,6 +765,7 @@ impl ReviewsScreen {
         let body = ipc::encode(&ipc::SendSessionMessageBody {
             message: ipc::SendSessionMessage { session_id: ipc::SessionId::carried(holder.id.clone()), text, attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() },
             aim: None,
+            on_screen: None,
         })
         .ok();
         self.call(format!("notes:{number}"), Verb::Post, "/sessions/message".into(), body, "IgnoredAny", window, cx, move |this, answer: Result<IgnoredAny, String>, window, cx| {
@@ -809,7 +822,7 @@ impl ReviewsScreen {
         for layout in layouts.layouts.iter().filter(|layout| !layout.shipped) {
             let kinds: Vec<&str> = super::KINDS.iter().map(|(kind, _)| *kind).collect();
             let Ok(value) = ipc::decode::<serde_json::Value>("ReviewLayout", layout.arrangement.as_bytes()) else { continue };
-            if let Some(arrangement) = crate::job_view::pane_tree::revive_with(&value, &kinds, &[]) {
+            if let Some(arrangement) = crate::pane_tree::revive_with(&value, &kinds, &[]) {
                 all.push((layout.name.clone(), arrangement));
             }
         }

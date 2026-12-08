@@ -5,20 +5,25 @@
 //! **The Job's own order wins.** The asks it named with `order_waiting` come first, with its whys; the rest follow
 //! in the fallback order with Fleet's. An id it named whose ask is settled is passed over.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
+use std::sync::Arc;
+
 use api::Refusal;
-use ipc::{OrderWaiting, PartKind, SessionRecord, WaitingItem, WaitingSource, WAITING_ORDER_BLANK, WAITING_ORDER_UNKNOWN};
+use ipc::{LaterWaiting, OrderWaiting, PartKind, SessionRecord, WaitingItem, WaitingSource, WAITING_LATER_HIS, WAITING_ORDER_BLANK, WAITING_ORDER_UNKNOWN};
 use store::KeptWaitingPlace;
 
 use crate::daemon::Fleet;
 
 /// **Fleet's whys, in one place**, so they are read against the armada-voice skill together: facts, no dashes.
-pub(crate) const WHY_BLOCKS: &str = "The work waits on your answer";
-pub(crate) const WHY_PAGE: &str = "A page to read";
-pub(crate) const WHY_TRY: &str = "The work is ready to try";
-pub(crate) const WHY_DONE: &str = "The work is done";
-pub(crate) const WHY_PROTOTYPE_NEEDS_BUILD: &str = "The prototype needs this build";
-pub(crate) const WHY_WALK_NEEDS_BUILD: &str = "The walk needs this build";
+pub const WHY_BLOCKS: &str = "The work waits on your answer";
+pub const WHY_PAGE: &str = "A page to read";
+pub const WHY_TRY: &str = "The work is ready to try";
+pub const WHY_DONE: &str = "The work is done";
+pub const WHY_PROTOTYPE_NEEDS_BUILD: &str = "The prototype needs this build";
+pub const WHY_WALK_NEEDS_BUILD: &str = "The walk needs this build";
+/// An ask of a Job below this one, which stands after the Job's own.
+pub const WHY_STARTED: &str = "A Job this one started waits on you";
+/// An ask he put off for later with `later_waiting`, at the end of the order.
+pub const WHY_LATER: &str = "He put it off for later.";
 
 /// The fallback's bands, first to last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -55,20 +60,26 @@ fn band_of(source: WaitingSource) -> Band {
         | WaitingSource::Delivery
         | WaitingSource::WordsAddress
         | WaitingSource::FleetCall
+        | WaitingSource::Quiz
         | WaitingSource::TaskDone
         | WaitingSource::WatchNotOurs
         | WaitingSource::HeldChild
         | WaitingSource::PreviewOffer
         | WaitingSource::RuleAct
-        | WaitingSource::OperatorSuggestion
         | WaitingSource::BrowserAsk
-        | WaitingSource::OperatorUndone
         | WaitingSource::Gate
         | WaitingSource::JobConflict
         | WaitingSource::ClashOrder
         | WaitingSource::JobHeld
         | WaitingSource::GoalMet
-        | WaitingSource::SecretCommands => Band::Blocks,
+        | WaitingSource::SecretCommands
+        | WaitingSource::UatCommand
+        | WaitingSource::UatWrite
+        | WaitingSource::AccountSignIn
+        | WaitingSource::FleetAsk
+        | WaitingSource::CheckLeftovers
+        | WaitingSource::CheckAsk
+        | WaitingSource::Component => Band::Blocks,
     }
 }
 
@@ -83,7 +94,7 @@ fn why_of(band: Band) -> &'static str {
 
 /// What an ask needs of the build he would refresh to: a prototype drawn by the app, or a walk of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum NeedsBuild {
+pub enum NeedsBuild {
     Prototype,
     Walk,
 }
@@ -111,7 +122,7 @@ fn fallback(items: Vec<WaitingItem>, needs_build: &dyn Fn(&WaitingItem) -> Optio
 }
 
 /// `items` in the order the Job set, then the rest in the fallback order, each with its place from 1 and its why.
-pub(crate) fn placed(
+pub fn placed(
     items: Vec<WaitingItem>,
     said: &[KeptWaitingPlace],
     needs_build: &dyn Fn(&WaitingItem) -> Option<NeedsBuild>,
@@ -129,10 +140,14 @@ pub(crate) fn placed(
     named
 }
 
-/// What `item` needs of the build: a walk, or an asking artifact that holds a prototype part.
-pub(crate) fn needs_build_of(item: &WaitingItem, attachments: &[ipc::Attachment]) -> Option<NeedsBuild> {
+/// What `item` needs of the build: a walk of a page his build serves, or an asking artifact that holds a prototype part.
+/// A native walk needs none of his, as Fleet builds it from the Job's own branch.
+pub fn needs_build_of(item: &WaitingItem, attachments: &[ipc::Attachment]) -> Option<NeedsBuild> {
     match item.source {
-        WaitingSource::Walk | WaitingSource::WindowAsk => Some(NeedsBuild::Walk),
+        WaitingSource::Walk | WaitingSource::WindowAsk => {
+            let url = item.place.as_ref().map(|place| place.url.as_str()).or_else(|| item.id.strip_prefix("walk:")).unwrap_or_default();
+            crate::native_walks::walk_name(url).is_none().then_some(NeedsBuild::Walk)
+        }
         _ => {
             let artifact = item.artifact.as_deref()?;
             let row = attachments.iter().find(|one| super::artifact_parts::is_sketch(one) && one.target == artifact)?;
@@ -144,18 +159,9 @@ pub(crate) fn needs_build_of(item: &WaitingItem, attachments: &[ipc::Attachment]
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `order_waiting`: refused whole, naming each id, where any is not an open ask of the Job now.
-    pub(crate) async fn waiting_ordered(&self, order: OrderWaiting) -> Result<SessionRecord, Refusal> {
+    pub async fn waiting_ordered(&self, order: OrderWaiting) -> Result<SessionRecord, Refusal> {
         let id = self.waiting_session(api::asking(), order.session_id.as_ref())?;
         let mut kept: Vec<KeptWaitingPlace> = Vec::new();
         for one in &order.items {
@@ -171,15 +177,52 @@ where
         let open = self.waiting_now(&id).await?;
         let unknown: Vec<&str> = kept.iter().map(|one| one.item.as_str()).filter(|item| !open.iter().any(|one| one.id == *item)).collect();
         if !unknown.is_empty() {
-            let asks: Vec<&str> = open.iter().map(|one| one.id.as_str()).collect();
-            let asks = if asks.is_empty() { String::from("none") } else { asks.join(", ") };
-            return Err(self.hosted_refusal(WAITING_ORDER_UNKNOWN, &format!("{} is not an open ask of this job. Its open asks are {asks}", unknown.join(", "))));
+            return Err(self.unknown_asks(&unknown, &open));
         }
+        self.order_kept(&id, &kept).await
+    }
+
+    /// `later_waiting`: the person puts one open ask off for later, to the end of the order, and a project's first mate is
+    /// told once. The rest keep their places and whys ahead of it.
+    pub async fn waiting_put_off(self: &Arc<Self>, later: LaterWaiting) -> Result<SessionRecord, Refusal> {
+        if api::asking().and_then(|caller| self.session_holding(&caller)).is_some() {
+            return Err(self.hosted_refusal(WAITING_LATER_HIS, "only the person puts an ask off for later, from Bridge"));
+        }
+        let (id, item) = (later.session_id.as_str().trim().to_string(), later.id.trim());
+        let open = self.waiting_now(&id).await?;
+        let Some(put_off) = open.iter().find(|one| one.id == item).cloned() else {
+            return Err(self.unknown_asks(&[item], &open));
+        };
+        let mut kept: Vec<KeptWaitingPlace> = open
+            .iter()
+            .filter(|one| one.order > 0 && one.id != put_off.id)
+            .map(|one| KeptWaitingPlace { item: one.id.clone(), why: one.why.clone() })
+            .collect();
+        kept.push(KeptWaitingPlace { item: put_off.id.clone(), why: WHY_LATER.to_string() });
+        let record = self.order_kept(&id, &kept).await?;
+        // record: his Later goes in the first mate's record once that record is on main.
+        if self.operator_project_of(&id).await.is_some() {
+            if let Err(why) = self.told_news_by_fleet(&id, &put_off_told(&put_off.text), ipc::Notice::Taught).await {
+                self.warned("a first mate was not told an ask was put off", format!("{id}: {why:?}"));
+            }
+        }
+        Ok(record)
+    }
+
+    /// The refusal for ids that are not open asks of the Job now, listing the ones that are.
+    fn unknown_asks(&self, unknown: &[&str], open: &[WaitingItem]) -> Refusal {
+        let asks: Vec<&str> = open.iter().map(|one| one.id.as_str()).collect();
+        let asks = if asks.is_empty() { String::from("none") } else { asks.join(", ") };
+        self.hosted_refusal(WAITING_ORDER_UNKNOWN, &format!("{} is not an open ask of this job. Its open asks are {asks}", unknown.join(", ")))
+    }
+
+    /// Keep `kept` as the Job's order, and publish its row.
+    async fn order_kept(&self, id: &str, kept: &[KeptWaitingPlace]) -> Result<SessionRecord, Refusal> {
         let record = {
             let mut store = self.store().lock().await;
-            store.order_waiting(&id, &kept).map_err(|why| self.ledger_fault(why))?;
+            store.order_waiting(id, kept).map_err(|why| self.ledger_fault(why))?;
             let session = store
-                .session(&id)
+                .session(id)
                 .map_err(|why| self.ledger_fault(why))?
                 .ok_or_else(|| self.hosted_refusal(super::waiting::SESSION_WAITING_UNNAMED, "a job Fleet knows"))?;
             self.ledger_row(&store, &session)?
@@ -187,4 +230,12 @@ where
         self.publish(ipc::Event::SessionChanged(record.clone()));
         Ok(record)
     }
+}
+
+/// What a first mate is told when he puts one of its asks off: the item's own words, closed with a full stop where they
+/// end on none.
+fn put_off_told(text: &str) -> String {
+    let text = text.trim();
+    let stop = if text.ends_with(['.', '?', '!']) { "" } else { "." };
+    format!("He put this off for later: {text}{stop}")
 }

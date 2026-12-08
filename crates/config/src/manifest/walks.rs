@@ -7,6 +7,10 @@
 //! refused at load: a declaration that cannot run is found when the file is read and not when a
 //! Job first shows a walk.
 //!
+//! **`shots` and `against` are the app's headless play, declared together or not at all.** A
+//! repository whose app has none declares neither: its walks are built, listed and opened, never
+//! played before he is asked, and carry no pictures.
+//!
 //! **Read from the root only**, as `connectors` is: the tree Fleet builds is the repository's, and
 //! a workspace's own value would be read by nothing.
 
@@ -37,8 +41,8 @@ pub struct Walks {
     pub(super) list: String,
     pub(super) open: String,
     pub(super) take: Option<String>,
-    pub(super) shots: String,
-    pub(super) against: String,
+    pub(super) shots: Option<String>,
+    pub(super) against: Option<String>,
     pub(super) seed: Option<String>,
 }
 
@@ -72,17 +76,18 @@ impl Walks {
     }
 
     /// Plays one walk with no one watching and writes a picture a step into `${shots}`, exiting zero
-    /// where it played. Given `${binary}`, `${walk}` and `${shots}`.
-    pub fn shots(&self) -> &str {
-        &self.shots
+    /// where it played. Given `${binary}`, `${walk}` and `${shots}`. **`None` is an app with no
+    /// headless play**: its walks are not played before he is asked, and have no pictures.
+    pub fn shots(&self) -> Option<&str> {
+        self.shots.as_deref()
     }
 
     /// `shots`, and then a comparison of what it drew with the pictures in `${against}`, with a
     /// `report.json` written into `${out}`. **Exit 0 is the same and 1 is a drift**, and any other
     /// code is a walk that could not be compared. Given `${binary}`, `${walk}`, `${shots}`,
-    /// `${against}` and `${out}`.
-    pub fn against(&self) -> &str {
-        &self.against
+    /// `${against}` and `${out}`. `None` exactly where [`Walks::shots`] is.
+    pub fn against(&self) -> Option<&str> {
+        self.against.as_deref()
     }
 
     /// A folder under the tree a first build starts from, **cloned from the same folder of the
@@ -142,7 +147,8 @@ fn path(table: &mut Table<'_>, name: &str, required: bool, out: &mut Vec<Refusal
     }
 }
 
-/// `walks:`, or `None` where the file declares none. Every key but `take` is required.
+/// `walks:`, or `None` where the file declares none. `take` and `seed` may be left out, and `shots`
+/// and `against` together; every other key is required.
 pub(super) fn read(top: &mut Table<'_>, in_a_workspace: bool, out: &mut Vec<Refusal>) -> Option<Walks> {
     let value = top.optional("walks")?;
     if in_a_workspace {
@@ -154,12 +160,19 @@ pub(super) fn read(top: &mut Table<'_>, in_a_workspace: bool, out: &mut Vec<Refu
     let list = command(&mut table, "list", &LIST, true, out);
     let open = command(&mut table, "open", &OPEN, true, out);
     let take = command(&mut table, "take", &TAKE, false, out);
-    let shots = command(&mut table, "shots", &SHOTS, true, out);
-    let against = command(&mut table, "against", &AGAINST, true, out);
+    let (has_shots, has_against) = (table.present("shots"), table.present("against"));
+    let shots = command(&mut table, "shots", &SHOTS, false, out);
+    let against = command(&mut table, "against", &AGAINST, false, out);
+    match (has_shots, has_against) {
+        (true, false) => out.push(Refusal::new(table.at("against"), Fault::ShotsAgainstMustPair { present: "shots" })),
+        (false, true) => out.push(Refusal::new(table.at("shots"), Fault::ShotsAgainstMustPair { present: "against" })),
+        _ => {}
+    }
     let binary = path(&mut table, "binary", true, out);
     let seed = path(&mut table, "seed", false, out);
     table.close(WALK_KEYS, out);
-    Some(Walks { build: build?, binary: binary?, list: list?, open: open?, take, shots: shots?, against: against?, seed })
+    // A command that was written and refused leaves its half `None`: the refusal already fails the load.
+    Some(Walks { build: build?, binary: binary?, list: list?, open: open?, take, shots, against, seed })
 }
 
 impl Manifest {

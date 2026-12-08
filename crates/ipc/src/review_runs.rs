@@ -61,6 +61,15 @@ pub struct ReviewTool {
     /// Fleet's: a tool answers findings, and the four explanations Armada carries answer the
     /// shape their id has, and any other explanation answers text.
     pub prompt: String,
+    /// The model the file's front matter names for its runs. Absent runs it on the project's review model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The effort the file names: `low`, `medium`, `high`, `xhigh` or `max`. Absent is the model's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    /// The harness the file names, in the harness's own name. Absent is the one Fleet runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
     pub source: ReviewToolSource,
     /// The place a definition of the same id was replaced from, where this one replaced one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -98,6 +107,15 @@ pub struct SaveReviewTool {
     pub kind: ReviewToolKind,
     pub name: String,
     pub prompt: String,
+    /// The model the file's front matter names. Absent or blank writes none, so it runs on the project's review model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The effort the file names. Absent or blank writes none, so it runs at the model's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    /// The harness the file names. Absent or blank writes none, so it runs under the one Fleet runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
     /// Replace the file already holding this id in `scope`. Without it that is a 422.
     #[serde(default)]
     pub overwrite: bool,
@@ -139,6 +157,19 @@ pub enum ReviewRunState {
     Done,
     /// It ended without a result that held up, and `failed` says why. **Never a result.**
     Failed,
+    /// A person stopped it before it ended: `stop_review_run`. Its bay was given back and nothing
+    /// is kept. **Never a result, and not a failure**: nothing went wrong.
+    Stopped,
+}
+
+/// `stop_review_run`'s body. `POST /review_stops/:repository`. Names the run as `start_review_run`
+/// does, by its pull request, kind and name, at whatever head it is going on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StopReviewRun {
+    pub number: u64,
+    pub kind: ReviewRunKind,
+    /// As the run was started with, kept form: a tool's id, or a question's words.
+    pub name: String,
 }
 
 /// `start_review_run`'s body. `POST /review_runs/:repository`.
@@ -169,6 +200,17 @@ pub struct StartReviewRun {
     /// range. A base the forge no longer has fails the run with that reason. Not for a fix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<String>,
+    /// The agent this run is asked on, by the name `list_models` gives it in `runs_on`. Absent is
+    /// the tool's own, else `models.reviewHarness`. One Fleet does not know is a 422
+    /// `fleet.review_harness_unknown`, one this machine has not installed a 422
+    /// `fleet.review_harness_not_installed`. Naming one runs again, whatever is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
+    /// The model this run is asked on, one of `runs_on`'s for its agent. Absent is the tool's own,
+    /// else `models.review`; a model of the agent CLI's is not given to Codex, which then runs on
+    /// its first. Naming one runs again, whatever is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 
 /// A place in the change: a range of lines of a file, on one side of the diff.

@@ -17,12 +17,12 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotLeased, Vcs, WorkProduct, WorktreeSpec};
+use adapter_traits::{SlotLeased, WorktreeSpec};
 use ipc::{GateAnswer, ManifestId, SessionGate, SessionMode, SessionRow};
 use store::{AttachmentState, Holder, KeptAttachment, KeptHosting};
 
 use super::following::Standing;
-use super::places::{normalised, place_of, run_from, worked_in, written_by, Place};
+use super::places::{inside, kept_inside, normalised, place_of, run_from, worked_in, written_by, Place};
 use super::serving::mode_of;
 use super::Move;
 use crate::daemon::Fleet;
@@ -79,17 +79,8 @@ fn touch(gate: &SessionGate) -> Touch {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) async fn gated(self: &Arc<Self>, gate: SessionGate) -> GateAnswer {
+impl Fleet {
+    pub async fn gated(self: &Arc<Self>, gate: SessionGate) -> GateAnswer {
         let id = gate.session_id.clone();
         let Ok((session, mut hosting)) = self.session_and_hosting(&id).await else {
             return GateAnswer::pass();
@@ -105,9 +96,9 @@ where
         if let Some(answer) = own_worktree(&gate) {
             return answer;
         }
-        // What the Operator's project switched off or holds, and another project's checkout, are refused before any lease.
+        // Another project's checkout is refused to a project's session before any lease.
         if let (true, Some(project)) = (hosting.operator, hosting.project.as_deref()) {
-            if let Some(answer) = self.operator_gated(&gate, &id, project).await {
+            if let Some(answer) = self.operator_gated(&gate, project) {
                 return answer;
             }
         }
@@ -119,14 +110,18 @@ where
         if mode_of(&hosting.mode) == SessionMode::Plan {
             return GateAnswer::pass();
         }
+        // While the Check bay is on, its run is the one compile a change gets: none in a slot.
+        if let Some(answer) = self.bay_refused(&gate, &hosting.manifest_id) {
+            return answer;
+        }
         // Before the write rules: `armada` reads, so a lone check never reaches them.
         if let Some(answer) = in_the_background(&gate, mode_of(&hosting.mode)) {
             return answer;
         }
-        if let Touch::File(path) = touch(&gate) {
-            if let Some(why) = self.order_holding(&id, &hosting.manifest_id, &absolute(&gate, &path)).await {
-                return GateAnswer::deny(why);
-            }
+        // A project's first mate holds no repository and no slot: it writes in its own folder and nowhere else.
+        if hosting.operator {
+            let folder = hosting.project.as_deref().map(|project| self.operator_dir().join(project).to_string_lossy().into_owned());
+            return first_mate_wrote(&gate, &folder.unwrap_or_default());
         }
         // A Mod Job writes its mods without asking him: the mods folder is outside its directory,
         // so Claude Code would otherwise ask about every file of a mod he asked for.
@@ -153,10 +148,11 @@ where
             }
             Err(_) => return GateAnswer::pass(),
         };
-        // A Job on a workflow that carries no code runs the commands and scripts its environment
-        // allows without a slot: they are not changes to the repository. A write into the checkout,
-        // such as its own document, still takes the lease below.
-        let no_code = self.carries_no_code(&served, hosting.workflow.as_deref());
+        // A Job on a workflow that carries no code, and a lead, runs the commands and scripts its
+        // environment allows without a slot: they are not changes to the repository. Its own pages
+        // under `.armada/documents` are ignored by git, so they take none either; any other write
+        // into the checkout still takes the lease below.
+        let no_code = self.carries_no_code(&served, hosting.workflow.as_deref()) || self.leads(&id).await;
         let root = served.root().trim_end_matches('/').to_string();
         // The pool is read here, so the ledger's slot is the pool's before it decides.
         let hosting = self.follow_the_pool(&id, &served, hosting).await;
@@ -166,11 +162,6 @@ where
             self.line_left(&id).await;
         }
         let directory = Self::directory_of(&served, &hosting);
-        let held = |slot: u32| {
-            own == Some(slot)
-                || self.held_by_the_tree(&id, &adapter_traits::slot_path(&root, slot))
-                    == Standing::Ours
-        };
         // Where the call lands, against the main checkout and the pool. A relative path lands
         // where the call stands: in a slot if it stands in one, and otherwise the session's own
         // directory, which is a slot or the checkout.
@@ -189,6 +180,19 @@ where
         if matches!(touching, Touch::Nothing) {
             return GateAnswer::pass();
         }
+        // A Job it started holds its slot under its own id. The starter may write there, so it can
+        // keep the work of a child that stopped before committing (armada-dr8u).
+        let started: Vec<String> =
+            self.started_tree(&id).await.map(|tree| tree.into_iter().map(|(child, _)| child).collect()).unwrap_or_default();
+        let held = |slot: u32| {
+            let at = adapter_traits::slot_path(&root, slot);
+            own == Some(slot)
+                || self.held_by_the_tree(&id, &at) == Standing::Ours
+                || matches!(
+                    adapters::leasing::holder_of(std::path::Path::new(&at)),
+                    Some(adapters::leasing::Holder::Hosted(child)) if started.contains(&child)
+                )
+        };
         // Setup's window stays open once its Manifest is served: an app's armada.yml written a
         // turn later belongs in the checkout, where a slot branch would never bring it.
         if let (true, Touch::File(path)) = (hosting.setup, &touching) {
@@ -209,6 +213,7 @@ where
                 (Place::Elsewhere, _) => GateAnswer::pass(),
                 (Place::Slot(slot), _) if held(slot) => GateAnswer::pass(),
                 (Place::Slot(slot), _) => GateAnswer::deny(not_held(&path, slot)),
+                (Place::Main, None) if no_code && own_page(&absolute(&gate, &path), &root) => GateAnswer::pass(),
                 (Place::Main, None) => self.leased(&id, &served).await,
                 (Place::Main, Some(_)) if path.starts_with('/') => GateAnswer::deny(format!(
                     "{path} is in the main checkout. This job writes in its own slot at \
@@ -314,7 +319,7 @@ where
 
     /// Whether the workflow a Job follows declares `carries_no_code`. A Job on no workflow, or one
     /// the repository no longer holds, carries code as it always did.
-    pub(crate) fn carries_no_code(&self, served: &Served, workflow: Option<&str>) -> bool {
+    pub fn carries_no_code(&self, served: &Served, workflow: Option<&str>) -> bool {
         let Some(workflow) = workflow else { return false };
         served
             .workflows()
@@ -322,13 +327,22 @@ where
             .is_some_and(|held| held.carries_no_code())
     }
 
-    /// [`Self::carries_no_code`] for the workflow `session` follows. A session Fleet does not host,
-    /// or whose repository is not served, carries code.
-    pub(crate) async fn job_carries_no_code(&self, session: &str) -> bool {
+    /// [`Self::carries_no_code`] for the workflow `session` follows, or `session` is a lead. A
+    /// session Fleet does not host, or whose repository is not served, carries code.
+    pub async fn job_carries_no_code(&self, session: &str) -> bool {
+        if self.leads(session).await {
+            return true;
+        }
         let hosting = self.store().lock().await.hosting(session).ok().flatten();
         let Some(hosting) = hosting else { return false };
         let Some(served) = self.repositories().serving(&hosting.manifest_id) else { return false };
         self.carries_no_code(&served, hosting.workflow.as_deref())
+    }
+
+    /// Whether `session` is a lead: the orchestrator of an open sub project. **A lead never lands**,
+    /// so it carries no code whatever workflow it follows, and holds no slot.
+    pub async fn leads(&self, session: &str) -> bool {
+        self.store().lock().await.sub_project_orchestrated_by(session).ok().flatten().is_some()
     }
 
     /// A first write into the checkout. **Behind everyone already waiting**, so a slot
@@ -376,7 +390,7 @@ where
     /// it. **A resumed session otherwise starts in the main checkout and is moved by whatever its
     /// first tool call is**, which cost it that call and a turn. A full pool, or a line of
     /// sessions already waiting, leaves the hosting as it was and the first write queues as before.
-    pub(crate) async fn leased_for_resume(
+    pub async fn leased_for_resume(
         &self,
         served: &Served,
         hosting: &KeptHosting,
@@ -385,7 +399,9 @@ where
         let manifest = served.manifest().id().as_str();
         let queue = self.hosts().slot_queue();
         let unleased = hosting.lease_slot.is_none() && mode_of(&hosting.mode) != SessionMode::Plan;
-        if !unleased {
+        // A Job that carries no code, a lead among them, wakes where it stands: it writes nothing
+        // a slot holds, and a lead wakes on every child's notice.
+        if !unleased || self.job_carries_no_code(id).await {
             return hosting.clone();
         }
         // Behind a line already: the call is raised now, and the first write queues as before.
@@ -459,7 +475,7 @@ where
         if hosting.paused_at.is_some() && !resuming {
             return Taken::Refused(String::from("the job is paused, and only the person resumes it"));
         }
-        let pool = crate::leasing::pool_of(served);
+        let pool = self.slot_pool(served);
         // **A paused session is seated on its own branch at the tip**, not on a fresh one.
         let parked_on = hosting.paused_at.is_some().then(|| hosting.lease_branch.clone()).flatten();
         let leased = match &parked_on {
@@ -582,6 +598,35 @@ fn setup_file(at: &str, root: &str) -> bool {
     }
     let named = at.rsplit('/').next().unwrap_or_default();
     !at.starts_with(&format!("{root}/.git/")) && SETUP_NAMES.contains(&named)
+}
+
+/// Whether `at`, absolute and normalised, is one of a Job's own pages in `root`'s checkout: under
+/// `.armada/documents/`, which git ignores, so writing it changes nothing in the repository.
+fn own_page(at: &str, root: &str) -> bool {
+    let root = root.trim_end_matches('/');
+    place_of(at, root) == Place::Main && at.starts_with(&format!("{root}/.armada/documents/")) && !at.contains("/../")
+}
+
+/// A project's first mate's call: **a write lands only under its own `folder`**, its pages under
+/// `.armada/documents/` there and its scratch files. A shell line passes where [`kept_inside`] reads it.
+/// **Its harness folder is refused** (`adapters::project_skills::HARNESS_DIR`): the skills there are
+/// links into its project's checkouts, and its settings are not its own to change.
+fn first_mate_wrote(gate: &SessionGate, folder: &str) -> GateAnswer {
+    let folder = normalised(folder);
+    let held = folder.len() > 1;
+    let harness = adapters::project_skills::HARNESS_DIR;
+    let own = |path: &str| inside(path, &folder) && !inside(path, &format!("{folder}/{harness}"));
+    match touch(gate) {
+        Touch::Nothing => GateAnswer::pass(),
+        Touch::File(path) if held && own(&absolute(gate, &path)) => GateAnswer::pass(),
+        Touch::Shell(command) if held && !command.contains(harness) && kept_inside(&command, &gate.cwd, &folder) => GateAnswer::pass(),
+        Touch::File(_) | Touch::Shell(_) => GateAnswer::deny(format!(
+            "A first mate writes only under its own folder, {folder}, and never in its {harness} there. Write a \
+             page under {folder}/.armada/documents/ and a scratch file anywhere else under {folder}, with the \
+             Write or Edit tool. A shell line that names a path outside it, a variable, a `~`, a `..` or a \
+             pattern, or runs an interpreter, is refused."
+        )),
+    }
 }
 
 /// Setup's session's call, before `root` has a Manifest. A relative path is read

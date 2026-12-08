@@ -2,8 +2,9 @@
 //! watch. `docs/concepts/fleet.md`, *Telling the owner of a pull request*.
 //!
 //! **Each notice is told once.** The key is (pull request, commit, cause, recipient) in the
-//! store, so a restart reads what was already told and a failure is told again only for a commit
-//! that fails anew, or a rerun of it that fails. **A job that hung is not a failure**: one
+//! store, so a restart reads what was already told. **A failure is told twice a commit at most**:
+//! once while its run goes on, as a check fails, and once when the run ends failed. A run again at
+//! the same commit that fails the same checks says nothing. **A job that hung is not a failure**: one
 //! cancelled after about the whole time a job is given is started again once, through the forge
 //! adapter, and nothing is said.
 //!
@@ -18,7 +19,7 @@
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, CiState, Delivery, PullQueue, Vcs, FollowedCheck, FollowedPull, WorkProduct,
+    CiState, PullQueue, FollowedCheck, FollowedPull,
 };
 
 use crate::clock::elapsed;
@@ -33,7 +34,7 @@ use crate::repositories::Served;
 const BY_NUMBER_GAP: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// How long to wait before the `asked`th by-number read of a sweep: none before the first.
-pub(crate) fn by_number_gap(asked: usize) -> std::time::Duration {
+pub fn by_number_gap(asked: usize) -> std::time::Duration {
     if asked == 0 {
         std::time::Duration::ZERO
     } else {
@@ -52,8 +53,13 @@ const MERGE_IS_NEWS: std::time::Duration = std::time::Duration::from_secs(6 * 60
 /// The key a hung job's single rerun is kept under.
 const RERUN: &str = "rerun";
 
+/// Kept beside a failure whose checks' names are kept with it, which one kept before 2 Dec 2026 is not.
+const NAMED: &str = "checks_failed_named";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Cause {
+    /// A check failed and a deciding one is still running: told once a commit.
+    ChecksFailing,
     ChecksFailed,
     Conflicts,
     Dropped,
@@ -64,8 +70,20 @@ enum Cause {
 }
 
 impl Cause {
+    const ALL: [Cause; 8] = [
+        Cause::ChecksFailing,
+        Cause::ChecksFailed,
+        Cause::Conflicts,
+        Cause::Dropped,
+        Cause::Unmergeable,
+        Cause::Merged,
+        Cause::AutoMerge,
+        Cause::ReadyToMerge,
+    ];
+
     fn key(self) -> &'static str {
         match self {
+            Cause::ChecksFailing => "checks_failing",
             Cause::ChecksFailed => "checks_failed",
             Cause::Conflicts => "conflicts",
             Cause::Dropped => "dropped",
@@ -78,9 +96,22 @@ impl Cause {
 }
 
 impl Cause {
+    /// The rows a notice is kept under. **A failure is kept under each check that failed too**, so
+    /// a run again at the same commit that fails the same checks is told nothing, and one that
+    /// fails another check is told.
+    /// The second of a failure's is [`NAMED`].
+    fn keys(self, failed: &[String]) -> Vec<String> {
+        let mut keys = vec![self.key().to_string()];
+        if self == Cause::ChecksFailed {
+            keys.push(NAMED.to_string());
+            keys.extend(failed.iter().map(|name| format!("{}:{name}", self.key())));
+        }
+        keys
+    }
+
     fn notice(self) -> ipc::Notice {
         match self {
-            Cause::ChecksFailed => ipc::Notice::PrChecksFailed,
+            Cause::ChecksFailing | Cause::ChecksFailed => ipc::Notice::PrChecksFailed,
             Cause::Conflicts => ipc::Notice::PrConflicts,
             Cause::Dropped => ipc::Notice::PrDropped,
             Cause::Unmergeable => ipc::Notice::PrUnmergeable,
@@ -98,11 +129,19 @@ struct About<'a> {
     branch: &'a str,
     head: &'a str,
     base: &'a str,
+    /// The names of the checks that failed at `head`.
+    failed: &'a [String],
 }
 
 /// What is said, in bare facts. `detail` is the failing checks and a log's tail.
 fn said(about: &About<'_>, cause: Cause, detail: &str) -> String {
     let mut out = match cause {
+        Cause::ChecksFailing => format!(
+            "#{} has a failed check at {}, and its run is still going. Look now, or wait: \
+             Fleet tells you again when the run ends.",
+            about.number,
+            short(about.head)
+        ),
         Cause::ChecksFailed => format!(
             "#{} failed its checks at {}.",
             about.number,
@@ -136,7 +175,21 @@ fn said(about: &About<'_>, cause: Cause, detail: &str) -> String {
     out
 }
 
-pub(crate) fn short(commit: &str) -> &str {
+/// The row a notice a Job disputed is kept under, at no commit: it is not told that Job again for
+/// that pull request, whatever commit it is at.
+fn disputed_key(notice: ipc::Notice) -> String {
+    format!("disputed:{}", notice.word())
+}
+
+/// The pull request a notice names: the first `#` and its number.
+fn pull_named(text: &str) -> Option<u64> {
+    text.split('#').skip(1).find_map(|rest| {
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        digits.parse().ok()
+    })
+}
+
+pub fn short(commit: &str) -> &str {
     &commit[..commit.len().min(7)]
 }
 
@@ -152,18 +205,9 @@ fn failing_lines(checks: &[&FollowedCheck]) -> String {
         .join("\n")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every served repository's pull requests, once an interval. Its own gate, beside main's.
-    pub(crate) async fn pulls_told_when_due(self: &Arc<Self>) {
+    pub async fn pulls_told_when_due(self: &Arc<Self>) {
         let now = self.now();
         {
             let mut sweep = self.sweeping().lock().await;
@@ -181,7 +225,7 @@ where
 
     /// Read one repository's pull requests and tell each owner what changed. **Nothing here fails
     /// the turn**, and a forge that will not answer leaves everything as it was.
-    pub(crate) async fn pulls_told(self: &Arc<Self>, served: &Served) {
+    pub async fn pulls_told(self: &Arc<Self>, served: &Served) {
         let began = self.now();
         let base = served.manifest().base().unwrap_or("the base").to_string();
         let root = served.root().to_string();
@@ -190,7 +234,7 @@ where
         let gate = served.manifest().ci_gate().to_string();
         let list_gate = gate.clone();
         let listed = self
-            .forge_asked(&root, move |vcs: &V, root: &str| {
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                 vcs.pull_list(root, &list_gate)
             })
             .await;
@@ -226,7 +270,7 @@ where
             asked += 1;
             let (gate, number) = (gate.clone(), pull.number);
             let one = self
-                .forge_asked(&root, move |vcs: &V, root: &str| {
+                .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                     vcs.followed_pull(root, &gate, number)
                 })
                 .await;
@@ -242,7 +286,7 @@ where
             asked += 1;
             let gate = gate.clone();
             let one = self
-                .forge_asked(&root, move |vcs: &V, root: &str| {
+                .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                     vcs.followed_pull(root, &gate, number)
                 })
                 .await;
@@ -282,6 +326,12 @@ where
         self.merges_told(served, &base, &mine).await;
         self.pulls_attached(served, &followed).await;
         drop(reading);
+        // A push to a Job's pull request runs the review tools its rule sets `on` `push`: `crate::check_triggers`.
+        for pull in &followed {
+            if let Some(head) = pull.head.as_deref() {
+                self.check_head_seen(manifest_id.as_str(), pull.number, head).await;
+            }
+        }
         self.pull_ledger_kept_current(&manifest_id, &root).await;
         self.sweeping().lock().await.pulls_read.insert(manifest_id.as_str().to_string(), began);
         // **The merge line agrees with the rows just written**: its own visit comes round one
@@ -291,7 +341,7 @@ where
 
     /// One repository's pull request reading, held while it reads and writes the queue last seen
     /// (`pulls_seen_queued`), **so a refresh and the pull reading never read it at once**.
-    pub(crate) async fn pulls_reading(&self, root: &str) -> tokio::sync::OwnedMutexGuard<()> {
+    pub async fn pulls_reading(&self, root: &str) -> tokio::sync::OwnedMutexGuard<()> {
         let one = Arc::clone(self.sweeping().lock().await.pull_readings.entry(root.to_string()).or_default());
         one.lock_owned().await
     }
@@ -299,7 +349,7 @@ where
     /// One followed pull request of the person's own: the queue's bookkeeping, then its owners
     /// told. `before` is the queue last seen. **True where it stays in the queue last seen**:
     /// queued now, or a drop not yet told to everyone, looked at again next reading.
-    pub(crate) async fn followed_told(
+    pub async fn followed_told(
         self: &Arc<Self>,
         served: &Served,
         base: &str,
@@ -331,12 +381,19 @@ where
             return true;
         };
         let (url, branch) = (pull.url.as_written(), pull.branch.as_written());
+        let failed: Vec<String> = pull
+            .checks
+            .iter()
+            .filter(|check| check.state == CiState::Failed)
+            .map(|check| check.name.as_written().to_string())
+            .collect();
         let about = About {
             number: pull.number,
             url,
             branch,
             head,
             base,
+            failed: &failed,
         };
         // Before anything is told at this commit: a notice sent below is at the commit kept here, and a
         // push is the commit moving, which is how a Job told of a red pull request is read to have fixed it.
@@ -355,18 +412,19 @@ where
         }
         self.auto_land_followed(served, pull, head).await;
         self.ready_told(served, &about, pull).await;
-        // Running again at the same commit is a rerun: its failure is news, though no commit moved.
-        if !pull.failed() {
-            let key = Cause::ChecksFailed.key();
-            let _ = self.store().lock().await.forget_pull_notices(served.root(), pull.number, key);
-        }
-        // The same for a conflict that cleared with no push: the base moved, and it is news if it returns.
+        // A conflict that cleared with no push: the base moved, and it is news if it returns.
         if !pull.conflicting {
             let key = Cause::Conflicts.key();
             let _ = self.store().lock().await.forget_pull_notices(served.root(), pull.number, key);
         }
         let mut causes = Vec::new();
-        if pull.failed() && !self.hung_started_again(served, pull, head).await {
+        // **A run still going is told of a failure once, and told again when it ends.** A check
+        // that hung is started again, which is no failure to look at.
+        if pull.running() {
+            if pull.checks.iter().any(|check| check.state == CiState::Failed && !check.hung) {
+                causes.push(Cause::ChecksFailing);
+            }
+        } else if pull.failed() && !self.hung_started_again(served, pull, head).await {
             causes.push(Cause::ChecksFailed);
         }
         if pull.conflicting {
@@ -444,7 +502,7 @@ where
         }
         let number = pull.number.to_string();
         let started = self
-            .forge_asked(&root, move |vcs: &V, root: &str| {
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                 vcs.rerun_failed(root, &number)
             })
             .await
@@ -476,7 +534,7 @@ where
         owners: &[String],
     ) -> String {
         match cause {
-            Cause::ChecksFailed => {
+            Cause::ChecksFailing | Cause::ChecksFailed => {
                 let failing: Vec<&FollowedCheck> = pull
                     .checks
                     .iter()
@@ -484,7 +542,7 @@ where
                     .collect();
                 let (root, commit) = (served.root().to_string(), head.to_string());
                 let runs = self
-                    .forge_asked(&root, move |vcs: &V, root: &str| {
+                    .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                         vcs.ci_runs_on(root, &commit)
                     })
                     .await
@@ -508,14 +566,14 @@ where
         };
         let root = served.root().to_string();
         let Some(tested) = self
-            .forge_asked(&root, move |vcs: &V, root: &str| vcs.queue_commit_of(root, &base, number))
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.queue_commit_of(root, &base, number))
             .await
         else {
             return (String::new(), Vec::new());
         };
         let asked = tested.clone();
         let runs = self
-            .forge_asked(&root, move |vcs: &V, root: &str| vcs.ci_runs_on(root, &asked))
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.ci_runs_on(root, &asked))
             .await
             .unwrap_or_default();
         let failing: Vec<FollowedCheck> = runs
@@ -556,7 +614,7 @@ where
             };
             let run = run.clone();
             let Some(log) = self
-                .forge_asked(&root, move |vcs: &V, root: &str| vcs.ci_log(root, &run))
+                .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.ci_log(root, &run))
                 .await
             else {
                 continue;
@@ -578,7 +636,7 @@ where
     }
 
     /// Pull requests that merged lately, told to the Sessions and Jobs that held them.
-    pub(crate) async fn merges_told(self: &Arc<Self>, served: &Served, base: &str, mine: &Mine) {
+    pub async fn merges_told(self: &Arc<Self>, served: &Served, base: &str, mine: &Mine) {
         let root = served.root().to_string();
         let merged = self
             .sweeping()
@@ -621,6 +679,7 @@ where
                 branch,
                 head: "",
                 base,
+                failed: &[],
             };
             let owners = self.holders_told_of(served, one.pull.number, branch, true).await;
             for owner in owners {
@@ -641,6 +700,25 @@ where
         }
     }
 
+    /// A Job disputed Fleet's notice `text`, sent as the notice `word`. **Where it was a pull
+    /// request's, that notice is not told the Job again for that pull request.** Anything else is
+    /// the dispute's alone.
+    pub async fn pull_notice_disputed(&self, session: &str, word: &str, text: &str) {
+        let Some(cause) = Cause::ALL.into_iter().find(|cause| cause.notice().word() == word) else {
+            return;
+        };
+        let Some(number) = pull_named(text) else {
+            return;
+        };
+        let manifest = self.store().lock().await.hosting(session).ok().flatten().map(|it| it.manifest_id);
+        let Some(served) = manifest.and_then(|id| self.repositories().serving(&id)) else {
+            return;
+        };
+        let (now, recipient) = (self.now(), Owner::Session(session.to_string()).key());
+        let key = disputed_key(cause.notice());
+        let _ = self.store().lock().await.keep_pull_notice(served.root(), number, "", &key, &recipient, &now);
+    }
+
     /// Tell one owner, unless it was told. **True where it is settled**: told now, told before,
     /// or nothing to be done for it. `detail` is read once for all the owners of a pull request.
     async fn told<F, Fut>(
@@ -657,13 +735,27 @@ where
         Fut: std::future::Future<Output = String>,
     {
         let root = served.root().to_string();
-        let (key, recipient) = (cause.key(), owner.key());
-        let kept = self
-            .store()
-            .lock()
-            .await
-            .pull_notice_kept(&root, about.number, about.head, key, &recipient)
-            .unwrap_or(true);
+        let (keys, recipient) = (cause.keys(about.failed), owner.key());
+        let kept = {
+            let mut store = self.store().lock().await;
+            let disputed = disputed_key(cause.notice());
+            if store.pull_notice_kept(&root, about.number, "", &disputed, &recipient).unwrap_or(false) {
+                return true;
+            }
+            let held: Vec<bool> = keys
+                .iter()
+                .map(|key| store.pull_notice_kept(&root, about.number, about.head, key, &recipient).unwrap_or(true))
+                .collect();
+            // A failure kept before its checks' names were: told, and its names kept now.
+            let unnamed = cause == Cause::ChecksFailed && held[0] && !held[1];
+            if unnamed {
+                let now = self.now();
+                for key in &keys[1..] {
+                    let _ = store.keep_pull_notice(&root, about.number, about.head, key, &recipient, &now);
+                }
+            }
+            unnamed || held.iter().all(|it| *it)
+        };
         if kept {
             return true;
         }
@@ -687,14 +779,10 @@ where
         };
         if done {
             let now = self.now();
-            let _ = self.store().lock().await.keep_pull_notice(
-                &root,
-                about.number,
-                about.head,
-                key,
-                &recipient,
-                &now,
-            );
+            let mut store = self.store().lock().await;
+            for key in &keys {
+                let _ = store.keep_pull_notice(&root, about.number, about.head, key, &recipient, &now);
+            }
         }
         done
     }

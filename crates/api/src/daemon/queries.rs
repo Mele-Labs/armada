@@ -30,14 +30,16 @@ use ipc::{
 /// A method returning `Vec<JobSummary>` would let the transport layer be the
 /// place a partial failure is quietly completed — the v1 bug that lost
 /// twenty-one Jobs, one layer further out.
+#[api_twin::twin]
 pub trait Queries: Send + Sync + 'static {
 
     /// The Manifest every answer to this caller is given inside.
     ///
     /// **Not an operation, and on no route of its own** — [`resolve_job`]'s
     /// shape one question over. Named, it is that Manifest where Fleet serves
-    /// it and refused where not; absent is the first repository. The agent
-    /// door names the one its session stands in.
+    /// it and refused where not; absent, Fleet refuses it rather than answer
+    /// inside the first repository. The agent door names the one its session
+    /// stands in.
     ///
     /// [`resolve_job`]: Queries::resolve_job
     fn scope(

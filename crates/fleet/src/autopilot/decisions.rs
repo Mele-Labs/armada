@@ -12,59 +12,30 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
+use config::settings as keys;
 use api::HostedSessions;
 use ipc::{
     AnswerWaiting, ApprovePlan, AutopilotDecision, CallAnswer, CallInFlight, SessionRow, WaitingItem,
     WaitingSource,
 };
-use store::{KeptAutopilot, KeptDecision, SessionState};
+use store::{KeptAutopilot, SessionState};
 use tokio::task::JoinHandle;
 
-use super::bounds::State;
-use super::deciding::{decided, Deciding, NotDecided, Reading, EARLIER};
-use super::destructive::{destructive_text, GRACE};
+use super::deciding::{Deciding, EARLIER};
 use super::sorting::sorted;
-use super::wire::{decision_from_word, decision_word};
-use super::Asking;
+use super::wire::decision_from_word;
+use super::bounds::State;
 use crate::adrift::Adrift;
 use crate::daemon::Fleet;
 
-/// The most calls one repository makes in one pass. **A bound on money**: what is left is asked
-/// about at the next.
-const CALLS_PER_PASS: usize = 4;
-
-/// What one repository's pass carries.
-pub(super) struct Helping {
-    pub kept: KeptAutopilot,
-    pub kinds: BTreeSet<AutopilotDecision>,
-    asking: Asking,
-    earlier: Vec<KeptDecision>,
-    calls: usize,
-}
-
-/// One Job's waiting items, with its name.
-pub(super) struct Job {
-    pub id: String,
-    pub who: String,
-    pub items: Vec<WaitingItem>,
-}
+pub use fleet_autopilot::decisions::{waited_out, Helping, Job};
 
 /// Decide for every running Autopilot, every `tick`.
-pub fn keep_deciding<H, V, W>(
-    fleet: Arc<Fleet<H, V, W>>,
+pub fn keep_deciding(
+    fleet: Arc<Fleet>,
     tick: Duration,
     adrift: Arc<impl Fn(Adrift) + Send + Sync + 'static>,
-) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(tick);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -77,18 +48,9 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// One pass over every running Autopilot. Answers how many decisions it answered.
-    pub(crate) async fn decision_pass(self: &Arc<Self>) -> Result<usize, Adrift> {
+    pub async fn decision_pass(self: &Arc<Self>) -> Result<usize, Adrift> {
         let every = self.store().lock().await.autopilots().map_err(Adrift::Writing)?;
         let mut answered = 0;
         for kept in every {
@@ -106,7 +68,7 @@ where
                 .await
                 .autopilot_decisions_of(&kept.manifest_id, EARLIER)
                 .map_err(Adrift::Writing)?;
-            let mut helping = Helping { kept, kinds, asking, earlier, calls: CALLS_PER_PASS };
+            let mut helping = Helping { kept, kinds, asking, earlier, calls: usize::try_from(self.machine_settings().now().get(keys::AUTOPILOT_CALLS_PER_PASS)).unwrap_or(0) };
             let jobs = self.jobs_in_scope(&helping.kept).await;
             answered += self.items_answered(&mut helping, &jobs).await;
             answered += self.pulls_landed(&mut helping, &jobs).await;
@@ -148,6 +110,7 @@ where
     }
 
     async fn items_answered(self: &Arc<Self>, helping: &mut Helping, jobs: &[Job]) -> usize {
+        let grace = self.machine_settings().now().get(keys::AUTOPILOT_GRACE_SECONDS);
         let mut answered = 0;
         for job in jobs {
             // Only a Job Fleet hosts can be answered: a terminal's own prompt is answered in the terminal.
@@ -163,7 +126,7 @@ where
                 let Some(kind) = sorted(item, card.as_ref()).filter(|kind| helping.kinds.contains(kind)) else {
                     continue;
                 };
-                if !waited_out(item, self.now().epoch_millis()) {
+                if !waited_out(item, self.now().epoch_millis(), grace) {
                     continue;
                 }
                 let Some(deciding) = self.deciding_of(&job.id, item, kind, card.as_ref()).await else {
@@ -184,7 +147,7 @@ where
         answered
     }
 
-    pub(crate) fn card_of(&self, session: &str, item: &WaitingItem) -> Option<CallInFlight> {
+    pub fn card_of(&self, session: &str, item: &WaitingItem) -> Option<CallInFlight> {
         if item.source != WaitingSource::Permission {
             return None;
         }
@@ -238,45 +201,11 @@ where
         id: &str,
         deciding: &Deciding,
     ) -> Option<(usize, String)> {
-        let memory = &self.tracking().autopilot;
-        let what = format!("{}\n{:?}\n{:?}", deciding.subject, deciding.detail, deciding.ways);
-        let key = format!("decisions:{}", helping.kept.manifest_id);
-        let now_ms = self.now().epoch_millis().unwrap_or_default();
-        if helping.calls == 0 || memory.left_as_it_is(id, &what) || memory.picker_resting(&key, now_ms) {
-            return None;
-        }
-        helping.calls -= 1;
-        let read = decided(&helping.kept.instruction, deciding, &helping.earlier, &helping.asking).await;
-        // A Pause or a Stop pressed while the call was out wins over its answer.
-        if !self.still_deciding(&helping.kept).await {
-            return None;
-        }
-        match read {
-            Ok(Reading::Answer { way, because }) if !destructive_text(&deciding.ways[way]) => {
-                memory.picker_answered(&key);
-                Some((way, because))
-            }
-            Ok(_) | Err(NotDecided::Unreadable { .. }) => {
-                memory.picker_answered(&key);
-                memory.leave(id, what);
-                None
-            }
-            Err(NotDecided::Call(_)) => {
-                memory.picker_failed(&key, now_ms);
-                None
-            }
-        }
-    }
-
-    pub(super) async fn still_deciding(&self, kept: &KeptAutopilot) -> bool {
-        let now = self.store().lock().await.autopilot(&kept.manifest_id);
-        now.ok().flatten().is_some_and(|now| {
-            now.run_id == kept.run_id && State::from_stored(&now.state) == Some(State::Running)
-        })
+        self.autopilot_book().helper_says(&self.tracking().autopilot, helping, id, deciding).await
     }
 
     pub(super) async fn decision_kept(&self, id: &str) -> bool {
-        self.store().lock().await.autopilot_decision(id).ok().flatten().is_some()
+        self.autopilot_book().decision_kept(id).await
     }
 
     /// Put an answer on record. **Left once**: an id already there changes nothing.
@@ -291,21 +220,7 @@ where
         chose: &str,
         because: String,
     ) {
-        let one = KeptDecision {
-            id: id.to_string(),
-            manifest_id: helping.kept.manifest_id.clone(),
-            session_id: session.map(str::to_string),
-            who: who.to_string(),
-            kind: decision_word(kind).to_string(),
-            asked,
-            chose: chose.to_string(),
-            because,
-            at: self.now().as_str().to_string(),
-            reviewed: false,
-            corrected: None,
-        };
-        let new = self.store().lock().await.add_autopilot_decision(&one).unwrap_or(false);
-        if new {
+        if self.autopilot_book().decision_kept_as(helping, id, session, who, kind, asked, chose, because).await {
             let _ = self.autopilot_decisions_published().await;
         }
     }
@@ -347,10 +262,4 @@ where
             _ => Arc::clone(self).settle_waiting(said(Some(way as u32))).await.map(|_| ()),
         }
     }
-}
-
-/// Whether the item has waited out [`GRACE`], so an agent could carry on by itself first.
-fn waited_out(item: &WaitingItem, now: Option<i64>) -> bool {
-    let since = core_model::Timestamp::from_rfc3339(item.since.as_str()).epoch_millis();
-    now.zip(since).is_some_and(|(now, since)| now.saturating_sub(since) >= GRACE.as_millis() as i64)
 }

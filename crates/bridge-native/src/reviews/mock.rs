@@ -146,6 +146,7 @@ fn thread(id: &str, path: &str, line: u64, said: &[(&str, &str)]) -> PullReviewT
         id: id.into(),
         path: path.into(),
         line: Some(line),
+        start_line: None,
         side: DiffSide::Right,
         resolved: false,
         comments: said
@@ -310,13 +311,15 @@ fn retry_page() -> Page {
     }
 }
 
-/// What the Judge has read of the pull request a Job holds: a finished reading as Code, with two notes, each about a file the
-/// page holds. The Job is Fleet's to keep these on; the mock page has none.
-pub fn judge_readings() -> std::collections::HashMap<u64, ipc::JudgeReading> {
-    let wire = r#"{"id":"reading-pr-2198","artifact":{"kind":"pull_request","id":"2198","title":"Retry failed webhooks with backoff"},"prompt":"","judge":"code","judge_name":"Code","state":"done","asked_at":"2026-11-13T09:20:00Z","finished_at":"2026-11-13T09:21:10Z","read":false,
+/// What the judges have read of the pull request a Job holds: Code's finished reading, with two notes, each about a file the
+/// page holds, and Adversarial's, which found nothing. The Job is Fleet's to keep these on; the mock page has none.
+pub fn judge_readings() -> std::collections::HashMap<u64, Vec<ipc::JudgeReading>> {
+    let code = r#"{"id":"reading-pr-2198","artifact":{"kind":"pull_request","id":"2198","title":"Retry failed webhooks with backoff"},"prompt":"","judge":"code","judge_name":"Code","state":"done","asked_at":"2026-11-13T09:20:00Z","finished_at":"2026-11-13T09:21:10Z","read":false,
         "notes":[{"id":"n1","claim":"The retry loop has no cap on attempts","where":"src/webhooks/retry.rs:21","cites":["src/webhooks/retry.rs:21"]},
                  {"id":"n2","claim":"A full queue drops its oldest webhook without telling the sender","where":"src/webhooks/queue.rs:13","cites":["src/webhooks/queue.rs:13"]}]}"#;
-    ipc::decode::<ipc::JudgeReading>("judge reading", wire.as_bytes()).map(|reading| std::collections::HashMap::from([(2198, reading)])).unwrap_or_default()
+    let adversarial = r#"{"id":"reading-pr-2198-adversarial","artifact":{"kind":"pull_request","id":"2198","title":"Retry failed webhooks with backoff"},"prompt":"","judge":"adversarial","judge_name":"Adversarial","state":"done","asked_at":"2026-11-13T09:24:00Z","finished_at":"2026-11-13T09:25:30Z","read":false,"notes":[]}"#;
+    let read = |wire: &str| ipc::decode::<ipc::JudgeReading>("judge reading", wire.as_bytes()).ok();
+    std::collections::HashMap::from([(2198, [code, adversarial].into_iter().filter_map(read).collect())])
 }
 
 /// The review tools that make findings, which a review can be asked to look for: Fleet's review tools
@@ -340,6 +343,7 @@ pub fn retry_findings() -> Vec<Finding> {
             title: "Jitter can push the wait past the cap".into(),
             path: "src/webhooks/retry.rs".into(),
             line: 9,
+            left: false,
             comment: "The jitter is added after the cap, so the last wait can run to 30.25 s. Add the jitter first, then apply the cap.".into(),
         },
         Finding {
@@ -347,6 +351,7 @@ pub fn retry_findings() -> Vec<Finding> {
             title: "The new test never reaches a second attempt".into(),
             path: "tests/webhooks_retry.rs".into(),
             line: 5,
+            left: false,
             comment: "It checks the first wait only. Call delay(1) as well and assert it is longer than delay(0).".into(),
         },
         Finding {
@@ -354,6 +359,7 @@ pub fn retry_findings() -> Vec<Finding> {
             title: "Each retry logs at info".into(),
             path: "src/webhooks/queue.rs".into(),
             line: 16,
+            left: false,
             comment: "An endpoint that is down fills the log with one line a retry. Log at debug, and at info only on the last attempt.".into(),
         },
     ]
@@ -488,12 +494,14 @@ fn invoice_page() -> Page {
                 title: "A failed stage is not named".into(),
                 path: "src/jobs/invoice.rs".into(),
                 line: 41,
+                left: false,
                 comment: "The error says which invoice failed but not which stage. Add the stage name to the error.".into(),
             }, Finding {
                 id: "g2".into(),
                 title: "Stages share one retry budget".into(),
                 path: "src/jobs/invoice.rs".into(),
                 line: 28,
+                left: false,
                 comment: "A slow first stage uses up the retries the later ones need. Give each stage its own.".into(),
             }],
             asked: model::ReviewAsk::first(&review_tools()),
@@ -594,6 +602,40 @@ pub fn page(number: u64) -> Option<Page> {
     })
 }
 
+/// A merged pull request the inbox does not list, drawn from what the Design place's Changes knows of it: its title, the Job
+/// that opened it and how long ago it merged.
+pub fn merged(number: u64, title: &str, by: &str, ago: &'static str) -> Page {
+    let repository = "harbor/web-shell";
+    Page {
+        number,
+        repository: repository.into(),
+        title: title.into(),
+        author: by.into(),
+        branch: "topic".into(),
+        base: "main".into(),
+        head: "9d02b6e".into(),
+        mine: Mine { verdict: Verdict::NotReviewed, on: None, day: None, requested: None, commits: 0, replies: 0 },
+        body: String::new(),
+        seen: None,
+        new_commits: Vec::new(),
+        files: Vec::new(),
+        replies: Vec::new(),
+        checks: Vec::new(),
+        conversation: Vec::new(),
+        threads: Vec::new(),
+        critique: Critique::None,
+        summary: Summary::None,
+        overview: Overview::default(),
+        holder: None,
+        notes: Vec::new(),
+        kept: false,
+        ended: Some(model::Ended::Merged(ago)),
+        reviewers: Vec::new(),
+        address: address(repository, number),
+        draft: false,
+    }
+}
+
 /// Findings that already went out with an earlier review, and the day it went.
 pub fn sent_findings() -> std::collections::HashMap<(u64, String), String> {
     [((2190, "g2".to_string()), "Tuesday".to_string())].into_iter().collect()
@@ -616,9 +658,11 @@ pub fn drafts() -> Vec<DraftOf> {
         number: 2190,
         path: "src/jobs/invoice.rs".into(),
         line: 41,
+        left: false,
         body: "The error says which invoice failed but not which stage. Add the stage name to the error.".into(),
         finding: Some("g1".into()),
-        excerpt: model::excerpt(&invoice_page().files, "src/jobs/invoice.rs", 41),
+        excerpt: model::excerpt(&invoice_page().files, "src/jobs/invoice.rs", 41, false),
+        on_file: false,
     }]
 }
 

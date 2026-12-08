@@ -27,7 +27,7 @@ use crate::titlebar::{self, Asked as BarAsked, AskedSink};
 
 pub struct DispatchScreen {
     jobs: Entity<JobsScreen>,
-    /// What the sheet stands over: the Jobs screen, or the Operator's page that holds it.
+    /// What the sheet stands over: the Jobs screen, or the Cockpit that holds it.
     under: AnyView,
     sheet: Entity<DispatchSheet>,
     /// The New project sheet, which the title bar's switcher opens over the window.
@@ -62,6 +62,7 @@ struct Begin {
     project: Option<String>,
     /// The workflow the sentence's kind starts on, empty for a talk Job; none for plain words.
     workflow: Option<String>,
+    harness: Option<String>,
     model: Option<String>,
     effort: Option<String>,
     held: bool,
@@ -114,11 +115,15 @@ fn scope_of(face: &titlebar::Face) -> Option<(Option<SharedString>, Vec<SharedSt
     Some((Some(project.id.clone()), names))
 }
 
-/// His projects as the title bar holds them, each with its repositories, for the sheet's picker.
-fn projects(cx: &App) -> Vec<live::ProjectRepositories> {
+/// His projects as the title bar's picker lists them, each with its repositories, for the sheet's picker: his own,
+/// then the copies of another Mac's, each saying the Mac it is from.
+fn projects(cx: &App) -> Vec<live::Listed> {
     titlebar::live(cx).map_or_else(Vec::new, |bar| {
         let face = &bar.read(cx).face;
-        live::projects_of(&face.projects, &face.repositories)
+        let macs = crate::pairing::macs(cx);
+        let own = live::projects_of(&face.projects, &face.repositories).into_iter().map(|one| (one, None));
+        let copies = face.copies.iter().map(|copy| (live::project_repositories(&copy.project, &face.repositories), Some(titlebar::from_said(macs, &copy.mac).into())));
+        own.chain(copies).collect()
     })
 }
 
@@ -199,6 +204,45 @@ pub fn bind(cx: &mut App) {
     cx.bind_keys([gpui::KeyBinding::new("cmd-y", gpui_component::input::Redo, Some("dispatch > Input"))]);
     cx.on_action(|_: &Toggle, cx: &mut App| reach(cx, |this, window, cx| this.toggle_layer(window, cx)));
     cx.on_action(|_: &Shoot, cx: &mut App| reach(cx, |this, window, cx| this.shoot_layer(window, cx)));
+    hand_in(cx);
+}
+
+/// The sheet's doors, for the screens below it (`crate::screens`).
+pub fn hand_in(cx: &mut App) {
+    let doors = cx.default_global::<crate::screens::Doors>();
+    doors.dispatch_screen = Some(made);
+    doors.sheet_scene = Some(walk_scene);
+    doors.start_with = Some(start_with);
+    doors.start_mod = Some(start_mod);
+    doors.report_at = Some(report_at);
+    doors.snooze_ask = Some(snooze_ask);
+    doors.teach_row = Some(teach_row);
+    doors.start_queued = Some(start_queued);
+    doors.open_dispatch = Some(open_dispatch);
+    doors.open_drafted = Some(open_drafted);
+    doors.open_new_project = Some(open_new_project);
+    doors.open_project_members = Some(open_project_members);
+    doors.open_build_notes = Some(open_build_notes);
+    doors.hold_build_notes = Some(hold_build_notes);
+}
+
+/// The screen the sheet is made from, over `jobs` and, where given, over `under`, and the focus its keys sit within.
+fn made(jobs: Entity<JobsScreen>, records: &[SessionRecord], under: Option<AnyView>, window: &mut Window, cx: &mut App) -> (AnyView, FocusHandle) {
+    let screen = cx.new(|cx| {
+        let screen = DispatchScreen::new(jobs, records, window, cx);
+        match under {
+            Some(under) => screen.over(under),
+            None => screen,
+        }
+    });
+    let within = screen.read(cx).within.clone();
+    (screen.into(), within)
+}
+
+/// A walk's scene of the screen in front.
+fn walk_scene(name: &str, window: &mut Window, cx: &mut App) -> Result<(), String> {
+    let screen = live(cx).ok_or_else(|| "no dispatch screen is drawn yet".to_string())?;
+    screen.update(cx, |screen, cx| screen.scene(name, window, cx))
 }
 
 /// The palette's start row: the sheet opens holding the words typed (`one-bar.tsx`).
@@ -310,11 +354,11 @@ pub fn start_queued(idea: crate::queued::QueuedIdea, cx: &mut App) {
     reach(cx, move |this, window, cx| this.start_queued(idea, window, cx));
 }
 
-/// How a send of notes ended: into a Job, a new Job with the notes sent, or a dispatch the Operator holds.
+/// How a send of notes ended: into a Job, a new Job with the notes sent, or an idea Fleet kept for later.
 enum Sent {
     Into { session: String, title: String },
     Started { session: String, title: String },
-    Kept { dispatch: String, title: String },
+    Kept { title: String },
 }
 
 fn reach(cx: &mut App, run: impl FnOnce(&mut DispatchScreen, &mut Window, &mut Context<DispatchScreen>) + 'static) {
@@ -407,7 +451,7 @@ impl DispatchScreen {
         DispatchScreen { under: jobs.clone().into(), jobs, sheet, new_project, build_notes, snooze, layer, kept_in: None, served: Vec::new(), models: None, models_asked: false, wait_read: None, read_task: None, meaning_task: None, wait_task: None, within: cx.focus_handle(), area, _subs: subs }
     }
 
-    /// The sheet over another screen that holds the Jobs screen it reads, as the Operator's page does.
+    /// The sheet over another screen that holds the Jobs screen it reads, as the Cockpit does.
     pub fn over(mut self, under: AnyView) -> Self {
         self.under = under;
         self
@@ -417,9 +461,13 @@ impl DispatchScreen {
     fn open_sheet(&mut self, add: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.refresh_face(window, cx);
         let here = here_name(cx);
-        let voice = self.jobs.read(cx).view().read(cx).voice();
+        let voice = self.jobs.read(cx).area().map_or(crate::voice::Engine::Apple, |area| area.voice(cx));
         let live = self.jobs.read(cx).list.read(cx).fleet().is_some();
-        self.sheet.update(cx, |sheet, _| sheet.set_voice(voice, live));
+        let fleet = self.jobs.read(cx).list.read(cx).fleet();
+        self.sheet.update(cx, |sheet, _| {
+            sheet.set_voice(voice, live);
+            sheet.fleet = fleet;
+        });
         self.sheet.update(cx, |sheet, cx| sheet.set_here(here, cx));
         self.sheet.update(cx, |sheet, cx| sheet.show(add, window, cx));
         cx.notify();
@@ -438,6 +486,15 @@ impl DispatchScreen {
             self.read_features(project.clone(), cx);
             return;
         }
+        // `@`'s design entries and artifacts: Fleet's, or the walks' own.
+        if let Asked::ReadDesign(repository) = asked {
+            self.read_design(repository.clone(), cx);
+            return;
+        }
+        if let Asked::ReadArtifacts(project) = asked {
+            self.read_artifacts(project.clone(), cx);
+            return;
+        }
         // The words in a feature blank, read by meaning once they rest.
         if let Asked::ReadMeaning { project, words } = asked {
             self.read_meaning(project.clone(), words.clone(), cx);
@@ -453,11 +510,11 @@ impl DispatchScreen {
             match asked {
                 Asked::ReadRepository(words) => self.read_repository(words.clone(), window, cx),
                 Asked::ReadWait { job, words } => self.read_wait(job.clone(), words.clone(), window, cx),
-                Asked::Start { words, repository, project, workflow, model, effort, held } => {
-                    let begin = Begin { words: words.clone(), repository: repository.clone(), project: project.clone(), workflow: workflow.clone(), model: model.clone(), effort: effort.clone(), held: *held };
+                Asked::Start { words, repository, project, workflow, harness, model, effort, held } => {
+                    let begin = Begin { words: words.clone(), repository: repository.clone(), project: project.clone(), workflow: workflow.clone(), harness: harness.clone(), model: model.clone(), effort: effort.clone(), held: *held };
                     self.start_job(begin, window, cx)
                 }
-                Asked::Queue { .. } | Asked::JobHere(_) | Asked::ReadFeatures(_) | Asked::ReadMeaning { .. } | Asked::Closed => {}
+                Asked::Queue { .. } | Asked::JobHere(_) | Asked::ReadFeatures(_) | Asked::ReadDesign(_) | Asked::ReadArtifacts(_) | Asked::ReadMeaning { .. } | Asked::Closed => {}
             }
         }
         cx.notify();
@@ -587,6 +644,36 @@ impl DispatchScreen {
         .detach();
     }
 
+    /// `@` wants the design catalogue of the repository the picker names: read from Fleet by its root off the main thread, or the
+    /// walks' own on the mock. A failed read answers with none.
+    fn read_design(&mut self, repository: String, cx: &mut Context<Self>) {
+        let root = self.served.iter().find(|one| one.name == repository).map(|one| one.root.clone());
+        let live = self.fleet_port(cx).zip(root).map(|(port, root)| crate::job_view::offer::read_design(port, format!("repository={}", crate::link::percent_encoded(&root)), cx));
+        let mock = self.fleet_port(cx).is_none();
+        cx.spawn(async move |this, cx| {
+            let design = match live {
+                Some(asked) => asked.await.unwrap_or_default(),
+                None if mock => crate::job_view::offer::mock_design(),
+                None => Vec::new(),
+            };
+            let _ = this.update(cx, |this, cx| this.sheet.update(cx, |sheet, cx| sheet.set_design(repository, design, cx)));
+        })
+        .detach();
+    }
+
+    /// `@` wants the live artifacts of a project's Jobs: from Fleet off the main thread, or the walks' own on the mock.
+    fn read_artifacts(&mut self, project: String, cx: &mut Context<Self>) {
+        let live = self.fleet_port(cx).map(|port| crate::job_view::offer::read_artifacts(port, &project, cx));
+        cx.spawn(async move |this, cx| {
+            let artifacts = match live {
+                Some(asked) => asked.await.unwrap_or_default(),
+                None => crate::mock::project_artifacts(&project),
+            };
+            let _ = this.update(cx, |this, cx| this.sheet.update(cx, |sheet, cx| sheet.set_artifacts(project, artifacts, cx)));
+        })
+        .detach();
+    }
+
     /// Words rested in a feature blank: Fleet reads which features of the project they are about. Each rest replaces the read
     /// before it, which is let go, and a failed read adds nothing: the word match stands. A walk's mock has no model to ask.
     fn read_meaning(&mut self, project: String, words: String, cx: &mut Context<Self>) {
@@ -699,10 +786,11 @@ impl DispatchScreen {
         let after = tagged.as_ref().filter(|_| !plain).and_then(|_| self.sheet.read(cx).wait.as_ref().map(live::after_of));
         let named = tagged.filter(|_| plain).map(|tagged| SessionTag { kind: TagKind::Session, id: tagged.id.to_string(), title: tagged.title.to_string(), url: None });
         let held = self.sheet.read(cx);
-        let mentions = first_mentions(named, [held.tools_held(), held.features_held(&begin.words)].concat());
+        let mentions = first_mentions(named, [held.tools_held(), held.features_held(&begin.words), held.tags_held(&begin.words)].concat());
         // A wait's request is the brief it starts on, and nothing is sent to it.
         let send = after.is_none();
         let start = ipc::StartSession {
+            harness: begin.harness,
             manifest_id,
             title: None,
             model: begin.model,
@@ -718,8 +806,8 @@ impl DispatchScreen {
             project: begin.project,
             workflow: begin.workflow,
         };
-        // His own work goes to Fleet as a dispatch: with the Operator on it may rule on it, and what follows the
-        // start (his words as the first message) goes in `then`, so nothing is lost whoever starts the Job.
+        // His own work goes to Fleet as a dispatch, and what follows the start (his words as the first message) goes
+        // in `then`, so nothing is lost.
         let (files, drawn) = self.sheet.read(cx).held();
         let first = send.then(|| (begin.words.clone(), mentions));
         let words = begin.words;
@@ -780,6 +868,7 @@ impl DispatchScreen {
             return;
         }
         let start = ipc::StartSession {
+            harness: None,
             manifest_id,
             title: None,
             model: idea.model.clone(),
@@ -803,8 +892,8 @@ impl DispatchScreen {
             let answer = cx.background_executor().spawn(async move { live::ask(port, "/sessions/dispatch".into(), Some(body?)) }).await;
             let _ = this.update_in(cx, |this, _window, cx| {
                 match answer.and_then(|bytes| ipc::decode::<ipc::JobDispatched>("JobDispatched", &bytes).map_err(|why| crate::refusal::Failed::from(why.to_string()))) {
-                    // Fleet took it, whoever starts the Job: it leaves the queue. A Job started opens; with the Operator
-                    // holding it, or keeping it as an idea, he stays where he was and the toast says what became of it.
+                    // Fleet took it: it leaves the queue. A Job started opens; kept as an idea, he stays where he was and
+                    // a toast says so.
                     Ok(done) => {
                         crate::queued::remove(&idea.id, cx);
                         match done.session {
@@ -813,8 +902,8 @@ impl DispatchScreen {
                                 list.update(cx, |list, cx| list.open(record.id.as_str().to_string().into(), cx));
                             }
                             None => {
-                                if let Some(id) = done.operator.as_deref().or(done.parked.as_deref()) {
-                                    crate::toasts::dispatch_held(id, &idea.text, cx);
+                                if done.parked.is_some() {
+                                    crate::toasts::kept_for_later(&idea.text, cx);
                                 }
                             }
                         }
@@ -830,8 +919,8 @@ impl DispatchScreen {
         .detach();
     }
 
-    /// Fleet answered the dispatch. A Job started opens; with the Operator holding it, or keeping it as an idea, the
-    /// sheet goes and he stays where he was: the toast `operator.dispatched` raises says what became of it.
+    /// Fleet answered the dispatch. A Job started opens; kept as an idea, the sheet goes and he stays where he was, and
+    /// a toast says so.
     /// A refusal also raises the failure toast, with what was sent and Fleet's facts; the sheet keeps its short line.
     fn dispatched(&mut self, answer: Result<Vec<u8>, crate::refusal::Failed>, words: &str, window: &mut Window, cx: &mut Context<Self>) {
         let done = answer.and_then(|bytes| ipc::decode::<ipc::JobDispatched>("JobDispatched", &bytes).map_err(|why| crate::refusal::Failed::from(why.to_string())));
@@ -845,8 +934,8 @@ impl DispatchScreen {
                 list.update(cx, |list, cx| list.open(id.into(), cx));
             }
             Ok(held) => {
-                if let Some(id) = held.operator.as_deref().or(held.parked.as_deref()) {
-                    crate::toasts::dispatch_held(id, words, cx);
+                if held.parked.is_some() {
+                    crate::toasts::kept_for_later(words, cx);
                 }
                 self.sheet.update(cx, |sheet, cx| {
                     sheet.answered(window, cx);
@@ -910,14 +999,7 @@ impl DispatchScreen {
                 layer.set_worked(worked, cx);
             });
         }));
-        // The Operator's session is not in that list, so it is read from the jobs Fleet holds, where it is kept
-        // with its own flag: the picker offers it first while one runs.
         if let Some(fleet) = list.read(cx).fleet() {
-            let operator_of = |fleet: &Entity<crate::fleet::FleetConnection>, cx: &App| -> Option<SharedString> {
-                let held = fleet.read(cx).held();
-                let running = held.jobs.iter().find(|record| record.operator && record.state == ipc::SessionState::Live && record.hosted.is_some());
-                running.map(|record| record.id.as_str().to_string().into())
-            };
             // The Job that took a note sent to a feature's Jobs, said on the note's card.
             let told = layer.clone();
             self._subs.push(cx.subscribe(&fleet, move |_, _, claimed: &crate::fleet::NotesClaimed, cx| {
@@ -926,13 +1008,6 @@ impl DispatchScreen {
                         layer.claimed(&one.note_id, one.session_id.as_str(), &one.title, cx);
                     }
                 })
-            }));
-            let operator = operator_of(&fleet, cx);
-            layer.update(cx, |layer, cx| layer.set_operator(operator, cx));
-            let watched = layer.clone();
-            self._subs.push(cx.observe(&fleet, move |_, fleet, cx| {
-                let operator = operator_of(&fleet, cx);
-                watched.update(cx, |layer, cx| layer.set_operator(operator, cx));
             }));
         }
         self._subs.push(cx.subscribe_in(&layer, window, |this, layer, asked: &annotate::Asked, window, cx| this.send_notes(layer.clone(), asked, window, cx)));
@@ -974,7 +1049,7 @@ impl DispatchScreen {
                 }
                 (None, Some(manifest)) => match annotate::live::dispatch(port, manifest, words, outgoing, ink).map_err(|why| ("a new Job".to_string(), stopped_mid_start(why)))? {
                     annotate::live::Dispatched::Started { id, title } => Ok(Sent::Started { session: id, title }),
-                    annotate::live::Dispatched::Kept { id, title } => Ok(Sent::Kept { dispatch: id, title }),
+                    annotate::live::Dispatched::Kept { title } => Ok(Sent::Kept { title }),
                 },
                 (None, None) => Err(("a new Job".to_string(), "no repository".to_string().into())),
             }
@@ -983,15 +1058,11 @@ impl DispatchScreen {
             let answer = task.await;
             let _ = cx.update(|_, cx| match answer {
                 Ok(Sent::Into { session, title }) => {
-                    // The Operator's session is no Job in the list: he stays where he was, the bar says it was sent.
-                    let operator = layer.read(cx).operator.as_ref().is_some_and(|operator| **operator == *session);
                     layer.update(cx, |layer, cx| {
                         layer.sending_to(session.clone().into());
                         layer.sent(&title, false, cx);
                     });
-                    if !operator {
-                        list.update(cx, |list, cx| list.open(session.into(), cx));
-                    }
+                    list.update(cx, |list, cx| list.open(session.into(), cx));
                 }
                 Ok(Sent::Started { session, title }) => {
                     layer.update(cx, |layer, cx| {
@@ -1000,9 +1071,9 @@ impl DispatchScreen {
                     });
                     list.update(cx, |list, cx| list.open(session.into(), cx));
                 }
-                // The Operator holds the work: the notes are sent, and he stays where he was; the toast says what became of it.
-                Ok(Sent::Kept { dispatch, title }) => {
-                    crate::toasts::dispatch_held(&dispatch, &title, cx);
+                // Fleet kept the work as an idea: the notes are sent, and he stays where he was; a toast says so.
+                Ok(Sent::Kept { title }) => {
+                    crate::toasts::kept_for_later(&title, cx);
                     layer.update(cx, |layer, cx| layer.sent(&title, true, cx));
                 }
                 Err((title, why)) => {
@@ -1188,47 +1259,12 @@ impl DispatchScreen {
                 let list = self.jobs.read(cx).list.clone();
                 list.update(cx, |list, cx| list.hold_started_words(&words, &repository, held, cx));
             }
-            "answer-operator-started" | "answer-operator-handed" | "answer-operator-parked" => {
-                // Fleet's answer to a Start with the Operator on is `operator`, and the sheet goes with him where he was.
-                // What the Operator did then arrives as `operator.dispatched`, which is said as a toast.
-                let (words, repository) = self.sheet.read(cx).started(cx).ok_or("the sheet holds no start to answer")?;
-                self.sheet.update(cx, |sheet, cx| sheet.answered(window, cx));
-                let list = self.jobs.read(cx).list.clone();
-                let (way, job) = match name {
-                    "answer-operator-started" => {
-                        let made = list.update(cx, |list, cx| list.operator_started(&words, &repository, cx));
-                        (ipc::operator_board::DispatchWay::Started, made.ok_or("the list holds no Job to stand the new one beside")?)
-                    }
-                    "answer-operator-handed" => {
-                        let live = "started-by-operator".to_string();
-                        let title = list.read(cx).title_of(&live).ok_or("no Job was started for the work to be handed to")?;
-                        (ipc::operator_board::DispatchWay::Handed, (live, title))
-                    }
-                    _ => (ipc::operator_board::DispatchWay::Parked, (String::new(), words.lines().next().unwrap_or_default().to_string())),
-                };
-                let kept = way == ipc::operator_board::DispatchWay::Parked;
-                crate::toasts::dispatched(
-                    ipc::operator_board::OperatorDispatched {
-                        dispatch_id: if kept { "idea:walk".into() } else { "start:dispatch:walk".into() },
-                        manifest_id: repository,
-                        way,
-                        session_id: (!kept).then(|| SessionId::carried(job.0)),
-                        title: Some(job.1),
-                    },
-                    cx,
-                );
-            }
             "queued-started" => {
                 // Fleet's yes to the first queued idea's start: it leaves the queue and its Job opens.
                 let idea = crate::queued::ideas(cx).into_iter().next().ok_or("no idea is queued")?;
                 crate::queued::remove(&idea.id, cx);
                 let list = self.jobs.read(cx).list.clone();
                 list.update(cx, |list, cx| list.hold_started(&idea, cx));
-            }
-            "layer-operator" => {
-                // The Operator's session starts: the picker's first row comes.
-                let layer = self.layer.clone().ok_or("the annotation layer is not in this build")?;
-                layer.update(cx, |layer, cx| layer.set_operator(Some("mock-operator".into()), cx));
             }
             "layer-sent" | "layer-started" | "layer-refused" => {
                 let layer = self.layer.clone().ok_or("the annotation layer is not in this build")?;
@@ -1343,10 +1379,11 @@ mod tests {
         });
         let (sheet, cx) = cx.add_window_view(|window, cx| DispatchSheet::new(crate::dispatch::scenes::rest(&[]), window, cx));
         let tools = sheet.update_in(cx, |sheet, window, cx| {
-            // Takes is the fourth row; picked twice, it is held once.
+            // Takes, picked twice, is held once.
+            let takes = crate::job_view::ask_tools::rows().iter().position(|row| row.name == "Takes").expect("Takes is listed");
             for _ in 0..2 {
                 sheet.open_tools(window, cx);
-                sheet.pick_tool(3, window, cx);
+                sheet.pick_tool(takes, window, cx);
             }
             sheet.tools_held()
         });
@@ -1367,7 +1404,7 @@ mod tests {
             first_message(words.clone(), first_mentions(None, [sheet.tools_held(), sheet.features_held(&words)].concat()), Vec::new(), &[])
         };
         let held = sheet.update_in(cx, |sheet, window, cx| {
-            let row = sheet.face.chips.iter().find(|chip| chip.key == Some(3)).expect("a keyed row").id();
+            let row = sheet.face.chips.iter().find(|chip| chip.key == Some(2)).expect("a keyed row").id();
             sheet.face.pick(&row);
             let project = sheet.project().expect("the row's project is chosen");
             let catalog = vec![crate::dispatch::story::FeatureChoice { title: "Feature catalog".into(), area: "Library".into(), summary: Default::default(), slug: "feature-catalog".into(), kind: crate::dispatch::story::Kind::Feature }];

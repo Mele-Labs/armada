@@ -24,12 +24,13 @@ The owner approved the design on 13 Nov 2026.
 | Answering and dismissing items across Jobs, `answer_items` and `dismiss_items` | Built in Fleet; native's review sheet calls them one ask at a time |
 | A page's actions, `press_page_action` | Built in Fleet; native draws the buttons later |
 | A page's votes, `cast_page_vote` | Built in Fleet; native draws the votes later |
+| A page's ticks, `<armada-tick>`, kept as his revision | Built in Fleet and in native's reader |
 | A page served sealed, `get_artifact_page`, with the kit's script drawing actions and votes | Built in Fleet; native and Pocket host it later |
 | Notes that point at words, and the revision he last saw, `mark_artifact_seen` | Built in Fleet; native draws them later |
 | Parts: `add_part`, `answer_part`, `JobArtifact.parts`, one ask to an item | Built in Fleet; native draws the parts later |
 | Every ask titled with its question, and his answers kept on `SessionRecord.answers` | Built in Fleet; native draws the thread card later |
 | A page revision's own HTML, `get_artifact_page_source`, for native's Edit | Built in Fleet; native's reader calls it on Save |
-| A node's `state` in a sketch's scene | Built in Fleet; native draws it later, Classic does not |
+| A node's `state` in a sketch's scene | Built in Fleet; native draws it later, the Electron Bridge does not |
 | A page that buries its ask is kept for reading and not put to him | Built in Fleet |
 | A calm house style under every sealed page's own CSS | Built in Fleet |
 | A Needs you item that names one of the Job's artifacts, `WaitingItem.artifact` | Built in Fleet; native's press on it is the Jobs screens' work |
@@ -114,7 +115,8 @@ Words and a drawing that only inform get nothing, and buttons act when pressed.
 **Rule.** Takes are a vote, never an Approve.
 A takes part is answered by a pick that names one of its takes, or by his Ask for changes with his words, which picks none of them and tells the Job what to change.
 An Approve on it is refused with a sentence saying to send a pick or ask for changes.
-A `rank` or `score` takes part is cast with `cast_page_vote`.
+A `score` takes part is answered by `picked` with his marks, a keep or a drop on each named part of each take, kept as the part's vote and told as a page's score is.
+A `rank` takes part is cast with `cast_page_vote`.
 
 **Rule.** **Takes stand alone**, with no explaining drawing beside them (the owner, 19 Nov 2026).
 An artifact that holds takes holds no drawing and no other part, and takes go on no artifact that holds one.
@@ -164,6 +166,16 @@ A pick settles an open takes part `picked`.
 **Rule.** A plan is one artifact.
 Its sketches are its parts, settled by the plan's one Approve, and none is also an item of its own.
 The Approve leaves a takes part open.
+
+## Tagged and read across a project
+
+**Rule.** An artifact can be tagged with `@` in a Job's message box, which lists each live artifact of the project's Jobs, newest first (`get_project_artifacts`).
+Fleet tells the agent which one, of which Job, and to read it with `get_artifact`.
+
+**Rule.** `get_artifact` reads one sketch, draft or page of any Job of the asking Job's own project, a page with the text of its newest revision.
+A Job in another project or in none is refused, and one in no project reads only its own artifacts.
+Reading changes nothing: the artifact's state, items and revisions stay as they were.
+The wire is `docs/practices/protocol/a-job-reads-an-artifact-of-its-project.md`.
 
 ## Drafts are keyed by title
 
@@ -241,27 +253,36 @@ A Job that takes another's place carries his revisions of its pages.
 It is optional.
 The owner decided this on 13 Nov 2026.
 
-**Rule.** `show_sketch` and `propose_draft` take an optional `for` of at most 200 characters, and optional `links` of `{label, url}`, at most 5.
-A `for` over 200 characters, more than 5 links, or a `url` that is not `http://` or `https://` refuses the call and names the limit or the link.
+**Rule.** `show_sketch` and `propose_draft` take an optional `for` of at most 200 characters, and optional `links` of `{label, url}`, at most 2.
+A `for` over 200 characters, more than 2 links, or a `url` that is not `http://` or `https://` refuses the call and names the limit or the link.
 Nothing is kept.
 
+**Rule.** A For line links only the plan, a pull request or an issue, and keeps at most 2 links.
+An agent's link whose address is not a pull request's or an issue's is dropped.
+The owner decided this on 3 Dec 2026: the line tagged a long list of things that ended up meaning nothing.
+
 **Rule.** A page says it in its head: `<meta name="armada-for" content="...">` and any number of `<link rel="armada-for" href="..." title="...">`.
-A page is never refused, so Fleet keeps the first 200 characters and the first 5 `http(s)` links.
+A page is never refused, so Fleet keeps the first 200 characters and the first 2 `http(s)` links to a pull request or an issue.
 Each link it drops is named to the Job in the notice that names a sketch that will not draw.
 
 **Rule.** An artifact may name the features it serves: `show_sketch`, `show_window` and `propose_draft` take an optional `feature`, a slug or a list of slugs, and a page says it in its head with `<meta name="armada-feature" content="slug, another">`.
 Fleet files the artifact under each of those features the project holds (`docs/concepts/feature-catalog.md`).
-A slug it does not hold is never refused: it is kept for the Operator to confirm.
+A slug it does not hold is never refused: it is kept for him to confirm.
 
-**Rule.** When a revision is kept, Fleet adds the links it knows after the agent's own, never one the agent already gave:
-the plan task the Job has in progress (`task`), that task's plan group (`plan_step`), and each open pull request the Job holds (`pull_request`, `#<n> <title>`).
+**Rule.** When a revision is kept, Fleet adds the links it knows: the Job's plan where it has one (`plan_step`, `Plan`), and each open pull request the Job holds (`pull_request`, `#<n> <title>`).
+The line keeps the plan, then the pull requests, the agent's before Fleet's, then the agent's issues, to 2.
 A pull request the agent linked by its address is not linked again.
+Before 3 Dec 2026 Fleet also added the task in progress (`task`) and its plan group (`plan_step`); revisions kept then still hold them.
 
 **Rule.** Each revision keeps its own For line, with Fleet's links as they stood when it was kept, so the record reads the same later.
 The artifact shows the newest revision's.
 A sketch drawn again with no `for` has only Fleet's links.
 
 **Rule.** The For line rides on the artifact, the latest sketch card, the document card and the draft row, so native draws it without a second read.
+
+**Rule.** Bridge draws the For line as its sentence alone, on one line; a press unfolds the whole sentence and a press again folds it.
+Its links are in the reader's header, never on the line.
+The owner decided this on 3 Dec 2026.
 
 ## Several at once
 
@@ -319,9 +340,10 @@ When it is kept, each action with no id, an id an earlier action holds, an act o
 `In the page <path>, action "<label>" will not run: <why>.`
 
 **Rule.** A `message` press sends the Job, as his message, `He pressed "<label>" on <item> in "<title>".`, the row's text on the next line, and his words after.
+The kit opens a box for his words before it sends a `message` press, unless the action carries `words="none"`, which sends it at once.
 
 **Rule.** A `start` press starts a Job at once, as his own start from the dispatch sheet does.
-It is held on no start card, and the Operator does not rule on it, since the button is his press.
+It is held on no start card, since the button is his press.
 Its brief is the action's `brief`, then `From "<title>", <item>: <row text>`, then his words.
 In the page's Job's repository it takes that Job's project.
 The page's Job is then sent `He started Job <short id> from "<label>" on <item>.`
@@ -334,8 +356,32 @@ The owner decided on 18 Nov 2026 that his press closes them straight away; it is
 The page's Job is then sent `He pressed "<label>" in "<title>". Closed <issues>.`, with each issue the tracker refused and its reason.
 A close that can close none, its repository not served or its tracker unable, is refused, `fleet.page_close_refused`.
 
+**Rule.** A tick's `checked` is not part of its tag in that comparison, so ticking or clearing a box is not a refused Edit.
+A save that changes ticks and no words is kept as his revision and sends the Job nothing: see *Page ticks*.
+
 **Rule.** Every press is kept in Fleet's store, apart from the page's attachment, and served on the page as `presses`, so native turns a pressed row green with the act under its title.
 A press that is refused keeps nothing, and an archived page takes no press.
+
+## Page ticks
+
+A tick is `<armada-tick id="keep-redis" label="Keep Redis" checked></armada-tick>`: a checkbox the kit draws, named and given its tooltip by `label`.
+In a table column headed Keep the box alone is enough.
+`id` is unique on the page, and `checked` is present while the box is ticked.
+
+**Rule.** His press on a box saves the page as his next revision, its source as it was with `checked` added to that one tag or taken off it and every other byte unchanged.
+It is the Edit path (`save_artifact_edit`), without Edit mode: native reads the newest source, sets the one attribute (`crates/bridge-native/src/web/editing.rs`) and saves it.
+The owner decided this on 5 Dec 2026: a tick is his answer on the page, read by the Job from the page, so it messages nobody.
+
+**Rule.** A save that changes ticks and no words sends the Job nothing: no message and no wake.
+A save that changes words too tells the Job the words, as any Edit does, and never the ticks.
+Fleet refuses a tick that moved to another element, was given another label or was added or removed, as any change beyond words.
+
+**Rule.** The Job reads ticks with `get_artifact`, which returns the newest revision's HTML with each `checked` as he left it.
+
+**Rule.** Native saves one tick save at a time.
+Ticks that come while one is under way are saved together after it, the last press on a box standing, so none is lost and none is saved on a revision that has moved.
+A save Fleet refuses puts the box back as it was and shows the reason in the box's tooltip.
+Pocket draws the box and cannot save it, so it refuses the tick and the box goes back.
 
 ## Page votes
 

@@ -12,14 +12,14 @@
 //! A hosted session's slot is the one released: a terminal session's turn is seen by its mod, which
 //! cannot say that it has read what Fleet held for it.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotAfterMerge, Vcs, WorkProduct};
+use adapter_traits::{SlotAfterMerge, SlotHeld};
 use ipc::{ChangeSlotPool, ManifestId, SlotAct};
 
 use crate::daemon::Fleet;
-use crate::leasing::pool_of;
 use crate::repositories::Served;
 use crate::slot_holders::{session_in_slot, slots_of};
 
@@ -38,6 +38,17 @@ fn free_to_reuse(slot: u32, branch: &str) -> String {
     format!(
         "slot-{slot}'s branch {branch} merged. Lease it for new work or give it back with \
          `armada worktree release`. Fleet gives it back when your turn ends with nothing new in it."
+    )
+}
+
+/// What the Job holding the most slots is told while the disk is short: those of its slots that are clean and pushed.
+fn give_back_for_disk(clean: &[u32]) -> String {
+    let named: Vec<String> = clean.iter().map(|slot| format!("slot-{slot}")).collect();
+    let are = if clean.len() == 1 { "is" } else { "are" };
+    format!(
+        "The disk is short, so no new Jobs start. You hold the most slots, and {} {are} clean and pushed. \
+         Give back each you are done with: `armada worktree release <its path>`.",
+        named.join(", ")
     )
 }
 
@@ -77,20 +88,11 @@ fn slots_on_disk(served: &Served) -> Vec<u32> {
     found
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Tell the Session holding each slot leased on `branch` that pull request `number` merged, once
     /// a slot. **The lease names the branch**, and the pool the holder: a Session that moved off the
     /// branch in its slot is told all the same, since the lease is what it holds.
-    pub(crate) async fn slots_told_of_merge(self: &Arc<Self>, served: &Served, number: u64, branch: &str) {
+    pub async fn slots_told_of_merge(self: &Arc<Self>, served: &Served, number: u64, branch: &str) {
         let manifest = served.manifest().id().as_str().to_string();
         let root = served.root().to_string();
         let mut merged = None;
@@ -128,7 +130,7 @@ where
 
     /// A hosted session's turn ended and it has nothing queued: give back each slot of its that was
     /// told to it as free, if nothing new is in it, or tell it what keeps the slot.
-    pub(crate) async fn slots_reclaimed(self: &Arc<Self>, session: &str) {
+    pub async fn slots_reclaimed(self: &Arc<Self>, session: &str) {
         let Some(hosting) = self.store().lock().await.hosting(session).ok().flatten() else {
             return;
         };
@@ -167,7 +169,7 @@ where
                 continue;
             }
             let held = {
-                let (vcs, pool, branch) = (Arc::clone(self.vcs()), pool_of(&served), branch.clone());
+                let (vcs, pool, branch) = (Arc::clone(self.vcs()), self.slot_pool(&served), branch.clone());
                 tokio::task::spawn_blocking(move || vcs.slot_after_merge(&pool, slot, &branch))
                     .await
                     .expect("git panicked reading a slot")
@@ -207,10 +209,39 @@ where
         }
     }
 
+    /// The disk under `served` went short: tell the hosted Job holding the most of its slots which of them are clean
+    /// and pushed, so it gives back the ones it is done with. **Nothing is given back here**: a pushed slot may still
+    /// be the Job's work in hand. Said to nobody where none of its slots is clean and pushed.
+    pub async fn slots_told_disk_short(self: &Arc<Self>, served: &Served) {
+        let (vcs, pool) = (Arc::clone(self.vcs()), self.slot_pool(served));
+        let told = tokio::task::spawn_blocking(move || {
+            let mut held: BTreeMap<String, Vec<(u32, String)>> = BTreeMap::new();
+            for reading in vcs.slot_pool(&pool) {
+                if let SlotHeld::Hosted(holder) = reading.held {
+                    held.entry(holder).or_default().push((reading.slot, reading.branch.unwrap_or_default()));
+                }
+            }
+            // The fewest-numbered id of those holding as many, so the same Job is named each time.
+            let (session, slots) = held.into_iter().max_by(|a, b| a.1.len().cmp(&b.1.len()).then(b.0.cmp(&a.0)))?;
+            let clean: Vec<u32> = slots
+                .into_iter()
+                .filter(|(slot, branch)| vcs.slot_after_merge(&pool, *slot, branch) == SlotAfterMerge::Idle)
+                .map(|(slot, _)| slot)
+                .collect();
+            (!clean.is_empty()).then_some((session, clean))
+        })
+        .await
+        .ok()
+        .flatten();
+        if let Some((session, clean)) = told {
+            let _ = self.told_by_fleet(&session, &give_back_for_disk(&clean), ipc::Notice::SlotFree).await;
+        }
+    }
+
     /// Whether the base holds every commit on `branch`. **A merge is by name, and a name is
     /// reused**: a branch a pull request merged from may carry new commits for the next one.
     async fn base_holds(&self, served: &Served, branch: &str) -> bool {
-        let (vcs, pool, branch) = (Arc::clone(self.vcs()), pool_of(served), branch.to_string());
+        let (vcs, pool, branch) = (Arc::clone(self.vcs()), self.slot_pool(served), branch.to_string());
         tokio::task::spawn_blocking(move || vcs.branch_is_merged(&pool, &branch))
             .await
             .unwrap_or(false)

@@ -164,6 +164,112 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/projects/project/:project/board",
     },
     Route {
+        operation: "get_first_mate",
+        method: "GET",
+        path: "/projects/project/:project/first_mate",
+    },
+    Route {
+        operation: "save_first_mate",
+        method: "POST",
+        path: "/projects/project/:project/first_mate",
+    },
+    Route {
+        operation: "list_brings_examples",
+        method: "GET",
+        path: "/projects/project/:project/first_mate/brings_examples",
+    },
+    Route {
+        operation: "write_brings_example",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/brings_examples",
+    },
+    Route {
+        operation: "list_errands",
+        method: "GET",
+        path: "/projects/project/:project/first_mate/errands",
+    },
+    Route {
+        operation: "set_errand",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/errands",
+    },
+    Route {
+        operation: "end_errand",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/errands/:errand/end",
+    },
+    Route {
+        operation: "read_item",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/items/read",
+    },
+    Route {
+        operation: "list_holds",
+        method: "GET",
+        path: "/projects/project/:project/holds",
+    },
+    Route {
+        operation: "set_hold",
+        method: "POST",
+        path: "/projects/project/:project/holds",
+    },
+    Route {
+        operation: "lift_hold",
+        method: "POST",
+        path: "/projects/project/:project/holds/:hold/lift",
+    },
+    Route {
+        operation: "list_first_mate_acts",
+        method: "GET",
+        path: "/projects/project/:project/first_mate/acts",
+    },
+    Route {
+        operation: "undo_first_mate_act",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/acts/:act/undo",
+    },
+    // The notes and bug reports about Armada held for Armada's first mate, and what it did with each.
+    Route {
+        operation: "list_notes",
+        method: "GET",
+        path: "/first_mate/notes",
+    },
+    Route {
+        operation: "settle_note",
+        method: "POST",
+        path: "/first_mate/notes/:note/settle",
+    },
+    Route {
+        operation: "start_lead",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/leads",
+    },
+    Route {
+        operation: "list_held_starts",
+        method: "GET",
+        path: "/projects/project/:project/first_mate/starts",
+    },
+    Route {
+        operation: "settle_start",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/starts/:start/settle",
+    },
+    Route {
+        operation: "list_reminders",
+        method: "GET",
+        path: "/projects/project/:project/first_mate/reminders",
+    },
+    Route {
+        operation: "set_reminder",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/reminders",
+    },
+    Route {
+        operation: "drop_reminder",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/reminders/:reminder/drop",
+    },
+    Route {
         operation: "read_metrics",
         method: "GET",
         path: "/projects/project/:project/metrics",
@@ -317,6 +423,66 @@ pub(super) const ROUTES: &[Route] = &[
         operation: "tick_project_task",
         method: "POST",
         path: "/projects/rows/:row/tick",
+    },
+    Route {
+        operation: "move_idea",
+        method: "POST",
+        path: "/projects/rows/:row/stage",
+    },
+    Route {
+        operation: "add_idea",
+        method: "POST",
+        path: "/projects/ideas",
+    },
+    Route {
+        operation: "propose_idea_stage",
+        method: "POST",
+        path: "/projects/rows/:row/stage/propose",
+    },
+    Route {
+        operation: "confirm_idea_proposal",
+        method: "POST",
+        path: "/projects/rows/:row/stage/confirm",
+    },
+    Route {
+        operation: "get_idea_moves",
+        method: "GET",
+        path: "/projects/rows/:row/moves",
+    },
+    Route {
+        operation: "undo_idea_move",
+        method: "POST",
+        path: "/projects/rows/:row/moves/undo",
+    },
+    Route {
+        operation: "link_idea",
+        method: "POST",
+        path: "/projects/rows/:row/links",
+    },
+    Route {
+        operation: "unlink_idea",
+        method: "POST",
+        path: "/projects/rows/:row/links/remove",
+    },
+    Route {
+        operation: "add_project_note",
+        method: "POST",
+        path: "/projects/notes",
+    },
+    Route {
+        operation: "get_project_page",
+        method: "GET",
+        path: "/projects/:project/pages/:page",
+    },
+    Route {
+        operation: "write_project_page",
+        method: "POST",
+        path: "/projects/:project/pages/:page",
+    },
+    Route {
+        operation: "remove_project_page",
+        method: "POST",
+        path: "/projects/:project/pages/:page/remove",
     },
     // Requests. A repository's two files, read on each call; a secret's value is the Keychain's.
     Route {

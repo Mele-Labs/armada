@@ -18,7 +18,7 @@ use ipc::{AnswerPart, ArtifactPart, ArtifactState, DismissWaiting, JobArtifact, 
 
 use super::acts::{refusal, Answer, Mode};
 use super::artifacts_tab::{Picture, PictureKey};
-use super::band_card::{band, foot_box, frame, ghost, most, revision_said, shapes, well, Act, Do, Foot, Head, Stand};
+use super::band_card::{band, band_for_id, foot_box, frame, ghost, most, revision_said, shapes, well, Act, Do, Foot, Head, Stand};
 use super::reader_sheet::artifact_in;
 use super::review::{Ask, Item};
 use super::rows::{glyph, tip, Size};
@@ -26,6 +26,9 @@ use super::sketch_card::{act, mixed, Kind};
 use super::{Extra, JobView, Page};
 use crate::labels::labelled;
 use crate::look::{token, Look};
+
+mod score;
+pub(super) use score::{is_score, is_scored};
 
 /// The route `answer_part` is posted to.
 pub(super) const ANSWER_PART: &str = "/sessions/artifacts/part/answer";
@@ -37,10 +40,14 @@ const JOIN: char = '\u{1f}';
 const ACROSS: usize = 3;
 /// The least a take is drawn wide side by side with another in the reading column, in points. Narrower, they stand one a row.
 const SIDE_BY_SIDE: f32 = 520.;
+/// The same in the Needs you card, where the takes are compared side by side, two or three across, and never shown one at a time.
+const SIDE_BY_SIDE_ASKED: f32 = 300.;
 /// How long Copy reads Copied after a press.
 const COPIED_FOR: std::time::Duration = std::time::Duration::from_millis(1500);
 /// How tall a picture may stand in the reading column, against the pane it is read in. In the review panel it is `reader_sheet::TALL_SHARE`.
 const TALL_SHARE: f32 = 0.6;
+/// How tall a picture may stand in the Needs you card, against the window.
+const ASKED_TALL_SHARE: f32 = 0.4;
 /// How tall the take drawn large in the review sheet may stand, against the sheet.
 const LARGE_SHARE: f32 = 0.55;
 
@@ -63,10 +70,10 @@ pub(super) fn sheet_step(order: &[usize], at: usize, by: isize) -> usize {
     order[((place as isize + by).rem_euclid(len)) as usize]
 }
 
-/// How many takes one row holds in a body `room` points wide with `gap` between: as many as would each be `SIDE_BY_SIDE` wide, and
+/// How many takes one row holds in a body `room` points wide with `gap` between: as many as would each be `least` wide, and
 /// never more than `ACROSS`. Four stand two and two.
-fn across_in(room: f32, gap: f32, takes: usize) -> usize {
-    let fit = (((room + gap) / (SIDE_BY_SIDE + gap)).floor() as usize).clamp(1, ACROSS);
+fn across_in(room: f32, gap: f32, least: f32, takes: usize) -> usize {
+    let fit = (((room + gap) / (least + gap)).floor() as usize).clamp(1, ACROSS);
     let across = fit.min(takes.max(1));
     if takes == 4 && across > 2 {
         2
@@ -111,12 +118,29 @@ pub(super) struct PartsState {
     /// The words part whose Copy reads Copied, and the wait that turns it back.
     copied: Option<String>,
     _copying: Option<gpui::Task<()>>,
+    /// His pick and the parts he kept of the other takes of a score vote, by part: kept past Send, so a refusal finds them.
+    scores: HashMap<String, score::Marks>,
+    /// The take in front of a score vote and the part Tab is on, by part.
+    score_at: HashMap<String, (usize, Option<String>)>,
 }
 
 impl PartsState {
     /// The take he put large in takes part `key`, if he did.
     pub(super) fn large_of(&self, key: &str) -> Option<usize> {
         self.large.get(key).copied()
+    }
+
+    /// The takes note that has the keys and words in it, by its part.
+    pub(super) fn typed_note(&self, window: &Window, cx: &gpui::App) -> Option<String> {
+        self.notes.iter().find(|(_, input)| {
+            let input = input.read(cx);
+            input.focus_handle(cx).contains_focused(window, cx) && !input.value().trim().is_empty()
+        }).map(|(key, _)| key.clone())
+    }
+
+    /// Whether any take is drawn large, so Esc puts it back before it folds the Needs you card.
+    pub(super) fn any_large(&self) -> bool {
+        !self.large.is_empty()
     }
 }
 
@@ -249,8 +273,17 @@ fn stands(state: PartState) -> (&'static str, crate::look::Token, &'static str, 
         PartState::SentBack => ("reply", token::STATUS_REJECTED, "Sent back", "You sent it back with changes"),
         PartState::Picked => ("check", token::STATUS_COMPLETED_SUCCESS, "Picked", "You picked a take"),
         PartState::Withdrawn => ("ban", token::STATUS_KILLED, "Taken back", "The Job took it back"),
+        PartState::Dismissed => ("x", token::STATUS_KILLED, "Dismissed", "You passed on it"),
         PartState::Open => ("circle-dot", token::STATUS_AWAITING_REVIEW, "Asking", "Waiting on your answer"),
     }
+}
+
+/// How an answered part stands: a score vote's answer reads as his marks, not a pick.
+fn stands_of(part: &ArtifactPart) -> (&'static str, crate::look::Token, &'static str, &'static str) {
+    if part.state == PartState::Picked && is_scored(part) {
+        return ("check", token::STATUS_COMPLETED_SUCCESS, "Marked", "You picked a take and the parts to keep");
+    }
+    stands(part.state)
 }
 
 /// The take a part's answer picked, by the words its tile carries.
@@ -267,7 +300,7 @@ fn tag_of(part: &ArtifactPart) -> (String, Option<crate::look::Token>) {
     if tag != Tag::Asked {
         return (tag.word().to_string(), None);
     }
-    let (_, ink, word, _) = stands(part.state);
+    let (_, ink, word, _) = stands_of(part);
     let word = match (part.state, picked_take(part)) {
         (PartState::Picked, Some(take)) => format!("{word} {take}"),
         _ => word.to_string(),
@@ -295,6 +328,8 @@ struct Ctx<'a> {
     prototype: bool,
     /// The artifact holds one part, so its head already says what it is and that it asks: the part draws no kind or tag.
     lone: bool,
+    /// Drawn in the Needs you card under this question: a take is one line, and a question the head says is not said again.
+    asked: Option<&'a str>,
 }
 
 impl PartsState {
@@ -327,6 +362,38 @@ fn is_words_like(part: &ArtifactPart) -> bool {
 }
 
 /// A part a pick answers: a takes part of the `pick` form that asks.
+/// A round icon button for the edge of a picture: the take before or after. Its tooltip names where it goes.
+fn edge_button(look: &Look, id: String, icon: &'static str, said: String) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(SharedString::from(id))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(look.length(token::H_CONTROL))
+        .rounded_full()
+        .bg(look.color(token::BG_RAISED))
+        .border(look.length(token::BORDER_WIDTH))
+        .border_color(look.color(token::BORDER_SUBTLE))
+        .cursor_pointer()
+        .hover(|style| style.bg(look.color(token::BG_HOVER)).border_color(look.color(token::BORDER_STRONG)))
+        .tooltip(tip(SharedString::from(said)))
+        .child(glyph(look, icon, Size::Small, look.color(token::FG_DEFAULT)))
+}
+
+/// `button` stood at the left edge of a picture, or its right, with its middle on the picture's middle.
+fn edge(look: &Look, before: bool, button: AnyElement) -> gpui::Div {
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .when(before, |side| side.left(look.length(token::SPACE_2)))
+        .when(!before, |side| side.right(look.length(token::SPACE_2)))
+        .flex()
+        .items_center()
+        .child(button)
+}
+
 fn is_pick(part: &ArtifactPart) -> bool {
     part.is_open_ask() && matches!(part.content, PartContent::Takes { form: VoteForm::Pick, .. })
 }
@@ -411,6 +478,7 @@ impl JobView {
             several: false,
             prototype: parts.iter().any(|part| matches!(part.content, PartContent::Prototype(_))),
             lone: parts.len() == 1,
+            asked: None,
         };
         if is_pick(&part) {
             let ready = self.takes_of_key(key).is_some_and(|(_, _, chosen)| chosen.is_some());
@@ -423,10 +491,6 @@ impl JobView {
     pub(super) fn parts_ix(&self, artifact: &str) -> Option<usize> {
         let job = self.shown.as_ref()?;
         let page = self.pages.get(job)?;
-        // The Job's first ask is answered on the first card, so its parts stand there.
-        if let Some(at) = page.extras.iter().position(|extra| matches!(extra, Extra::First(key) if key == artifact)) {
-            return Some(page.items + at);
-        }
         let newest = self.artifact_of(job, artifact)?.revisions.last()?.number;
         if let Some(held) = page.anchors.iter().find(|one| one.artifact == artifact && one.revision == newest) {
             return Some(held.item);
@@ -542,6 +606,16 @@ impl JobView {
     /// [`Self::answer_part`] with `extras` in place of what the part's own box holds: the sheet's box sends them.
     #[allow(clippy::too_many_arguments)]
     fn answer_part_with(&mut self, artifact: &str, part: &ArtifactPart, how: PartHow, take: Option<String>, words: Option<String>, extras: Option<ipc::AnswerExtras>, window: &mut Window, cx: &mut Context<Self>) {
+        self.answer_part_full(artifact, part, how, take, words, extras, Vec::new(), window, cx);
+    }
+
+    /// A score vote's answer: his marks, picked.
+    fn answer_part_marked(&mut self, artifact: &str, part: &ArtifactPart, marks: Vec<ipc::VoteMark>, window: &mut Window, cx: &mut Context<Self>) {
+        self.answer_part_full(artifact, part, PartHow::Picked, None, None, None, marks, window, cx);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn answer_part_full(&mut self, artifact: &str, part: &ArtifactPart, how: PartHow, take: Option<String>, words: Option<String>, extras: Option<ipc::AnswerExtras>, marks: Vec<ipc::VoteMark>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         let key = part_key(artifact, &part.id);
         // Read before the box goes.
@@ -568,7 +642,7 @@ impl JobView {
             self.keep_settled(&job, artifact, &parts, words.as_deref(), cx);
         }
         self.parts_changed(artifact, cx);
-        let said = AnswerPart { session_id: SessionId::carried(job.to_string()), artifact: artifact.to_string(), part: part.id.clone(), drawn: part.drawn.clone(), how, take, words, notes: BTreeMap::new(), extras };
+        let said = AnswerPart { session_id: SessionId::carried(job.to_string()), artifact: artifact.to_string(), part: part.id.clone(), drawn: part.drawn.clone(), how, take, words, notes: BTreeMap::new(), marks, extras };
         let body = ipc::encode(&said).map_err(|why| format!("{why:?}"));
         let back = job.clone();
         self.post_with(job, ANSWER_PART, body, move |this, why, cx| this.part_refused(&back, &key, why, cx), window, cx);
@@ -634,6 +708,19 @@ impl JobView {
         self.answer_part(&artifact, &held, PartHow::Picked, Some(take), words, window, cx);
     }
 
+    /// Enter on the Needs you card: each take chosen on the artifact's votes goes, as Send pick sends it. False where nothing is
+    /// chosen, or the keys are in the note.
+    pub(super) fn send_chosen_take(&mut self, artifact: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.parts_typing(artifact, window, cx) {
+            return false;
+        }
+        if self.picks_made(artifact).is_empty() {
+            return false;
+        }
+        self.send_picks(artifact, window, cx);
+        true
+    }
+
     /// Send every pick he has made on an artifact's votes, one answer to each with its own note. A vote with no pick keeps asking.
     pub(super) fn send_picks(&mut self, artifact: &str, window: &mut Window, cx: &mut Context<Self>) {
         for key in self.picks_made(artifact) {
@@ -674,6 +761,13 @@ impl JobView {
 
     /// A take drawn large, or the takes again where `to` is none.
     pub(super) fn large_take(&mut self, key: &str, to: Option<usize>, cx: &mut Context<Self>) {
+        // Each take drawn large starts at fit, in the sheet's zoomer or, in the Needs you card, one of its own.
+        if to.is_some() {
+            match self.detail_zoom.as_mut() {
+                Some(detail) => detail.zoom = super::zoomer::Zoomer::default(),
+                None => self.detail_zoom = Some(super::reader_sheet::DetailZoom::new()),
+            }
+        }
         if let Some(state) = self.parts_state_mut() {
             match to {
                 Some(take) => state.large.insert(key.to_string(), take),
@@ -717,7 +811,8 @@ impl JobView {
         match spot {
             Some(spot) => window.focus(&spot.focus, cx),
             None if open => window.focus(&self.review_focus.list, cx),
-            None => {}
+            // The Needs you card holds the keys of an artifact it draws, as it does for the rest of what it holds.
+            None => window.focus(&self.dock_focus, cx),
         }
     }
 
@@ -729,20 +824,35 @@ impl JobView {
         }
     }
 
-    /// The keys on a card holding the keys: A and C answer the first words that ask, 1 to 6 choose a take and Cmd-Enter sends
-    /// the pick, F draws a take large and Esc puts it back, D puts the artifact away and Enter reads it on its own.
+    /// The keys on a card holding the keys: A and C answer the first words that ask, 1 to 6 choose a take, ← and → move the
+    /// choice (or the take drawn large) and Cmd-Enter sends the pick, F draws a take large and Esc puts it back, D puts the artifact away and Enter reads it on its own.
     pub(super) fn parts_key(&mut self, artifact: &str, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         if self.parts_typing(artifact, window, cx) {
             return;
         }
         let Some(held) = self.artifact_of(&job, artifact).cloned() else { return };
+        // A score vote's own keys go first: Enter and P pick a take there, K and Space keep a part, and neither reads the
+        // artifact on its own.
+        let scored = self.pages.get(&job).and_then(|page| held.parts.iter().find(|part| is_score(&effective(part, &part_key(artifact, &part.id), &page.cards.parts))));
+        let score_card = scored.is_some();
+        if let Some(key) = scored.map(|part| part_key(artifact, &part.id)) {
+            if self.score_key(&key, event, false, window, cx) {
+                cx.stop_propagation();
+                return;
+            }
+        }
         let Some(page) = self.pages.get(&job) else { return };
         let parts: Vec<ArtifactPart> = held.parts.iter().map(|part| effective(part, &part_key(artifact, &part.id), &page.cards.parts)).collect();
         let words = parts.iter().find(|part| is_words_like(part)).cloned();
         let takes = parts.iter().find(|part| is_pick(part)).cloned();
         let asking = parts.iter().any(ArtifactPart::is_open_ask);
         let modifiers = event.keystroke.modifiers;
+        // D dropped a part of a score vote until 4 Dec; on one that still asks it does nothing, so the old habit cannot put it away.
+        if score_card && asking && !modifiers.modified() && event.keystroke.key == "d" {
+            cx.stop_propagation();
+            return;
+        }
         let pressed = event.keystroke.key.as_str();
         let take_key = takes.as_ref().map(|part| part_key(artifact, &part.id));
         let large = take_key.as_ref().and_then(|key| page.cards.parts.large.get(key).copied());
@@ -752,7 +862,10 @@ impl JobView {
             _ => 0,
         });
         let plain = !modifiers.modified();
-        let handled = if pressed == "enter" && modifiers.platform {
+        let handled = if large.is_some() && modifiers.platform && matches!(pressed, "0" | "=" | "+" | "-") {
+            // ⌘0 fits the take drawn large, ⌘= and ⌘- zoom it.
+            super::zoomer::keyed(self, &event.keystroke, window, cx)
+        } else if pressed == "enter" && modifiers.platform {
             if several_picks(&parts) {
                 self.send_picks(artifact, window, cx);
             } else if let Some(key) = take_key.as_deref() {
@@ -791,6 +904,21 @@ impl JobView {
                     crate::ui_sounds::moved();
                 }
                 self.large_take(key, Some(to), cx);
+            }
+            true
+        } else if plain && matches!(pressed, "left" | "right") && count > 0 && take_key.is_some() {
+            // Side by side, ← and → move the choice from take to take; nothing is sent until Send pick.
+            if let Some(key) = take_key.as_deref() {
+                let to = match (chosen, pressed == "left") {
+                    (Some(at), true) => (at + count - 1) % count,
+                    (Some(at), false) => (at + 1) % count,
+                    (None, true) => count - 1,
+                    (None, false) => 0,
+                };
+                if chosen != Some(to) {
+                    crate::ui_sounds::moved();
+                }
+                self.choose_take(key, to, cx);
             }
             true
         } else if plain && pressed == "d" {
@@ -836,7 +964,7 @@ impl JobView {
             return Some(self.folded_parts(fold, page, look, cx));
         }
         // Only the Job's first open ask stands as a card, the thread's first card (`first_card`): while this one asks it is one line.
-        if !tab && !sheet && asking && self.asking_item(&job, id, cx).is_some() {
+        if !tab && !sheet && asking && self.asking_item(&job, id, cx).is_some() && self.typing_artifact(&job).is_none_or(|typed| typed != id) {
             return self.parts_pointer("thread", id, look, cx);
         }
         // In its own tab it is read only, under the same line: no pick, verdict or Dismiss is drawn there.
@@ -857,6 +985,8 @@ impl JobView {
         let head = band(
             look,
             Head { key: id, title: &artifact.title, form: artifact.form, stand, words: artifact.words.as_deref(), revision, yours: None, for_line: artifact.for_line.as_ref(), named: None },
+            self.for_unfolded(&band_for_id(id)),
+            cx,
         );
         let ctx = Ctx {
             ix,
@@ -871,6 +1001,7 @@ impl JobView {
             several: several_picks(&parts),
             prototype: parts.iter().any(|part| matches!(part.content, PartContent::Prototype(_))),
             lone: parts.len() == 1,
+            asked: None,
         };
         let blocks: Vec<AnyElement> = parts.iter().enumerate().map(|(at, part)| self.part_block(&ctx, part, at == 0, cx)).collect();
         let spot = page.keys.spot(&format!("{}:{id}", if tab { "reader" } else { "card" }), cx);
@@ -889,7 +1020,7 @@ impl JobView {
                 .children(blocks);
             return Some(labelled(column, Role::Region, named).into_any_element());
         }
-        let footer = (!read_only).then(|| held_press(self.parts_footer(ix, id, &parts, asking, None, true, page, look, cx)));
+        let footer = (!read_only).then(|| held_press(self.parts_footer(ix, id, &parts, asking, None, true, false, page, look, cx)));
         // A press anywhere on the card that is not on one of its controls, and did not travel, grows it out over the app.
         let (opened, kept, store) = (id.to_string(), id.to_string(), self.pictures.cards.clone());
         let card = frame(look, self.band_narrow(look))
@@ -928,8 +1059,9 @@ impl JobView {
     }
 
     /// The parts of artifact `id` and its footer as its card draws them under its head, for the thread's first card at list
-    /// place `ix` while the artifact is the Job's first ask. None once it no longer asks.
-    pub(super) fn parts_inside(&self, ix: usize, id: &str, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+    /// place `ix` while the artifact is the Job's first ask, or for the Needs you card under the question `asked`. None once it
+    /// no longer asks.
+    pub(super) fn parts_inside(&self, ix: usize, id: &str, asked: Option<&str>, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let job = self.shown.clone()?;
         let artifact = self.artifact_of(&job, id)?;
         let parts: Vec<ArtifactPart> = artifact.parts.iter().map(|part| effective(part, &part_key(id, &part.id), &page.cards.parts)).collect();
@@ -950,20 +1082,56 @@ impl JobView {
             several: several_picks(&parts),
             prototype: parts.iter().any(|part| matches!(part.content, PartContent::Prototype(_))),
             lone: parts.len() == 1,
+            asked,
         };
         let blocks: Vec<AnyElement> = parts.iter().enumerate().map(|(at, part)| self.part_block(&ctx, part, at == 0, cx)).collect();
-        let footer = held_press(self.parts_footer(ix, id, &parts, true, None, true, page, look, cx));
+        let footer = held_press(self.parts_footer(ix, id, &parts, true, None, true, asked.is_some(), page, look, cx));
         let artifact_id = id.to_string();
         Some(
             div()
                 .id(SharedString::from(format!("first-parts:{id}")))
                 .flex()
                 .flex_col()
+                .when(asked.is_some(), |parts| parts.gap(look.length(token::SPACE_3)))
                 .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| this.parts_key(&artifact_id, event, window, cx)))
                 .children(blocks)
                 .child(footer)
                 .into_any_element(),
         )
+    }
+
+    /// The takes' note, Send pick and Dismiss, which the Needs you card pins under its scrolling takes so Send pick is always in
+    /// view. None where no single vote of artifact `id` asks for a pick.
+    pub(super) fn asked_pick_row(&self, ix: usize, id: &str, asked: &str, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let job = self.shown.clone()?;
+        let artifact = self.artifact_of(&job, id)?;
+        let parts: Vec<ArtifactPart> = artifact.parts.iter().map(|part| effective(part, &part_key(id, &part.id), &page.cards.parts)).collect();
+        if page.cards.answers.get(id) == Some(&Answer::Withdrawn) || stand_of(&parts, artifact.state) != Stand::Asking || several_picks(&parts) {
+            return None;
+        }
+        let part = parts.iter().find(|part| is_pick(part) || is_score(part))?;
+        let PartContent::Takes { takes, .. } = &part.content else { return None };
+        let c = Ctx {
+            ix,
+            id,
+            job,
+            page,
+            look,
+            tab: false,
+            sheet: false,
+            words: parts.iter().find(|part| is_words_like(part)).map(|part| part.id.clone()),
+            takes: Some(part.id.clone()),
+            several: false,
+            prototype: parts.iter().any(|part| matches!(part.content, PartContent::Prototype(_))),
+            lone: parts.len() == 1,
+            asked: Some(asked),
+        };
+        let key = part_key(id, &part.id);
+        if is_score(part) {
+            return Some(self.score_foot(&c, &key, part, cx));
+        }
+        let chosen = c.state().chosen.get(&key).is_some_and(|at| *at < takes.len());
+        Some(self.pick_row(&c, &key, chosen, true, cx))
     }
 
     /// The footer of the artifact in the review panel, pinned under its parts and read as the card would read it.
@@ -981,7 +1149,7 @@ impl JobView {
         };
         let lone_noting = lone_drawing.is_some_and(|part| page.cards.modes.get(&part_key(id, &part.id)) == Some(&Mode::Note));
         let inline = lone_drawing.filter(|_| !lone_noting).and_then(|part| self.part_acts(&part_key(id, &part.id), look, cx));
-        let footer = self.parts_footer(ix, id, &parts, asking, inline, false, page, look, cx);
+        let footer = self.parts_footer(ix, id, &parts, asking, inline, false, false, page, look, cx);
         let above = parts.iter().find(|part| is_pick(part)).filter(|_| !several_picks(&parts)).or(lone_drawing.filter(|_| lone_noting));
         let pick = above.and_then(|part| self.part_acts(&part_key(id, &part.id), look, cx));
         Some(match pick {
@@ -997,11 +1165,15 @@ impl JobView {
 
     /// The card's footer: what settles it, the refusal he last had, `acts` where the footer carries a part's own, the Judge
     /// where `judged` (the sheet's bar has its own) with what it found above the row, and Dismiss or Archive. In the focus view it
-    /// is pinned below the reader instead of ending the card.
+    /// is pinned below the reader instead of ending the card. `bare` draws it with no edge or padding of its own, for the Needs
+    /// you card, which pads its own.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn parts_footer(&self, ix: usize, id: &str, parts: &[ArtifactPart], asking: bool, acts: Option<AnyElement>, judged: bool, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn parts_footer(&self, ix: usize, id: &str, parts: &[ArtifactPart], asking: bool, acts: Option<AnyElement>, judged: bool, bare: bool, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
         let judge = if judged { self.judge_on_parts(ix, id, page, look, cx) } else { None };
         let (judge_press, judge_notes) = judge.map_or((None, None), |judge| (Some(judge.press), judge.notes));
+        // In the Needs you card a lone vote's pick row ends in Dismiss and the Judge, so the footer draws neither.
+        let in_pick_row = bare && asking && !several_picks(parts) && parts.iter().any(|part| is_pick(part) || is_score(part));
+        let judge_press = judge_press.filter(|_| !in_pick_row);
         let run: Do = {
             let id = id.to_string();
             Rc::new(move |this, act, window, cx| match act {
@@ -1010,15 +1182,20 @@ impl JobView {
                 _ => {}
             })
         };
-        let foot = Foot { ix, key: id.to_string(), asking, archivable: !asking, openable: false, editable: false, commit: false, route: "/sessions/waiting/dismiss", run };
+        let foot = Foot { ix, key: id.to_string(), asking, archivable: !asking, openable: false, commit: false, route: "/sessions/waiting/dismiss", run };
         let line = settles_line(parts).filter(|_| asking);
         let picks = (asking && several_picks(parts)).then(|| self.send_picks_button(id, look, cx));
-        let away = if asking {
-            ghost(look, &foot, "dismiss", "Dismiss", "D", "Put it away with no answer", Act::Dismiss, cx)
+        let away = if in_pick_row {
+            None
+        } else if asking {
+            Some(ghost(look, &foot, "dismiss", "Dismiss", "D", "Put it away with no answer", Act::Dismiss, cx))
         } else {
-            ghost(look, &foot, "archive", "Archive", "D", "Fold it away from your list", Act::Archive, cx)
+            Some(ghost(look, &foot, "archive", "Archive", "D", "Fold it away from your list", Act::Archive, cx))
         };
-        let footer = foot_box(look).children(judge_notes).children(page.cards.said.get(id).map(|why| refusal(look, id, why.clone()))).child(
+        let boxed = if bare { div().flex().flex_col().gap(look.length(token::SPACE_2)) } else { foot_box(look) };
+        // A row with nothing in it is not drawn, so it leaves no gap under the pick row.
+        let empty = line.is_none() && picks.is_none() && acts.is_none() && judge_press.is_none() && away.is_none();
+        let footer = boxed.children(judge_notes).children(page.cards.said.get(id).map(|why| refusal(look, id, why.clone()))).when(!empty, |footer| footer.child(
             div()
                 .flex()
                 .items_center()
@@ -1037,8 +1214,8 @@ impl JobView {
                 .children(picks)
                 .children(acts.map(|acts| div().flex_none().child(acts)))
                 .children(judge_press.map(|press| div().flex_none().child(press)))
-                .child(div().flex_none().child(away)),
-        );
+                .children(away.map(|away| div().flex_none().child(away))),
+        ));
         footer.into_any_element()
     }
 
@@ -1104,8 +1281,9 @@ impl JobView {
                 .flex()
                 .flex_col()
                 .gap(look.length(token::SPACE_3))
-                .when(!c.sheet, |block| block.px(look.length(token::SPACE_4)).py(look.length(token::SPACE_4)))
-                .when(c.sheet && !first, |block| block.pt(look.length(token::SPACE_4)))
+                // The Needs you card pads its own edges.
+                .when(!c.sheet && c.asked.is_none(), |block| block.px(look.length(token::SPACE_4)).py(look.length(token::SPACE_4)))
+                .when((c.sheet || c.asked.is_some()) && !first, |block| block.pt(look.length(token::SPACE_4)))
                 .when(!first, |block| block.border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
                 .child(self.measured(c, self.caption(c, &key, mark, name, part, cx)))
                 .child(if matches!(part.content, PartContent::Words { .. } | PartContent::Drawing { .. }) { body } else { held_press(body) })
@@ -1149,7 +1327,7 @@ impl JobView {
                 .text_size(look.length(token::TEXT_2XS))
                 .line_height(look.length(token::LEADING_XS))
                 .text_color(ink)
-                .tooltip(tip(if answered.is_some() { stands(part.state).3 } else { tag.tip() }))
+                .tooltip(tip(if answered.is_some() { stands_of(part).3 } else { tag.tip() }))
                 .child(SharedString::from(said.clone())),
             Role::Label,
             said,
@@ -1290,8 +1468,8 @@ impl JobView {
                 }
                 _ => {}
             });
-            let foot = Foot { ix: c.ix, key: key.to_string(), asking: true, archivable: false, openable: false, editable: false, commit: true, route: ANSWER_PART, run };
-            return self.band_note(&foot, c.page, look, cx);
+            let foot = Foot { ix: c.ix, key: key.to_string(), asking: true, archivable: false, openable: false, commit: true, route: ANSWER_PART, run };
+            return self.note_under(&foot, c.asked.is_some(), c.page, look, cx);
         }
         let (artifact, held) = (c.id.to_string(), part.clone());
         let (ask_artifact, ask_part) = (c.id.to_string(), part.id.clone());
@@ -1338,7 +1516,7 @@ impl JobView {
     /// What he answered, on one line where the buttons were: its glyph and word in the state's colour, and his words.
     fn answered_line(&self, c: &Ctx, key: &str, part: &ArtifactPart) -> AnyElement {
         let look = c.look;
-        let (mark, ink, word, tipped) = stands(part.state);
+        let (mark, ink, word, tipped) = stands_of(part);
         let take = picked_take(part);
         let words = part.answer.as_ref().and_then(|answer| answer.words.as_deref()).map(|words| words.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|words| !words.is_empty());
         let said = [take, words].into_iter().flatten().collect::<Vec<_>>().join(": ");
@@ -1376,7 +1554,12 @@ impl JobView {
         let chosen = if open { c.state().chosen.get(key).copied().filter(|at| *at < takes.len()) } else { picked };
         let large = c.state().large.get(key).copied().filter(|at| *at < takes.len());
         let target = c.takes.as_deref() == Some(part.id.as_str());
-        let question = question.map(|said| {
+        // A score vote's chosen take is his pick; the one in front wears the focus ring while it asks.
+        let scored = form == VoteForm::Score;
+        let marks = if scored { self.score_marks_in(&c.job, key, part) } else { score::Marks::default() };
+        let chosen = if scored { marks.pick_at(takes) } else { chosen };
+        let said_above = |said: &str| c.asked.is_some_and(|asked| c.lone || asked.trim() == said.trim());
+        let question = question.filter(|said| !said_above(*said)).map(|said| {
             div()
                 .id(SharedString::from(format!("question:{key}")))
                 .text_size(look.length(token::TEXT_XS))
@@ -1386,15 +1569,16 @@ impl JobView {
                 .child(SharedString::from(said.to_string()))
         });
         let shown = match large {
-            Some(at) => self.large_take_view(c, key, takes, at, chosen, open, cx),
+            Some(at) => self.large_take_view(c, key, part, takes, at, chosen, open, &marks, cx),
             None => {
                 // A narrow thread leaves a take too little room for its title: they stand one under another there.
-                let across = across_in(f32::from(self.part_room(c)), f32::from(look.length(token::SPACE_3)), takes.len());
+                let least = if c.asked.is_some() { SIDE_BY_SIDE_ASKED } else { SIDE_BY_SIDE };
+                let across = across_in(f32::from(self.part_room(c)), f32::from(look.length(token::SPACE_3)), least, takes.len());
                 let rows: Vec<AnyElement> = takes
                     .chunks(across)
                     .enumerate()
                     .map(|(row, chunk)| {
-                        let tiles: Vec<AnyElement> = chunk.iter().enumerate().map(|(at, take)| self.take_tile(c, key, row * across + at, take, chosen == Some(row * across + at), open, target, cx)).collect();
+                        let tiles: Vec<AnyElement> = chunk.iter().enumerate().map(|(at, take)| self.take_tile(c, key, part, row * across + at, take, chosen == Some(row * across + at), open, target, &marks, cx)).collect();
                         let fill = (0..across - chunk.len()).map(|_| div().flex_1().min_w_0().into_any_element());
                         div().flex().gap(look.length(token::SPACE_3)).children(tiles).children(fill).into_any_element()
                     })
@@ -1403,7 +1587,14 @@ impl JobView {
             }
         };
         // In the review panel the words box and Send pick stand in its foot beside the answers, so the pick is never off screen.
-        let send = if c.several { open.then(|| self.note_row(c, key)) } else { (open && !c.sheet).then(|| self.pick_row(c, key, chosen.is_some(), target, cx)) };
+        // In the Needs you card it is pinned to the card's foot instead (`asked_pick_row`), under the takes as they scroll.
+        let send = if scored {
+            (part.is_open_ask() && !c.sheet && c.asked.is_none()).then(|| self.score_foot(c, key, part, cx))
+        } else if c.several {
+            open.then(|| self.note_row(c, key))
+        } else {
+            (open && !c.sheet && c.asked.is_none()).then(|| self.pick_row(c, key, chosen.is_some(), target, cx))
+        };
         let answered = (!part.is_open_ask() && part.asks).then(|| self.answered_line(c, key, part));
         div()
             .flex()
@@ -1418,11 +1609,15 @@ impl JobView {
 
     /// One take: its radio and title, the way to see it larger, and its picture. A press chooses it.
     #[allow(clippy::too_many_arguments)]
-    fn take_tile(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, on: bool, open: bool, target: bool, cx: &Context<Self>) -> AnyElement {
+    fn take_tile(&self, c: &Ctx, key: &str, part: &ArtifactPart, at: usize, take: &PartTake, on: bool, open: bool, target: bool, marks: &score::Marks, cx: &Context<Self>) -> AnyElement {
         let look = c.look;
         let (title, marked) = pick_mark(&take.title);
+        let scored = is_scored(part);
+        let front = scored && part.is_open_ask() && self.score_front(&c.job, key, score::takes_of(part), false) == at;
         // A take that cannot be picked here is named by its title alone, so nothing reads as a pick he can make.
-        let name = if on {
+        let name = if scored {
+            format!("Take {}", take.title)
+        } else if on {
             format!("Chosen: {}", take.title)
         } else if open {
             format!("Pick {}", take.title)
@@ -1464,17 +1659,40 @@ impl JobView {
             Role::Button,
             format!("See {title} larger"),
         );
-        // In the sheet the picture fills its tile edge to edge; in a card it stands in the tile's own padding.
-        let thumb = self.take_flat(c, key, at, take, cx).map(|picture| (if c.sheet { div().child(picture) } else { div().px(look.length(token::SPACE_3)).pb(look.length(token::SPACE_3)).child(picture) }).into_any_element());
+        // In the sheet the picture fills its tile edge to edge; in a card it stands in the tile's own padding. In the Needs you
+        // card the takes stand side by side to be compared, and a press on a picture chooses its take.
+        let score = scored.then(|| self.score_of(c, key, at, part, marks));
+        let thumb = self.take_flat(c, key, at, take, c.asked.is_some(), score, cx).map(|picture| (if c.sheet { div().child(picture) } else { div().px(look.length(token::SPACE_3)).pb(look.length(token::SPACE_3)).child(picture) }).into_any_element());
         let mark = marked.then(|| ("(Job's pick)", look.color(token::FG_MUTED)));
         let tile = crate::to_review_form::take_tile(
-            crate::to_review_form::Tile { key, at, title, whole: &take.title, mark, lead: radio.into_any_element(), tail: Some(expand.into_any_element()), thumb, on, open, focus: None },
+            crate::to_review_form::Tile {
+                key,
+                at,
+                title,
+                whole: &take.title,
+                mark,
+                // A score vote's head carries Pick, at its end, while it asks; sent, the picked take's chip.
+                lead: (!scored).then(|| radio.into_any_element()),
+                tail: Some(if scored {
+                    let shown = if part.is_open_ask() { score::PickShown::Open } else { score::PickShown::Sent };
+                    div().flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(self.score_pick(c, key, at, &take.title, on, shown, cx)).child(expand).into_any_element()
+                } else {
+                    expand.into_any_element()
+                }),
+                thumb,
+                on,
+                front,
+                open,
+                focus: None,
+            },
             look,
         );
         let (press_key, key_key) = (key.to_string(), key.to_string());
+        // In the Needs you card Enter on the chosen take goes on to the card, which sends it.
+        let sends = on && c.asked.is_some();
         let tile = if open {
             tile.on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
-                if !event.keystroke.modifiers.modified() && matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                if !event.keystroke.modifiers.modified() && matches!(event.keystroke.key.as_str(), "enter" | "space") && !(sends && event.keystroke.key == "enter") {
                     cx.stop_propagation();
                     this.choose_take(&key_key, at, cx);
                 }
@@ -1483,7 +1701,7 @@ impl JobView {
         } else {
             tile
         };
-        labelled(tile, Role::RadioButton, name).into_any_element()
+        labelled(tile, if scored { Role::Group } else { Role::RadioButton }, name).into_any_element()
     }
 
     /// What a part's body has to stand in, in the reader or a thread card: the card's width less the part's own padding.
@@ -1502,6 +1720,11 @@ impl JobView {
         if c.sheet {
             return self.sheet.get().height * super::reader_sheet::TALL_SHARE;
         }
+        // In the Needs you card the thread's height is no measure: the card shrinks the thread, so a picture sized from it
+        // would size the card, and so itself, again every frame. The window's height does not move with the card.
+        if c.asked.is_some() && self.window_height > px(0.) {
+            return self.window_height * ASKED_TALL_SHARE;
+        }
         let tab = c.tab;
         let pane = if tab { self.body_scroll.bounds().size.height } else { px(0.) };
         let pane = if pane > px(0.) { pane } else { self.pane_height.unwrap_or(px(600.)) };
@@ -1509,19 +1732,30 @@ impl JobView {
     }
 
     /// A take's picture filling the reading column: the width of its place, the height its own shape gives, no taller than
-    /// `tall_most`, and no frame round it.
-    fn take_flat(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, cx: &Context<Self>) -> Option<AnyElement> {
+    /// `tall_most`, and no frame round it. Where it `chooses`, a press on it chooses its take.
+    #[allow(clippy::too_many_arguments)]
+    fn take_flat(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, chooses: bool, score: Option<Rc<crate::scene::Score>>, cx: &Context<Self>) -> Option<AnyElement> {
         let text = take.scene.as_deref()?;
         let held = format!("part:{}:{key}:{at}:{}:column", c.job, text.len());
-        let picture = self.scene_column(&held, text, self.tall_most(c), c.look, c.sheet)?;
-        Some(self.take_press(c, key, at, take, picture, cx))
+        if let Some(score) = score {
+            let picture = crate::to_review_form::scene_scored(&held, text, self.tall_most(c), c.look, c.sheet, c.asked.is_some(), score)?;
+            return Some(self.score_press(c, key, at, take, &held, picture, cx));
+        }
+        let picture = if c.asked.is_some() {
+            // Compared side by side in the Needs you card, a take fills its tile's width, a mock too.
+            crate::to_review_form::scene_filling(&held, text, self.tall_most(c), c.look)?
+        } else {
+            self.scene_column(&held, text, self.tall_most(c), c.look, c.sheet)?
+        };
+        Some(self.take_press(c, key, at, take, picture, chooses, cx))
     }
 
     /// A take's picture made a button: a press reads it large over the app, and a press beside it still chooses the take. In the
-    /// review panel the press chooses the take, as an ask never opens over the app.
-    fn take_press(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, picture: AnyElement, cx: &Context<Self>) -> AnyElement {
+    /// review panel, in the Needs you card and on a take drawn large the press chooses the take, as an ask never opens over the app.
+    #[allow(clippy::too_many_arguments)]
+    fn take_press(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, picture: AnyElement, chooses: bool, cx: &Context<Self>) -> AnyElement {
         let press = key.to_string();
-        let sheet = c.sheet.then(|| c.job.to_string());
+        let sheet = (c.sheet || chooses).then(|| c.job.to_string());
         labelled(
             div()
                 .id(SharedString::from(format!("take-picture:{key}:{at}")))
@@ -1547,50 +1781,52 @@ impl JobView {
         crate::to_review_form::scene_column(key, text, tall, look, flat)
     }
 
-    /// One take drawn large: the take before, this one, the take after and Back, then the picture.
+    /// One take drawn large: its title and Back over it, then its picture with the take before and the take after at its sides.
+    /// The picture zooms in place: a pinch or ⌘ and the wheel, a drag, a double press, ⌘0, ⌘= and ⌘-.
     #[allow(clippy::too_many_arguments)]
-    fn large_take_view(&self, c: &Ctx, key: &str, takes: &[PartTake], at: usize, chosen: Option<usize>, open: bool, cx: &Context<Self>) -> AnyElement {
+    fn large_take_view(&self, c: &Ctx, key: &str, part: &ArtifactPart, takes: &[PartTake], at: usize, chosen: Option<usize>, open: bool, marks: &score::Marks, cx: &Context<Self>) -> AnyElement {
         let look = c.look;
         let take = &takes[at];
         let (title, marked) = pick_mark(&take.title);
         let (prev, next) = ((at + takes.len() - 1) % takes.len(), (at + 1) % takes.len());
-        // A neighbour is named by its own name, in a fixed column that the title never enters.
-        let step = |to: usize, arrow: &'static str, cap: &'static str, before: bool| {
-            let (held, name) = (key.to_string(), pick_mark(&takes[to].title).0.to_string());
-            let said = if before { format!("{arrow} {name}") } else { format!("{name} {arrow}") };
-            labelled(
-                div()
-                    .id(SharedString::from(format!("large-step:{key}:{to}")))
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_2))
-                    .when(!before, |one| one.justify_end())
-                    .h(look.length(token::H_CONTROL))
-                    .px(look.length(token::SPACE_2))
-                    .rounded(look.length(token::RADIUS_MD))
-                    .text_size(look.length(token::TEXT_XS))
-                    .text_color(look.color(token::FG_MUTED))
-                    .cursor_pointer()
-                    .hover(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
-                    .tooltip(tip(SharedString::from(name.clone())))
-                    .child(div().min_w_0().truncate().child(SharedString::from(said)))
-                    .child(super::acts::kbd(look, cap))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.large_take(&held, Some(to), cx);
-                        this.focus_card_of(&held, window, cx);
-                    })),
-                Role::Button,
-                name,
-            )
+        let step = |to: usize, icon: &'static str, cap: &'static str, name: &'static str, before: bool| {
+            let held = key.to_string();
+            let button = edge_button(look, format!("large-step:{key}:{to}"), icon, format!("{}, {cap}", pick_mark(&takes[to].title).0)).on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.large_take(&held, Some(to), cx);
+                this.focus_card_of(&held, window, cx);
+            }));
+            edge(look, before, labelled(button, Role::Button, name).into_any_element())
         };
-        let (back_key, pick_key) = (key.to_string(), key.to_string());
-        let on = chosen == Some(at);
+        let back_key = key.to_string();
+        let back = labelled(
+            div()
+                .id(SharedString::from(format!("large-back:{key}")))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(look.length(token::H_CONTROL_SM))
+                .rounded(look.length(token::RADIUS_MD))
+                .cursor_pointer()
+                .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                .tooltip(tip("Back to the takes, Esc"))
+                .child(glyph(look, "minimize-2", Size::Small, look.color(token::FG_MUTED)))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.large_take(&back_key, None, cx);
+                    this.focus_card_of(&back_key, window, cx);
+                })),
+            Role::Button,
+            "Back",
+        );
+        let scored = is_scored(part);
+        let on = chosen == Some(at) && !scored;
         let whole = SharedString::from(title.to_string());
         let heading = div()
             .id(SharedString::from(format!("large-title:{key}")))
-            .w_full()
+            .flex_1()
+            .min_w_0()
             .flex()
             .items_start()
             .gap(look.length(token::SPACE_2))
@@ -1602,39 +1838,26 @@ impl JobView {
             .when(on, |line| line.child(glyph(look, "check", Size::Small, look.color(token::ACCENT))))
             .child(div().min_w_0().line_clamp(2).child(whole))
             .when(marked, |line| line.child(div().flex_none().text_color(look.color(token::FG_MUTED)).child("(Job's pick)")));
-        let heading = labelled(heading, Role::Heading, title.to_string());
-        let bar = div()
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_1))
-            .child(heading)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_2))
-                    .children((takes.len() > 1).then(|| step(prev, "\u{2039}", "\u{2190}", true)))
-                    .children((takes.len() > 1).then(|| step(next, "\u{203a}", "\u{2192}", false)))
-                    .child(labelled(
-                        act(look, format!("large-back:{key}"), "Back", Kind::Ghost, "Esc", true).tooltip(tip("Back to the takes")).on_click(cx.listener(move |this, _, window, cx| {
-                            this.large_take(&back_key, None, cx);
-                            this.focus_card_of(&back_key, window, cx);
-                        })),
-                        Role::Button,
-                        "Back",
-                    )),
-            );
-        let picture = self.take_flat(c, key, at, take, cx);
-        let choose = open.then(|| {
-            labelled(
-                act(look, format!("large-pick:{key}"), if on { "Chosen" } else { "Choose this take" }, Kind::Secondary, "", true)
-                    .tooltip(tip("Choose this take, then Send pick"))
-                    .on_click(cx.listener(move |this, _, _, cx| this.choose_take(&pick_key, at, cx))),
-                Role::Button,
-                format!("Choose {title}"),
-            )
-        });
-        div().flex().flex_col().gap(look.length(token::SPACE_3)).child(bar).children(picture).children(choose).into_any_element()
+        let shown = if part.is_open_ask() { score::PickShown::Open } else { score::PickShown::Sent };
+        let tools = scored.then(|| self.score_pick(c, key, at, &take.title, marks.pick_at(takes) == Some(at), shown, cx)).flatten();
+        let bar = div().flex().items_center().gap(look.length(token::SPACE_2)).child(labelled(heading, Role::Heading, title.to_string())).children(tools).child(back);
+        // A press on the picture chooses the take; Send pick at the card's foot sends it.
+        let held = format!("part:{}:{key}:{at}:{}:large", c.job, take.scene.as_deref().map_or(0, str::len));
+        let fit = if c.asked.is_some() { crate::scene::Fit::Fill } else { crate::scene::Fit::Column };
+        let score = scored.then(|| self.score_of(c, key, at, part, marks));
+        let zoomed = take.scene.as_deref().and_then(|text| self.zoomed_scored(&format!("large-take:{key}"), &held, text, self.part_room(c), self.tall_most(c), fit, score.clone(), look, cx));
+        let picture = match (zoomed, score) {
+            (Some(zoomed), Some(_)) => Some(self.score_press(c, key, at, take, &held, zoomed, cx)),
+            (Some(zoomed), None) => Some(self.take_press(c, key, at, take, zoomed, open, cx)),
+            (None, score) => self.take_flat(c, key, at, take, open, score, cx),
+        };
+        let several = takes.len() > 1;
+        let stage = div()
+            .relative()
+            .w_full()
+            .children(picture)
+            .when(several, |stage| stage.child(step(prev, "chevron-left", "\u{2190}", "Previous take", true)).child(step(next, "chevron-right", "\u{2192}", "Next take", false)));
+        div().flex().flex_col().gap(look.length(token::SPACE_3)).child(bar).child(stage).into_any_element()
     }
 
     /// The note that goes with a pick, in a box of its own: under each vote where several ask.
@@ -1668,22 +1891,60 @@ impl JobView {
         })
     }
 
-    /// The note beside the pick and Send pick, which sends it: the vote's one act.
+    /// The note beside the pick and Send pick, which sends it: the vote's one act. In the Needs you card it is the quiz's foot
+    /// row: the note grows, and the Judge, Dismiss and Send pick stand at the right with their keys in their tooltips.
     fn pick_row(&self, c: &Ctx, key: &str, ready: bool, target: bool, cx: &Context<Self>) -> AnyElement {
         let look = c.look;
         let field = self.note_field(c, key);
         let send_key = key.to_string();
-        super::acts::gated(
-            div().id(SharedString::from(format!("pick:{key}"))).flex().items_center().gap(look.length(token::SPACE_2)).children(field).child(labelled(
-                act(look, format!("send-pick:{key}"), "Send pick", Kind::Primary, if target { "\u{2318}\u{21b5}" } else { "" }, ready).when(ready, |button| {
-                    button.tooltip(tip("Send your pick to the Job")).on_click(cx.listener(move |this, _, window, cx| this.send_pick(&send_key, window, cx)))
-                }),
+        let row = div().id(SharedString::from(format!("pick:{key}"))).w_full().flex().items_center().gap(look.length(token::SPACE_2)).children(field);
+        // Explain asks the Job about the takes' question, as the head or the artifact's title says it.
+        let explain_key = format!("takes:{key}");
+        let about = c.asked.map(str::to_string).or_else(|| self.artifact_of(&c.job, c.id).map(|held| held.title.clone())).unwrap_or_default();
+        let item = self.record(&c.job, cx).and_then(|record| record.waiting_for.iter().find(|one| one.artifact.as_deref() == Some(c.id))).map(|one| one.id.clone());
+        let ask = self.explain_ask(explain_key.clone(), about, c.job.to_string(), item, cx);
+        let explain = labelled(
+            crate::card::press::pressed(super::explain::small_button(look, SharedString::from(format!("explain:{key}")), super::acts::Tone::Ghost), cx, move |this, window, cx| this.explain(ask.clone(), window, cx)),
+            Role::Button,
+            "Explain",
+        );
+        let row = if c.asked.is_some() {
+            use super::acts::{button, Tone};
+            let send = labelled(
+                button(look, SharedString::from(format!("send-pick:{key}")), "Send pick", Tone::Primary, false, None, ready)
+                    .when(ready, |button| button.tooltip(tip("Send your pick to the Job, \u{2318}\u{21b5}")).on_click(cx.listener(move |this, _, window, cx| this.send_pick(&send_key, window, cx)))),
                 Role::Button,
                 "Send pick",
-            )),
-            self.off_shown_to(ANSWER_PART, cx),
-        )
-        .into_any_element()
+            );
+            let (ix, id) = (c.ix, c.id.to_string());
+            let dismiss = labelled(
+                button(look, SharedString::from(format!("dismiss:{}", c.id)), "Dismiss", Tone::Ghost, false, None, true)
+                    .px(look.length(token::SPACE_2))
+                    .tooltip(tip("Put it away with no answer, D"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.dismiss_parts(ix, &id, window, cx);
+                    })),
+                Role::Button,
+                "Dismiss",
+            );
+            // The Judge is an act of its own, an icon with its tooltip: it sends a judge to read the takes before he picks.
+            let judge = self.judge_on_parts(c.ix, c.id, c.page, look, cx).map(|judge| judge.press);
+            row.child(div().flex_none().ml_auto().flex().items_center().gap(look.length(token::SPACE_1)).child(explain).children(judge).child(dismiss).child(send))
+        } else {
+            row.child(explain).child(labelled(
+                act(look, format!("send-pick:{key}"), "Send pick", Kind::Primary, if target { "\u{2318}\u{21b5}" } else { "" }, ready)
+                    .flex_none()
+                    .when(ready, |button| button.tooltip(tip("Send your pick to the Job")).on_click(cx.listener(move |this, _, window, cx| this.send_pick(&send_key, window, cx)))),
+                Role::Button,
+                "Send pick",
+            ))
+        };
+        let row = super::acts::gated(row, self.off_shown_to(ANSWER_PART, cx));
+        match self.explain_talk(&explain_key, look, cx) {
+            Some(talk) => div().w_full().flex().flex_col().gap(look.length(token::SPACE_2)).child(row).child(talk).into_any_element(),
+            None => row.into_any_element(),
+        }
     }
 
     // ---- drawing, buttons and page -----------------------------------------------------------------------------
@@ -1890,6 +2151,9 @@ impl JobView {
 
     fn page_body(&self, c: &Ctx, key: &str, part: &ArtifactPart, path: &str, cx: &Context<Self>) -> AnyElement {
         let look = c.look;
+        if ipc::blocks::is_block_document(path) {
+            return self.blocks_page_body(c, key, part, path, cx);
+        }
         if let Some(live) = c.sheet.then(|| self.panel_page(&c.job, path, part.revision, cx)).flatten() {
             return div()
                 .id(SharedString::from(format!("page:{key}")))
@@ -1910,9 +2174,43 @@ impl JobView {
             Some(Picture::Failed) => None,
             _ => Some(self.asking_picture(&want, well(look, true, shapes(look)), cx)),
         };
-        let page = path.to_string();
+        // The page and the rest of its card are one press: both open where the card does.
+        let artifact = c.id.to_string();
         labelled(
-            div().id(SharedString::from(format!("page:{key}"))).w_full().cursor_pointer().children(screen).on_click(cx.listener(move |this, _, window, cx| this.open_document(&page, window, cx))),
+            div().id(SharedString::from(format!("page:{key}"))).w_full().cursor_pointer().children(screen).on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.open_card(&artifact, window, cx);
+            })),
+            Role::Button,
+            format!("Open page {path}"),
+        )
+        .into_any_element()
+    }
+}
+
+impl JobView {
+    /// A page part written as blocks: in the sheet the page drawn from its blocks, elsewhere its kind and first words, one
+    /// press with the rest of its card. It has no web page to draw or take a picture of.
+    fn blocks_page_body(&self, c: &Ctx, key: &str, part: &ArtifactPart, path: &str, cx: &Context<Self>) -> AnyElement {
+        let look = c.look;
+        if let Some(live) = c.sheet.then(|| self.blocks_sheet_page(&c.job, path)).flatten() {
+            return div()
+                .id(SharedString::from(format!("page:{key}")))
+                .w_full()
+                .h(self.tall_most(c))
+                .flex()
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .child(live)
+                .into_any_element();
+        }
+        let preview = self.blocks_preview(&c.job, path, part.revision, look);
+        let artifact = c.id.to_string();
+        labelled(
+            div().id(SharedString::from(format!("page:{key}"))).w_full().cursor_pointer().children(preview).on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.open_card(&artifact, window, cx);
+            })),
             Role::Button,
             format!("Open page {path}"),
         )
@@ -1975,6 +2273,12 @@ impl JobView {
                 if unchosen {
                     return false;
                 }
+                // A score vote goes first: until a take is picked, nothing else is answered yet.
+                for part in asking.iter().filter(|part| is_score(part)) {
+                    if !self.send_score(&part_key(&artifact, &part.id), window, cx) {
+                        return false;
+                    }
+                }
                 for part in &asking {
                     if is_pick(part) {
                         self.send_pick(&part_key(&artifact, &part.id), window, cx);
@@ -2002,7 +2306,7 @@ impl JobView {
             return None;
         }
         let key = part_key(artifact, &part.id);
-        let c = Ctx { ix: super::acts::SHEET, id: artifact, job: job.clone(), page, look, tab: false, sheet: true, words: None, takes: Some(part.id.clone()), several: false, prototype: false, lone: false };
+        let c = Ctx { ix: super::acts::SHEET, id: artifact, job: job.clone(), page, look, tab: false, sheet: true, words: None, takes: Some(part.id.clone()), several: false, prototype: false, lone: false, asked: None };
         let open = part.is_open_ask() && *form == VoteForm::Pick;
         let picked = part.answer.as_ref().and_then(|answer| answer.take.as_deref()).and_then(|id| takes.iter().position(|one| one.id == id));
         let chosen = if open { c.state().chosen.get(&key).copied().filter(|at| *at < takes.len()) } else { picked };
@@ -2010,14 +2314,18 @@ impl JobView {
         let shown = sheet_shown(&order, c.state().large.get(&key).copied(), chosen);
         let gap = look.length(token::SPACE_3);
         let wide = (self.part_room(&c) - gap * (order.len() as f32 - 1.)) / order.len() as f32;
-        let cards: Vec<AnyElement> = order.iter().map(|at| self.sheet_take(&c, &key, *at, &takes[*at], chosen == Some(*at), *at == shown, open, wide, cx)).collect();
+        let scored = *form == VoteForm::Score;
+        let marks = if scored { self.score_marks_in(&job, &key, &part) } else { score::Marks::default() };
+        // A score vote's strip carries his pick's chip; Pick itself stands under the take drawn large.
+        let yours = |at: usize| (marks.pick_at(takes) == Some(at)).then(|| self.score_pick(&c, &key, at, &takes[at].title, true, if part.is_open_ask() { score::PickShown::Strip } else { score::PickShown::Sent }, cx)).flatten();
+        let cards: Vec<AnyElement> = order.iter().map(|at| self.sheet_take(&c, &key, *at, &takes[*at], chosen == Some(*at), *at == shown, open, wide, yours(*at), cx)).collect();
         let strip = labelled(
             div().id(SharedString::from(format!("sheet-strip:{key}"))).w_full().flex().items_stretch().gap(gap).children(cards),
             if open { Role::RadioGroup } else { Role::Group },
             item.name.clone(),
         );
         let place = order.iter().position(|at| *at == shown).unwrap_or(0);
-        let large = self.sheet_large(&c, &key, shown, &takes[shown], place, takes.len());
+        let large = self.sheet_large(&c, &key, &part, takes, &order, shown, place, open, &marks, cx);
         let said = c.state().said.get(&key).map(|why| refusal(look, &key, why.clone()));
         // A settled vote is read, not answered: the take he picked stands over the takes, which carry no radios.
         let settled = (!open).then_some(picked).flatten().map(|at| {
@@ -2034,19 +2342,88 @@ impl JobView {
                 line,
             )
         });
-        Some(div().id(SharedString::from(format!("sheet-takes:{key}"))).w_full().flex().flex_col().gap(gap).children(settled).child(strip).child(large).children(said).into_any_element())
+        let body = div().id(SharedString::from(format!("sheet-takes:{key}"))).w_full().flex().flex_col().gap(gap).children(settled).child(strip).child(large).children(said);
+        if !scored {
+            return Some(body.into_any_element());
+        }
+        // A score vote takes its own keys while they are in its takes: ← and →, Enter and P, Tab, K and Space, and ⌘↵.
+        let marked = (!part.is_open_ask()).then(|| {
+            let (mark, ink, word, tipped) = stands_of(&part);
+            labelled(
+                div()
+                    .id(SharedString::from(format!("sheet-marked:{key}")))
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .text_size(look.length(token::TEXT_SM))
+                    .line_height(look.length(token::LEADING_SM))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                    .text_color(look.color(ink))
+                    .tooltip(tip(tipped))
+                    .child(glyph(look, mark, Size::Small, look.color(ink)))
+                    .child(word),
+                Role::Status,
+                word,
+            )
+        });
+        let spot = page.keys.spot(&format!("score:{key}"), cx);
+        let (keyed, held_job) = (key.clone(), job.to_string());
+        Some(
+            div()
+                .id(SharedString::from(format!("sheet-score:{key}")))
+                .track_focus(&spot.focus)
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(gap)
+                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                    if this.as_job(&held_job, |this| this.score_key(&keyed, event, true, window, cx)) {
+                        cx.stop_propagation();
+                    }
+                }))
+                .children(marked)
+                .child(body)
+                .into_any_element(),
+        )
     }
 
     /// The take he is on, drawn as large as the sheet's width and height let it, with which of how many it is, its title and,
     /// where there are others, the keys that switch.
-    fn sheet_large(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, place: usize, count: usize) -> AnyElement {
+    #[allow(clippy::too_many_arguments)]
+    fn sheet_large(&self, c: &Ctx, key: &str, part: &ArtifactPart, takes: &[PartTake], order: &[usize], at: usize, place: usize, open: bool, marks: &score::Marks, cx: &Context<Self>) -> AnyElement {
         let look = c.look;
+        let take = &takes[at];
+        let count = order.len();
         let (title, marked) = pick_mark(&take.title);
         let held = format!("part:{}:{key}:{at}:{}:large", c.job, take.scene.as_deref().map_or(0, str::len));
         let tall = self.sheet.get().height * LARGE_SHARE;
-        let picture = take.scene.as_deref().and_then(|text| self.scene_column(&held, text, tall, look, false));
+        // It zooms in place with the one zoomer: a pinch or ⌘ and the wheel, a drag, a double press, ⌘0, ⌘= and ⌘-.
+        let room = self.part_room(c) - look.length(token::SPACE_4) * 2.;
+        let score = is_scored(part).then(|| self.score_of(c, key, at, part, marks));
+        let picture = take.scene.as_deref().and_then(|text| {
+            self.zoomed_scored(&format!("sheet-large-picture:{key}"), &held, text, room, tall, crate::scene::Fit::Column, score.clone(), look, cx).or_else(|| match score.clone() {
+                Some(score) => crate::to_review_form::scene_scored(&held, text, tall, look, false, false, score),
+                None => self.scene_column(&held, text, tall, look, false),
+            })
+        });
+        // A press on a part of a score vote's take keeps it or lets it go; the keys go to the takes with it.
+        let picture = match (picture, score.is_some()) {
+            (Some(picture), true) => Some(self.score_press(c, key, at, take, &held, picture, cx)),
+            (picture, _) => picture,
+        };
+        let shown = if part.is_open_ask() { score::PickShown::Open } else { score::PickShown::Sent };
+        let tools = is_scored(part).then(|| self.score_pick(c, key, at, &take.title, marks.pick_at(takes) == Some(at), shown, cx)).flatten();
+        // The take before and after in the strip's order, at the picture's edges, as ← and → go.
+        let step = |by: usize, icon: &'static str, cap: &'static str, name: &'static str, before: bool| {
+            let to = order[(place + by) % count];
+            let (press_key, press_job) = (key.to_string(), c.job.to_string());
+            let button = edge_button(look, format!("sheet-step:{key}:{to}"), icon, format!("{}, {cap}", pick_mark(&takes[to].title).0))
+                .on_click(cx.listener(move |this, _, _, cx| this.as_job(&press_job, |this| this.sheet_view_take(&press_key, to, open, cx))));
+            edge(look, before, labelled(button, Role::Button, name).into_any_element())
+        };
         let well = div()
             .id(SharedString::from(format!("sheet-large:{key}")))
+            .relative()
             .w_full()
             .p(look.length(token::SPACE_4))
             .flex()
@@ -2056,7 +2433,8 @@ impl JobView {
             .bg(look.color(token::SURFACE_WELL))
             .border(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_SUBTLE))
-            .children(picture);
+            .children(picture)
+            .when(count > 1, |well| well.child(step(count - 1, "chevron-left", "\u{2190}", "Previous take", true)).child(step(1, "chevron-right", "\u{2192}", "Next take", false)));
         let name = format!("{} of {count} \u{b7} {title}", place + 1);
         let chip = marked.then(|| self.sheet_pick_chip(look, &format!("sheet-large-pick:{key}")));
         let caption = div()
@@ -2081,16 +2459,7 @@ impl JobView {
                     )
                     .children(chip),
             )
-            .when(count > 1, |caption| {
-                caption.child(
-                    div()
-                        .flex_none()
-                        .text_size(look.length(token::TEXT_XS))
-                        .line_height(look.length(token::LEADING_SM))
-                        .text_color(look.color(token::FG_MUTED))
-                        .child("\u{2190} \u{2192} to switch"),
-                )
-            });
+            .children(tools);
         labelled(div().id(SharedString::from(format!("sheet-large-take:{key}"))).w_full().flex().flex_col().gap(look.length(token::SPACE_2)).child(well).child(caption), Role::Group, name)
             .into_any_element()
     }
@@ -2116,10 +2485,11 @@ impl JobView {
         .into_any_element()
     }
 
-    /// One take in the strip: a small picture in a well, then its radio, its title wrapped whole and, on the Job's pick, a chip.
-    /// The one drawn large wears the accent outline; a press puts it large and, while the vote is open, chooses it.
+    /// One take in the strip: a small picture in a well, then its radio, its title wrapped whole and, on the Job's pick, a chip;
+    /// on a score vote's pick, `yours`. The one drawn large wears the accent outline; a press puts it large and, while the vote
+    /// is open, chooses it.
     #[allow(clippy::too_many_arguments)]
-    fn sheet_take(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, on: bool, shown: bool, open: bool, wide: gpui::Pixels, cx: &Context<Self>) -> AnyElement {
+    fn sheet_take(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, on: bool, shown: bool, open: bool, wide: gpui::Pixels, yours: Option<AnyElement>, cx: &Context<Self>) -> AnyElement {
         let look = c.look;
         let (title, marked) = pick_mark(&take.title);
         let name = match (open, on) {
@@ -2174,7 +2544,8 @@ impl JobView {
                     .text_color(look.color(token::FG_DEFAULT))
                     .child(SharedString::from(title.to_string())),
             )
-            .children(chip);
+            .children(chip)
+            .children(yours);
         let (press_key, key_key) = (key.to_string(), key.to_string());
         // A take of another Job's ask is chosen on that Job's page.
         let (press_job, key_job) = (c.job.to_string(), c.job.to_string());
@@ -2264,6 +2635,14 @@ mod tests {
     }
 
     #[test]
+    fn a_part_he_dismissed_reads_dismissed_and_settles_nothing() {
+        let gone = [takes(PartState::Dismissed)];
+        assert_eq!(tag_of(&gone[0]), ("Dismissed".to_string(), Some(token::STATUS_KILLED)), "tagged as his dismissal, never the amber ask");
+        assert_eq!(stand_of(&gone, ArtifactState::Asking), Stand::Reading, "a dismissed part is no answer, so it settles nothing");
+        assert_eq!(stand_of(&gone, ArtifactState::Dismissed), Stand::Dismissed);
+    }
+
+    #[test]
     fn the_strip_puts_the_jobs_pick_first_and_arrows_walk_it_wrapping() {
         let take = |title: &str| PartTake { id: title.into(), title: title.into(), scene: None };
         let takes = [take("A"), take("B (Job's pick)"), take("C")];
@@ -2315,14 +2694,22 @@ mod tests {
     #[test]
     fn takes_stand_one_a_row_until_each_would_be_five_hundred_and_twenty_wide_side_by_side() {
         let gap = 12.;
-        assert_eq!(across_in(700., gap, 3), 1, "a column of seven hundred has no room for two");
-        assert_eq!(across_in(1051., gap, 3), 1, "one short of two takes of 520 and the gap between");
-        assert_eq!(across_in(1052., gap, 3), 2);
-        assert_eq!(across_in(1600., gap, 3), 3);
-        assert_eq!(across_in(2600., gap, 2), 2, "never more across than there are takes");
-        assert_eq!(across_in(1600., gap, 4), 2, "four stand two and two");
-        assert_eq!(across_in(1052., gap, 4), 2);
-        assert_eq!(across_in(700., gap, 4), 1);
+        assert_eq!(across_in(700., gap, SIDE_BY_SIDE, 3), 1, "a column of seven hundred has no room for two");
+        assert_eq!(across_in(1051., gap, SIDE_BY_SIDE, 3), 1, "one short of two takes of 520 and the gap between");
+        assert_eq!(across_in(1052., gap, SIDE_BY_SIDE, 3), 2);
+        assert_eq!(across_in(1600., gap, SIDE_BY_SIDE, 3), 3);
+        assert_eq!(across_in(2600., gap, SIDE_BY_SIDE, 2), 2, "never more across than there are takes");
+        assert_eq!(across_in(1600., gap, SIDE_BY_SIDE, 4), 2, "four stand two and two");
+        assert_eq!(across_in(1052., gap, SIDE_BY_SIDE, 4), 2);
+        assert_eq!(across_in(700., gap, SIDE_BY_SIDE, 4), 1);
+    }
+
+    #[test]
+    fn in_the_needs_you_card_takes_stand_two_or_three_across_and_one_fills_a_narrow_card() {
+        let gap = 12.;
+        assert_eq!(across_in(700., gap, SIDE_BY_SIDE_ASKED, 3), 2, "a card of seven hundred holds two side by side");
+        assert_eq!(across_in(1000., gap, SIDE_BY_SIDE_ASKED, 3), 3);
+        assert_eq!(across_in(600., gap, SIDE_BY_SIDE_ASKED, 3), 1, "too narrow for two: a take fills the width");
     }
 
     #[test]
@@ -2455,9 +2842,8 @@ mod tests {
         redraw(cx);
         assert!(drawn(cx, gpui::Role::Status, "Page title: Sent back"), "revision 1 stands as one line");
         assert!(view.read_with(cx, |view, cx| view.asking_item(JOB, "draft:Page title", cx).is_some()), "the Job's next drawing asks again");
-        // Only the Job's first ask stands whole; a later one is a line in the thread until its turn.
-        let first = view.read_with(cx, |view, cx| view.first_ask(JOB, cx).map(|item| super::super::first_card::first_key(&item)));
-        assert_eq!(drawn(cx, gpui::Role::Article, "Artifact: Page title, Revision 2"), first.as_deref() == Some("draft:Page title"), "revision 2 is a card of its own only where it is first: {first:?}");
+        // While it asks, revision 2 is a line in the thread: the Needs you card over the box is where it is answered.
+        assert!(!drawn(cx, gpui::Role::Article, "Artifact: Page title, Revision 2"), "revision 2 is no card in the thread while it asks");
         view.read_with(cx, |view, cx| {
             let verdict = view.verdict_kept(JOB, "draft:Page title", 1, cx).expect("his words were kept under revision 1");
             assert_eq!(verdict.note.as_deref(), Some("Name it for the question."));
@@ -2477,8 +2863,8 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_vote_is_picked_on_its_thread_card_and_leaves_the_sheet(cx: &mut gpui::TestAppContext) {
-        // The Job put the vote first, so the first card holds it.
+    fn a_vote_is_picked_on_the_needs_you_card_and_leaves_the_sheet(cx: &mut gpui::TestAppContext) {
+        // The Job put the vote first, so the Needs you card over the box holds it, titled by the Job's words for it.
         let (view, cx) = folds_job(cx, |jobs| {
             let job = jobs.iter_mut().find(|job| job.id.as_str() == JOB).expect("the Job");
             let wire = br#"{"id":"agent-rollout","text":"Pick the rollout order","since":"2026-11-14T10:05:00Z","source":"agent","artifact":"sketch:Rollout order","order":1,"why":"The rollout waits on your pick"}"#;
@@ -2486,12 +2872,12 @@ mod tests {
         });
         let held = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.artifact_items(JOB, None).iter().any(|one| one.artifact.as_deref() == Some("sketch:Rollout order")));
         assert!(held(&view, cx), "the sheet holds the vote while it waits");
-        let card = labelled_bounds(cx, gpui::Role::Article, "Artifact: Rollout order");
+        let card = labelled_bounds(cx, gpui::Role::Article, "Takes: Pick the rollout order");
         // The take's head, where its radio stands: the picture under it opens the take larger.
         let take = labelled_in(cx, gpui::Role::RadioButton, "Pick B", card);
         cx.simulate_click(take.origin + gpui::point(px(16.), px(16.)), gpui::Modifiers::none());
         redraw(cx);
-        let card = labelled_bounds(cx, gpui::Role::Article, "Artifact: Rollout order");
+        let card = labelled_bounds(cx, gpui::Role::Article, "Takes: Pick the rollout order");
         let send = labelled_in(cx, gpui::Role::Button, "Send pick", card);
         cx.simulate_click(send.center(), gpui::Modifiers::none());
         redraw(cx);

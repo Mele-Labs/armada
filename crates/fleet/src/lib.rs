@@ -15,6 +15,24 @@
 //! every confinement property is a value a test reads rather than a process a
 //! test runs.
 
+// Fleet holds its adapters as trait objects, so this crate lays out its long-lived futures
+// itself, and `keep_hearing_pulls`' runs past the default depth of 128.
+#![recursion_limit = "256"]
+
+/// A module private to `fleet`, and public to its test programs under `test-support`.
+///
+/// The tests that drive a whole Fleet live in `tests/<subject>/`, each a program of its own that
+/// links this library, and reach what is private here through this. `docs/practices/rust.md`,
+/// *Testing*. A build without the feature keeps each module as it is declared, so nothing
+/// outside the crate may name one and the dead-code lint still reads it.
+macro_rules! internal {
+    ($($(#[$meta:meta])* $vis:vis mod $name:ident;)*) => {$(
+        $(#[$meta])* #[cfg(feature = "test-support")] pub mod $name;
+        $(#[$meta])* #[cfg(not(feature = "test-support"))] $vis mod $name;
+    )*};
+}
+
+internal! {
 pub mod adrift;
 /// The commands a person allowed, kept as a list they can read and take back.
 pub mod allowed;
@@ -78,6 +96,8 @@ mod rail_lifecycle;
 mod rail_keeping;
 /// What Fleet does when a Session's step moves.
 pub mod linked_following;
+/// The map of the Jobs a Job started, and `job_map.changed`.
+pub mod job_map;
 pub mod after_following;
 pub mod rail_following;
 /// Telling sessions the build Fleet and Bridge now run, once per build.
@@ -85,6 +105,7 @@ mod build_notices;
 /// The build Fleet runs on and the detached restart onto another. `scripts/restart-build`.
 mod build_start;
 mod building;
+pub mod running_build;
 /// On a loaded machine, one Job's builds run and the others wait stopped, in turns.
 mod build_turns;
 /// Every build Fleet has run, kept for the Usage page.
@@ -92,14 +113,25 @@ mod builds_run;
 /// The branches Jobs offer for the owner's preview: checked, told, watched and served.
 mod previewing;
 mod preview_carried;
+mod preview_apps;
 mod preview_macs;
 /// The notes of the build the owner runs: read, marked looked at, and answered.
 mod build_noting;
+/// Try it: the steps of a Ready to try card that runs in the Job's own slot.
+mod try_running;
 /// The hours, builds and Jobs the Usage page reads time from.
 mod time_reading;
 /// What a repository runs in its checkout when the base moves there.
 mod base_moves;
+/// The one warm build of the base per repository that every lease clones its build folders from.
+mod warm_builds;
 mod gate_checks;
+/// Each commit a Job pushes, compiled once in a warm worktree per repository while the bay is on.
+mod check_bay;
+/// The offered branches at the commits the Check bay passed, built together into a kept snapshot.
+mod train;
+/// The train's test lane: each car's chosen tests, one car at a time, which his Looks good waits on.
+mod train_lane;
 mod gate_holding;
 mod gate_merges;
 /// How long a Check may run.
@@ -111,7 +143,6 @@ mod check_output;
 mod checkouts;
 /// Who wrote the same file as whom, and telling both.
 mod clashing;
-pub mod clock;
 /// `api::Commands`, implemented over a real Fleet — the write half of the seam
 /// `serving` holds the read half of. Three traits, three impl blocks, three
 /// files, and no delegating signature between them.
@@ -138,7 +169,6 @@ mod following;
 mod framing;
 mod group;
 pub mod headroom;
-pub mod judging;
 /// The builds a restart keeps, and the swap back to the one before.
 pub mod kept_builds;
 /// The Cockpit's flight controls a person arranged, in `~/.armada`. `docs/concepts/kit.md`.
@@ -158,6 +188,8 @@ mod kit_open;
 mod leasing;
 /// Requests: an HTTP request filled from a repository's environments, and its collections.
 pub mod requesting;
+/// A UAT test account signed in by Fleet, its secrets typed by Bridge and never read by the agent.
+pub mod account_signing;
 pub mod picture_capture;
 /// The Drones-at-once bound, memory share and disk floor a person saves, and
 /// how a save reaches admission without a restart.
@@ -185,6 +217,8 @@ mod model_downshift;
 mod model_downshifting;
 /// The models the harness offers, asked after Fleet is serving.
 pub mod models_read;
+/// Codex installed and signed in on Bridge's press.
+pub mod harness_setup;
 pub mod phone;
 /// His other Macs: what this Mac shares with them through its Phone Gateway, and what it keeps of theirs.
 mod other_macs;
@@ -219,9 +253,19 @@ mod bay_history;
 /// The lines of code a pinned note's spot was drawn from, found by the words on screen.
 pub mod note_locating;
 pub mod notice_loop;
-/// The Operator: who does each piece of work that arrives. `armada-ehhu`.
 pub mod on_your_words;
-pub mod operator;
+/// One hosted session per project, kept for the first mate.
+pub mod project_session;
+/// A plan's paths meeting a plan on another of his Macs.
+pub mod plan_overlap;
+/// The notes he left on Bridge, filed as asks once they wait out.
+pub mod notes_left;
+/// A warning in Fleet's log.
+mod warning;
+/// A red main, a short disk and a new pull request, found due and not yet asked.
+pub mod due_asks;
+pub mod fleet_asks;
+pub mod first_mate_settings;
 /// What a Job may do to the Jobs it started, decided on values.
 pub mod started_jobs;
 pub mod noticing;
@@ -288,9 +332,19 @@ mod pull_review_refresh;
 mod pull_review_memory;
 /// His latest review of a pull request and what came since: the page's *Your review* bar.
 mod your_review;
+/// Which agent a review run or a Judge reading is asked on.
+mod review_harness;
 /// The agent runs about a pull request, kept per commit. `docs/concepts/pull-review.md`.
 mod review_runs;
 mod check_sets;
+/// When the review tools of a Job's rule run: on a push, and when the Job says it is ready.
+mod check_triggers;
+/// A Job's one fix round on its review tools, the leftovers card, the owner's acts and the merge hold.
+mod check_rounds;
+/// The spend cap on a pull request's review runs, and the owner letting held runs go on.
+mod check_caps;
+/// Review checks set to Ask me: the one ask a pull request raises, the owner's run and skip, and the hold.
+mod check_asks;
 /// Change sets, the overview and a practice check, in the run engine. `docs/concepts/pull-review.md`.
 mod review_change_sets;
 /// A change-set run's answer held to what it was told, and the diff's hunks it is told.
@@ -314,6 +368,16 @@ mod project_copies;
 /// A copy read as a project of this Mac's, so its values, issues, claims and features answer here.
 mod project_copy_reads;
 mod project_merging;
+/// What Fleet sees that moves an idea: a quiz, a plan, a pull request, a build, a signed-off round.
+mod idea_facts;
+/// A task as an idea: its stage, moves and links between the store's words and the wire's.
+mod project_ideas;
+/// A project's pages: an idea's, a note, a sub project's.
+mod project_pages;
+/// The acts on an idea: a move, a link, the record of its moves.
+mod project_idea_acts;
+/// A Job's acts on ideas and pages: add an idea, propose a stage, write a page.
+mod project_job_acts;
 /// Acts on a Job another Mac holds, sent there or kept in order, and what another Mac sends here.
 mod mac_acts;
 /// Moving this Mac, another of his Macs, or both onto one build, keeping running Jobs.
@@ -341,6 +405,8 @@ mod review_walks;
 /// A native Bridge screen a Job shows, run from its own slot while the walk is open.
 mod native_walks;
 mod walk_builds;
+/// Each walk of a built native walk played headless before he is asked about it.
+mod walk_plays;
 /// The look he approved on a native walk, kept as pictures and checked before the change lands.
 mod approved_looks;
 mod approved_looks_checking;
@@ -358,6 +424,8 @@ mod session_issues;
 /// What a Job holds, standing in the states of its lifecycles, and the readers that say where.
 pub mod lifecycles;
 pub mod gate_keeping;
+/// A Job's done claim: what is still open, the retro it starts, and his Yes ending the Job.
+pub mod done_claims;
 /// The web links a Session's person and agent write, kept on its ledger.
 mod session_links;
 /// What the owner said in a Job, sorted by kind, the asks that came of it, and a Job's story.
@@ -417,6 +485,7 @@ mod run_memory;
 mod logbook;
 /// What a person taught: a Logbook entry for the agent note, and the mods it changes.
 mod teaching;
+mod standing_rules;
 mod notice_mutes;
 /// Folders and runs read from a person's agent CLI, and installing the mod into it.
 mod session_import;
@@ -446,8 +515,6 @@ mod taking_red;
 /// Signing in to an account with the forge's device flow, and enrolling the machine with the store.
 pub mod signing_in;
 pub mod slots;
-/// The lock on the store, which names a holder past a quarter second.
-mod store_lock;
 /// The test map: collectors as plugs, laps written as edges, the map read for paths.
 /// `docs/concepts/test-map.md`.
 pub mod test_map;
@@ -467,7 +534,9 @@ mod studio_sketches;
 /// A repository's Studios, through the store and onto the stream. `#1285`.
 mod studios;
 mod subagents_resumed;
+}
 pub use worktrees_kept::keep_worktrees_warm;
+internal! {
 /// settings.json: the file, its watch's re-read, its save, and the move of the
 /// store's saved rows into it. `docs/concepts/machine.md`, *settings.json*.
 pub mod settings;
@@ -483,7 +552,6 @@ mod job_tracking;
 mod project_issues;
 /// Where a path an agent named lies in a repository, and its name from its worktree's root.
 mod tree_paths;
-pub mod transcript;
 /// The live dials settings.json moves, shipped and overlaid by saved.
 pub mod tuning;
 mod worktrees_kept;
@@ -511,20 +579,26 @@ mod piece_places;
 /// Saving and deleting one lifecycle, rule or autonomy default in Kit.
 mod piece_saving;
 pub mod workspaces;
+}
 
-#[cfg(test)]
-mod tests;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
+/// The store lock, the clock and the model-call runner live below Fleet, in the crate every
+/// subsystem crate shares; they keep their paths here. armada-b6yr.3.
+pub use fleet_context::{clock, judging, store_lock, transcript};
 pub use adrift::Adrift;
 pub use budget::CheckBudget;
+/// A UAT round's rules over its value: what a session runs, what a result may change, and when it is signed off.
+pub use fleet_feature_library::uat_rounds;
 pub use clock::{Clock, SystemClock};
-pub use daemon::{Fittings, Fleet, Host, Reconciled, StartingIn};
+pub use daemon::{Fittings, Fleet, Host, Reconciled, StartingIn, VersionControl};
 pub use project_store::JoinedStore;
 pub use detach::Detached;
 pub use drone::{environment, HostPaths};
 pub use headroom::{Bytes, Headroom, InUse, Machine, Polling, Reading, Short, Spare, TheMachine};
 pub use judging::{CallFailed, Explaining, JudgeBudget};
-pub use listener::claimed_listener_port;
+pub use listener::{bound_listener, claimed_listener_port};
 pub use mint::{Mint, UlidMint};
 pub use peer::PeerOf;
 pub use places::{Asking, ChecksAtOnce, Place, Places, Room, OVERTAKEN_AT_MOST};

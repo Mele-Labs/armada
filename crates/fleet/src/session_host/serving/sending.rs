@@ -13,18 +13,9 @@ const START_AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(1)
 /// The line after the person's words when a done stood as they wrote. The message clears the done
 /// and the agent is not otherwise told, so it answered in prose and never called `all_done` again.
 /// Only the agent reads it: the person's row keeps their words.
-pub(crate) const TAKES_DONE_BACK: &str = "You had called all_done, and this message takes that back. If nothing is left once you have dealt with it, call all_done again.";
+pub const TAKES_DONE_BACK: &str = "You had called all_done, and this message takes that back. If nothing is left once you have dealt with it, call all_done again.";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// **A paused Job is told nothing**: `Ok(false)`, so the caller asks again, and a notice reaches
     /// it after the person resumes it. Only a person's Resume lifts a pause, and a word is a wake.
     /// **Nor is a Job that still waits on another**: the word would start it with no brief, ahead of
@@ -128,7 +119,7 @@ where
     }
 
     /// The row a thread keeps of `written`.
-    fn written_row(
+    pub(super) fn written_row(
         &self,
         session: &str,
         written: &Written,
@@ -157,6 +148,7 @@ where
                 queued: false,
                 edited_at: None,
                 aside,
+                talk: None,
             },
             Written::Noticed(notice) => SessionRow::Message {
                 id: self.row_id(session),
@@ -174,6 +166,7 @@ where
                 queued: false,
                 edited_at: None,
                 aside: None,
+                talk: None,
             },
             Written::Row(row) => row.clone(),
             Written::Ran(ran) => SessionRow::Ran {
@@ -273,8 +266,10 @@ where
             let runtime = self.hosts().of(&id);
             let mut state = runtime.state();
             state.activity.writing.person_said(row.id(), &text);
-            // The CLI holds what is written while a foreground subagent call has the turn.
-            if state.call_rows.holds_the_turn() {
+            // Written behind a turn that has begun, or while a foreground subagent call has the turn:
+            // held until the agent reads it, and what `send_now` cuts the turn off for.
+            let behind_a_turn = matches!(state.turn, SessionTurn::Working { .. }) && state.turn_began.is_some();
+            if behind_a_turn || state.call_rows.holds_the_turn() {
                 if let SessionRow::Message { queued, .. } = &mut row {
                     *queued = true;
                 }
@@ -341,7 +336,7 @@ where
 
     /// [`Self::deliver_turn`] behind the turns being delivered already, answering after
     /// `DELIVERY_GRACE` however the delivery goes. One that is not done by then finishes behind the answer.
-    pub(crate) async fn delivered_in_order(self: &Arc<Self>, id: &str, held: super::super::proposing::Held) {
+    pub async fn delivered_in_order(self: &Arc<Self>, id: &str, held: super::super::proposing::Held) {
         let (fleet, id) = (Arc::clone(self), id.to_string());
         let mut delivery = tokio::spawn(async move {
             let runtime = fleet.hosts().of(&id);
@@ -355,7 +350,7 @@ where
 
     /// Start the process if it has none, and write the turn to it. A Job whose process would not
     /// start keeps the turn behind the ones that waited already, and tries them all again.
-    pub(crate) async fn deliver_turn(
+    pub async fn deliver_turn(
         self: &Arc<Self>,
         id: &str,
         held: super::super::proposing::Held,
@@ -379,7 +374,7 @@ where
 
     /// `start_again`: the turns a Job's process would not start for, sent again in order. One that
     /// fails again keeps itself and those after it.
-    pub(crate) async fn started_again(self: &Arc<Self>, id: &str) -> Result<SessionRecord, Refusal> {
+    pub async fn started_again(self: &Arc<Self>, id: &str) -> Result<SessionRecord, Refusal> {
         let held = self.hosts().of(id).state().start_failed.take().map(|failed| failed.held);
         let mut held = held.unwrap_or_default().into_iter();
         while let Some(one) = held.next() {
@@ -447,6 +442,10 @@ where
             turn.push_str(line);
             turn.push_str("\n\n");
         }
+        if let Some(line) = self.informing_taken(id) {
+            turn.push_str(&line);
+            turn.push_str("\n\n");
+        }
         if let Some(line) = self.turn_told(id, &hosting).await {
             turn.push_str(&line);
             turn.push_str("\n\n");
@@ -487,7 +486,7 @@ where
             match (state.process.is_none(), state.retried) {
                 (true, false) if !state.unstarted.is_empty() => {
                     state.retried = true;
-                    std::mem::take(&mut state.unstarted)
+                    state.unstarted.take()
                 }
                 _ => Vec::new(),
             }
@@ -499,8 +498,8 @@ where
     }
 
     /// Each session a message names, with the address another session writes
-    /// to where Fleet hosts it.
-    pub(crate) async fn addressed(
+    /// to where Fleet hosts it, and each artifact with its Job's title where it has one.
+    pub async fn addressed(
         &self,
         tags: &[ipc::SessionTag],
     ) -> Result<Vec<(ipc::SessionTag, Option<String>)>, Refusal> {
@@ -512,6 +511,10 @@ where
                         .hosting(&tag.id)
                         .map_err(|why| self.ledger_fault(why))?
                         .map(|_| address_of(&tag.id)),
+                    ipc::TagKind::Artifact => match tag.id.split_once('/') {
+                        Some((job, _)) if !job.is_empty() => store.session(job).map_err(|why| self.ledger_fault(why))?.and_then(|job| job.title),
+                        _ => None,
+                    },
                     _ => None,
                 };
                 Ok((tag.clone(), address))
@@ -548,7 +551,7 @@ where
 
     /// A message to a session whose kind the caller has already read: `terminal` is the session
     /// where it is a terminal one.
-    pub(crate) async fn send_known(
+    pub async fn send_known(
         self: Arc<Self>,
         terminal: Option<KeptSession>,
         sent: SendSessionMessage,
@@ -560,7 +563,7 @@ where
 
     /// [`Self::send_known`] with the line [`Self::send_hosted_ahead`] puts ahead of the words.
     /// Read only for a hosted session.
-    pub(crate) async fn send_known_ahead(
+    pub async fn send_known_ahead(
         self: Arc<Self>,
         terminal: Option<KeptSession>,
         sent: SendSessionMessage,
@@ -571,7 +574,7 @@ where
 
     /// [`Self::send_known_ahead`] with what the agent reads in place of the words as well, for a
     /// terminal session too: pinned notes', the words with Fleet's lines.
-    pub(crate) async fn send_known_added(
+    pub async fn send_known_added(
         self: Arc<Self>,
         terminal: Option<KeptSession>,
         sent: SendSessionMessage,
@@ -583,7 +586,7 @@ where
 
     /// [`Self::send_known`] for the person's words telling the Job the answer of `aside`, which the
     /// thread's row is marked with.
-    pub(crate) async fn send_known_told(
+    pub async fn send_known_told(
         self: Arc<Self>,
         terminal: Option<KeptSession>,
         sent: SendSessionMessage,
@@ -648,7 +651,8 @@ where
         }
         // Ship it is his Approve of the plan's walk gate too: it closes the Job's first open `you_approved` gate.
         if let Some((super::super::walking::Pressed::ShipIt, address)) = &pressed {
-            let approval = store::KeptApproval { item_id: format!("shipped:{address}"), text: format!("Shipped: {address}"), at: self.now().as_str().to_string() };
+            let raised_at = crate::gate_keeping::walk_shown_at(&*self.store().lock().await, &id, address);
+            let approval = store::KeptApproval { item_id: format!("shipped:{address}"), text: format!("Shipped: {address}"), at: self.now().as_str().to_string(), raised_at };
             if self.store().lock().await.keep_approval(&id, &approval).is_ok() {
                 Box::pin(self.gates_kept(&id)).await;
             }

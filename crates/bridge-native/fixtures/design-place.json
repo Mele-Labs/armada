@@ -1,0 +1,60 @@
+[
+  {
+    "title": "Plugin card",
+    "kind": "component",
+    "blocks": [
+      { "type": "job", "ref": { "job": "lin-412" }, "snapshot": { "title": "LIN-412 Retry the sync", "state": "In progress" } }
+    ]
+  },
+  {
+    "title": "Pull request card",
+    "kind": "component",
+    "blocks": [
+      { "type": "pr", "ref": { "pr": 4345 }, "snapshot": { "title": "Each Job's share on Vitals", "state": "merged" } }
+    ]
+  },
+  {
+    "title": "Table",
+    "kind": "component",
+    "blocks": [
+      {
+        "type": "table",
+        "columns": ["Check", { "label": "Result", "kind": "status" }, { "label": "Time", "kind": "number" }],
+        "rows": [
+          ["bay_check", { "text": "Passed", "tone": "success" }, "37 s"],
+          ["bay_check_native", { "text": "Running", "tone": "info" }, "51 s"]
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Chart",
+    "kind": "component",
+    "blocks": [
+      {
+        "type": "chart",
+        "spec": {
+          "data": {
+            "values": [
+              { "hour": 1, "load": 4 }, { "hour": 2, "load": 6 }, { "hour": 3, "load": 5 }, { "hour": 4, "load": 9 },
+              { "hour": 5, "load": 12 }, { "hour": 6, "load": 10 }, { "hour": 7, "load": 14 }, { "hour": 8, "load": 11 },
+              { "hour": 9, "load": 8 }, { "hour": 10, "load": 9 }, { "hour": 11, "load": 6 }, { "hour": 12, "load": 7 }
+            ]
+          },
+          "mark": { "type": "line" },
+          "encoding": {
+            "x": { "field": "hour", "type": "quantitative", "title": "Hour" },
+            "y": { "field": "load", "type": "quantitative", "title": "Load" }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "title": "Job card",
+    "kind": "component",
+    "blocks": [
+      { "type": "job", "ref": { "job": "app-ux" }, "snapshot": { "title": "App UX and Life", "state": "Building", "line": "Step 3 of 5" } }
+    ]
+  }
+]

@@ -6,6 +6,7 @@
 //! counts are gone and the list lives in `crate::manifest`.
 
 mod auto_release;
+mod check_bay;
 mod ci_gate;
 mod connectors;
 mod merge_by;
@@ -124,47 +125,12 @@ fn a_workspace_that_gates_nothing_is_legal() {
 }
 
 #[test]
-fn a_section_m1_does_not_read_hard_fails_and_names_what_it_does_read() {
-    // Every deferred section of the concept page arrives this way. Refusing it
-    // is what keeps the section additive later rather than a migration.
-    let refused = refusals(parse("version: 1\nid: armada\nbudget:\n  cap: 40\n"));
-    let Fault::Unknown { known } = fault_at(&refused, "budget") else {
-        panic!("budget should be an unknown key");
-    };
-    assert_eq!(
-        *known,
-        [
-            "version",
-            "id",
-            "base",
-            "checks",
-            "commands",
-            "ports",
-            "runs",
-            // The third registry, beside the Checks that decide whether work
-            // advances and the Commands a Drone may run: how this repository
-            // demonstrates that a change did what was asked.
-            "evidence",
-            "walk",
-            "setup",
-            "drone",
-            "after_merge",
-            "auto_merge",
-            "review_gate",
-            "merge_by",
-            "pr_mode",
-            "freeze",
-            "policy",
-            "standing_rules",
-            "depends_on",
-            "ci_gate",
-            "tracker",
-            "test_map",
-            "connectors",
-            "when_base_moves",
-            "walks"
-        ]
-    );
+fn an_unknown_top_level_key_is_ignored_and_reported() {
+    // A build older than `main` must still load a manifest that gained a
+    // section. Inner tables stay strict, below.
+    let manifest =
+        parse("version: 1\nid: armada\nbudget:\n  cap: 40\n").expect("loads despite budget");
+    assert_eq!(manifest.unknown_keys(), ["budget"]);
 }
 
 #[test]

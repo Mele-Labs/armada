@@ -37,9 +37,9 @@ const COLUMN_MIN: f32 = 420.;
 /// How wide a meter and a choice are drawn, so the figure typed, or the word picked, stays by its title.
 const CONTROL_W: f32 = 320.;
 
-/// Whether a setting is drawn as a meter. Limits draws its own figures, so it is left out.
+/// Whether a setting is drawn as a meter. Limits and Tuning draw their own figures, so they are left out.
 pub fn slides(one: &Setting) -> bool {
-    if super::limits::holds(one) {
+    if super::limits::holds(one) || super::placed::tuning_holds(one) {
         return false;
     }
     match one.kind {
@@ -890,6 +890,10 @@ impl SettingsOverlay {
         if entry.body == Body::Features {
             cards.extend(self.reach_card(spread, look, window, cx));
         }
+        // A setting that changes how code looks draws the code beside it.
+        if entry.id == "bridge:code" {
+            cards.push(self.code_preview(look, cx));
+        }
         self.rows_page(entry, rows::purpose_of(entry).into(), true, notes, cards, look, window, cx)
     }
 
@@ -986,11 +990,17 @@ impl SettingsOverlay {
         if shown.is_some_and(|one| one.body == Body::Models) {
             return self.render_models(look, window, cx);
         }
+        if shown.is_some_and(|one| one.body == Body::Lifecycles) {
+            return self.render_lifecycles(look, window, cx);
+        }
         if shown.is_some_and(|one| one.body == Body::Workflows) {
             return self.render_workflows(look, window, cx);
         }
         if let Some(entry) = shown.filter(|one| matches!(one.body, Body::Schema(["limits"]))) {
             return self.render_limits(entry, look, window, cx);
+        }
+        if let Some(entry) = shown.filter(|one| one.body == Body::Tuning) {
+            return self.render_tuning(entry, look, window, cx);
         }
         if let Some(entry) = shown.filter(|one| matches!(one.body, Body::Schema(_) | Body::Features)) {
             return self.schema_page(entry, look, window, cx);
@@ -1010,8 +1020,8 @@ impl SettingsOverlay {
         if let Some(entry) = shown.filter(|one| one.body == Body::Store) {
             return self.render_store(entry, look, window, cx);
         }
-        if let Some(entry) = shown.filter(|one| one.body == Body::Operator) {
-            return self.render_operator(entry, look, window, cx);
+        if let Some(entry) = shown.filter(|one| one.body == Body::FirstMate) {
+            return self.render_mate(entry, look, window, cx);
         }
         if let Some(entry) = shown.filter(|one| one.body == Body::Account) {
             return self.render_account(entry, look, window, cx);
@@ -1038,7 +1048,8 @@ impl SettingsOverlay {
             }
             Some(Body::Layout) => cards.extend(self.render_layout(look, window, cx)),
             Some(Body::Ways) => cards.extend(self.render_ways(look, window, cx)),
-            Some(Body::Models | Body::Workflows | Body::Schema(_) | Body::Features | Body::Values(_) | Body::Store | Body::Operator | Body::Time | Body::Motion | Body::Shared | Body::Account | Body::Judges) => {}
+            Some(Body::Hidden) => cards.extend(self.render_hidden(look, window, cx)),
+            Some(Body::Models | Body::Lifecycles | Body::Workflows | Body::Tuning | Body::Schema(_) | Body::Features | Body::Values(_) | Body::Store | Body::FirstMate | Body::Time | Body::Motion | Body::Shared | Body::Account | Body::Judges) => {}
             Some(body @ Body::Mods(_)) => cards.extend(super::mods::page_of(body).and_then(|page| self.render_mods(page, look, window, cx))),
             None => {}
         }
@@ -1079,6 +1090,9 @@ impl SettingsOverlay {
             self.read_models(cx);
             self.model_keys(cx);
         }
+        if self.shown(cx).is_some_and(|one| one.body == Body::Lifecycles) {
+            self.read_lifecycles(window, cx);
+        }
         if self.shown(cx).is_some_and(|one| one.body == Body::Workflows) {
             self.workflow_keys(cx);
             self.detail_keys(window, cx);
@@ -1090,11 +1104,11 @@ impl SettingsOverlay {
         } else {
             self.store.reopen();
         }
-        if self.shown(cx).is_some_and(|one| one.body == Body::Operator) {
-            self.operator_keys(cx);
-            self.read_operator(window, cx);
+        if self.shown(cx).is_some_and(|one| one.body == Body::FirstMate) {
+            self.read_mate(window, cx);
+            self.mate_keys(cx);
         } else {
-            self.operator.reopen();
+            self.mate.reopen();
         }
         if self.shown(cx).is_some_and(|one| one.body == Body::Account) {
             self.read_account(window, cx);
@@ -1118,6 +1132,9 @@ impl SettingsOverlay {
         }
         if self.shown(cx).is_some_and(|one| one.body == Body::Ways) {
             self.read_ways(cx);
+        }
+        if self.shown(cx).is_some_and(|one| one.body == Body::Hidden) {
+            self.hidden_keys(cx);
         }
         let look = cx.look();
         let room = crate::room::of(window, cx);

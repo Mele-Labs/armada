@@ -44,7 +44,13 @@ pub(crate) fn runs(in_repo: &str, commit: &str) -> Option<CiRuns> {
     }
     let path = format!("repos/{{owner}}/{{repo}}/commits/{commit}/check-runs?per_page=100");
     let said = asked(in_repo, &["api", "--paginate", &path, "--jq", RUNS])?;
-    Some(folded_runs(&said))
+    let rows = rows_of_lines(&said).map(|row| {
+        superseded_as_skipped(row, |id| {
+            let path = format!("repos/{{owner}}/{{repo}}/check-runs/{id}/annotations");
+            asked(in_repo, &["api", &path, "--jq", ".[].message"])
+        })
+    });
+    Some(folded_rows(rows))
 }
 
 /// The commit the merge queue last tested pull request `number` on: the head of the newest
@@ -69,8 +75,29 @@ pub(crate) fn queue_branch_prefix(base: &str, number: u64) -> String {
 /// same jobs from each, and a re-run adds a third. The newest stands, by the forge's own id, which
 /// only grows; a skipped job never replaces one that ran, because a path filter on the later run
 /// is not a pass for the earlier run's failure.
+#[cfg(test)]
 pub(crate) fn folded_runs(lines: &str) -> CiRuns {
-    folded_rows(lines.lines().filter(|line| !line.is_empty()).filter_map(run_of_line))
+    folded_rows(rows_of_lines(lines))
+}
+
+fn rows_of_lines(lines: &str) -> impl Iterator<Item = RunRow> + '_ {
+    lines.lines().filter(|line| !line.is_empty()).filter_map(run_of_line)
+}
+
+/// GitHub's annotation on a job its concurrency group cancelled because a newer one was waiting.
+const SUPERSEDED: &str = "Canceling since a higher priority waiting request";
+
+/// **A job cancelled for a newer one waiting did not fail**: it reads as skipped, so a release
+/// dropped for the next push's release is no red main (bug armada-6epa). A job cancelled at its
+/// timeout or by a person says otherwise in its annotations, and stays a failure. `annotations`
+/// reads a cancelled job's annotation messages by its id, and is asked of no other job.
+pub(crate) fn superseded_as_skipped(mut row: RunRow, annotations: impl FnOnce(&str) -> Option<String>) -> RunRow {
+    let cancelled =
+        row.conclusion == "cancelled" && !row.id.is_empty() && row.id.bytes().all(|byte| byte.is_ascii_digit());
+    if cancelled && annotations(&row.id).is_some_and(|said| said.lines().any(|line| line.trim_start().starts_with(SUPERSEDED))) {
+        row.conclusion = "skipped".to_string();
+    }
+    row
 }
 
 /// One job as the forge lists it: its id, name, status, conclusion and where a person reads it.
@@ -542,14 +569,17 @@ pub(crate) fn review_word(word: &str) -> PullReview {
 
 /// How one check on a pull request came out, in the words `gh` lists: a
 /// check run's `status` and `conclusion`, or a status context's `state` alone.
-/// **A word with no name here is a failure**, [`state_of`]'s direction.
+/// **Only a check that ended with a word for failing here is a failure**: a
+/// word with no name here is pending, so a word the forge adds never tells a
+/// Job its pull request failed. Lowercase words.
 pub(crate) fn check_state_of(status: &str, conclusion: &str) -> CiState {
-    match (status, conclusion) {
-        (_, "success" | "neutral" | "skipped") => CiState::Passed,
-        (_, "pending" | "expected") => CiState::Pending,
-        ("", "") => CiState::Pending,
-        (status, "") if status != "completed" => CiState::Pending,
-        _ => CiState::Failed,
+    let ended = matches!(status, "completed" | "");
+    match conclusion {
+        "success" | "neutral" | "skipped" => CiState::Passed,
+        "failure" | "error" | "cancelled" | "timed_out" | "action_required" | "startup_failure" if ended => {
+            CiState::Failed
+        }
+        _ => CiState::Pending,
     }
 }
 
@@ -695,12 +725,60 @@ mod tests {
         assert_eq!(runs[1].handle.as_written(), "21");
     }
 
+    fn row(id: &str, conclusion: &str) -> RunRow {
+        RunRow {
+            id: id.to_string(),
+            name: "release".to_string(),
+            status: "completed".to_string(),
+            conclusion: conclusion.to_string(),
+            url: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_job_cancelled_for_a_newer_one_waiting_reads_as_skipped_and_a_timeout_stays_failed() {
+        let superseded = "Canceling since a higher priority waiting request for release exists";
+        let dropped = superseded_as_skipped(row("145950005085", "cancelled"), |_| Some(superseded.to_string()));
+        assert_eq!(folded_rows([dropped])[0].state, CiState::Passed, "a release that never ran is no red main");
+
+        let timeout = "The job running on runner r has exceeded the maximum execution time of 180 minutes.";
+        let timed_out = superseded_as_skipped(row("11", "cancelled"), |_| Some(timeout.to_string()));
+        assert_eq!(folded_rows([timed_out])[0].state, CiState::Failed);
+
+        let unread = superseded_as_skipped(row("12", "cancelled"), |_| None);
+        assert_eq!(folded_rows([unread])[0].state, CiState::Failed, "annotations the forge would not give");
+
+        let failed = superseded_as_skipped(row("13", "failure"), |_| panic!("only a cancelled job is asked"));
+        assert_eq!(folded_rows([failed])[0].state, CiState::Failed);
+    }
+
+    #[test]
+    fn a_dropped_job_never_replaces_one_that_ran() {
+        let superseded = "Canceling since a higher priority waiting request for release exists";
+        let ran = row("20", "failure");
+        let dropped = superseded_as_skipped(row("21", "cancelled"), |_| Some(superseded.to_string()));
+        assert_eq!(folded_rows([ran, dropped])[0].state, CiState::Failed);
+    }
+
     #[test]
     fn a_conclusion_with_no_name_here_is_never_a_pass() {
         assert_eq!(state_of("completed", "something_new"), CiState::Failed);
         assert_eq!(state_of("completed", "cancelled"), CiState::Failed);
         assert_eq!(state_of("completed", ""), CiState::Failed);
         assert_eq!(state_of("queued", ""), CiState::Pending);
+    }
+
+    #[test]
+    fn a_check_word_with_no_name_here_is_pending_and_never_failed() {
+        assert_eq!(check_state_of("completed", "something_new"), CiState::Pending);
+        assert_eq!(check_state_of("completed", "stale"), CiState::Pending);
+        assert_eq!(check_state_of("completed", ""), CiState::Pending);
+        assert_eq!(check_state_of("", "something_new"), CiState::Pending);
+        assert_eq!(check_state_of("waiting", ""), CiState::Pending);
+        assert_eq!(check_state_of("completed", "failure"), CiState::Failed);
+        assert_eq!(check_state_of("completed", "timed_out"), CiState::Failed);
+        assert_eq!(check_state_of("", "error"), CiState::Failed, "a status context's own word");
+        assert_eq!(check_state_of("completed", "success"), CiState::Passed);
     }
 
     #[test]

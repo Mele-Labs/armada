@@ -1,0 +1,82 @@
+warmup lib wall=72s rss=3516432384 footprint=3783561152 rc=0 at=13:14:40
+quiet 14:49:57 avail=9GB other_rustc=0GB swap=6500.25M
+base-cold test wall=282s rss=6694387712 footprint=14738944336 rc=0 at=14:55:56
+base-cold cargo rc=0
+quiet 14:55:56 avail=12GB other_rustc=0GB swap=6500.25M
+base-edit test wall=37s rss=6683983872 footprint=6348249832 rc=0 at=14:56:34
+base-edit cargo rc=0
+quiet 14:56:34 avail=11GB other_rustc=1GB swap=6500.25M
+noinc-cold test wall=202s rss=6763413504 footprint=14343909712 rc=0 at=14:59:58
+noinc-cold cargo rc=0
+quiet 14:59:59 avail=12GB other_rustc=0GB swap=6500.25M
+noinc-edit test wall=276s rss=6573490176 footprint=14123905264 rc=0 at=15:04:36
+noinc-edit cargo rc=0
+quiet 15:04:38 avail=11GB other_rustc=1GB swap=6783.69M
+cgu16-cold test wall=311s rss=6678577152 footprint=15027450792 rc=0 at=15:09:51
+cgu16-cold cargo rc=0
+quiet 15:09:51 avail=12GB other_rustc=0GB swap=6695.69M
+cgu16-edit test wall=41s rss=6433193984 footprint=6341090024 rc=0 at=15:10:34
+cgu16-edit cargo rc=0
+quiet 15:10:35 avail=12GB other_rustc=0GB swap=6687.69M
+cgu1-cold test wall=550s rss=7971848192 footprint=18983190368 rc=0 at=15:19:47
+cgu1-cold cargo rc=0
+quiet 15:19:47 avail=13GB other_rustc=1GB swap=10158.75M
+cgu1-edit test wall=77s rss=5253332992 footprint=6348004144 rc=0 at=15:21:06
+cgu1-edit cargo rc=0
+quiet 15:21:07 avail=12GB other_rustc=0GB swap=9942.75M
+nodebug-cold test wall=473s rss=5455282176 footprint=13734227512 rc=0 at=15:29:03
+nodebug-cold cargo rc=0
+quiet 15:29:03 avail=12GB other_rustc=1GB swap=9662.75M
+nodebug-edit test wall=72s rss=5294522368 footprint=6192011888 rc=0 at=15:30:16
+nodebug-edit cargo rc=0
+done 15:30:16
+quiet 15:31:03 avail=10GB other_rustc=1GB swap=9566.75M
+serial-cold test wall=0s rss=30736384 footprint=7881280 rc=1 at=15:31:04
+serial-cold cargo rc=101
+quiet 15:31:05 avail=10GB other_rustc=1GB swap=9566.75M
+serial-edit test wall=0s rss=30720000 footprint=7864896 rc=1 at=15:31:05
+serial-edit cargo rc=101
+quiet 15:31:06 avail=10GB other_rustc=1GB swap=9566.75M
+base2-cold test wall=258s rss=9836707840 footprint=14895657464 rc=0 at=15:35:25
+base2-cold cargo rc=0
+quiet 15:35:26 avail=14GB other_rustc=0GB swap=8979.19M
+base2-edit test wall=37s rss=7416397824 footprint=6349200152 rc=0 at=15:36:04
+base2-edit cargo rc=0
+done 15:36:04
+quiet 15:36:39 avail=13GB other_rustc=0GB swap=8867.19M
+tok1-cold test wall=912s rss=6357811200 footprint=13263138000 rc=0 at=15:51:52
+tok1-cold cargo rc=0
+quiet 16:03:30 avail=11GB other_rustc=0GB swap=9533.75M
+tok1-edit test wall=76s rss=4846305280 footprint=6345349864 rc=0 at=16:04:49
+tok1-edit cargo rc=0
+quiet 16:05:19 avail=12GB other_rustc=0GB swap=9495.88M
+tok2-cold test wall=303s rss=8290779136 footprint=13696659000 rc=0 at=16:10:23
+tok2-cold cargo rc=0
+quiet 16:10:23 avail=14GB other_rustc=0GB swap=9415.88M
+tok2-edit test wall=35s rss=7414300672 footprint=6347692800 rc=0 at=16:11:00
+tok2-edit cargo rc=0
+quiet 16:11:00 avail=13GB other_rustc=0GB swap=9415.88M
+tok4-cold test wall=297s rss=8700264448 footprint=14615327008 rc=0 at=16:15:58
+tok4-cold cargo rc=0
+quiet 16:15:58 avail=14GB other_rustc=0GB swap=9263.88M
+tok4-edit test wall=37s rss=7413841920 footprint=6343629544 rc=0 at=16:16:36
+tok4-edit cargo rc=0
+done 16:16:36
+# 30 Nov 17:11-17:30: main under -Ztime-passes, then aaacebe710 and the prototype cbe9730709
+quiet 17:11:37 avail=11GB other_rustc=0GB swap=6571.62M
+ptime-cold test wall=273s rss=6832291840 footprint=14691692856 rc=0 at=17:17:38
+ptime-cold cargo rc=0
+ptime-edit test wall=40s rss=5269635072 footprint=6357162728 rc=0 at=17:18:19
+ptime-edit cargo rc=0
+quiet 17:19:03 avail=9GB other_rustc=0GB
+base6-warm test wall=131s rss=7101300736 footprint=8337726976 rc=0 at=17:24:36
+base6-warm cargo rc=0
+base6-cold test wall=16s rss=4451745792 footprint=3756118312 rc=0 at=17:24:56
+base6-cold cargo rc=0
+proto-warm lib wall=36s rss=3077013504 footprint=2824162400 rc=0 at=17:25:37
+proto-warm test wall=80s rss=5483462656 footprint=5774300752 rc=0 at=17:26:57
+proto-warm cargo rc=0
+quiet 17:26:59 avail=12GB other_rustc=0GB
+proto-cold lib wall=32s rss=3073998848 footprint=2821180512 rc=0 at=17:27:32
+proto-cold test wall=188s rss=3611295744 footprint=5647816176 rc=0 at=17:30:40
+proto-cold cargo rc=0

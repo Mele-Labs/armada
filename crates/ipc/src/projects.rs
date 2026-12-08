@@ -9,7 +9,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{IssueState, ManifestId, RunCloud, RunPlace, SessionId};
+use crate::{IdeaLink, IdeaMove, IdeaProposal, IdeaStage, IdeaTest, LinkIdea, MoveIdea, NewProjectNote, ProjectPageRef, UndoIdeaMove, WriteProjectPage};
+use crate::{IssueState, ManifestId, RunCloud, RunPlace, SessionId, SetSubProjectRelease};
 
 /// `list_projects`' answer, what every write answers, and `projects.changed` whole.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,6 +35,10 @@ pub struct Project {
     pub name: String,
     /// In order, across repositories: a row's position is its place here.
     pub rows: Vec<ProjectRow>,
+    /// The pages the project holds, in his order: its notes and sub project pages, and the idea pages of its rows. Absent where
+    /// there are none. The page itself is `get_project_page`'s.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<ProjectPageRef>,
     /// The repositories, whole or by a folder, the file lists, in its order. **Empty where `unread`.**
     pub members: Vec<ProjectMember>,
     /// Where its file is kept. None chosen is `this_mac`, and it is never `repository`.
@@ -59,6 +64,11 @@ pub struct Project {
     /// project; what a copy refuses (its place, its store, a Job link) is `fleet.other_mac_project_held`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mac: Option<String>,
+    /// On a copy, the first mate's contract the Mac holding the project keeps for it, where one is saved: one contract
+    /// per project, the same on both Macs, read here from the copy. **Absent on this Mac's own projects**, whose
+    /// contract `get_first_mate` reads. Since 3 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_mate: Option<Box<crate::FirstMateContract>>,
 }
 
 /// A project's claims store as its file names it. `docs/contracts/central-store.md`, *A store per project*.
@@ -128,6 +138,10 @@ pub enum ProjectRow {
     /// top-level task of the same project; rows are flat, and a parent is followed by its subtasks. `issues`
     /// are the issues linked to it, in the order linked, each with what the tracker says of it now. `pulls` are the
     /// pull requests linked to it, in the order linked, each with what the forge says of it now.
+    ///
+    /// **A task is an idea**, and the fields after `pulls` are the idea's: all absent for a task that has none of them.
+    /// `stage` is the truth, and `state` is what Fleet derives from it for a client that reads only that, as
+    /// `IdeaStage::state` says. `docs/practices/protocol/projects.md`, *Ideas*.
     Task {
         id: String,
         /// The repository the task is in. Moving it between projects keeps it.
@@ -143,6 +157,30 @@ pub enum ProjectRow {
         issues: Vec<TaskIssue>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pulls: Vec<TaskPull>,
+        /// Absent is `idea`.
+        #[serde(default, skip_serializing_if = "IdeaStage::is_idea")]
+        stage: IdeaStage,
+        /// A Job's move, not yet confirmed. The idea is still at `stage`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        proposed: Option<IdeaProposal>,
+        /// The newest move. `get_idea_moves` reads the whole record.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        last_move: Option<IdeaMove>,
+        /// Features, designs, Jobs and test cases it links to, in the order linked.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        links: Vec<IdeaLink>,
+        /// **Room only.** Fleet leaves it absent until UAT rounds exist (epic `armada-90r5`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        test: Option<IdeaTest>,
+        /// The slugs of the features a `done` idea folded into. It stays as history.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        folded_into: Vec<String>,
+        /// Whether it has a page. The page's id is the row's.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        page: bool,
+        /// The Job that added it from his words. Absent where he added it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        added_by: Option<ProjectHolder>,
     },
     /// A linked issue: the tracker's reference (`7`, `ABC-12`, `armada-3fz`), with what the tracker
     /// says of it now.
@@ -378,6 +416,34 @@ pub enum ProjectAct {
     /// the file is kept is only the holding Mac's to choose, and a copy refuses an edit that carries one.
     EditProject { project: String, edit: EditProject },
     DeleteProject { project: String },
+    /// The project's first mate contract, kept whole as `save_first_mate` keeps it, on the Mac whose first mate runs it.
+    /// **One contract per project**, so a save made on the copy is the one the home Mac's first mate reads. Since 3 Dec 2026.
+    SaveFirstMate { project: String, contract: Box<crate::FirstMateContract> },
+    /// `move_idea`, as he makes it. Run on the holder as a move by him.
+    MoveIdea { row: String, to: MoveIdea },
+    /// `confirm_idea_proposal`.
+    ConfirmIdeaProposal { row: String },
+    /// `undo_idea_move`.
+    UndoIdeaMove { row: String, undo: UndoIdeaMove },
+    /// `link_idea`.
+    LinkIdea { row: String, link: LinkIdea },
+    /// `unlink_idea`.
+    UnlinkIdea { row: String, link: LinkIdea },
+    /// `write_project_page`, on the page `page` of `project`. `base` is the revision the copy showed, so a copy's edit made on
+    /// a page that moved on at the holder is refused as `fleet.page_moved_on` rather than written over it.
+    WriteProjectPage { project: String, page: String, write: WriteProjectPage },
+    /// `add_project_note`. `id` is the page's id where the Mac that made the act minted it, and the holder keeps the page under
+    /// it, as it does for a task.
+    AddProjectNote {
+        note: NewProjectNote,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+    },
+    /// `remove_project_page`, a note's or a sub project's. An idea's page goes with its row, by `remove_project_row`.
+    RemoveProjectPage { project: String, page: String },
+    /// `set_sub_project_release`, a sub project's date set on a copy of the project that holds it. The sub project is kept
+    /// only where its project is, so the Mac that holds the project keeps the date.
+    SetSubProjectRelease { id: String, set: SetSubProjectRelease },
 }
 
 /// `merge_projects`: two projects of one name, one this Mac's own and one a copy of another Mac's, made one. `kept`

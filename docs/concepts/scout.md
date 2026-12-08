@@ -27,7 +27,7 @@ Nothing it does changes the repository or anything outside Armada.
 | Reads | Fleet, through the Fleet MCP | The checkout on disk or a stranded slot's, and allowed sources |
 | Writes | Through commands, on ask | Nothing |
 | Lifetime | A Job's | One ask |
-| Started by | A person's words, through the Operator | A person's ask, or Rescue on a stranded slot |
+| Started by | A person's words | A person's ask, or Rescue on a stranded slot |
 
 ## What it may read
 

@@ -14,7 +14,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{CiConfiguration, ModelClient, Trackers};
+use adapter_traits::{AgentHarness, CiConfiguration, Delivery, ModelClient, Trackers, Vcs, WorkProduct};
 use core_model::Ulid;
 use tokio::sync::Mutex;
 
@@ -23,21 +23,45 @@ use crate::headroom::{Headroom, Machine};
 use crate::mint::Mint;
 use crate::peer::PeerOf;
 
+internal! {
 mod answering;
+}
 pub use answering::Reconciled;
+internal! {
 mod fittings;
 mod rereading;
 mod seams;
+}
 
-pub(crate) use fittings::Local;
+pub use fittings::Local;
 pub use fittings::{Fittings, Host, StartingIn};
 
+/// The version control Fleet holds: the repository's half and the forge's in one object. Held
+/// as a trait object so Fleet compiles once, in this crate, and not again for every adapter.
+/// `Any`, so a test reaches the fake it fitted.
+pub trait VersionControl: Vcs + Delivery + std::any::Any + Send + Sync {}
+impl<T: Vcs + Delivery + std::any::Any + Send + Sync> VersionControl for T {}
+
 /// The daemon core: **the only writer of Job state.**
-pub struct Fleet<H, V, W> {
-    store: crate::store_lock::StoreLock,
-    harness: Arc<H>,
-    vcs: Arc<V>,
-    work: W,
+pub struct Fleet {
+    /// The store, the clock and the run id, as a subsystem crate is handed them. `fleet_context`.
+    context: fleet_context::Context,
+    /// Projects' system maps, read with the same context. `fleet_system_map`.
+    system_maps: fleet_system_map::SystemMaps,
+    /// The retros over the store. `fleet_retro`; the glue is `crate::retro`.
+    retro: fleet_retro::RetroBook,
+    /// The Logbook over the store, and its passes' running state. Never written down. `fleet_logbook`;
+    /// the glue is `crate::logbook`.
+    logbook: fleet_logbook::Logbooks,
+    /// What the Jobs hold, over the store. `fleet_lifecycles`; the glue is `crate::lifecycles`.
+    lifecycles: fleet_lifecycles::LifecycleBook,
+    /// What the Autopilots keep, over the store. `fleet_autopilot`; the glue is `crate::autopilot`.
+    autopilot: fleet_autopilot::AutopilotBook,
+    /// The feature library over the store. `fleet_feature_library`; the glue is `crate::feature_library`.
+    feature_library: fleet_feature_library::Library,
+    harness: Arc<dyn AgentHarness + Send + Sync>,
+    vcs: Arc<dyn VersionControl>,
+    work: Arc<dyn WorkProduct + Send + Sync>,
     clock: Arc<dyn Clock>,
     mint: Arc<dyn Mint>,
     /// Every repository this Fleet serves. See [`crate::repositories`].
@@ -86,6 +110,8 @@ pub struct Fleet<H, V, W> {
     downshift: crate::model_downshifting::Holding,
     /// The agents' account signed out, for every Job at once. In memory. See [`crate::session_host::signed_out`].
     agent_sign_in: crate::session_host::signed_out::Held,
+    /// Codex's install and sign-in. In memory. See [`crate::harness_setup`].
+    harness_setup: crate::harness_setup::HarnessHeld,
     events: api::Broadcaster,
     /// The sessions Fleet hosts for Bridge. See [`crate::session_host`].
     sessions: crate::session_host::Hosts,
@@ -93,10 +119,6 @@ pub struct Fleet<H, V, W> {
     session_runs: crate::session_running::SessionRuns,
     /// Session Checks that are running, and a stop asked of one — `crate::session_check_live`.
     session_check_live: crate::session_check_live::SessionCheckLive,
-    /// The projects whose librarian is running, and a Stop pressed on one. In memory — `crate::feature_library::librarian_steps`.
-    librarian_running: crate::feature_library::librarian_steps::Running,
-    /// Each project's last asks of its librarian, for Undo, and the librarian's ranking. In memory — `crate::feature_library::asking`.
-    librarian_asks: crate::feature_library::asking::Asks,
     /// The addresses a session signs in with, until Bridge opens its window. A secret, never written down — `crate::window_sign_in`.
     window_sign_ins: crate::window_sign_in::SignIns,
     /// The Job browser's calls held for Bridge. Never written down — `crate::job_browser`.
@@ -115,9 +137,12 @@ pub struct Fleet<H, V, W> {
     /// Which Job's builds run on a loaded machine, and what this Fleet stopped. In memory: a Fleet
     /// that starts continues what one before it left stopped. See [`crate::build_turns`].
     build_turns: std::sync::Mutex<crate::build_turns::Turns>,
-    /// The Operator once seated, the rulings starts wait on, and the moves owed word. In memory:
-    /// its Log is in the store. See [`crate::operator`].
-    operator: crate::operator::Seat,
+    /// One start or end of a project's session at a time, and one writer of their journal. See [`crate::project_session`].
+    project_session: crate::project_session::Seat,
+    /// The notes he left on Bridge, watched until they are filed. See [`crate::notes_left`].
+    notes: crate::notes_left::NotesWatch,
+    /// The projects the seed of Armada's catalog does not fit, as this run found them. See [`crate::feature_library`].
+    unseedable: std::sync::Mutex<std::collections::BTreeSet<String>>,
     machine: Arc<dyn Machine>,
     /// The headroom in force: shipped, or what a person saved. A `std` lock
     /// for `drones`' reason — never held across an `.await`. See
@@ -150,9 +175,14 @@ pub struct Fleet<H, V, W> {
     /// Each repository's `when_base_moves:` runs, one at a time. Never written down, for
     /// `sweeping`'s reason — `crate::base_moves`.
     base_moves: crate::base_moves::BaseMoves,
+    /// Each repository's warm build of the base, one at a time on the machine. Never written down,
+    /// for `sweeping`'s reason — `crate::warm_builds`.
+    warm_builds: crate::warm_builds::WarmBuilds,
     /// The Checks that close a plan's `checks_green` gates, queued by repository. Never written down —
     /// `crate::gate_checks`.
     gate_runs: crate::gate_checks::GateRuns,
+    /// The cars waiting for the Check bay, queued by repository. Never written down — `crate::check_bay`.
+    check_bay: crate::check_bay::CheckBay,
     /// What each repository holds and what each slot's holder changed, kept a while. Never written
     /// down, for `sweeping`'s reason; an `Arc` because a read is spawned — `crate::territory`.
     territory: Arc<crate::territory::Territory>,
@@ -160,14 +190,16 @@ pub struct Fleet<H, V, W> {
     /// a row the store says is going that is not here died with the process that held it
     /// (`crate::review_runs`).
     review_going: Mutex<std::collections::BTreeSet<String>>,
-    /// The Sessions waiting to be distilled into the Logbook. Never written down — `crate::logbook`.
-    logbook: crate::logbook::Distils,
+    /// The stop each going review run listens for, by the same key. Never written down — `crate::review_runs`.
+    review_stops: crate::review_runs::Stops,
     /// Whom each slot far behind its base was told to merge it. Never written down — `crate::behind_bay`.
     behind_told: crate::behind_bay::BehindTold,
     /// Which taught words were searched for an address in which repository. Never written down — `crate::teaching`.
     searched: crate::teaching::Searched,
     /// His projects as last read from their files. Never written down: the files are — `crate::project_files`.
     project_files: crate::project_files::Held,
+    /// What plugins answered for the blocks of a document lately. Never written down — `crate::session_host::plugin_blocks`.
+    plugin_answers: crate::session_host::PluginAnswers,
     /// The notices a Fleet rule batches, held until their window ends. Never written down — `crate::session_host::serving`.
     notice_batches: crate::session_host::NoticeBatches,
     /// Which Jobs were told which token rule. Rebuilt from the trip rows when needed — `crate::usage_rules`.
@@ -221,6 +253,8 @@ pub struct Fleet<H, V, W> {
     /// When `origin main` was last fetched, for `get_fleet_build`. Nothing else
     /// of the build is held: the files `scripts/restart` leaves are the record.
     building: crate::building::Building,
+    /// The build this process is, read as it started. See [`crate::running_build`].
+    running_build: crate::running_build::RunningBuild,
     /// The offers' check, one at a time, and what was last said of them. Never written down: the offers are in the store — `crate::previewing`.
     previewing: crate::previewing::Previewing,
     /// The mod list as last published. Never written down: a rescan after a

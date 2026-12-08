@@ -98,6 +98,62 @@ pub(super) const ROUTES: &[Route] = &[
         method: "POST",
         path: "/features/test_cases/confirm",
     },
+    // A UAT round of a suite's test cases, as test cases are: the reads by their segment, the acts in the last.
+    Route {
+        operation: "list_uat_rounds",
+        method: "GET",
+        path: "/features/uat_rounds",
+    },
+    Route {
+        operation: "get_uat_round",
+        method: "GET",
+        path: "/features/uat_round",
+    },
+    Route {
+        operation: "start_uat_round",
+        method: "POST",
+        path: "/features/uat_rounds/start",
+    },
+    Route {
+        operation: "trim_round_case",
+        method: "POST",
+        path: "/features/uat_rounds/trim",
+    },
+    Route {
+        operation: "start_uat_session",
+        method: "POST",
+        path: "/features/uat_rounds/session",
+    },
+    Route {
+        operation: "record_case_result",
+        method: "POST",
+        path: "/features/uat_rounds/result",
+    },
+    Route {
+        operation: "waive_round_case",
+        method: "POST",
+        path: "/features/uat_rounds/waive",
+    },
+    Route {
+        operation: "sign_off_uat_round",
+        method: "POST",
+        path: "/features/uat_rounds/sign_off",
+    },
+    Route {
+        operation: "set_up_uat_round",
+        method: "POST",
+        path: "/features/uat_rounds/set_up",
+    },
+    Route {
+        operation: "run_allowed_command",
+        method: "POST",
+        path: "/features/uat_rounds/command",
+    },
+    Route {
+        operation: "record_environment_change",
+        method: "POST",
+        path: "/features/uat_rounds/change",
+    },
     Route {
         operation: "upsert_features",
         method: "POST",
@@ -148,6 +204,11 @@ pub(super) const ROUTES: &[Route] = &[
         operation: "ungroup_sub_project",
         method: "POST",
         path: "/sub_projects/ungroup",
+    },
+    Route {
+        operation: "set_sub_project_release",
+        method: "POST",
+        path: "/sub_projects/:id/release",
     },
     Route {
         operation: "turn_into_orchestrator",

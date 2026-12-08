@@ -17,7 +17,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::HostedSessions;
 use ipc::{ForkFrom, ManifestId, SessionId, SessionRecord, StartSession};
 use store::{MainCi, TakenHow};
@@ -46,20 +45,11 @@ fn forked_words(main: &MainCi, number: u64, parent: &str, facts: &str) -> String
     )
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What main's change asks of Fleet where a Session merged the pull request: each red is
     /// handed to it. **Nothing here fails the turn**; a refusal is the band's two buttons.
     /// Needs the `Arc` that waking a Session does.
-    pub(crate) async fn red_given_to_sessions(self: &Arc<Self>, changes: &[MainChanged]) {
+    pub async fn red_given_to_sessions(self: &Arc<Self>, changes: &[MainChanged]) {
         for changed in changes {
             if matches!(changed.change, MainChange::WentRed | MainChange::BackToRed) {
                 self.red_given_to_session(&changed.now).await;
@@ -137,6 +127,7 @@ where
     async fn forked_for_red(&self, served: &Served, old: &str, number: u64) -> Option<String> {
         let fork = |at: Option<String>| {
             self.start_session(StartSession {
+                harness: None,
                 project: None,
                 manifest_id: ManifestId::carried(served.manifest().id().as_str()),
                 title: Some(format!("Fix main after #{number}")),

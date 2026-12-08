@@ -47,7 +47,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     AllDone, AnswerSessionAsk, AnswerWaiting, AnswerWaitingParts, ConfirmWaiting, DismissWaiting, DoneWaiting, ReopenWaiting, CallAnswer, CallInFlight, Instant,
@@ -70,7 +69,7 @@ use crate::session_host::walk_asks::{asks_to_walk, walk_item_refusal};
 use crate::session_host::FIRST_MESSAGE_ITEM;
 
 pub(super) const SESSION_WAITING_UNNAMED: &str = "fleet.session_waiting_unnamed";
-pub(crate) const SESSION_WAITING_EMPTY: &str = "fleet.session_waiting_empty";
+pub const SESSION_WAITING_EMPTY: &str = "fleet.session_waiting_empty";
 const SESSION_WAITING_UNHELD: &str = "fleet.session_waiting_unheld";
 const SESSION_WAITING_UNREOPENABLE: &str = "fleet.session_waiting_unreopenable";
 const SESSION_WAITING_WALK: &str = "fleet.session_waiting_walk";
@@ -80,6 +79,7 @@ const SESSION_WAITING_MERGING: &str = "fleet.session_waiting_merging";
 const SESSION_WAITING_LOOK: &str = "fleet.session_waiting_look";
 const SESSION_WAITING_ARTIFACT_ASKS: &str = "fleet.session_waiting_artifact_asks";
 const SESSION_WAITING_MAC: &str = "fleet.session_waiting_mac";
+pub(crate) const SESSION_WAITING_JOB: &str = "fleet.session_waiting_job";
 pub(super) const HELD_CHILD_SETTLED_BY: &str = "a held Job is settled by pressing Start on it, or ending it";
 
 /// The last line of a message answering an agent item: it need not say the item again. It says the
@@ -87,16 +87,28 @@ pub(super) const HELD_CHILD_SETTLED_BY: &str = "a held Job is settled by pressin
 /// stated the item again. Bridge leaves the line off the person's row, so keep it in step there.
 /// The two options of an agent item that asks for his approval, which replace any it passed. Only
 /// [`APPROVE`], pressed by him, closes a `you_approved` gate.
-pub(crate) const APPROVE: &str = "Approve";
-pub(crate) const ASK_FOR_CHANGES: &str = "Ask for changes";
+pub const APPROVE: &str = "Approve";
+pub const ASK_FOR_CHANGES: &str = "Ask for changes";
 
-/// Who pressed an answer: an Approve closes a `you_approved` gate only when it was him.
+/// Who pressed an answer: an Approve closes a `you_approved` gate when it was him or a Job above the one asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Answerer {
+pub enum Answerer<'a> {
     /// The person, through a client's route.
     Him,
-    /// The Operator or Autopilot, answering in his place.
+    /// Autopilot, answering in his place.
     InHisPlace,
+    /// A Job above the one asked, through `command_started_sessions`. Kept as that Job's answer, not his.
+    Job(&'a str),
+}
+
+/// `make`'s future, built in this function's frame and boxed. In a debug build each await in an async fn holds a stack
+/// slot the size of the future it awaits, even one boxed in place, so the press arms of `settle_answer_picking` (15 to
+/// 22 KB each) overflowed a 2 MiB test thread; awaited through this, an arm's slot is a pointer.
+fn framed<'a, T, F>(make: impl FnOnce() -> F) -> std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>
+where
+    F: std::future::Future<Output = T> + Send + 'a,
+{
+    Box::pin(make())
 }
 
 /// The pictures a list of options is offered as, the way the store keeps them: the JSON of an array as long as
@@ -115,29 +127,33 @@ fn options_served(labels: Vec<String>, pictures: &str) -> Vec<WaitingOption> {
     labels.into_iter().zip(pictures).map(|(label, picture)| WaitingOption { label, description: None, picture }).collect()
 }
 
-pub(crate) const TAKEN_OFF: &str = "This settles the item, so Fleet took it off your waiting list. Do not add it back.";
+pub const TAKEN_OFF: &str = "This settles the item, so Fleet took it off your waiting list. Do not add it back.";
 
 /// A walk window a session showed, as the merge reads it.
-pub(crate) struct Window {
+pub struct Window {
     pub url: String,
     pub title: String,
     pub since: String,
+    /// When its build began, while it is still building: it asks nothing of him until it is built.
+    pub building_since: Option<String>,
 }
 
 /// What [`Fleet::waiting_from`] needs from the store: SQL only, taken under the lock.
 #[derive(Clone)]
-pub(crate) struct WaitingReads {
+pub struct WaitingReads {
     kept: Vec<KeptWaiting>,
     rows: Vec<String>,
     dismissed: Vec<String>,
     /// The items the person closed, kept whole, newest first.
     closed: Vec<store::KeptClosed>,
     /// When the agent said it was done, if that still stands.
-    pub(crate) done: Option<String>,
+    pub done: Option<String>,
     /// What the agent said the Job achieved, with the done.
-    pub(crate) done_summary: Option<String>,
+    pub done_summary: Option<String>,
+    /// The line the agent signed off with, with the done.
+    pub done_sign_off: Option<String>,
     /// The running summary of what the Job has done.
-    pub(crate) so_far: Option<String>,
+    pub so_far: Option<String>,
     /// How the last turn ended while nothing has followed it: when, and the end of what the agent said.
     turn_end: Option<(String, String)>,
     /// That turn put a question card to him, which was its ask.
@@ -173,29 +189,44 @@ pub(crate) struct WaitingReads {
     rule_acts: Vec<store::KeptRuleAct>,
     /// The commands a Requests environment's secrets run, asked of him from its sends.
     secret_commands: Vec<store::KeptSecretCommands>,
-    /// The asks it made the Operator that stand on its Needs you, or in Your turn.
+    /// A command or a write it asked him for as a UAT round's session.
+    uat_asks: Vec<store::KeptUatAsk>,
+    /// The test accounts it asked him to sign in once, until he answers.
+    sign_in_asks: Vec<store::KeptSignIn>,
+    /// The rounds of its quizzes that wait on him, and its margin threads, which hold each question's talk.
+    quiz_rounds: Vec<store::KeptQuizRound>,
+    quiz_threads: Vec<store::KeptMarginThread>,
+    /// The asks it made about another Job that stand on its Needs you.
     job_asks: Vec<store::KeptJobAsk>,
     /// The clashes it is one of two in, whether settled or waiting on him.
-    pub(crate) clashes: Vec<store::KeptClash>,
+    pub clashes: Vec<store::KeptClash>,
     /// The notes it offered, which its Ready to try cards are.
     ready: Vec<store::KeptBuildNote>,
     /// The branches it has on the preview list.
     offered: Vec<String>,
+    /// Each offer still being checked or that failed, by branch and tip: its card raises no Ready to try.
+    unready: Vec<(String, String)>,
     /// The order it set on its asks with `order_waiting`.
     order: Vec<store::KeptWaitingPlace>,
     /// The open sub project it orchestrates, read for its Goal met? card.
     goal: Option<crate::feature_library::sub_projects::GoalAsk>,
+    /// The cards of what its review tools left on its pull requests.
+    check_cards: Vec<store::KeptCheckCard>,
+    /// The asks of its review checks set to Ask me, waiting for his OK.
+    check_asks: Vec<store::KeptCheckAsk>,
+    /// The components it proposed for its project's design library.
+    component_proposals: Vec<store::KeptComponentProposal>,
 }
 
 impl WaitingReads {
     /// A Check of its own is running, and its thread holds a row: what the row's mark reads beside the record.
-    pub(crate) fn thread_facts(&self) -> (bool, bool) {
+    pub fn thread_facts(&self) -> (bool, bool) {
         (self.checks_running, !self.rows.is_empty())
     }
 }
 
 /// What [`Fleet::waiting_from`] read: the items, and how the Session stands.
-pub(crate) struct Waited {
+pub struct Waited {
     pub items: Vec<WaitingItem>,
     /// The items the person closed, newest first, and whether each would wait again.
     pub closed: Vec<ipc::ClosedWaiting>,
@@ -219,12 +250,22 @@ pub(crate) struct Waited {
     /// The sketches drawn in the turn still running, read off the one look at the turn the items took: not raised
     /// until it ends, and answered on their cards meanwhile.
     pub held: Vec<WaitingItem>,
+    /// Every message sent to the agent, oldest first: when, and whether the person wrote it himself rather than
+    /// Fleet, another Job or a side chat. What a Job with a parent asks in reply to his own words is his.
+    pub incoming: Vec<(String, bool)>,
 }
 
-pub(crate) fn waiting_reads(
+pub fn waiting_reads(
     store: &Store,
     session: &KeptSession,
 ) -> Result<WaitingReads, store::WriteError> {
+    let offered = store.preview_offered_branches_of(&session.id)?;
+    let mut unready = Vec::new();
+    for branch in &offered {
+        if let Some(offer) = store.preview_offered_of(&session.id, branch)?.filter(|offer| offer.state != crate::previewing::READY) {
+            unready.push((offer.branch, offer.tip));
+        }
+    }
     Ok(WaitingReads {
         kept: store.waiting_for(&session.id)?,
         rows: store.session_rows(&session.id)?,
@@ -232,6 +273,7 @@ pub(crate) fn waiting_reads(
         closed: store.closed_waiting(&session.id)?,
         done: store.done_since(&session.id)?,
         done_summary: store.done_summary(&session.id)?,
+        done_sign_off: store.done_sign_off(&session.id)?,
         so_far: store.so_far(&session.id)?,
         turn_end: store.turn_end(&session.id)?,
         carded: store.turn_end_carded(&session.id)?,
@@ -256,12 +298,23 @@ pub(crate) fn waiting_reads(
         held_children: super::agent_starting::held_children(store, &session.id)?,
         rule_acts: store.rule_acts_asking(&session.id)?,
         secret_commands: store.secret_command_asks(&session.id)?,
+        uat_asks: store.uat_asks_of(&session.id)?,
+        sign_in_asks: store.sign_in_asks(&session.id)?,
+        quiz_rounds: store.quiz_rounds(&session.id, None, true)?,
+        quiz_threads: match store.quiz_rounds(&session.id, None, true)?.is_empty() {
+            true => Vec::new(),
+            false => store.margin_threads_seen(&session.id, None)?,
+        },
         job_asks: store.raised_job_asks_of(&session.id)?,
         clashes: store.job_clashes_of(&session.id)?,
         ready: store.build_notes_of_session(&session.id)?,
-        offered: store.preview_offered_branches_of(&session.id)?,
+        offered,
+        unready,
         order: store.waiting_order(&session.id)?,
         goal: crate::feature_library::sub_projects::goal_ask(store, &session.id)?,
+        check_cards: store.check_cards_of(&session.id)?,
+        check_asks: store.check_asks_of(&session.id)?,
+        component_proposals: store.component_proposals_by(&session.id)?,
     })
 }
 
@@ -278,7 +331,7 @@ impl WaitingReads {
 
     /// When the last turn ended, while nothing has followed it, the Job is not paused and he has not
     /// dismissed what that turn raised: what a step that ends on his reply waits from.
-    pub(crate) fn reply_owed_since(&self) -> Option<String> {
+    pub fn reply_owed_since(&self) -> Option<String> {
         let (at, _) = self.turn_end.as_ref().filter(|_| !self.paused && self.done.is_none())?;
         let id = format!("replied:{at}");
         let dismissed = self.dismissed.iter().any(|one| one == &id || one.starts_with(&format!("{id}:")));
@@ -286,10 +339,22 @@ impl WaitingReads {
     }
 }
 
+/// Whether the last words to reach the Job by `ended` were another Job's message, not his and not Fleet's.
+fn last_words_from_a_job(rows: &[SessionRow], ended: &str) -> bool {
+    let last = rows
+        .iter()
+        .filter_map(|row| match row {
+            SessionRow::Message { from: from @ (SessionVoice::You | SessionVoice::Session { .. }), at, .. } if at.as_str() <= ended => Some((at.as_str(), from)),
+            _ => None,
+        })
+        .max_by(|one, other| one.0.cmp(other.0));
+    matches!(last, Some((_, SessionVoice::Session { id, .. })) if id != "fleet")
+}
+
 /// The item a step that ends on his reply raises once a turn ends, a reply that only reports
 /// included: the step waits on him whatever the reply said. Its id is the one a reply that asks takes,
 /// so dismissing either settles both.
-pub(crate) fn step_reply_item(step: &str, ended: &str) -> WaitingItem {
+pub fn step_reply_item(step: &str, ended: &str) -> WaitingItem {
     WaitingItem {
         order: 0,
         why: String::new(),
@@ -306,9 +371,16 @@ pub(crate) fn step_reply_item(step: &str, ended: &str) -> WaitingItem {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
+        done: None,
+        quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+        check_leftovers: None,
+        check_ask: None,
+        first_mate: None,
     }
 }
 
@@ -345,6 +417,7 @@ fn act_kind_text(kind: WaitingActKind) -> &'static str {
         WaitingActKind::Run => "run",
         WaitingActKind::Message => "message",
         WaitingActKind::QueueStuck => "queue_stuck",
+        WaitingActKind::Component => "component",
     }
 }
 
@@ -356,6 +429,7 @@ fn act_kind_of(text: &str) -> Option<WaitingActKind> {
         "run" => Some(WaitingActKind::Run),
         "message" => Some(WaitingActKind::Message),
         "queue_stuck" => Some(WaitingActKind::QueueStuck),
+        "component" => Some(WaitingActKind::Component),
         _ => None,
     }
 }
@@ -363,7 +437,7 @@ fn act_kind_of(text: &str) -> Option<WaitingActKind> {
 /// The agent's items, then Fleet's: the open card, then each walk window. **Where an agent item
 /// names the same act and target as one of Fleet's, Fleet's stands** and the agent's is left off,
 /// and so is one with a `walk` act (`walk_asks.rs`), kept before `waiting_for` refused it.
-pub(crate) fn merged(
+pub fn merged(
     kept: Vec<KeptWaiting>,
     asked: Option<(&CallInFlight, &[QuestionAnswer])>,
     windows: &[Window],
@@ -392,11 +466,18 @@ pub(crate) fn merged(
         place: None,
         confirmed: false,
         holders: Vec::new(),
-        creating_since: None,
+        creating_since: one.building_since.as_deref().map(Instant::carried),
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
+        done: None,
+        quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+        check_leftovers: None,
+        check_ask: None,
+        first_mate: None,
     }));
     let same = |item: &WaitingItem, act: &Option<(String, String)>| {
         matches!((&item.act, act), (Some(a), Some((kind, target)))
@@ -429,9 +510,16 @@ pub(crate) fn merged(
             holders: Vec::new(),
             creating_since: None,
             create_refused: None,
-            operator_read: None,
             artifact: Some(one.artifact).filter(|named| !named.is_empty()),
             goal_met: None,
+            done: None,
+            quiz: None,
+            read: Some(one.read).filter(|read| !read.is_empty()),
+            about_jobs: one.about_jobs.iter().map(ipc::SessionId::carried).collect(),
+            area: Some(one.area).filter(|area| !area.is_empty()),
+            check_leftovers: None,
+            check_ask: None,
+            first_mate: None,
         })
         .collect();
     items.extend(
@@ -442,19 +530,10 @@ pub(crate) fn merged(
     items
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What the session waits on now: its agent's list with Fleet's own merged in, off what
     /// [`waiting_reads`] took, so decoding a thread's rows happens after the store lock is let go.
-    pub(crate) fn waiting_from(
+    pub fn waiting_from(
         &self,
         reads: WaitingReads,
         session: &KeptSession,
@@ -490,9 +569,16 @@ where
                     holders: Vec::new(),
                     creating_since: None,
                     create_refused: None,
-                    operator_read: None,
                     artifact: Some(one.artifact).filter(|named| !named.is_empty()),
                     goal_met: None,
+                    done: None,
+                    quiz: None,
+                    read: Some(one.read).filter(|read| !read.is_empty()),
+                    about_jobs: one.about_jobs.iter().map(ipc::SessionId::carried).collect(),
+                    area: Some(one.area).filter(|area| !area.is_empty()),
+                    check_leftovers: None,
+                    check_ask: None,
+                    first_mate: None,
                 };
                 Some(ipc::ClosedWaiting { item, at: Instant::carried(&one.closed_at), ended })
             })
@@ -506,7 +592,7 @@ where
         session: &KeptSession,
         attachments: &[ipc::Attachment],
     ) -> Waited {
-        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, job_asks, clashes, ready, offered, order, goal } = reads;
+        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, done_sign_off: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, unready, order, goal, check_cards, check_asks, component_proposals } = reads;
         let (asked, picked) = self.card_and_picks(&session.id);
         let rows: Vec<SessionRow> = rows
             .iter()
@@ -534,6 +620,17 @@ where
             _ => None,
         });
         let told = told.max().map(|at| at.as_str().to_string());
+        let mut incoming: Vec<(String, bool)> = rows
+            .iter()
+            .filter_map(|row| match row {
+                SessionRow::Message { from: SessionVoice::You, at, text, notice, aside, .. } => {
+                    Some((at.as_str().to_string(), notice.is_none() && aside.is_none() && !text.starts_with("Fleet:")))
+                }
+                SessionRow::Message { from: SessionVoice::Session { .. }, at, .. } => Some((at.as_str().to_string(), false)),
+                _ => None,
+            })
+            .collect();
+        incoming.sort();
         let died_saying = rows.iter().rev().find_map(|row| match row {
             SessionRow::Message { from: SessionVoice::Session { id, .. }, text, .. } if id == "fleet" => {
                 text.strip_prefix(super::stopping::PROCESS_ENDED).map(|said| said.trim_start_matches([':', ' ']).to_string()).filter(|said| !said.is_empty())
@@ -547,7 +644,7 @@ where
             .filter(|one| !super::walking::is_working(one) && !super::walking::is_changed(one))
             .filter(|one| super::walking::walk_approval(&rows, &one.target).is_none())
             .filter(|one| !super::walking::replaced(&rows, &one.target))
-            .filter(|one| super::walking::build_ready(&rows, &one.target))
+            .filter(|one| super::walking::build_reaches_him(&rows, &one.target))
             .map(|one| Window {
                 url: one.target.clone(),
                 title: one
@@ -556,6 +653,7 @@ where
                     .cloned()
                     .unwrap_or_else(|| one.target.clone()),
                 since: one.changed_at.as_str().max(one.since.as_str()).to_string(),
+                building_since: super::walking::building_since(&rows, &one.target),
             })
             .collect();
         let ended = session.state == store::SessionState::Ended;
@@ -610,9 +708,16 @@ where
                     holders: Vec::new(),
                     creating_since: None,
                     create_refused: None,
-                    operator_read: None,
                     artifact: None,
                     goal_met: None,
+                    done: None,
+                    quiz: None,
+                    read: None,
+                    about_jobs: Vec::new(),
+                    area: None,
+                    check_leftovers: None,
+                    check_ask: None,
+                    first_mate: None,
                 });
             }
         }
@@ -630,8 +735,9 @@ where
         let agent_listed = items.iter().any(|one| one.source == WaitingSource::Agent);
         let reads_replies = self.reads_replies_on();
         // One row for the Job while any Ready to try card is open. The card asks him itself, so a line of the reply
-        // that only points at it asks nothing more.
-        let try_card = crate::build_noting::ready_items(ready, &session.id, self.now().as_str(), &dismissed);
+        // that only points at it asks nothing more, even while its offer is still being checked and raises no row yet.
+        let card_open = crate::build_noting::ready_items(ready.clone(), &session.id, self.now().as_str(), &dismissed, &[]).is_some();
+        let try_card = crate::build_noting::ready_items(ready, &session.id, self.now().as_str(), &dismissed, &unready);
         // Nothing until the model is loaded and has read the reply, which publishes the Session again.
         let refused = |said: &str| {
             let model = self.language_model().model()?;
@@ -647,7 +753,7 @@ where
             let model = self.language_model().model()?;
             let read = self.extract_reads().read_of(super::extracting::read, model, &session.id, said)?;
             let read = if windows.is_empty() { read } else { read.beside_a_walk() };
-            Some(if try_card.is_none() { read } else { read.beside_a_card() })
+            Some(if card_open { read.beside_a_card() } else { read })
         };
         let seen = super::standing::Seen {
             running,
@@ -658,6 +764,7 @@ where
             called: false,
             turn_end: turn_end.as_ref().map(|(at, said)| (at.as_str(), said.as_str())),
             spoke: spoke_at.as_deref(),
+            to_a_job: turn_end.as_ref().is_some_and(|(ended, _)| last_words_from_a_job(&rows, ended.as_str())),
             done: done.as_deref(),
             dismissed: &dismissed,
             asks: &|said| {
@@ -668,7 +775,7 @@ where
                 let line = self.reply_reads().asking_line(super::asks_model::SHIPPED, self.language_model().model(), &session.id, said);
                 // A walk already waiting on him asked for his approval; a line that only says what follows it asks nothing more.
                 line.filter(|line| windows.is_empty() || !super::asks::only_approving(line))
-                    .filter(|line| try_card.is_none() || !super::asks::only_at_the_card(line))
+                    .filter(|line| !card_open || !super::asks::only_at_the_card(line))
             },
             extracted: super::extracting::IN_FORCE.then_some(&extracted),
             // Only the first reply after the tell is read for a refusal of it.
@@ -682,7 +789,7 @@ where
         let (standing, resting) = if ended || paused {
             (ipc::SessionStanding::Idle, ipc::SessionStanding::Idle)
         } else {
-            let resting = super::standing::beside_the_turn(super::standing::standing(&seen, self.hosts().stuck_after()), checks_running);
+            let resting = super::standing::beside_the_turn(super::standing::standing(&seen, self.stuck_after()), checks_running);
             let background = attachments.iter().any(|one| one.kind == super::backgrounding::KIND && one.state == ipc::AttachmentState::Standing);
             (super::standing::beside_the_turn(resting, background), resting)
         };
@@ -710,9 +817,16 @@ where
                     holders: Vec::new(),
                     creating_since: None,
                     create_refused: None,
-                    operator_read: None,
                     artifact: None,
                     goal_met: None,
+                    done: None,
+                    quiz: None,
+                    read: None,
+                    about_jobs: Vec::new(),
+                    area: None,
+                    check_leftovers: None,
+                    check_ask: None,
+                    first_mate: None,
                 });
             }
             // A Job its agent started waits on the person's Start; answering or dismissing it is refused.
@@ -758,14 +872,26 @@ where
                 items.extend(super::rule_asks::rule_act_items(&rule_acts).into_iter().filter(|one| !dismissed.contains(&one.id)));
                 // Whether the commands its sends need may run, until he allows or refuses them.
                 items.extend(super::secret_command_asks::secret_command_items(&secret_commands));
-                // What it asked the Operator, once it is on his Needs you or in Your turn.
-                // A conflict naming files is asked as the clash's order instead, so it is one item. The Operator still has it.
+                // A command or a write its UAT session asked for, until he allows or refuses it.
+                items.extend(crate::feature_library::uat_asks::uat_ask_items(&uat_asks));
+                // A test account he signs in once, until he says he did or skips it.
+                items.extend(super::account_sign_in_asks::account_sign_in_items(&sign_in_asks).into_iter().filter(|one| !dismissed.contains(&one.id)));
+                // A round of a quiz it sent, until he sends it back. Never dismissed: the Job ended its turn on it.
+                items.extend(self.quiz_items(&session.id, &quiz_rounds, &quiz_threads));
+                // What it asked about another Job, once it is on his Needs you.
+                // A conflict naming files is asked as the clash's order instead, so it is one item. The store still has it.
                 let shown: Vec<store::KeptJobAsk> = job_asks.iter().filter(|ask| !super::clash_order::ordered_instead(&clashes, ask)).cloned().collect();
                 items.extend(super::job_asks::job_ask_items(&shown));
-                // Which of two Jobs lands first, raised to him whether the Operator is on or off.
+                // Which of two Jobs lands first, raised to him.
                 items.extend(super::clash_order::clash_items(&clashes, &session.id));
                 // Whether the goal of the sub project it orchestrates is met, once it said done or its Jobs are.
                 items.extend(goal.as_ref().and_then(|ask| crate::feature_library::sub_projects::goal_met_item(ask, done.as_deref())));
+                // What its review tools left on a pull request after its fix round, until nothing is left.
+                items.extend(crate::check_rounds::check_card_items(&check_cards, &session.id));
+                // What its review checks set to Ask me wait on, until he runs or skips them.
+                items.extend(crate::check_asks::check_ask_items(&check_asks, &session.id));
+                // A component it proposed for the design library, until he answers it on its page.
+                items.extend(super::design_library::component_items(&component_proposals).into_iter().filter(|one| !dismissed.contains(&one.id)));
             }
             items.extend(rows.into_iter().filter_map(|row| match row {
                 SessionRow::Delivery { at, choice: None, .. } => Some(super::delivering::delivery_item(at)),
@@ -799,9 +925,16 @@ where
                         holders: Vec::new(),
                         creating_since: None,
                         create_refused: None,
-                        operator_read: None,
                         artifact: None,
                         goal_met: None,
+                        done: None,
+                        quiz: None,
+                        read: None,
+                        about_jobs: Vec::new(),
+                        area: None,
+                        check_leftovers: None,
+                        check_ask: None,
+                        first_mate: None,
                     })
                 }
                 // A draft that joined an artifact is asked for by the artifact.
@@ -833,9 +966,16 @@ where
                         holders: Vec::new(),
                         creating_since: None,
                         create_refused: None,
-                        operator_read: None,
                         artifact: Some(format!("{DRAFT_PREFIX}{title}")),
                         goal_met: None,
+                        done: None,
+                        quiz: None,
+                        read: None,
+                        about_jobs: Vec::new(),
+                        area: None,
+                        check_leftovers: None,
+                        check_ask: None,
+                        first_mate: None,
                     })
                 }
                 // Fleet's handoff card, while the Job is live to hand on.
@@ -861,9 +1001,16 @@ where
                         holders: Vec::new(),
                         creating_since: None,
                         create_refused: None,
-                        operator_read: None,
                         artifact: None,
                         goal_met: None,
+                        done: None,
+                        quiz: None,
+                        read: None,
+                        about_jobs: Vec::new(),
+                        area: None,
+                        check_leftovers: None,
+                        check_ask: None,
+                        first_mate: None,
                     })
                 }
                 _ => None,
@@ -907,11 +1054,11 @@ where
         // **A paused Job raises nothing**: its items come back after Resume, if they are still owed.
         let items = if paused { Vec::new() } else { items };
         let items = super::needs_first::placed(items, &order, &|one| super::needs_first::needs_build_of(one, attachments));
-        Waited { items, closed: Vec::new(), standing, resting, spoke: his_word, told, died_saying, start_held, paused, plan_held: holds.map(|holds| holds.held_by).unwrap_or_default(), lapsed: lapsed_open, held }
+        Waited { items, closed: Vec::new(), standing, resting, spoke: his_word, told, died_saying, start_held, paused, plan_held: holds.map(|holds| holds.held_by).unwrap_or_default(), lapsed: lapsed_open, held, incoming }
     }
 
     /// `waiting_for`: replace the agent's list. An item keeps the `since` its id first had.
-    pub(crate) async fn set_waiting(
+    pub async fn set_waiting(
         &self,
         caller: Option<api::Caller>,
         mut set: SetWaitingFor,
@@ -929,10 +1076,10 @@ where
             if asks_to_walk(item.act.as_ref().map(|act| act.kind)) {
                 return Err(self.hosted_refusal(SESSION_WAITING_WALK, &walk_item_refusal(item.id.trim())));
             }
-            if item.act.as_ref().is_some_and(|act| act.kind == WaitingActKind::QueueStuck) {
+            if let Some(kind) = item.act.as_ref().map(|act| act.kind).filter(|kind| matches!(kind, WaitingActKind::QueueStuck | WaitingActKind::Component)) {
                 return Err(self.hosted_refusal(
                     SESSION_WAITING_FLEET_ACT,
-                    &format!("Refused: item \"{}\" has a queue_stuck act, which is Fleet's own. Call waiting_for again without it.", item.id.trim()),
+                    &format!("Refused: item \"{}\" has a {} act, which is Fleet's own. Call waiting_for again without it.", item.id.trim(), act_kind_text(kind)),
                 ));
             }
         }
@@ -961,6 +1108,14 @@ where
                     return Err(self.hosted_refusal(SESSION_WAITING_ARTIFACT_ASKS, &artifact_asks_refusal(item.id.trim(), named)));
                 }
                 artifacts.insert(item.id.trim().to_string(), held);
+            }
+        }
+        // The Jobs an item is about are Jobs Fleet knows.
+        let named: Vec<&str> = set.items.iter().flat_map(|item| item.about_jobs.iter().map(|job| job.as_str().trim())).filter(|job| !job.is_empty()).collect();
+        if !named.is_empty() {
+            let store = self.store().lock().await;
+            if let Some(unknown) = named.into_iter().find(|job| store.session(job).ok().flatten().is_none()) {
+                return Err(self.hosted_refusal(SESSION_WAITING_JOB, &format!("Refused: no Job is named {unknown}. Call waiting_for again with Jobs Fleet knows in about_jobs.")));
             }
         }
         // Boxed: this settling is large already, and an unboxed future here overflowed a test thread's stack.
@@ -1038,6 +1193,9 @@ where
                             .map(|line| line.trim().to_string())
                             .filter(|line| !line.is_empty())
                             .collect(),
+                        read: one.read.as_deref().map(str::trim).unwrap_or_default().to_string(),
+                        about_jobs: one.about_jobs.iter().map(|job| job.as_str().trim().to_string()).filter(|job| !job.is_empty()).collect(),
+                        area: one.area.as_deref().map(str::trim).unwrap_or_default().to_string(),
                     }
                 })
                 .collect();
@@ -1056,7 +1214,7 @@ where
     }
 
     /// The session a call is about: the hosted one holding the connection, else the named one.
-    pub(crate) fn waiting_session(
+    pub fn waiting_session(
         &self,
         caller: Option<api::Caller>,
         named: Option<&ipc::SessionId>,
@@ -1068,17 +1226,25 @@ where
             .ok_or_else(|| self.hosted_refusal(SESSION_WAITING_UNNAMED, "a job to set it for"))
     }
 
-    /// `all_done`: the agent has nothing left to work on. **It gives back what `finish_up` gives back
-    /// first**, so one call finishes a Job, and where it is refused it names every reason at once.
-    /// A second call keeps the first instant.
-    pub(crate) async fn say_done(
+    /// `all_done`: the agent says the Job met its goal. **Fleet takes the claim and asks the person** (owner, 1 Dec
+    /// 2026): what is still open is a row of the done card (`crate::done_claims`), and nothing refuses it but an open
+    /// blocking finding of its review tools (owner, 2 Dec 2026; `crate::check_rounds`). **It gives
+    /// back what `finish_up` gives back first**, so one call finishes a Job. A second call keeps the first instant; a
+    /// first one asks for the claim's retro.
+    pub async fn say_done(
         &self,
         caller: Option<api::Caller>,
         done: AllDone,
     ) -> Result<SessionRecord, Refusal> {
         let id = self.waiting_session(caller, done.session_id.as_ref())?;
+        // A sign-off that breaks a rule refuses the call before anything is given back, so the agent writes it again.
+        let sign_off = done.sign_off.as_deref().map(str::trim).filter(|line| !line.is_empty());
+        if let Some(why) = sign_off.and_then(super::sign_off::broken) {
+            return Err(self.hosted_refusal(super::sign_off::SIGN_OFF_REFUSED, &format!("all_done refused. {why}")));
+        }
+        self.done_not_held(&id).await?;
         let now = self.clock().now().as_str().to_string();
-        let held = {
+        {
             let mut store = self.store().lock().await;
             let session = store
                 .session(&id)
@@ -1087,23 +1253,8 @@ where
             if session.state == store::SessionState::Ended {
                 return Err(self.closed(&id));
             }
-            // A gate of the plan still open holds the call instead of taking it: Fleet finishes the Job
-            // when the last one closes. The follow-ups still refuse, as they do without a gate.
-            let gated = crate::gate_holding::gate_open(&store, &id);
-            self.done_holds(&mut store, &id, gated)?;
-            if gated {
-                let summary = done.summary.as_deref().map(str::trim).filter(|said| !said.is_empty());
-                store.keep_session_gate_hold(&id, &now, summary).map_err(|why| self.ledger_fault(why))?;
-                Some(self.ledger_row(&store, &session)?)
-            } else {
-                // Nothing holds it any more, so a call held earlier is taken now.
-                store.clear_session_gate_hold(&id).map_err(|why| self.ledger_fault(why))?;
-                None
-            }
-        };
-        if let Some(record) = held {
-            self.publish(ipc::Event::SessionChanged(record.clone()));
-            return Ok(record);
+            // A call held at a gate before the card asked him is taken now: the gate is a row of the card.
+            store.clear_session_gate_hold(&id).map_err(|why| self.ledger_fault(why))?;
         }
         // A job in a terminal holds no hosting, so there is nothing to give back and the call says so
         // by failing; what stays is named by `finish_up`.
@@ -1129,11 +1280,23 @@ where
             if let Some(result) = result {
                 store.dismiss_waiting(&id, &result).map_err(|why| self.ledger_fault(why))?;
             }
+            let claimed = store.done_since(&id).map_err(|why| self.ledger_fault(why))?.is_none();
             store
                 .keep_done(&id, &now, summary)
                 .map_err(|why| self.ledger_fault(why))?;
+            if let Some(line) = sign_off {
+                store.keep_done_sign_off(&id, line).map_err(|why| self.ledger_fault(why))?;
+            }
+            // A new claim asks for its retro, written once its turn ends (`crate::done_claims`).
+            if claimed {
+                store.keep_done_retro(&id, &now, ipc::ClaimRetro::Pending.word(), None).map_err(|why| self.ledger_fault(why))?;
+            }
+            // `finish_up`'s refusal above was no refusal of the claim: telling the agent when nothing is in flight
+            // would start a turn and take the claim back.
+            store.release_lifecycle_job(&id).map_err(|why| self.ledger_fault(why))?;
             // Done is one of the two ways a held task is asked about: the other is the merge.
-            asked = store.ask_held_project_tasks(&id, &now).map_err(|why| self.ledger_fault(why))? > 0;
+            let by = crate::project_ideas::by_fact(&ipc::StageFact::JobFinished { session_id: ipc::SessionId::carried(&id) }, &now);
+            asked = store.ask_held_project_tasks(&id, &now, &by).map_err(|why| self.ledger_fault(why))? > 0;
             self.ledger_row(&store, &session)?
         };
         self.publish(ipc::Event::SessionChanged(record.clone()));
@@ -1143,35 +1306,9 @@ where
         Ok(record)
     }
 
-    /// Every reason `all_done` is refused, in one answer: open follow-ups, then no picture shown where
-    /// the owner looks, then what the Job holds in flight. One reason keeps its own code; with the
-    /// in-flight one among several the answer carries the in-flight code, else the first reason's.
-    /// **A gate holds the call, and covers what is in flight**: `gated` skips the in-flight reason.
-    fn done_holds(&self, store: &mut store::Store, id: &str, gated: bool) -> Result<(), Refusal> {
-        let later = self.later_open_text(store, id)?;
-        let unshown = self.picture_owed_text(store, id)?;
-        let flying = if gated { None } else { self.lifecycles_hold_text(store, id) };
-        let owed = crate::feature_library::sections_owed_text(store, id).map_err(|why| self.ledger_fault(why))?;
-        let tasks = if gated { crate::gate_holding::tasks_open_text(store, id) } else { None };
-        // A task still open is the reason a merge has not closed the gate, so it is said alone.
-        let unopened = if gated && tasks.is_none() { crate::gate_holding::merge_unopened_text(store, id) } else { None };
-        let code = match (&later, &unshown, &flying, &owed, &tasks, &unopened) {
-            (None, None, None, None, None, None) => return Ok(()),
-            (_, _, Some(_), _, _, _) => crate::lifecycles::ending::IN_FLIGHT,
-            (Some(_), _, None, _, _, _) => super::later::LATER_OPEN,
-            (None, Some(_), None, _, _, _) => super::ways_checking::PICTURE_OWED,
-            (None, None, None, Some(_), _, _) => crate::feature_library::OWED,
-            (None, None, None, None, Some(_), _) => crate::gate_holding::TASKS_OPEN,
-            (None, None, None, None, None, Some(_)) => crate::gate_holding::MERGE_UNOPENED,
-        };
-        let reasons: Vec<String> = [later, unshown, flying, owed, tasks, unopened].into_iter().flatten().collect();
-        let said = format!("all_done refused. {}", reasons.join("\n\n"));
-        Err(Refusal::IllegalMove(ipc::WireError::raised(code, said, self.run_id())))
-    }
-
     /// The agent's word that it was done no longer stands. Whether it had stood.
     /// **A call held at a gate stops standing with it.**
-    pub(crate) async fn done_cleared(&self, id: &str) -> bool {
+    pub async fn done_cleared(&self, id: &str) -> bool {
         let mut store = self.store().lock().await;
         let held = store.clear_session_gate_hold(id).unwrap_or(false);
         store.clear_done(id).unwrap_or(false) || held
@@ -1180,7 +1317,7 @@ where
     /// A turn ended at `at`, on `said` where the agent said something to the person: its end is kept, so
     /// the Session reads as having replied, and as asking where the close asks. A turn that ended on tools alone leaves what stood as it was: the turn that
     /// began it already forgot the reply before.
-    pub(crate) async fn turn_end_kept(&self, id: &str, at: &str, said: Option<&str>, carded: bool) {
+    pub async fn turn_end_kept(&self, id: &str, at: &str, said: Option<&str>, carded: bool) {
         let tail = said.map(super::standing::tail).filter(|tail| !tail.is_empty());
         if let Some(tail) = tail {
             let _ = self.store().lock().await.keep_turn_end(id, at, &tail, carded);
@@ -1188,21 +1325,21 @@ where
     }
 
     /// The reply the last turn left no longer stands: he wrote, or another turn began. Whether it had.
-    pub(crate) async fn turn_end_cleared(&self, id: &str) -> bool {
+    pub async fn turn_end_cleared(&self, id: &str) -> bool {
         self.store().lock().await.clear_turn_end(id).unwrap_or(false)
     }
 
-    /// An answer the Operator or Autopilot gives in his place: it never stands as his approval.
-    pub(crate) async fn settle_waiting(self: Arc<Self>, said: AnswerWaiting) -> Result<SessionRecord, Refusal> {
+    /// An answer Autopilot gives in his place: it never stands as his approval.
+    pub async fn settle_waiting(self: Arc<Self>, said: AnswerWaiting) -> Result<SessionRecord, Refusal> {
         // Boxed: the answer's future is near a megabyte in a debug build, too much for a test thread's stack inline.
         Box::pin(self.settle_answer(said, Answerer::InHisPlace)).await
     }
 
     /// `answer_waiting`: route the answer by where the item came from.
-    pub(crate) async fn settle_answer(
+    pub async fn settle_answer(
         self: Arc<Self>,
         said: AnswerWaiting,
-        by: Answerer,
+        by: Answerer<'_>,
     ) -> Result<SessionRecord, Refusal> {
         // Boxed: the settling's future is near a megabyte in a debug build, and inline it overflows a test thread's stack.
         Box::pin(self.settle_answer_picking(said, by, &[], false)).await
@@ -1210,7 +1347,7 @@ where
 
     /// `answer_waiting_parts`: the answer is parts picked across the item's pictures, and nothing else. The
     /// same settling as any answer, so the item goes the way a pick of a whole option sends it.
-    pub(crate) async fn settle_parts(self: Arc<Self>, said: AnswerWaitingParts) -> Result<SessionRecord, Refusal> {
+    pub async fn settle_parts(self: Arc<Self>, said: AnswerWaitingParts) -> Result<SessionRecord, Refusal> {
         if said.parts_picked.is_empty() {
             return Err(self.hosted_refusal(SESSION_WAITING_EMPTY, "an answer by parts needs at least one part"));
         }
@@ -1222,7 +1359,7 @@ where
     /// His Approve or Ask for changes on an item `answer_items` routes through `answer_waiting`: a draft, a walk, or an
     /// agent item that asks for his approval. `approving` lets a walk carry words with its approval, which a walk
     /// item's own answer cannot say, since it has no options to pick.
-    pub(crate) async fn settle_verdict(self: Arc<Self>, said: AnswerWaiting, approving: bool) -> Result<SessionRecord, Refusal> {
+    pub async fn settle_verdict(self: Arc<Self>, said: AnswerWaiting, approving: bool) -> Result<SessionRecord, Refusal> {
         Box::pin(self.settle_answer_picking(said, Answerer::Him, &[], approving)).await
     }
 
@@ -1231,7 +1368,7 @@ where
     async fn settle_answer_picking(
         self: Arc<Self>,
         said: AnswerWaiting,
-        by: Answerer,
+        by: Answerer<'_>,
         parts: &[ipc::PartPicked],
         walk_approved: bool,
     ) -> Result<SessionRecord, Refusal> {
@@ -1343,20 +1480,25 @@ where
             (_, _, Some(_), _) => Some(ipc::AnswerHow::Picked),
             _ => Some(ipc::AnswerHow::Answered),
         }
-        .filter(|_| by == Answerer::Him && item.source != WaitingSource::Permission);
+        .filter(|_| by != Answerer::InHisPlace && item.source != WaitingSource::Permission);
+        let by_job = match by {
+            Answerer::Job(job) => Some(job.to_string()),
+            _ => None,
+        };
         let kept_answer = how.map(|how| {
             let pick = picked.clone().filter(|_| how == ipc::AnswerHow::Picked);
-            (item.id.clone(), item.text.clone(), how, words.map(str::to_string), pick, item.artifact.clone(), said.extras.clone())
+            (item.id.clone(), item.text.clone(), how, words.map(str::to_string), pick, item.artifact.clone(), said.extras.clone(), by_job.clone())
         });
         let keep_answer = |fleet: Arc<Self>, id: String| {
             let kept = kept_answer.clone();
             async move {
-                if let Some((item, question, how, words, pick, artifact, extras)) = kept {
+                if let Some((item, question, how, words, pick, artifact, extras, by_job)) = kept {
                     let answered = super::answers_kept::Answered {
                         words: words.as_deref(),
                         pick: pick.as_deref(),
                         artifact: artifact.as_deref(),
                         extras: &extras,
+                        by_job: by_job.as_deref(),
                         ..super::answers_kept::Answered::to(&item, &question, how)
                     };
                     fleet.answer_kept(&id, answered).await;
@@ -1443,6 +1585,10 @@ where
             }
             WaitingSource::Agent => {
                 let mut body = reply(&item.text, both.as_deref(), line);
+                if let Answerer::Job(job) = by {
+                    let title = framed(|| self.started_title(job)).await;
+                    body.push_str(&format!("\nJob \"{title}\" ({job}), {}, answered this, not the person.", self.answerer_said(job)));
+                }
                 body.push('\n');
                 body.push_str(TAKEN_OFF);
                 Arc::clone(&self).send_known(terminal.then_some(session), message(body)).await?;
@@ -1451,32 +1597,45 @@ where
                     let choice = picked.as_deref().or(item.approves.then_some(ASKED_FOR_CHANGES));
                     let at = self.now().as_str().to_string();
                     if let Some(choice) = choice {
-                        self.owner_decision_filed(Decided { job: &id, key: format!("item:{}:{at}", item.id), artifact: "", question: &item.text, choice, note: words, at: &at }).await;
+                        self.feature_library().owner_decision_filed(Decided { job: &id, key: format!("item:{}:{at}", item.id), artifact: "", question: &item.text, choice, note: words, at: &at }).await;
                     }
                 }
                 // Delivered, so the item goes now: a failed send above leaves it standing.
-                if item.approves && by == Answerer::Him && picked.as_deref() == Some(APPROVE) {
-                    let approval = KeptApproval { item_id: item.id.clone(), text: item.text.clone(), at: self.clock().now().as_str().to_string() };
-                    return self.drop_approved(&id, &approval).await;
+                if item.approves && by != Answerer::InHisPlace && picked.as_deref() == Some(APPROVE) {
+                    let approval = KeptApproval { item_id: item.id.clone(), text: item.text.clone(), at: self.clock().now().as_str().to_string(), raised_at: Some(item.since.as_str().to_string()) };
+                    let dropped = self.drop_approved(&id, &approval).await;
+                    // His own Approve is kept as it was. A Job's is kept as an answer too, with its mark.
+                    if dropped.is_ok() && by_job.is_some() {
+                        framed(|| keep_answer(Arc::clone(&fleet), id.clone())).await;
+                        return framed(|| fleet.published_hosted(&id)).await;
+                    }
+                    return dropped;
                 }
                 self.drop_answered(&id, &item.id, None).await
             }
             // Read from the rows: the message is what clears it, so there is nothing to drop.
             WaitingSource::LapsedAsk => {
                 let answer = [both.as_deref(), line].into_iter().flatten().collect::<Vec<_>>().join("\n");
-                let body = super::lapsed_asks::answer_line(&item.text, &answer);
+                let mut body = super::lapsed_asks::answer_line(&item.text, &answer);
+                if let Answerer::Job(job) = by {
+                    let title = self.started_title(job).await;
+                    body.push_str(&format!("\nJob \"{title}\" ({job}), {}, answered this, not the person.", self.answerer_said(job)));
+                }
                 self.send_known(terminal.then_some(session), message(body)).await
             }
-            // Fleet put his question back to him: his answer is the agent's to hear, and the item goes once it is sent.
-            WaitingSource::OperatorUndone => {
-                let body = reply(&item.text, both.as_deref(), line);
-                Arc::clone(&self).send_known(terminal.then_some(session), message(body)).await?;
-                self.drop_answered(&id, &item.id, None).await
-            }
-            // Derived from the turn and `done_since`, never kept: the person's words are a message to
-            // the Session, which is what makes either stop standing, so there is nothing to drop.
-            // A call a Fleet rule raised is the same: his words are a message, and dismissing is what settles it.
-            WaitingSource::Done | WaitingSource::FleetCall => {
+            // Derived from `done_since`, never kept. His Yes ends the Job, a Job above it may say it too, and
+            // Autopilot never does. His No, or his words alone, are a message to the Job, which is what takes the
+            // claim back, so there is nothing to drop.
+            WaitingSource::Done => match said.choice {
+                Some(crate::done_claims::YES) if by == Answerer::InHisPlace => {
+                    Err(self.hosted_refusal(SESSION_WAITING_UNHELD, "whether a Job met its goal is his to answer"))
+                }
+                Some(crate::done_claims::YES) => framed(|| Arc::clone(&self).done_claim_met(&id, &item.id)).await,
+                Some(_) => self.send_known(terminal.then_some(session), message(crate::done_claims::not_met(words))).await,
+                None => self.send_known(terminal.then_some(session), message(both.clone().unwrap_or_default())).await,
+            },
+            // A call a Fleet rule raised: his words are a message, and dismissing is what settles it.
+            WaitingSource::FleetCall => {
                 let body = both.clone().unwrap_or_default();
                 self.send_known(terminal.then_some(session), message(body)).await
             }
@@ -1507,9 +1666,27 @@ where
                 SESSION_WAITING_EMPTY,
                 "a document is approved, or sent back, from its own card",
             )),
+            WaitingSource::Quiz => Err(self.hosted_refusal(
+                SESSION_WAITING_EMPTY,
+                "a round of a quiz is answered from its own card, with answer_quiz_round",
+            )),
             WaitingSource::ReadyToTry => Err(self.hosted_refusal(
                 SESSION_WAITING_EMPTY,
                 "a Ready to try card is answered from its own card",
+            )),
+            // No Job's list holds one: it is answered with `answer_fleet_ask`.
+            WaitingSource::FleetAsk => Err(self.hosted_refusal(SESSION_WAITING_EMPTY, "an ask of Fleet's own is answered in To review")),
+            WaitingSource::CheckLeftovers => Err(self.hosted_refusal(
+                SESSION_WAITING_EMPTY,
+                "what the review tools left is waived, sent back or ruled on from its own card",
+            )),
+            WaitingSource::CheckAsk => Err(self.hosted_refusal(
+                SESSION_WAITING_EMPTY,
+                "review checks waiting for the owner's OK are run or skipped from their own ask",
+            )),
+            WaitingSource::Component => Err(self.hosted_refusal(
+                SESSION_WAITING_EMPTY,
+                "a proposed component is approved, or sent changes, from its page in the Design place",
             )),
             // The tab settles it as it was answered here; Fleet raised it for Bridge, so the agent is told nothing.
             WaitingSource::BrowserAsk => match said.choice {
@@ -1520,19 +1697,21 @@ where
             // Fleet's, so the agent is told nothing: Do it carries the act out, Skip records it skipped.
             WaitingSource::RuleAct => self.rule_act_chosen(&id, &item.id, said.choice).await,
             // Fleet's: his press allows or refuses the commands, and the agent is told which.
-            WaitingSource::SecretCommands => self.secret_commands_chosen(&id, &item.id, said.choice).await,
+            WaitingSource::SecretCommands => framed(|| self.secret_commands_chosen(&id, &item.id, said.choice)).await,
+            // Fleet's: his press runs the command or lets the write through, or refuses it, and the agent is told.
+            WaitingSource::UatCommand | WaitingSource::UatWrite => framed(|| self.uat_ask_chosen(&id, &item.id, said.choice)).await,
+            // Fleet's: his press says he signed the account in, or skips it, and the agent is told which.
+            WaitingSource::AccountSignIn => framed(|| self.account_sign_in_chosen(&id, &item.id, said.choice)).await,
             // Fleet's, so his press is the whole answer: the Jobs it names are told, and words alone are refused.
-            WaitingSource::JobConflict | WaitingSource::JobHeld => self.job_ask_chosen(&id, &item.id, said.choice).await,
+            WaitingSource::JobConflict | WaitingSource::JobHeld => framed(|| self.job_ask_chosen(&id, &item.id, said.choice)).await,
             // Fleet's too: his choice is the pair's order, and both Jobs are told it.
-            WaitingSource::ClashOrder => self.clash_order_chosen(&id, &item.id, said.choice).await,
-            // A suggestion the Operator kept before its session is no longer offered a press.
-            WaitingSource::OperatorSuggestion => Err(self.hosted_refusal(SESSION_WAITING_EMPTY, "the Operator no longer keeps suggestions to press")),
-            WaitingSource::TaskDone => self.task_done_chosen(&id, &item.id, said.choice).await,
+            WaitingSource::ClashOrder => framed(|| self.clash_order_chosen(&id, &item.id, said.choice)).await,
+            WaitingSource::TaskDone => framed(|| self.task_done_chosen(&id, &item.id, said.choice)).await,
             // Fleet's, so the agent is told nothing: Agree folds the sub project away, Not yet keeps it open.
             WaitingSource::GoalMet => self.goal_met_chosen(&id, &item.id, said.choice).await,
             // The close tells the agent; words alone are a message to it, as for a done.
             WaitingSource::Gate => match said.choice {
-                Some(choice) => self.gate_chosen(&id, &item.id, choice).await,
+                Some(choice) => framed(|| self.gate_chosen(&id, &item.id, choice)).await,
                 None => self.send_known(terminal.then_some(session), message(both.clone().unwrap_or_default())).await,
             },
             // Fleet raised it, so Ignore tells the agent nothing; Fix it, or his words, are a message.
@@ -1557,11 +1736,11 @@ where
                 }
                 self.drop_answered(&id, &item.id, None).await
             }
-            WaitingSource::Delivery => self.delivery_chosen(&id, said.choice).await,
+            WaitingSource::Delivery => framed(|| self.delivery_chosen(&id, said.choice)).await,
             WaitingSource::WordsAddress => self.words_address_chosen(&id, &item, picked.as_deref(), words).await,
             // Fleet's card: his press is the whole answer, and the Job is told nothing.
             WaitingSource::Handoff => {
-                if by == Answerer::InHisPlace {
+                if by != Answerer::Him {
                     return Err(self.hosted_refusal(SESSION_WAITING_UNHELD, "whether a Job carries on in a new one is his to answer"));
                 }
                 let row = item.id.strip_prefix(HANDOFF_PREFIX).unwrap_or_default();
@@ -1595,7 +1774,7 @@ where
                     (Some(fixed), ..) => (drafting::fixed(title, fixed), DraftHow::Fixed, Some(fixed)),
                     (None, Some(_), words) => match his {
                         Some(his) => (drafting::approved_his(title, &his, words), DraftHow::Approved, words),
-                        None => (drafting::approved(title, words), DraftHow::Approved, words),
+                        None => (Box::pin(self.draft_approved(&id, row, title, words)).await, DraftHow::Approved, words),
                     },
                     (None, None, Some(note)) => (drafting::sent_back(title, note), DraftHow::SentBack, Some(note)),
                     (None, None, None) => {
@@ -1635,7 +1814,7 @@ where
     /// reason. **A walk, or a sentence read from the agent's reply, is told too**: the session is sent
     /// `Owner dismissed "<item text>"`. Any other item Fleet derived is only dropped.
     /// The message goes first, so a send that fails leaves the item standing to try again.
-    pub(crate) async fn dismiss_waited(
+    pub async fn dismiss_waited(
         self: Arc<Self>,
         dismiss: DismissWaiting,
     ) -> Result<SessionRecord, Refusal> {
@@ -1667,6 +1846,11 @@ where
         if item.source == WaitingSource::BrowserAsk {
             return self.browser_ask_settled(&id, &item.id, None).await;
         }
+        // The quiz ends with nothing answered; the Job is told, and the round is kept as dismissed.
+        if item.source == WaitingSource::Quiz {
+            self.quiz_round_dismissed(&id, &item.id).await?;
+            return self.dismissal_closed(&id, &item, dismiss.reason.as_deref(), false).await;
+        }
         // Settled with no answer, and the Job that asked is told so.
         if item.source == WaitingSource::JobHeld {
             return self.job_held_dismissed(&id, &item.id).await;
@@ -1696,7 +1880,7 @@ where
     }
 
     /// What the Job waits on him for now, as `dismiss_waiting` and `dismiss_items` read it.
-    pub(crate) async fn waiting_now(&self, id: &str) -> Result<Vec<WaitingItem>, Refusal> {
+    pub async fn waiting_now(&self, id: &str) -> Result<Vec<WaitingItem>, Refusal> {
         let store = self.store().lock().await;
         let session = store
             .session(id)
@@ -1708,7 +1892,7 @@ where
 
     /// A dismissal, once the Job was told what it is told: the item is closed as his Dismiss closes it. Shared by
     /// `dismiss_waiting` and `dismiss_items`, which tell the Job differently.
-    pub(crate) async fn dismissal_closed(
+    pub async fn dismissal_closed(
         self: &Arc<Self>,
         id: &str,
         item: &WaitingItem,
@@ -1754,6 +1938,14 @@ where
         if item.source == WaitingSource::SecretCommands {
             self.secret_commands_skipped(&id, &item.id).await?;
         }
+        // Dismissing a UAT session's ask is Refuse, and the agent is told.
+        if matches!(item.source, WaitingSource::UatCommand | WaitingSource::UatWrite) {
+            self.uat_ask_skipped(&id, &item.id).await?;
+        }
+        // Dismissing a test account's sign-in is Skip, and the agent is told.
+        if item.source == WaitingSource::AccountSignIn {
+            self.account_sign_in_skipped(&id, &item.id).await?;
+        }
         // Settled on its row, as an answer settles it, so the thread says it was withdrawn.
         if item.source == WaitingSource::Draft {
             let row = item.id.strip_prefix(DRAFT_PREFIX).unwrap_or_default();
@@ -1779,6 +1971,7 @@ where
         }
         if item.source == WaitingSource::Sketch {
             self.sketch_withdrawn_mark(&id, &item.id, false).await;
+            self.parts_dismissed(&id, &item.id).await?;
         }
         self.drop_answered(&id, &item.id, Some(&closed)).await
     }
@@ -1798,13 +1991,16 @@ where
             steps: item.steps.clone(),
             since: item.since.as_str().to_string(),
             closed_at: self.clock().now().as_str().to_string(),
+            read: item.read.clone().unwrap_or_default(),
+            about_jobs: item.about_jobs.iter().map(|job| job.as_str().to_string()).collect(),
+            area: item.area.clone().unwrap_or_default(),
         }
     }
 
     /// `done_waiting`: the person did what an agent's item asked of him. **Closed as a dismissed one is**, and the
     /// job is sent one turn, `Done: <text>` and his note. The turn goes first, so a send that fails leaves the item
     /// standing to try again, and a paused job keeps it for its Resume as it keeps any turn.
-    pub(crate) async fn done_waited(self: Arc<Self>, done: DoneWaiting) -> Result<SessionRecord, Refusal> {
+    pub async fn done_waited(self: Arc<Self>, done: DoneWaiting) -> Result<SessionRecord, Refusal> {
         let id = done.session_id.as_str().to_string();
         let terminal = self.terminal_session(&id).await?;
         if terminal.is_some() {
@@ -1841,7 +2037,7 @@ where
     /// `reopen_waiting`: let an item the person closed wait again. **The agent's own item goes back on
     /// its list as it was stated**, and the agent is told, so its next `waiting_for` keeps it. An item whose subject has ended is
     /// refused, as the record's `closed` says of it.
-    pub(crate) async fn waiting_reopened(self: Arc<Self>, reopen: ReopenWaiting) -> Result<SessionRecord, Refusal> {
+    pub async fn waiting_reopened(self: Arc<Self>, reopen: ReopenWaiting) -> Result<SessionRecord, Refusal> {
         let id = reopen.session_id.as_str().to_string();
         let terminal = self.terminal_session(&id).await?;
         if terminal.is_some() {
@@ -1885,6 +2081,9 @@ where
                 artifact: kept.artifact,
                 act_on: kept.act_on,
                 steps: kept.steps,
+                read: kept.read,
+                about_jobs: kept.about_jobs,
+                area: kept.area,
             })
         };
         // The agent's next `waiting_for` replaces its whole list, so it is told, or the reopening is undone.
@@ -1915,7 +2114,7 @@ where
     }
 
     /// `list_closed_waiting`: what the person closed from the Job's list, newest first.
-    pub(crate) async fn closed_waiting_listed(
+    pub async fn closed_waiting_listed(
         &self,
         caller: Option<api::Caller>,
         named: Option<ipc::SessionId>,
@@ -1933,7 +2132,7 @@ where
     /// `confirm_waiting`: thumbs up on a question read from a reply. Its sentence is kept for good as one
     /// that asks, the item stays, and every read from then on carries it as confirmed. The agent is told
     /// nothing: the item was never its own.
-    pub(crate) async fn confirm_waited(
+    pub async fn confirm_waited(
         self: Arc<Self>,
         confirm: ConfirmWaiting,
     ) -> Result<SessionRecord, Refusal> {
@@ -1978,7 +2177,7 @@ where
     }
 
     /// An item no longer waiting, or one another answer or removal is being delivered for.
-    pub(crate) fn settled_already(&self) -> Refusal {
+    pub fn settled_already(&self) -> Refusal {
         Refusal::IllegalMove(WireError::raised(
             SESSION_WAITING_UNHELD,
             "nothing is waiting under that item. It was settled already, or the job stopped waiting",
@@ -2026,7 +2225,7 @@ where
     /// A run the person made ended clean: take off the agent's `run` items for that command, so Bridge
     /// has none to settle. Whether any was taken off. **An item with steps stays**: its command is one
     /// step of several, and Bridge ticks that step where the run was pressed.
-    pub(crate) async fn run_item_settled(&self, id: &str, command: &str) -> bool {
+    pub async fn run_item_settled(&self, id: &str, command: &str) -> bool {
         let record = {
             let mut store = self.store().lock().await;
             let Ok(Some(session)) = store.session(id) else {

@@ -1,6 +1,23 @@
 {
  "pulls": [
   {
+   "key": "armada#212",
+   "files": [
+    {
+     "manifest_id": "armada",
+     "number": 212,
+     "path": "src/db/export.rs",
+     "patch": "@@ -40,11 +40,16 @@ pub fn export(conn: &Connection, filter: &Filter) -> Result<Vec<Row>> {\n pub fn export(conn: &Connection, filter: &Filter) -> Result<Vec<Row>> {\n     let started = Instant::now();\n     let mut out = Vec::new();\n \n     // The dates the person picked in the export sheet.\n     let filter = filter.clone();\n     tracing::debug!(?filter, \"export\");\n \n+let mut query = String::from(\"SELECT * FROM invoices WHERE 1 = 1\");\n+if let Some(from) = filter.from {\n+    query.push_str(&format!(\" AND issued_on >= '{from}'\"));\n+}\n+let rows = conn.query(&query, &[])?;\n     for row in rows {\n         out.push(Row::from(row));\n     }"
+    },
+    {
+     "manifest_id": "armada",
+     "number": 212,
+     "path": "src/export/csv.rs",
+     "patch": "@@ -105,6 +105,9 @@ pub fn write_csv(invoices: &[Invoice], out: impl Write) -> Result<()> {\n pub fn write_csv(invoices: &[Invoice], out: impl Write) -> Result<()> {\n     let mut writer = csv::Writer::from_writer(out);\n \n     // The importer reads the header to name its columns.\n \n+    writer.write_record(HEADER)?;\n+    for invoice in invoices {\n+        writer.serialize(invoice)?;\n     }"
+    }
+   ]
+  },
+  {
    "key": "armada#3388",
    "files": [
     {

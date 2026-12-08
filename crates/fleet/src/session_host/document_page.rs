@@ -5,7 +5,7 @@
 
 /// One `<armada-sketch>` of a page, in the order the page holds them.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct PageSketch {
+pub struct PageSketch {
     /// The `title` attribute, where the page gave one.
     pub title: Option<String>,
     /// The scene as text, to be checked and not read here.
@@ -13,7 +13,7 @@ pub(crate) struct PageSketch {
 }
 
 /// The page's `<title>`, else its first `<h1>`, else the file's stem.
-pub(crate) fn title_of(html: &str, path: &str) -> String {
+pub fn title_of(html: &str, path: &str) -> String {
     let lower = html.to_ascii_lowercase();
     ["title", "h1"]
         .iter()
@@ -28,7 +28,7 @@ pub(crate) fn title_of(html: &str, path: &str) -> String {
 
 /// Whether the page marks itself as asking his approval: `<meta name="armada-review" content="approve">`.
 /// A page without it is for reading.
-pub(crate) fn asks_approval(html: &str) -> bool {
+pub fn asks_approval(html: &str) -> bool {
     let lower = html.to_ascii_lowercase();
     let mut from = 0;
     while let Some((tag, end)) = open_tag(&lower, "meta", from) {
@@ -43,7 +43,7 @@ pub(crate) fn asks_approval(html: &str) -> bool {
 
 /// What the page says it is for: `<meta name="armada-for" content="...">`, and each
 /// `<link rel="armada-for" href="..." title="...">` in the order the page holds them. Nothing is checked here.
-pub(crate) fn for_of(html: &str) -> (Option<String>, Vec<ipc::ForLink>) {
+pub fn for_of(html: &str) -> (Option<String>, Vec<ipc::ForLink>) {
     let lower = html.to_ascii_lowercase();
     let mut text = None;
     let mut from = 0;
@@ -67,7 +67,7 @@ pub(crate) fn for_of(html: &str) -> (Option<String>, Vec<ipc::ForLink>) {
 
 /// The features a page's head names: `<meta name="armada-feature" content="slug, another">`. Each `meta` of that name adds its
 /// own, and a slug is kept once. Empty where the page names none.
-pub(crate) fn features_of(html: &str) -> Option<String> {
+pub fn features_of(html: &str) -> Option<String> {
     let lower = html.to_ascii_lowercase();
     let mut named = Vec::new();
     let mut from = 0;
@@ -87,7 +87,7 @@ fn stem_of(path: &str) -> String {
 
 /// Every sketch the page embeds. A sketch's scene is its `<script type="application/json">` first, else
 /// its `scene` attribute, as Bridge reads it; a sketch with neither has an empty scene.
-pub(crate) fn sketches_in(html: &str) -> Vec<PageSketch> {
+pub fn sketches_in(html: &str) -> Vec<PageSketch> {
     let lower = html.to_ascii_lowercase();
     let mut found = Vec::new();
     let mut from = 0;
@@ -105,7 +105,7 @@ pub(crate) fn sketches_in(html: &str) -> Vec<PageSketch> {
 
 /// What a page styles itself with beyond the kit.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct PageLooks {
+pub struct PageLooks {
     /// The `href` of each `<link rel="stylesheet">` that names a repository file, in page order.
     pub sheets: Vec<String>,
     /// A `<style>` of the page's own holds some css.
@@ -113,7 +113,7 @@ pub(crate) struct PageLooks {
 }
 
 /// The repository stylesheets the page links, and whether it styles itself.
-pub(crate) fn looks_of(html: &str) -> PageLooks {
+pub fn looks_of(html: &str) -> PageLooks {
     let lower = html.to_ascii_lowercase();
     let mut looks = PageLooks::default();
     let mut from = 0;
@@ -137,7 +137,7 @@ pub(crate) fn looks_of(html: &str) -> PageLooks {
 
 /// One `<armada-action>` of a page, in the order the page holds them, its attributes trimmed and nothing checked.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct PageAction {
+pub struct PageAction {
     pub id: String,
     pub act: String,
     pub label: String,
@@ -154,10 +154,10 @@ pub(crate) struct PageAction {
 }
 
 /// The most characters of the row an action sits in that Fleet reads.
-pub(crate) const MOST_ROW_CHARS: usize = 300;
+pub const MOST_ROW_CHARS: usize = 300;
 
 /// Every action the page declares.
-pub(crate) fn actions_in(html: &str) -> Vec<PageAction> {
+pub fn actions_in(html: &str) -> Vec<PageAction> {
     let lower = html.to_ascii_lowercase();
     let mut found = Vec::new();
     let mut from = 0;
@@ -183,7 +183,7 @@ pub(crate) fn actions_in(html: &str) -> Vec<PageAction> {
 
 /// One `<armada-vote>` of a page, in the order the page holds them, its attributes trimmed and nothing checked.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PageVote {
+pub struct PageVote {
     pub id: String,
     pub form: String,
     pub question: String,
@@ -194,14 +194,14 @@ pub(crate) struct PageVote {
 
 /// One `<armada-take>` of a vote.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PageTake {
+pub struct PageTake {
     pub id: String,
     pub title: String,
 }
 
 /// Every vote the page declares, each with the takes between its tag and its close. A vote is not read inside
 /// another.
-pub(crate) fn votes_in(html: &str) -> Vec<PageVote> {
+pub fn votes_in(html: &str) -> Vec<PageVote> {
     let lower = html.to_ascii_lowercase();
     let mut found = Vec::new();
     let mut from = 0;

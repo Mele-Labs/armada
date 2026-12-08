@@ -15,6 +15,7 @@ use ipc::{
 use serde_json::Value;
 
 use crate::refusal::Failed;
+use crate::shared_picture::{self, Spot};
 
 /// One note as the send needs it: its file as it reads, and where its picture is.
 pub struct Outgoing {
@@ -106,6 +107,33 @@ fn picture_of(out: &Outgoing, ink: Ink) -> Option<String> {
 }
 
 fn note_of(out: &Outgoing, ink: Ink) -> SessionNote {
+    note_with(out, picture_of(out, ink))
+}
+
+/// The notes as Fleet takes them. Those on a spot, held over one window, share that window's one picture with every
+/// ring on it, so a batch sends the window once.
+fn notes_of(outs: &[Outgoing], ink: Ink) -> Vec<SessionNote> {
+    let (mut placed, mut spots) = (Vec::new(), Vec::new());
+    for (at, out) in outs.iter().enumerate() {
+        if let (false, Picture::Held(picture, scale, Some(ring))) = (out.window, &out.picture) {
+            placed.push(at);
+            spots.push(Spot { picture: Arc::clone(picture), scale: *scale, ring: *ring, number: out.number });
+        }
+    }
+    let mut shared: Vec<Option<Option<String>>> = vec![None; outs.len()];
+    for (at, picture) in placed.into_iter().zip(shared_picture::together(&spots, |a, b| shared_picture::alike(&spots[a], &spots[b]), ink.0, ink.1)) {
+        shared[at] = Some(picture);
+    }
+    outs.iter()
+        .zip(shared)
+        .map(|(out, picture)| match picture {
+            Some(picture) => note_with(out, picture),
+            None => note_of(out, ink),
+        })
+        .collect()
+}
+
+fn note_with(out: &Outgoing, crop: Option<String>) -> SessionNote {
     let raw = &out.raw;
     let mut said = vec![text(raw, "text").trim().to_string()];
     let changed = change_lines(raw);
@@ -143,7 +171,7 @@ fn note_of(out: &Outgoing, ink: Ink) -> SessionNote {
             layer: raw["layer"].as_str().map(str::to_string),
         },
         state: NoteState { selected: strings(&raw["selected"], MOST_SELECTED), scenario: raw["scenario"].as_str().map(str::to_string), ..NoteState::default() },
-        crop: picture_of(out, ink).map(|data| NoteCrop { media_type: "image/png".into(), data }),
+        crop: crop.map(|data| NoteCrop { media_type: "image/png".into(), data }),
         job: Vec::new(),
     }
 }
@@ -165,13 +193,13 @@ fn pictured(notes: &[Outgoing]) -> usize {
 pub fn deliver(port: u16, session: &str, notes: Vec<Outgoing>, ink: Ink) -> Result<(), Failed> {
     let (window, spots): (Vec<Outgoing>, Vec<Outgoing>) = notes.into_iter().partition(|note| note.window);
     if !spots.is_empty() {
-        let notes = spots.iter().map(|out| note_of(out, ink)).collect();
+        let notes = notes_of(&spots, ink);
         post(port, "/sessions/notes", ipc::encode(&SendSessionNotes { session_id: SessionId::carried(session.to_string()), notes }), pictured(&spots))?;
     }
     for out in &window {
         let attachments = picture_of(out, ink).map(|data| SessionUpload { name: format!("annotation-{}.png", out.key), media_type: "image/png".into(), data }).into_iter().collect();
         let message = SendSessionMessage { session_id: SessionId::carried(session.to_string()), text: window_text(&out.raw, &out.key), attachments, mentions: Vec::new(), sketches: Vec::new() };
-        post(port, "/sessions/message", ipc::encode(&SendSessionMessageBody { message, aim: None }), pictured(std::slice::from_ref(out)))?;
+        post(port, "/sessions/message", ipc::encode(&SendSessionMessageBody { message, aim: None, on_screen: None }), pictured(std::slice::from_ref(out)))?;
     }
     Ok(())
 }
@@ -181,7 +209,7 @@ pub fn deliver(port: u16, session: &str, notes: Vec<Outgoing>, ink: Ink) -> Resu
 #[allow(clippy::too_many_arguments)]
 pub fn to_features(port: u16, manifest: ManifestId, project: String, paths: Vec<String>, features: Vec<String>, words: String, notes: Vec<Outgoing>, ink: Ink) -> Result<NotesRouted, Failed> {
     let pictures = pictured(&notes);
-    let notes = notes.iter().map(|out| note_of(out, ink)).collect();
+    let notes = notes_of(&notes, ink);
     let sent = SendNotesToFeatures { manifest_id: manifest, project: Some(project), paths, features, words, notes };
     let bytes = post(port, "/sessions/notes_to_features", ipc::encode(&sent), pictures)?;
     ipc::decode::<NotesRouted>("NotesRouted", &bytes).map_err(|why| Failed::from(why.to_string()))
@@ -191,25 +219,26 @@ pub fn to_features(port: u16, manifest: ManifestId, project: String, paths: Vec<
 pub enum Dispatched {
     /// A Job exists, with the notes sent into it.
     Started { id: String, title: String },
-    /// The Operator holds it, or kept it as an idea: the id `operator.dispatched` will name it by, and the words' first line.
-    Kept { id: String, title: String },
+    /// Fleet kept it as an idea for later: the words' first line.
+    Kept { title: String },
 }
 
 /// A new Job on `manifest` with the notes' words as its request, as one dispatch: the notes go in `then`, a turn of
-/// notes for the ones on a spot and a message for each on the window, so nothing is lost whoever starts the Job.
+/// notes for the ones on a spot and a message for each on the window, so nothing is lost.
 /// The Job's id and its title as Fleet named it, else the words' first line cut to 60 characters, as Classic's.
 pub fn dispatch(port: u16, manifest: ManifestId, words: String, notes: Vec<Outgoing>, ink: Ink) -> Result<Dispatched, Failed> {
     let pictures = pictured(&notes);
     let (window, spots): (Vec<Outgoing>, Vec<Outgoing>) = notes.into_iter().partition(|note| note.window);
     let mut then = Vec::new();
     if !spots.is_empty() {
-        then.push(DispatchThen::Notes(spots.iter().map(|out| note_of(out, ink)).collect()));
+        then.push(DispatchThen::Notes(notes_of(&spots, ink)));
     }
     for out in &window {
         let attachments = picture_of(out, ink).map(|data| SessionUpload { name: format!("annotation-{}.png", out.key), media_type: "image/png".into(), data }).into_iter().collect();
         then.push(DispatchThen::Message(DispatchMessage { text: window_text(&out.raw, &out.key), attachments, mentions: Vec::new(), sketches: Vec::new() }));
     }
     let start = StartSession {
+        harness: None,
         manifest_id: manifest,
         title: None,
         model: None,
@@ -233,8 +262,8 @@ pub fn dispatch(port: u16, manifest: ManifestId, words: String, notes: Vec<Outgo
             let title = record.title.clone().unwrap_or(first_line);
             Ok(Dispatched::Started { id: record.id.as_str().to_string(), title })
         }
-        JobDispatched { operator, parked, .. } => match operator.or(parked) {
-            Some(id) => Ok(Dispatched::Kept { id, title: first_line }),
+        JobDispatched { parked, .. } => match parked {
+            Some(_) => Ok(Dispatched::Kept { title: first_line }),
             None => Err(Failed::from("Fleet answered the dispatch with nothing in it".to_string())),
         },
     }
@@ -308,5 +337,21 @@ mod tests {
     fn no_more_feature_lines_go_than_a_read_hands_a_job() {
         let said = note_of(&out_with("live-four", &["a", "b", "c", "d"]), Ink([0; 4], [0; 4])).said;
         assert_eq!(said.lines().filter(|line| line.starts_with("Feature: ")).count(), 3);
+    }
+
+    #[test]
+    fn notes_on_one_window_go_with_one_picture_carrying_every_ring() {
+        use gpui::{point, px, size};
+        let window = Arc::new(image::RgbaImage::new(200, 100));
+        let held = |key: &str, number: usize, at: f32| Outgoing {
+            number,
+            picture: Picture::Held(Arc::clone(&window), 1., Some(Bounds { origin: point(px(at), px(40.)), size: size(px(20.), px(20.)) })),
+            ..Outgoing { key: key.into(), raw: json!({ "text": "x", "screen": "Jobs" }), window: false, number, picture: Picture::None }
+        };
+        let notes = notes_of(&[held("a", 1, 10.), held("b", 2, 100.), held("c", 3, 150.)], INK);
+        let crops: Vec<_> = notes.iter().map(|note| note.crop.as_ref().map(|crop| crop.data.clone())).collect();
+        assert!(crops[0].is_some() && crops[0] == crops[1] && crops[1] == crops[2], "one picture for the three notes");
+        let own = note_of(&held("a", 1, 10.), INK).crop.map(|crop| crop.data);
+        assert_ne!(crops[0], own, "it carries the other rings too, which a note's own picture does not");
     }
 }

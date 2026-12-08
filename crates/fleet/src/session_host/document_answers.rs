@@ -9,7 +9,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     AnswerDocument, AttachmentReport, DocumentHow, SendSessionMessage, SessionFact, SessionId, SessionRecord, SessionReport,
@@ -28,7 +27,7 @@ const DOCUMENT_WITHDRAW_NOT_HELD: &str = "fleet.document_withdraw_not_held";
 const DOCUMENT_WITHDRAW_AMBIGUOUS: &str = "fleet.document_withdraw_ambiguous";
 
 /// The person's message for each answer to a document. Words with an approval go on a line after it.
-pub(crate) fn approved(title: &str, revision: &str, words: Option<&str>) -> String {
+pub fn approved(title: &str, revision: &str, words: Option<&str>) -> String {
     let mut body = format!("Approved document: {title}, revision {revision}\nGo on from it as written.");
     if let Some(words) = words {
         body.push('\n');
@@ -37,17 +36,25 @@ pub(crate) fn approved(title: &str, revision: &str, words: Option<&str>) -> Stri
     body
 }
 
-pub(crate) fn sent_back(title: &str, revision: &str, note: &str, path: &str) -> String {
-    format!("Sent back document: {title}, revision {revision}\n{note}\nRevise the page at {path} and write it again.")
+pub fn sent_back(title: &str, revision: &str, note: &str, path: &str) -> String {
+    // A block document has no file in the Job's checkout: it is changed through the act, by name.
+    let revise = match ipc::blocks::is_block_document(path) {
+        true => {
+            let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(ipc::blocks::BLOCKS_SUFFIX);
+            format!("Change it with write_document, name {name}.")
+        }
+        false => format!("Revise the page at {path} and write it again."),
+    };
+    format!("Sent back document: {title}, revision {revision}\n{note}\n{revise}")
 }
 
-pub(crate) fn is_document(detail: &BTreeMap<String, String>) -> bool {
+pub fn is_document(detail: &BTreeMap<String, String>) -> bool {
     detail.get("form").map(String::as_str) == Some("document")
 }
 
 /// Whether a document's kept detail says he approved its newest revision. A new revision drops
 /// `settled`, and `revision` is checked against the revisions kept besides.
-pub(crate) fn approved_on_newest(detail: &BTreeMap<String, String>) -> bool {
+pub fn approved_on_newest(detail: &BTreeMap<String, String>) -> bool {
     let newest = detail
         .get("revisions")
         .and_then(|kept| ipc::decode::<Vec<String>>("a document's revisions", kept.as_bytes()).ok())
@@ -63,7 +70,7 @@ pub(crate) fn approved_on_newest(detail: &BTreeMap<String, String>) -> bool {
 /// dismissed, and still kept in Fleet's folder. **The one test for the card and for the plan it holds**, so
 /// the plan is never held by what is not in his Needs you list. The file in the Job's checkout is not read: a
 /// slot given back or reset takes nothing from him, and only the Job withdrawing or archiving it does.
-pub(crate) fn in_front_of_him(page: &ipc::Attachment, dismissed: &[String]) -> bool {
+pub fn in_front_of_him(page: &ipc::Attachment, dismissed: &[String]) -> bool {
     page.kind == "artifact"
         && is_document(&page.detail)
         && page.detail.get(DOCUMENT_ASKED).map(String::as_str) == Some("true")
@@ -73,13 +80,13 @@ pub(crate) fn in_front_of_him(page: &ipc::Attachment, dismissed: &[String]) -> b
 }
 
 /// Whether a document's newest revision is still in Fleet's folder, where no slot reaches.
-pub(crate) fn still_kept(detail: &BTreeMap<String, String>) -> bool {
+pub fn still_kept(detail: &BTreeMap<String, String>) -> bool {
     super::documents::revisions_named(detail).last().is_some_and(|newest| std::path::Path::new(newest).is_file())
 }
 
 /// Every document in front of him ([`in_front_of_him`]), as the item that waits on him: id
 /// `document:<path>`, text the question Fleet words for it, opening the Job.
-pub(crate) fn document_items<'a>(
+pub fn document_items<'a>(
     attachments: &'a [ipc::Attachment],
     session: &'a str,
     dismissed: &'a [String],
@@ -105,16 +112,23 @@ pub(crate) fn document_items<'a>(
             holders: Vec::new(),
             creating_since: None,
             create_refused: None,
-            operator_read: None,
             artifact: None,
             goal_met: None,
+            done: None,
+            quiz: None,
+            read: None,
+            about_jobs: Vec::new(),
+            area: None,
+            check_leftovers: None,
+            check_ask: None,
+            first_mate: None,
         })
 }
 
 /// The key of a document's `detail` that says its newest revision is the Job's own and asks nothing: `"true"`, and
 /// absent otherwise. His Edit and a page that buried its ask never write it. **It raises no item**: a page that only
 /// informs him is in the thread and his Artifacts (the owner, 19 Nov 2026).
-pub(crate) const DOCUMENT_READS: &str = "reads";
+pub const DOCUMENT_READS: &str = "reads";
 
 /// The paths of the documents `named` names: a path as its item has it, with or without `document:`, the end of one
 /// (`.armada/documents/lease.html`, `lease.html`), or a title. The most exact reading that finds any is the one used.
@@ -134,25 +148,16 @@ fn named_pages(held: &[ipc::Attachment], named: &str) -> Vec<String> {
     by(&|one| one.detail.get("title").is_some_and(|title| title == key))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `answer_document`: the Job is told as his message first, so a failed send leaves the revision
     /// open, then `detail` keeps how it ended.
-    pub(crate) async fn document_answered(self: Arc<Self>, said: AnswerDocument) -> Result<SessionRecord, Refusal> {
+    pub async fn document_answered(self: Arc<Self>, said: AnswerDocument) -> Result<SessionRecord, Refusal> {
         self.document_answered_noted(said, &[]).await
     }
 
     /// [`Self::document_answered`], with his notes as he wrote them on the page, which a page sent back keeps for
     /// the Job's thread to draw. With none, the words are one note.
-    pub(crate) async fn document_answered_noted(self: Arc<Self>, said: AnswerDocument, notes: &[ipc::ItemNote]) -> Result<SessionRecord, Refusal> {
+    pub async fn document_answered_noted(self: Arc<Self>, said: AnswerDocument, notes: &[ipc::ItemNote]) -> Result<SessionRecord, Refusal> {
         let id = said.session_id.as_str().trim().to_string();
         let named = said.document.trim();
         let path = named.strip_prefix(DOCUMENT_ITEM_PREFIX).unwrap_or(named).to_string();
@@ -220,7 +225,7 @@ where
 
     /// Keep how the page's newest revision ended, and on an approval approve the plan held behind it.
     /// The Job was told already: by the message his card sent, or by his own reply.
-    pub(crate) async fn page_settled(
+    pub async fn page_settled(
         self: Arc<Self>,
         session_id: SessionId,
         harness: String,
@@ -262,7 +267,7 @@ where
     /// `withdraw_document`: the Job takes back a page it wrote, so it leaves his Needs you list and stops holding the
     /// plan. **The dismissal his own dismiss writes**, so a new revision lifts it, and no message goes to the Job that
     /// made the call. The page says `withdrawn_by` `agent`. The file is left as it is.
-    pub(crate) async fn document_withdrawn(
+    pub async fn document_withdrawn(
         &self,
         caller: Option<api::Caller>,
         withdraw: ipc::WithdrawDocument,
@@ -340,5 +345,16 @@ where
             format!("revision {read} of `{title}` is not the newest: the job has revised the page since"),
             self.run_id(),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_block_document_sent_back_is_changed_through_the_act_by_name() {
+        let told = super::sent_back("Bay", "2", "Shorter", "/Users/user/documents/j/.armada/documents/check-bay.json");
+        assert!(told.ends_with("Change it with write_document, name check-bay."), "{told}");
+        let page = super::sent_back("Bay", "2", "Shorter", ".armada/documents/check-bay.html");
+        assert!(page.ends_with("Revise the page at .armada/documents/check-bay.html and write it again."), "{page}");
     }
 }

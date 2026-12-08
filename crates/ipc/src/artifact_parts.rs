@@ -97,10 +97,12 @@ pub enum PartState {
     Open,
     Approved,
     SentBack,
-    /// A takes part, answered with a pick.
+    /// A takes part, answered with his vote: a pick, or a `score` vote's marks.
     Picked,
     /// The Job took its ask back, or archived the artifact while it still asked.
     Withdrawn,
+    /// He passed on it with no verdict.
+    Dismissed,
 }
 
 impl PartState {
@@ -111,6 +113,7 @@ impl PartState {
             PartState::SentBack => "sent_back",
             PartState::Picked => "picked",
             PartState::Withdrawn => "withdrawn",
+            PartState::Dismissed => "dismissed",
         }
     }
 
@@ -121,6 +124,7 @@ impl PartState {
             "sent_back" => Some(PartState::SentBack),
             "picked" => Some(PartState::Picked),
             "withdrawn" => Some(PartState::Withdrawn),
+            "dismissed" => Some(PartState::Dismissed),
             _ => None,
         }
     }
@@ -651,7 +655,7 @@ pub enum PartHow {
     Approved,
     /// Words, a drawing or takes, sent back with his note asking for changes. On takes it picks none of them.
     SentBack,
-    /// A takes part: the pick he sends.
+    /// A takes part: his vote, `take` on a `pick` vote or `marks` on a `score` one.
     Picked,
 }
 
@@ -675,6 +679,9 @@ pub struct AnswerPart {
     /// `picked`: his words on any take, by its id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub notes: BTreeMap<String, String>,
+    /// `picked` on a `score` vote: his keep or drop on each named part of each take. A part left out is no vote.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<crate::VoteMark>,
     /// Pictures and tags that go with the words.
     #[serde(default, skip_serializing_if = "crate::AnswerExtras::is_empty")]
     pub extras: crate::AnswerExtras,

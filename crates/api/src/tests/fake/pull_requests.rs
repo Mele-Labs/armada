@@ -135,6 +135,16 @@ impl PullRequestPanel for FakeDaemon {
         })
     }
 
+    async fn get_pull_request_file_content(
+        &self,
+        _manifest_id: ManifestId,
+        _number: u64,
+        path: String,
+        side: ipc::PullRequestSide,
+    ) -> Result<ipc::RepositoryFile, Refusal> {
+        Ok(ipc::RepositoryFile::Text { text: format!("{path} at {side:?}"), media_type: "text/plain".into() })
+    }
+
     async fn get_pull_request_patches(
         &self,
         manifest_id: ManifestId,
@@ -231,6 +241,51 @@ impl PullRequestPanel for FakeDaemon {
             result: None,
             cost_micros: None,
         })
+    }
+
+    async fn stop_review_run(&self, manifest_id: ManifestId, stop: ipc::StopReviewRun) -> Result<ipc::ReviewRun, Refusal> {
+        Ok(ipc::ReviewRun {
+            manifest_id,
+            number: stop.number,
+            kind: stop.kind,
+            name: stop.name,
+            head: "0".repeat(40),
+            since: None,
+            state: ipc::ReviewRunState::Stopped,
+            started_at: "2026-10-16T09:00:00Z".into(),
+            finished_at: Some("2026-10-16T09:01:00Z".into()),
+            failed: None,
+            result: None,
+            cost_micros: None,
+        })
+    }
+
+    async fn waive_check_finding(&self, waive: ipc::WaiveCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
+        Ok(ipc::CheckFindingMarked { number: waive.number, finding: waive.finding, mark: ipc::FindingMark::Waived { reason: waive.reason } })
+    }
+
+    async fn send_back_check_finding(self: std::sync::Arc<Self>, back: ipc::SendBackCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
+        Ok(ipc::CheckFindingMarked { number: back.number, finding: back.finding, mark: ipc::FindingMark::SentBack })
+    }
+
+    async fn rule_on_dispute(self: std::sync::Arc<Self>, ruling: ipc::RuleOnDispute) -> Result<ipc::CheckFindingMarked, Refusal> {
+        let mark = match ruling.agree {
+            true => ipc::FindingMark::Waived { reason: String::from("the Job's reason") },
+            false => ipc::FindingMark::SentBack,
+        };
+        Ok(ipc::CheckFindingMarked { number: ruling.number, finding: ruling.finding, mark })
+    }
+
+    async fn release_check_cap(self: std::sync::Arc<Self>, release: ipc::ReleaseCheckCap) -> Result<ipc::ChecksStarted, Refusal> {
+        Ok(ipc::ChecksStarted { number: release.number, head: None, tools: Vec::new(), refused: Vec::new() })
+    }
+
+    async fn run_asked_checks(self: std::sync::Arc<Self>, run: ipc::RunAskedChecks) -> Result<ipc::CheckAskAnswered, Refusal> {
+        Ok(ipc::CheckAskAnswered { number: run.number, head: None, started: Vec::new(), skipped: Vec::new(), refused: Vec::new() })
+    }
+
+    async fn skip_asked_checks(self: std::sync::Arc<Self>, skip: ipc::SkipAskedChecks) -> Result<ipc::CheckAskAnswered, Refusal> {
+        Ok(ipc::CheckAskAnswered { number: skip.number, head: None, started: Vec::new(), skipped: Vec::new(), refused: Vec::new() })
     }
 
     async fn get_review_runs(&self, _manifest_id: ManifestId, _number: u64) -> Result<ipc::ReviewRuns, Refusal> {

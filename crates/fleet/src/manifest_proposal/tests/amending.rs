@@ -6,7 +6,7 @@ use ipc::{Band, PolicyKey, ProposalEdit, Provenance};
 
 use super::{checkout, draft};
 use crate::manifest_proposal::amending::NotAmended;
-use crate::tests::tmp::TempDir;
+use crate::test_support::tmp::TempDir;
 
 fn a_package() -> TempDir {
     checkout(&[

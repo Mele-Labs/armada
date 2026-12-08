@@ -1,0 +1,7 @@
+[operations.remove_project_artifact_placement]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Return a project page and its children to the Inbox."
+notes = "POST /projects/artifacts/tree/remove. Answers with ProjectArtifactTree."

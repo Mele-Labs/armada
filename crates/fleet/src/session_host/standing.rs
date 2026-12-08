@@ -12,19 +12,19 @@
 //! Session, so it is an item too. So is the first reply after a Fleet tell that the language model reads
 //! as turning it down ([`Seen::tell`]): `refused:<tell sent at>`, with the sentence that says no.
 //!
-//! **The stuck threshold is its own** ([`STUCK_AFTER`]), not `settings.session-quiet-timeout`, which
+//! **The stuck threshold is its own** (`timeouts.turnStuckMinutes`), not `timeouts.sessionQuietSeconds`, which
 //! is how long an idle process is kept and says nothing about a turn that went quiet.
 
 use std::time::Duration;
 
 use ipc::{Instant, SessionStanding, WaitingAct, WaitingActKind, WaitingItem, WaitingOption, WaitingSource};
 
-/// A running turn that nothing has been heard from for this long is stuck. Ten minutes, and nothing
-/// measured it; carried as a constant until a user setting reads it.
-pub(crate) const STUCK_AFTER: Duration = Duration::from_secs(10 * 60);
+/// The shipped `timeouts.turnStuckMinutes`, for the tests of [`standing`], which is handed the bound.
+#[cfg(any(test, feature = "test-support"))]
+pub const STUCK_AFTER: Duration = Duration::from_secs(10 * 60);
 
 /// The facts a Session's standing is read from.
-pub(crate) struct Seen<'a> {
+pub struct Seen<'a> {
     /// A turn is running: how long since anything was heard from it. `None` between turns.
     pub running: Option<Duration>,
     /// A subagent of it is still at work, which a turn that ended to wait on it does not say.
@@ -40,6 +40,9 @@ pub(crate) struct Seen<'a> {
     pub turn_end: Option<(&'a str, &'a str)>,
     /// When the person last wrote to the Session.
     pub spoke: Option<&'a str>,
+    /// The last words to reach the Session before its turn ended were another Job's. What its reply asks is that
+    /// Job's to answer, not the person's.
+    pub to_a_job: bool,
     /// When the agent said nothing is left, if that still stands.
     pub done: Option<&'a str>,
     /// Items the person dismissed for good.
@@ -56,7 +59,7 @@ pub(crate) struct Seen<'a> {
 }
 
 /// A Fleet tell whose refusal in prose is read, and the reader.
-pub(crate) struct Told<'a> {
+pub struct Told<'a> {
     /// When Fleet sent it: the id of the item a refusal raises.
     pub at: &'a str,
     /// The sentence of a reply that turns the tell down, if one does. Nothing until the model is loaded.
@@ -86,9 +89,10 @@ fn replied(seen: &Seen) -> bool {
 }
 
 /// When the reply ended and what it asks the person, if it asks: every ask where the sentence
-/// readers are in force, else the one sentence of [`Seen::asks`] as an answer.
+/// readers are in force, else the one sentence of [`Seen::asks`] as an answer. A reply to another
+/// Job's message asks him nothing.
 fn asking<'a>(seen: &Seen<'a>) -> Option<(&'a str, Vec<super::extracting::Ask>)> {
-    if !replied(seen) {
+    if !replied(seen) || seen.to_a_job {
         return None;
     }
     let (ended, said) = seen.turn_end?;
@@ -127,7 +131,7 @@ fn done<'a>(seen: &Seen<'a>) -> Option<(String, &'a str)> {
 /// `stuck_after` (never while it waits on the person); between turns a subagent at work is working,
 /// and a done wins over a reply. A reply that asks is no unread mark: it is an item, or the agent
 /// asked through a tool.
-pub(crate) fn standing(seen: &Seen, stuck_after: Duration) -> SessionStanding {
+pub fn standing(seen: &Seen, stuck_after: Duration) -> SessionStanding {
     if let Some(quiet) = seen.running {
         return if quiet > stuck_after && !seen.held {
             SessionStanding::Stuck
@@ -148,7 +152,7 @@ pub(crate) fn standing(seen: &Seen, stuck_after: Duration) -> SessionStanding {
 
 /// How a Session stands between turns with a background command or a Check of its own running: working,
 /// where it would be resting. **An ask in its reply still raises its item**, which [`derived`] reads apart.
-pub(crate) fn beside_the_turn(standing: SessionStanding, running: bool) -> SessionStanding {
+pub fn beside_the_turn(standing: SessionStanding, running: bool) -> SessionStanding {
     match standing {
         SessionStanding::Idle | SessionStanding::Replied if running => SessionStanding::Working,
         other => other,
@@ -156,7 +160,7 @@ pub(crate) fn beside_the_turn(standing: SessionStanding, running: bool) -> Sessi
 }
 
 /// The items Fleet derives from the turn: the done, a reply that asks, and one that turns a Fleet tell down.
-pub(crate) fn derived(seen: &Seen) -> Vec<WaitingItem> {
+pub fn derived(seen: &Seen) -> Vec<WaitingItem> {
     let mut items = Vec::new();
     let done = done(seen);
     if let Some((id, since)) = &done {
@@ -211,9 +215,16 @@ fn item(id: String, text: &str, since: &str, source: WaitingSource) -> WaitingIt
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
+        done: None,
+        quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+        check_leftovers: None,
+        check_ask: None,
+        first_mate: None,
     }
 }
 
@@ -221,7 +232,7 @@ fn item(id: String, text: &str, since: &str, source: WaitingSource) -> WaitingIt
 const TAIL: usize = 1500;
 
 /// The end of what the agent said, from the start of a line, for [`Seen::asks`] to read.
-pub(crate) fn tail(said: &str) -> String {
+pub fn tail(said: &str) -> String {
     let said = said.trim();
     let count = said.chars().count();
     if count <= TAIL {
@@ -237,7 +248,7 @@ pub(crate) fn tail(said: &str) -> String {
 
 /// The first line of what the agent said, as the item's text: trimmed, and no longer than a line of a
 /// card can hold.
-pub(crate) fn first_line(said: &str) -> String {
+pub fn first_line(said: &str) -> String {
     let line = said.lines().map(str::trim).find(|one| !one.is_empty()).unwrap_or("");
     if line.chars().count() <= 200 {
         return line.to_string();

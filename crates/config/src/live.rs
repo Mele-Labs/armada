@@ -208,6 +208,8 @@ pub enum Frozen {
     Connectors,
     /// Read for `Setup`'s reason: what it names was resolved against the Commands at start.
     WhenBaseMoves,
+    /// Read for `Setup`'s reason: what it names was resolved against the Commands at start.
+    CheckBay,
     /// Read for `Tracker`'s reason: Fleet builds a walk by what it read at start.
     Walks,
 }
@@ -227,6 +229,7 @@ impl Frozen {
             Frozen::TestMapShared => "test_map.shared",
             Frozen::Connectors => "connectors",
             Frozen::WhenBaseMoves => "when_base_moves",
+            Frozen::CheckBay => "check_bay",
             Frozen::Walks => "walks",
         }
     }
@@ -277,6 +280,7 @@ fn said(value: Option<&str>) -> String {
 pub struct Adopted {
     moved: Vec<Moved>,
     at_restart: Vec<Frozen>,
+    ignored: Vec<String>,
 }
 
 impl Adopted {
@@ -289,6 +293,12 @@ impl Adopted {
     /// The sections that changed and were not adopted. See [`Frozen`].
     pub fn at_restart(&self) -> &[Frozen] {
         &self.at_restart
+    }
+
+    /// The top-level keys the file holds and this build does not read, ignored rather than refused since the
+    /// build may be older than the file. See [`Manifest::unknown_keys`].
+    pub fn ignored(&self) -> &[String] {
+        &self.ignored
     }
 
     /// Nothing this Fleet reads changed. **The ordinary answer** — a save that
@@ -317,6 +327,7 @@ struct AtStart {
     test_map_shared: bool,
     connectors: bool,
     when_base_moves: Vec<String>,
+    check_bay: Vec<String>,
     walks: Option<crate::manifest::Walks>,
 }
 
@@ -347,6 +358,11 @@ impl AtStart {
             connectors: manifest.connectors(),
             when_base_moves: manifest
                 .when_base_moves()
+                .iter()
+                .map(|step| step.name().to_string())
+                .collect(),
+            check_bay: manifest
+                .check_bay()
                 .iter()
                 .map(|step| step.name().to_string())
                 .collect(),
@@ -396,6 +412,9 @@ impl AtStart {
         }
         if self.when_base_moves != other.when_base_moves {
             changed.push(Frozen::WhenBaseMoves);
+        }
+        if self.check_bay != other.check_bay {
+            changed.push(Frozen::CheckBay);
         }
         if self.walks != other.walks {
             changed.push(Frozen::Walks);
@@ -489,6 +508,7 @@ impl Reloads {
         Ok(Adopted {
             moved: moved(before, after),
             at_restart: self.at_start.against(&AtStart::of(&fresh)),
+            ignored: fresh.unknown_keys().to_vec(),
         })
     }
 }

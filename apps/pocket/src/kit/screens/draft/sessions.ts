@@ -21,6 +21,7 @@ import type {
   StepPhase,
   ThoughtTarget,
   ToolSubagent,
+  RunningWork,
   CheckBlame,
   RequestBy,
   RequestHeader,
@@ -28,6 +29,7 @@ import type {
   PlanGate,
   GateClose,
   GateChecks,
+  WalkBuild,
 } from "../../../wire/index";
 import type { Scene } from "../../components/compositions/SketchScene/scene";
 import type { SketchSettled } from "../../components/compositions/SessionThread/sketch-answer";
@@ -683,8 +685,12 @@ type SessionRowKinds =
       kind: "window";
       title: string;
       url: string;
-      ended?: string /** How many takes of the change the page shows. **A mock's field**: nothing in Fleet carries it yet. */;
-      takes?: number;
+      ended?: string /** The names of the takes of the change the page shows, in the order Fleet has them: a take's letter is its place. */;
+      takes?: readonly string[];
+      /** A native walk's build from the Job's commit, which says where its card stands. Absent on a web page. */
+      build?: WalkBuild;
+      /** The Job's line or two on what changed and what to look at. */
+      brief?: string;
     }
   /** A draft the agent put to the person with `propose_draft`, whole as Fleet wrote it; `settled` once he answered it. */
   | {
@@ -745,13 +751,6 @@ type SessionRowKinds =
         title: string;
       };
       event: LinkedEvent;
-    }
-  /** The Operator started this Job, sent it words or answered for the person, in those exact words. */
-  | {
-      id: string;
-      at: string;
-      kind: "operator";
-      text: string;
     }
   /** A retro being written for the Session, then the one that was: the latest frame of one press's row. */
   | RetroRowDrawn;
@@ -1062,6 +1061,8 @@ export type Session = {
   };
   /** When the running turn began, as ISO. */
   turnSince?: string;
+  /** The subagents and commands the agent left running, with or without a turn. `SessionRecord.running`. */
+  running?: readonly RunningWork[];
   /** The last time Fleet heard anything from the running turn, as ISO. A turn silent for long is `stuck`. */
   lastHeardAt?: string;
   /** The tool call the turn is in, and since when: what the agent row names while a turn runs. */
@@ -1129,10 +1130,19 @@ export type Session = {
  * is meant: another Session, a pull request, a branch or an issue.
  */
 export type SessionTag = {
-  kind: "session" | "pull_request" | "branch" | "issue" | "report" | "terminal" | "feature";
+  kind:
+    | "session"
+    | "pull_request"
+    | "branch"
+    | "issue"
+    | "report"
+    | "terminal"
+    | "feature"
+    | "design"
+    | "artifact";
   id: string;
   title: string;
-  /** The forge's address of an issue or a pull request. */
+  /** The forge's address of an issue or a pull request, or a design component's file. */
   url?: string;
 };
 

@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Instant, SessionRow, ToolSubagent, ToolSubagentState};
 
 use crate::daemon::Fleet;
@@ -20,13 +19,15 @@ const CALLS_AT_MOST: usize = 64;
 
 /// In memory: a Fleet that restarts settles a row it kept from the thread itself.
 #[derive(Default)]
-pub(crate) struct CallRows {
+pub struct CallRows {
     calls: VecDeque<Call>,
     /// The person's rows put `queued`, to be put again once the agent has read them.
     queued: Vec<SessionRow>,
     /// The rows of calls settled lately, by call: a latest call put outside the lock can land after
     /// one, and puts it again so it does not stand as running.
     settled: VecDeque<(String, SessionRow)>,
+    /// The thread's stored rows were swept for words held before this Fleet started, which `queued` never saw.
+    swept: bool,
 }
 
 struct Call {
@@ -64,14 +65,14 @@ impl Drawn {
 }
 
 /// What a subagent's latest call asks of its row.
-pub(crate) enum Latest {
+pub enum Latest {
     Put(SessionRow),
     After(Duration),
     Held,
 }
 
 impl CallRows {
-    pub(crate) fn spawned(&mut self, call: &str, background: bool) {
+    pub fn spawned(&mut self, call: &str, background: bool) {
         self.call(call).background = background;
     }
 
@@ -90,7 +91,7 @@ impl CallRows {
     }
 
     /// The agent's own call was drawn as row `id`: the row to put, where the call started a subagent.
-    pub(crate) fn drawn(&mut self, call: &str, id: &str, at: &Instant, text: &str, description: Option<&str>) -> Option<SessionRow> {
+    pub fn drawn(&mut self, call: &str, id: &str, at: &Instant, text: &str, description: Option<&str>) -> Option<SessionRow> {
         let one = self.calls.iter_mut().find(|one| one.call == call)?;
         let subagent = one.early.take();
         if subagent.is_some() {
@@ -109,27 +110,44 @@ impl CallRows {
     }
 
     /// A foreground subagent call is drawn and has not returned, so the CLI holds what the person writes.
-    pub(crate) fn holds_the_turn(&self) -> bool {
+    pub fn holds_the_turn(&self) -> bool {
         self.calls.iter().any(|one| !one.background && !one.answered && one.row.is_some())
     }
 
-    pub(crate) fn queued(&mut self, row: SessionRow) {
+    pub fn queued(&mut self, row: SessionRow) {
         self.queued.push(row);
     }
 
-    /// The agent's own call `call` returned. The person's held rows, once nothing holds the turn.
-    pub(crate) fn answered(&mut self, call: &str) -> Vec<SessionRow> {
+    /// Whether a row of the person's is held behind the turn: what `send_now` cuts the turn off for.
+    pub fn holds_his_words(&self) -> bool {
+        !self.queued.is_empty()
+    }
+
+    /// The agent's own call `call` returned. The person's held rows, once nothing holds the turn and
+    /// the agent takes words mid-turn (`takes_words`); one that does not reads them when the turn ends.
+    pub fn answered(&mut self, call: &str, takes_words: bool) -> Vec<SessionRow> {
         if let Some(one) = self.calls.iter_mut().find(|one| one.call == call) {
             one.answered = true;
         }
-        match self.holds_the_turn() {
-            true => Vec::new(),
-            false => self.read(),
+        match self.reads_now(takes_words) {
+            true => self.read(),
+            false => Vec::new(),
         }
     }
 
+    /// Whether the agent reads the person's held rows with a call's answer: it takes words mid-turn
+    /// (`takes_words`) and nothing holds the turn.
+    pub fn reads_now(&self, takes_words: bool) -> bool {
+        takes_words && !self.holds_the_turn()
+    }
+
+    /// Whether the stored rows are yet to be swept for words held across a restart: true the first time.
+    pub fn sweep_due(&mut self) -> bool {
+        !std::mem::replace(&mut self.swept, true)
+    }
+
     /// The person's held rows, read: the turn ended, or the process went.
-    pub(crate) fn read(&mut self) -> Vec<SessionRow> {
+    pub fn read(&mut self) -> Vec<SessionRow> {
         std::mem::take(&mut self.queued)
             .into_iter()
             .map(|mut row| {
@@ -143,7 +161,7 @@ impl CallRows {
 
     /// The person edited a row held here: the row put again once the agent has read it carries the
     /// new words. `false` where no row of `id` is held.
-    pub(crate) fn edited(&mut self, id: &str, words: &str, at: &Instant) -> bool {
+    pub fn edited(&mut self, id: &str, words: &str, at: &Instant) -> bool {
         let held = self.queued.iter_mut().find(|row| row.id() == id);
         match held {
             Some(SessionRow::Message { text, edited_at, .. }) => {
@@ -156,7 +174,7 @@ impl CallRows {
     }
 
     /// The subagent call `call` started, running. Its row, where the call was drawn; else it waits for the row.
-    pub(crate) fn started(&mut self, call: &str, subagent: ToolSubagent) -> Option<SessionRow> {
+    pub fn started(&mut self, call: &str, subagent: ToolSubagent) -> Option<SessionRow> {
         if let Some(row) = self.resumed(call, &subagent) {
             return Some(row);
         }
@@ -187,7 +205,7 @@ impl CallRows {
         one.row.as_ref().map(Drawn::row)
     }
 
-    pub(crate) fn latest(&mut self, call: &str, latest: String, now: std::time::Instant) -> Latest {
+    pub fn latest(&mut self, call: &str, latest: String, now: std::time::Instant) -> Latest {
         let Some(one) = self.calls.iter_mut().find(|one| one.call == call) else { return Latest::Held };
         let Some(subagent) = one.row.as_mut().and_then(|drawn| drawn.subagent.as_mut()) else { return Latest::Held };
         if subagent.state != ToolSubagentState::Running {
@@ -207,7 +225,7 @@ impl CallRows {
     }
 
     /// The put a held latest call was waiting for, unless it settled meanwhile.
-    pub(crate) fn owed(&mut self, call: &str, now: std::time::Instant) -> Option<SessionRow> {
+    pub fn owed(&mut self, call: &str, now: std::time::Instant) -> Option<SessionRow> {
         let one = self.calls.iter_mut().find(|one| one.call == call && one.owed)?;
         one.owed = false;
         one.put_at = Some(now);
@@ -218,7 +236,7 @@ impl CallRows {
 
     /// Subagent `target` settled, with what it handed back where it finished. Its row, where this Fleet
     /// drew it; the call is forgotten.
-    pub(crate) fn settled(
+    pub fn settled(
         &mut self,
         target: &str,
         state: ToolSubagentState,
@@ -243,12 +261,12 @@ impl CallRows {
     }
 
     /// The settled row of call `call`, where it settled while its latest call was being put.
-    pub(crate) fn settled_since(&self, call: &str) -> Option<SessionRow> {
+    pub fn settled_since(&self, call: &str) -> Option<SessionRow> {
         self.settled.iter().find(|(one, _)| one == call).map(|(_, row)| row.clone())
     }
 
     /// The process went, and every call with it.
-    pub(crate) fn forgotten(&mut self) {
+    pub fn forgotten(&mut self) {
         self.calls.clear();
     }
 }
@@ -282,18 +300,9 @@ fn settled_row(
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The mod told of subagent `target`, started by the agent's call `call`: that call's row carries it.
-    pub(crate) async fn subagent_started(&self, id: &str, target: &str, call: &str, detail: &BTreeMap<String, String>) {
+    pub async fn subagent_started(&self, id: &str, target: &str, call: &str, detail: &BTreeMap<String, String>) {
         let runtime = self.hosts().of(id);
         let row = {
             let mut state = runtime.state();
@@ -316,7 +325,7 @@ where
     }
 
     /// Subagent `call`'s latest call, `latest`: its row is put again at most every [`LATEST_EVERY`].
-    pub(crate) async fn subagent_called(self: &Arc<Self>, id: &str, call: &str, latest: String) {
+    pub async fn subagent_called(self: &Arc<Self>, id: &str, call: &str, latest: String) {
         let runtime = self.hosts().of(id);
         let now = std::time::Instant::now();
         let said = runtime.state().call_rows.latest(call, latest, now);
@@ -349,7 +358,7 @@ where
 
     /// Subagent `target` settled as `state`. **A row this Fleet did not draw is read off the thread**,
     /// so one a restart of Fleet came between still settles.
-    pub(crate) async fn subagent_settled(&self, id: &str, target: &str, state: ToolSubagentState) {
+    pub async fn subagent_settled(&self, id: &str, target: &str, state: ToolSubagentState) {
         let ended = self.instant();
         let report = match state {
             ToolSubagentState::Finished => self.subagent_report(id, target).await,
@@ -371,7 +380,7 @@ where
     /// settled: cut off where it ended on the interrupt line, finished otherwise.** A subagent its parent
     /// stopped with `TaskStop` ends on that line and no `SubagentStop` follows, and the turn's end settles
     /// its attachment without a row (`readiness::turn_ended`): the row stood running for good (12 Nov 2026).
-    pub(crate) async fn subagents_stopped(&self, id: &str) {
+    pub async fn subagents_stopped(&self, id: &str) {
         let Ok(rows) = self.rows_of(id).await else { return };
         let running: Vec<String> = rows
             .iter()
@@ -434,7 +443,7 @@ where
 
     /// The process went: every subagent still running on the thread is cut off, and the person's
     /// held rows are read, since what was written to the process is gone or sent again.
-    pub(crate) async fn calls_let_go(&self, id: &str) {
+    pub async fn calls_let_go(&self, id: &str) {
         let read = {
             let runtime = self.hosts().of(id);
             let mut state = runtime.state();
@@ -447,6 +456,22 @@ where
             let moved = subagent_of(&row);
             self.row_put(id, row).await;
             self.subagent_moved(id, moved);
+        }
+    }
+
+    /// The agent read the person's words, `read` being the rows just put: a row stored `queued` that this
+    /// Fleet does not hold, since it restarted while the CLI held it, was read too. Once per thread.
+    pub async fn forgotten_words_read(&self, id: &str, read: &[SessionRow]) {
+        if !self.hosts().of(id).state().call_rows.sweep_due() {
+            return;
+        }
+        let Ok(rows) = self.rows_of(id).await else { return };
+        let held = rows.into_iter().filter(|row| matches!(row, SessionRow::Message { queued: true, .. }));
+        for mut row in held.filter(|row| read.iter().all(|put| put.id() != row.id())) {
+            if let SessionRow::Message { queued, .. } = &mut row {
+                *queued = false;
+            }
+            self.row_put(id, row).await;
         }
     }
 

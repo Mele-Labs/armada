@@ -1,0 +1,14 @@
+[operations.file_lesson]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "File an issue for one retro item in its repository's tracker"
+notes = """
+`POST /lessons/:lesson_id/file`, no body. Answers with the `Lesson` as it now stands: `agreed`, with `issue_filed`. `docs/concepts/retro.md`, *Agree and disagree*.
+
+**Where it is filed.** The tracker of the repository `start_lesson_session` would start a Job in, with the same refusals. The title is the item's, and the body is what happened, the fix and the Job the retro is of. A repository with no tracker Fleet can file in is a 422 `fleet.lesson_not_filable`.
+
+**Pressing twice files one issue.** The write that moves the item off `open` is the claim. An item already filed answers 200 as it stands; one answered another way is a 409 `fleet.lesson_not_open`. Where the tracker refuses, the answer is a 500 `fleet.lesson_not_filed` and the item is open again.
+
+An item that is a Later item settles it as `filed` with the issue.
+"""

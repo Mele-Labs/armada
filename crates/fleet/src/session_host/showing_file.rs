@@ -6,7 +6,6 @@
 //! nothing, and Bridge could not tell a second show from the first. **`written` is carried on a row
 //! the session wrote**, since replacing the detail would otherwise lose that it did.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions, ShownFile};
 use ipc::{AttachmentReport, SessionFact, SessionId, SessionRecord, SessionReport, ShowFile, ShownText, WireError};
 use store::Holder;
@@ -64,17 +63,8 @@ pub(super) fn showed_as_file(one: &store::KeptAttachment, path: &str) -> bool {
         && one.detail.contains_key("shown")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) async fn file_shown(
+impl Fleet {
+    pub async fn file_shown(
         &self,
         caller: Option<api::Caller>,
         show: ShowFile,
@@ -89,22 +79,26 @@ where
                     "a file needs a job to be shown for, and this call places none",
                 )
             })?;
-        let (harness, cwd) = {
+        let (harness, cwd, job_title) = {
             let store = self.store().lock().await;
             let session = store
                 .session(&id)
                 .map_err(|why| self.ledger_fault(why))?
                 .ok_or_else(|| self.hosted_refusal(FILE_UNNAMED, "a job Fleet knows"))?;
-            (session.harness, session.cwd)
+            (session.harness, session.cwd, session.title.unwrap_or_else(|| id.clone()))
         };
         let path = self.file_resolved(&cwd, show.path.trim()).await?;
         let title = path.rsplit('/').next().unwrap_or(&path).to_string();
         let written = self.file_written(&id, &path).await?;
+        let at = self.now().as_str().to_string();
+        if let Some(project) = self.project_of_job(&id).await {
+            self.capture_project_file(&project, &id, &job_title, &path, &at, false).await?;
+        }
         let mut detail: std::collections::BTreeMap<String, String> = [
             ("form".to_string(), "file".to_string()),
             ("by".to_string(), "agent".to_string()),
             ("title".to_string(), title),
-            ("shown".to_string(), self.now().as_str().to_string()),
+            ("shown".to_string(), at),
         ]
         .into();
         if written {
@@ -139,7 +133,7 @@ where
 
     /// The absolute, canonical path of a file Bridge's panel can read, or the refusal that says where
     /// the path resolved and what is allowed.
-    async fn file_resolved(&self, cwd: &str, given: &str) -> Result<String, Refusal> {
+    pub(super) async fn file_resolved(&self, cwd: &str, given: &str) -> Result<String, Refusal> {
         let allowed = format!(
             "Allowed: an existing file of at most {MOST_BYTES} bytes, or {MOST_VIDEO_BYTES} bytes for an mp4, \
              mov or webm video, as an absolute path or relative to this job's folder {cwd}"
@@ -184,9 +178,10 @@ where
         Ok(resolved_text)
     }
 
-    /// `get_shown_file`: the file at `path`, only where this session showed it or kept it as a revision
-    /// of its document. The page in the worktree is never read: another Job's slot may hold it by then.
-    pub(crate) async fn shown_file_read(&self, id: &str, path: &str) -> Result<ShownFile, Refusal> {
+    /// `get_shown_file`: the file at `path`, only where this session showed it, kept it as a revision
+    /// of its document, or a build of one of its walks took it as a step's picture. The page in the
+    /// worktree is never read: another Job's slot may hold it by then.
+    pub async fn shown_file_read(&self, id: &str, path: &str) -> Result<ShownFile, Refusal> {
         let not_found = |code: &'static str, why: String| Refusal::NotFound(WireError::raised(code, why, self.run_id()));
         let showed = {
             let store = self.store().lock().await;
@@ -202,11 +197,23 @@ where
             })
         };
         let kept_picture = super::picture_keeping::lies_under(&self.pictures_of(id), std::path::Path::new(path));
-        if !showed && !kept_picture {
+        // A step picture of one of the Job's walk builds, which the phone's walk card draws: that exact path, and nothing beside it.
+        let walk_shot = !showed && !kept_picture && self.rows_of(id).await?.iter().any(|row| {
+            matches!(row, ipc::SessionRow::Window { build: Some(build), .. } if build.shots.iter().chain(build.take_shots.iter().flat_map(|take| &take.shots)).any(|shot| shot.picture == path))
+        });
+        if !showed && !kept_picture && !walk_shot {
             return Err(not_found(SHOWN_NOT_SHOWN, format!("job {id} did not show {path}")));
         }
         let gone = |_| not_found(SHOWN_GONE, format!("{path} is no longer there"));
-        let size = tokio::fs::metadata(path).await.map_err(gone)?.len();
+        let size = match tokio::fs::metadata(path).await {
+            Ok(meta) => meta.len(),
+            Err(why) => {
+                if let Some(snapshot) = self.project_shown_file(id, path).await? {
+                    return Ok(snapshot);
+                }
+                return Err(gone(why));
+            }
+        };
         if let Some(media_type) = media_type_in(&VIDEOS, path) {
             // Never read, so no size is too large here: the Gateway streams it from the disk.
             return Ok(ShownFile::Video { media_type: media_type.to_string(), bytes: size });

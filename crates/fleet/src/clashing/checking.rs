@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::clash::{self, NotChecked, Verdict};
 
 use super::index::Changed;
@@ -31,18 +30,9 @@ enum Against {
     Unknown(NotChecked),
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// One pass: main's moves, the pairs whose wait is over, and anyone not yet told what was found.
-    pub(crate) async fn clashes_checked(self: &Arc<Self>) {
+    pub async fn clashes_checked(self: &Arc<Self>) {
         if self.writes().first_pass() {
             self.writes_seeded().await;
         }
@@ -77,7 +67,7 @@ where
         let now = self.now();
         let mut standings = Vec::new();
         for who in holders {
-            if let Some(standing) = self.writing_in(&who).await {
+            if let Some(standing) = self.clashing_in(&who).await {
                 standings.push((who, standing));
             }
         }
@@ -106,8 +96,34 @@ where
         }
     }
 
+    /// **A Job the person resumed is checked again as if new**: its pause took it out of the table,
+    /// so it is credited with what its worktrees changed since the base, and every pair on those
+    /// files is due. Only then can a clash with it be told.
+    pub async fn writes_credited(&self, who: &Who) {
+        let Some(standing) = self.clashing_in(who).await else {
+            return;
+        };
+        let Some(served) = self.repositories().serving(&standing.manifest) else {
+            return;
+        };
+        let base = base_of(&served);
+        let under = beside(&self.worktrees_in(&standing.manifest).await, who);
+        let worktrees = standing.worktrees.clone();
+        let changed = tokio::task::spawn_blocking(move || {
+            worktrees
+                .iter()
+                .flat_map(|worktree| own_since_base(worktree, &base, &under).unwrap_or_default())
+                .collect::<BTreeSet<String>>()
+        })
+        .await
+        .unwrap_or_default();
+        if !changed.is_empty() {
+            self.writes().wrote(who, &standing.manifest, changed, &self.now());
+        }
+    }
+
     /// Check one pair now.
-    pub(crate) async fn pair_checked(self: &Arc<Self>, opposed: &Opposed) {
+    pub async fn pair_checked(self: &Arc<Self>, opposed: &Opposed) {
         self.writes().taken(opposed);
         let Side::Holder(other) = &opposed.1 else {
             return self.holder_against_main(&opposed.0).await;
@@ -140,6 +156,12 @@ where
         self.verdict_kept(opposed, found, None, named).await;
     }
 
+    /// The worktrees of every live holder in `manifest` but `who`: what a branch of `who`'s may have
+    /// been cut from, so what [`own_since_base`] starts above.
+    pub(super) async fn worktrees_beside(&self, manifest: &str, who: &Who) -> Vec<PathBuf> {
+        beside(&self.worktrees_in(manifest).await, who)
+    }
+
     /// Every live holder's worktrees in `manifest`, as each stands now.
     async fn worktrees_in(&self, manifest: &str) -> Vec<(Who, Vec<PathBuf>)> {
         let mut all = Vec::new();
@@ -147,7 +169,7 @@ where
             if held_in != manifest {
                 continue;
             }
-            if let Some(standing) = self.writing_in(&who).await {
+            if let Some(standing) = self.clashing_in(&who).await {
                 all.push((who, standing.worktrees));
             }
         }
@@ -156,7 +178,7 @@ where
 
     /// A holder's standing, or nothing after it has been dropped from the table.
     async fn writing_in_or_left(&self, who: &Who) -> Option<Standing> {
-        let standing = self.writing_in(who).await;
+        let standing = self.clashing_in(who).await;
         if standing.is_none() {
             self.writes().left(who);
         }
@@ -239,7 +261,7 @@ where
     }
 
     /// One holder's changes against main's tip as last seen. **Told to that holder only.**
-    pub(crate) async fn holder_against_main(self: &Arc<Self>, who: &Who) {
+    pub async fn holder_against_main(self: &Arc<Self>, who: &Who) {
         let Some(standing) = self.writing_in_or_left(who).await else {
             return;
         };
@@ -318,12 +340,12 @@ fn between_any(
 }
 
 /// The worktrees of every holder in `all` but `who`.
-fn beside(all: &[(Who, Vec<PathBuf>)], who: &Who) -> Vec<PathBuf> {
+pub(super) fn beside(all: &[(Who, Vec<PathBuf>)], who: &Who) -> Vec<PathBuf> {
     all.iter().filter(|(other, _)| other != who).flat_map(|(_, worktrees)| worktrees.iter().cloned()).collect()
 }
 
 /// [`changed_since_base`], above the head of any worktree in `under` it was built on.
-fn own_since_base(worktree: &Path, base: &str, under: &[PathBuf]) -> Result<BTreeSet<String>, NotChecked> {
+pub(crate) fn own_since_base(worktree: &Path, base: &str, under: &[PathBuf]) -> Result<BTreeSet<String>, NotChecked> {
     clash::changed_above(worktree, &format!("origin/{base}"), under)
         .or_else(|_| clash::changed_above(worktree, base, under))
         .map(|changed| changed.into_iter().collect())
@@ -331,14 +353,14 @@ fn own_since_base(worktree: &Path, base: &str, under: &[PathBuf]) -> Result<BTre
 
 /// What the worktree as it stands changed since it left `base`, read against the remote's copy
 /// first since the local branch may be behind it.
-pub(crate) fn changed_since_base(worktree: &Path, base: &str) -> Result<BTreeSet<String>, NotChecked> {
+pub fn changed_since_base(worktree: &Path, base: &str) -> Result<BTreeSet<String>, NotChecked> {
     clash::changed_here(worktree, &format!("origin/{base}"))
         .or_else(|_| clash::changed_here(worktree, base))
         .map(|changed| changed.into_iter().collect())
 }
 
 /// The branch the repository's work merges into: the Manifest's `base:`, else `main`.
-pub(crate) fn base_of(served: &crate::repositories::Served) -> String {
+pub fn base_of(served: &crate::repositories::Served) -> String {
     served.manifest().base().unwrap_or("main").to_string()
 }
 

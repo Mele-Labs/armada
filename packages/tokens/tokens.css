@@ -124,6 +124,12 @@
   --you: #E8C547;
   --you-edge: color-mix(in srgb, var(--you) 55%, transparent); /* the message card's border */
 
+  /* The first mate's pixel figure: its skin and mouth, fixed inks the figure keeps in every
+     theme, as native paints it. Its cap and shirt take the first mate's own colour; its
+     white, badge and eyes are --fg-default, --status-awaiting-review and --bg-base. */
+  --mate-skin: #F2C9A0;
+  --mate-mouth: #C77D5A;
+
   /* Diff */
   --diff-add-bg: #14301F;
   --diff-add-fg: #6FD196;
@@ -505,6 +511,26 @@
   --sketch-grey: var(--status-not-started);
 }
 
+/* The stages of an idea, one hue each, drawn as a dot on a card and as a 12% tint on its column's header band. **Borrowed
+   from the status hues and not new ones**, as the sketch colours are, so each clears contrast in both themes. A stage
+   is not a Job's state, and no Job's badge takes one of these. */
+:root, [data-theme] {
+  --stage-idea: var(--status-not-started);
+  --stage-idea-bg: var(--status-not-started-bg);
+  --stage-shaping: var(--status-rejected);
+  --stage-shaping-bg: var(--status-rejected-bg);
+  --stage-planned: var(--status-ready);
+  --stage-planned-bg: var(--status-ready-bg);
+  --stage-building: var(--status-running);
+  --stage-building-bg: var(--status-running-bg);
+  --stage-landed: var(--status-handed-in);
+  --stage-landed-bg: var(--status-handed-in-bg);
+  --stage-in-your-build: var(--status-awaiting-review);
+  --stage-in-your-build-bg: var(--status-awaiting-review-bg);
+  --stage-done: var(--status-completed-success);
+  --stage-done-bg: var(--status-completed-success-bg);
+}
+
 /* ── tools.css ─────────────────────────────── */
 /* Tool families — what a Drone's call DOES, in three hues.
 
@@ -565,7 +591,7 @@
 
 /* ── ask-tools.css ─────────────────────────────── */
 /* Ask tools — which of Armada's own tools a message asks the agent for, in
-   nine hues. docs/contracts/design-system.md, Ask tools.
+   eleven hues. docs/contracts/design-system.md, Ask tools.
 
    Their own file under the owner's ruling of 9 Nov 2026: colour says what a
    thing is, and a surface's kinds declare a file of their own rather than
@@ -574,11 +600,11 @@
    row on the thread: a tint with a hairline of its hue all the way round, and
    its glyph in the hue. Never a solid band, which is a status's.
 
-   Nine distinct hues, soft as the kinds are, each told apart from the status
+   Eleven distinct hues, soft as the kinds are, each told apart from the status
    it sits nearest by being lighter and less saturated. Measured 19 Nov 2026:
    as a glyph on --bg-overlay, --bg-hover and --bg-sunken, the lowest is 6.08:1
    (Sketch on --bg-overlay); as a glyph on its own 16% tint, 4.54:1; and
-   --fg-default on any 16% tint reads 8.64:1 or more. */
+   --fg-default on any 16% tint reads 8.55:1 or more. */
 :root {
   /* A screen drawn as a mock (show_sketch). Violet, between --operator and --status-rejected. */
   --ask-sketch: #AD9BF5;
@@ -586,8 +612,13 @@
   --ask-prototype: #C9CC70;
   /* Boxes and arrows: a flow or a map. Blue, below --status-running's cyan. */
   --ask-diagram: #86A8F0;
+  /* Live numbers drawn as a chart (show_graph). Orchid, between --ask-sketch's violet and --ask-features's rose. */
+  --ask-graph: #D7A8E8;
   /* Options side by side, one picked. Sand, softer than --status-awaiting-review. */
   --ask-takes: #DDB66C;
+  /* Questions in rounds, each picked (quiz). Mint, between --ask-terminal's leaf and --ask-browser's sea green,
+     lighter and less saturated than --status-completed-success. 9.57:1 on --bg-overlay, 6.54:1 on its own tint. */
+  --ask-quiz: #9FD8A6;
   /* A page he reads and approves. Sky, lighter than --status-running. */
   --ask-document: #72C7DE;
   /* A page opened in the Job's browser. Sea green, lighter than --status-handed-in. */
@@ -1312,7 +1343,9 @@
   --ask-sketch: #6A4FC8;
   --ask-prototype: #5F6418;
   --ask-diagram: #3C62B8;
+  --ask-graph: #8A3FA6;
   --ask-takes: #835F10;
+  --ask-quiz: #2D6B35;
   --ask-document: #1D6F86;
   --ask-browser: #1E7660;
   --ask-terminal: #4D7323;

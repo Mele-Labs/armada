@@ -185,8 +185,20 @@ checks:
 
 ### Seeding a worktree's build
 
-**`setup.seed.paths` names the build directories a new slot is cloned with**, copy-on-write.
-A slot on a volume that cannot clone starts cold and says why — a seed is never copied in full, and never shared.
+**`setup.seed.paths` names the build directories a slot is cloned with at each lease**, copy-on-write, from Fleet's one warm build of the base on this Mac.
+**`setup.seed.warm` names the Commands that build it**, in a detached checkout at `.armada/warm`.
+When main moves Fleet moves that checkout to the new tip and runs each Command there in order, one warm-up at a time on the machine and behind every Check.
+A warm-up starts at most once every `timeouts.warmBuildMinutes` (30 by default) per repository, so moves during one fold into one more run after it.
+The checkout is ready only once every Command succeeded; a failure is said on Fleet's console and is tried again when main next moves.
+
+- **A lease clones each seed path the slot lacks**, after its branch is checked out, and only from a ready warm build.
+  It then stamps every file that differs from the warm build's commit, and every untracked one, with the time of now, so cargo never keeps the base's build of a file the branch changed.
+  Every other tracked file, and each directory holding no difference, is stamped a day after 1970, older than any build, so even a slot made that minute rebuilds only what differs.
+- **A release moves each seed path out of the slot** while a warm build is ready, so the next Job starts from the base's build and not the last Job's.
+  The folders are deleted off the release, and one a cargo build holds stays.
+- **With no warm build ready, nothing is cloned or moved**: a slot keeps its own build and builds cold the first time.
+- A slot on a volume that cannot clone starts cold — a seed is never copied in full, and never shared.
+
 A repository that declares no seed gets none.
 
 ### How many worktrees a repository leases
@@ -495,6 +507,8 @@ Rules:
 - **Held is `SIGSTOP`, and let go is `SIGCONT`.** Nothing is ended, so no work is lost; a held build picks up where it stopped.
 - **What is held is a Job's `rustc`, `rustdoc` and `clippy-driver`**: those in the agent's process tree, or carrying its `ARMADA_SESSION`.
   A linker or build script they started finishes and waits on its stopped parent, and the `cargo` that started them waits on them.
+- **A build Fleet started for a Job, such as its walk's, is held in the Job's turn, and the Job is not told.**
+  It carries `ARMADA_FLEETS_BUILD=1` beside the Job's `ARMADA_SESSION`. On 1 Dec 2026, Jobs told "Your builds are paused" for their walk's build said they had none running.
 - **`cargo` is never held**, as it holds the package-cache lock while it resolves.
   On 21 Nov 2026 a held `cargo metadata` under an editor's language server kept that lock, and another Job's Check spent its 900 seconds three times on `Blocking waiting for file lock on package cache` at a load of 6.
   A stopped `cargo` in a Job's tree, which only an earlier Fleet stopped, is continued at the next look.
@@ -529,7 +543,10 @@ Rules that follow:
 - **There are `checks-at-once`'s machine number of them**, half the cores from one to eight. A saved `checks-at-once` still bounds Fleet's own line; the slots bound the machine.
 - **A slot is an `flock` on one of that many files in `~/Library/Application Support/Armada/check-slots/`**, beside `fleet.json`, so every clone and worktree shares them.
   The kernel lets go when the holder dies; there is nothing to reclaim.
-- **All or none, and no queue.** A Check wanting three takes three or holds nothing while it waits, so two wide Checks never deadlock on halves; a narrow Check can pass a wide one that waits.
+- **All or none, first come first served.** A Check wanting three takes three or holds nothing while it waits, so two wide Checks never deadlock on halves.
+  An ask that waits holds a locked file named for when it began to wait, and is served before every ask that began after it, so a stream of one-slot Checks cannot keep a wide one waiting: a slot freed while the wide one waits stays free for it, and a later ask says `waiting for a Check slot: 2 of 8 in use, and 1 Check asked first`.
+  An ask that dies lets its file go, and gives up its place.
+  Decided for armada-1701.
 - **The merge line's Checks ask first.** The line sets `ARMADA_CHECK_AHEAD` on every `armada check` it starts, which holds `ahead` in the slot directory while it waits; any other ask that finds it held waits too, and says `waiting for a Check slot: the merge line asked first`.
   It jumps the wait and never a holder: a running Check keeps its slots.
   Decided 2 Oct 2026, because a turn holds every branch queued behind it.
@@ -893,6 +910,39 @@ when_base_moves:
   A save that changes it is reported as frozen, waiting for a restart.
 - **A Fleet starting runs it once**, at the first tip it reads, so a move made while it was down is not missed.
 
+## The Check bay
+
+**`check_bay:` names the Commands Fleet's Check bay runs, in order, on each commit a Job pushes.**
+The bay is one Fleet-held worktree per repository, so its build output stays warm and no Job builds the same commit in its own slot.
+A repository that names none has no Check bay.
+`../contracts/configuration.md`, *What the Check bay runs*.
+
+```yaml
+commands:
+  bay_check:
+    run: cargo check --workspace --all-targets --locked
+check_bay:
+  - bay_check
+```
+
+- **Only while `features.checkBay` is on.** The machine setting ships off, and a repository's list is read for nothing until it is turned on.
+- **A red run goes back to the Job that pushed**, with the file and line of each error.
+  A green one is told too, so a Job that builds nothing in its slot knows its commit compiles.
+  Each verdict names the branch it checked and says how long after the push it came, and Fleet's console keeps the wait and the whole time.
+- **On, a Job is refused builds in its own slot.**
+  `cargo build`, `check` and `clippy` and `armada check build` are refused with a sentence that names the bay; tests still run with `armada check test`.
+  **A cargo build of only `crates/armada-mac` is not refused**: it is a Cargo workspace of its own with its own `target/`, so it answers in seconds and grows no output of the root workspace. A line builds only the app when it passes `--manifest-path` naming `crates/armada-mac/Cargo.toml`, or runs in `crates/armada-mac` or under it, as the Job's working directory or after a `cd` earlier in the line. `-p armada-mac` from the root does not count, since the root workspace does not hold the app, and a line that cannot be read as either stays refused.
+- **One car at a time per repository**, in `.armada/check-bay`, behind every Check a Drone waits on.
+  A newer push of a Job's branch replaces that branch's car still queued, so a Job that works two branches in two slots has a car for each, checked from the slot that holds its branch.
+- **A queued car is kept across a restart.**
+  Fleet writes each car to its store as the push is heard and drops it when its verdict is told, so a car queued before a restart is checked after it, and its verdict is timed from the push.
+  A car that was in the bay when Fleet stopped is checked again, and one whose Job has ended is let go.
+- **The commit is checked as pushed**, not merged with the base: a train head to merge it onto comes later.
+- **Resolved as `setup.requires` is.** A name the Commands do not declare, a destructive one, a server and an empty list are refused at load.
+- **The root's to say.** A workspace's file that names it is refused, because the bay is the repository's.
+- **Read when Fleet starts**, as `commands` is.
+  A save that changes it is reported as frozen, waiting for a restart.
+
 ## Walks
 
 **`walks:` names how a repository's own app is built, listed, opened and pictured as a walk on mock data.**
@@ -923,11 +973,15 @@ walks:
 - **`take`** is added to `open` once for each variation the Job showed, given `${name}` and `${walk}`.
   A repository without it has walks with no takes, and a Job that shows one with variations is refused.
 - **`shots`** plays a walk with no window and writes a picture a step into `${shots}`.
+  Fleet plays every walk of a row with it after each build, and a walk that does not play is a Failed build, told to the Job with the line it ended on.
 - **`against`** does the same and compares with the pictures in `${against}`, writing `report.json` (`ipc::LookReport`) into `${out}`.
   Exit 0 is the same, 1 is a drift, and any other code is a walk that could not be compared.
+- **`shots` and `against` are written together, or neither.**
+  One without the other is refused at load, at the key left out.
+  Neither is an app with no headless play: its walks are Ready once built and listed, carry no pictures, and keep no approved look.
 - **`seed`** is optional: a folder under the tree that a first build starts from, cloned from the same folder of the repository's preview checkout.
 - **A command that names a `${...}` it is not given, or leaves out one it needs, is refused at load**, naming the key.
-  Every key but `take` and `seed` is required, and an unknown key is refused as anywhere else.
+  Every key but `take`, `seed`, `shots` and `against` is required, and an unknown key is refused as anywhere else.
 - **No `walks:` is a repository that cannot show a native walk.**
   `show_window` on `armada://walk/<name>` is refused, naming `walks:` in the repository's `armada.yml`.
 - **The root's to say.** A workspace's file that names `walks` is refused, because the tree Fleet builds is the repository's.

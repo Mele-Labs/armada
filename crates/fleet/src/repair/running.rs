@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{slot_path, AgentHarness, Delivery, SlotLeased, SlotPool, Vcs, WorkProduct, WorktreeSpec};
+use adapter_traits::{slot_path, SlotLeased, SlotPool, Vcs, WorktreeSpec};
 use api::Refusal;
 
 use super::hosting::Running;
@@ -18,7 +18,7 @@ const REPAIR_RUNNING: &str = "fleet.repair_running";
 /// The Job holds no checkout to repair in, or a slot for one could not be had.
 const REPAIR_NO_CHECKOUT: &str = "fleet.repair_no_checkout";
 /// Fleet is unhealthy, so a repair would fail the way the Job did.
-pub(crate) const REPAIR_UNHEALTHY: &str = "fleet.repair_unhealthy";
+pub const REPAIR_UNHEALTHY: &str = "fleet.repair_unhealthy";
 
 /// A slot leased for a repair, given back when it ends. **A repair never runs in the repository's own
 /// checkout**, which is the main checkout and is never written: it has a slot of its own. `cut` is
@@ -45,7 +45,7 @@ fn cut_name(repair: &str) -> String {
 /// A slot given back by the pool's rules, or kept for what the repair left in it. **Released first**,
 /// which refuses where something would be lost, and parked then, which commits what is there to its
 /// branch. A branch cut for the repair goes only with a slot that was released clean.
-fn slot_returned<V: Vcs>(vcs: &V, pool: &SlotPool, slot: u32, repair: &str, cut: Option<&WorktreeSpec>) -> bool {
+fn slot_returned<V: Vcs + ?Sized>(vcs: &V, pool: &SlotPool, slot: u32, repair: &str, cut: Option<&WorktreeSpec>) -> bool {
     if vcs.release_slot(pool, slot, repair).is_ok() {
         if let Some(spec) = cut {
             let _ = vcs.delete_repair_branch(spec);
@@ -65,21 +65,12 @@ struct Prepared {
     leased: Option<Leased>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Start a repair for `job`, hidden: no session row, no entry in the Jobs list, no start card.
     /// **The one call every trigger makes.** It refuses while Fleet is unhealthy and while a repair is
     /// already running for the Job, picks the checkout the break asks for, writes the start note and
     /// starts the host. `saw` is what Fleet saw, each as a label and a value, told to the repair last.
-    pub(crate) async fn repair_started(
+    pub async fn repair_started(
         self: &Arc<Self>,
         job: &str,
         broke: RepairBreak,
@@ -161,7 +152,7 @@ where
 
     /// A slot leased for `repair` on `lease`, and the directory it is in.
     async fn repair_slot_leased(&self, served: &crate::repositories::Served, lease: Lease, repair: &str) -> Result<(String, Leased), String> {
-        let pool = crate::leasing::pool_of(served);
+        let pool = self.slot_pool(served);
         let (vcs, held, by) = (Arc::clone(self.vcs()), pool.clone(), repair.to_string());
         let on = match &lease {
             Lease::Existing(branch) => Lease::Existing(branch.clone()),
@@ -199,28 +190,34 @@ where
 
     /// Give back every slot a repair held when Fleet stopped. **Called once at boot**, before those
     /// repairs are ended as abandoned: a repair does not outlive the Fleet, so nothing holds the slot.
-    pub(crate) async fn open_repair_slots_given_back(&self) {
+    pub async fn open_repair_slots_given_back(&self) {
         let open = self.store().lock().await.open_repairs().unwrap_or_default();
         for one in open {
             let Some(slot) = one.slot else { continue };
             let Ok((_, hosting)) = self.session_and_hosting(&one.session_id).await else { continue };
             let Ok(served) = self.served_named(Some(&ipc::ManifestId::carried(&hosting.manifest_id))) else { continue };
             let cut = if one.cut { WorktreeSpec::for_job(served.root(), &cut_name(&one.id)).ok() } else { None };
-            let leased = Some(Leased { pool: crate::leasing::pool_of(&served), slot, cut });
+            let leased = Some(Leased { pool: self.slot_pool(&served), slot, cut });
             self.repair_slot_given_back(&leased, &one.id).await;
         }
+    }
+
+    /// How long a repair runs before it is stopped: `timeouts.repairMinutes`, as it stands when the repair starts.
+    pub fn repair_limit(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(60 * u64::try_from(self.machine_settings().now().get(config::settings::REPAIR_MINUTES)).unwrap_or(0))
     }
 
     /// Run the repair to its end, then say how it went and, where it put things right, wake the Job.
     async fn repair_run(self: Arc<Self>, prepared: Prepared, running: Arc<Running>) {
         let Prepared { repair, job, broke, directory, told, leased } = prepared;
-        let ended = self.repairs().host().run(&directory, &told, &running).await;
+        let limit = self.repair_limit();
+        let ended = self.repairs().host().run(&directory, &told, &running, limit).await;
         // The slot first: while the repair is listed its slot reads as an open holder's, and once it is
         // not, the slot must be back already or it would read as stranded.
         self.repair_slot_given_back(&leased, &repair).await;
         // Out of the list before the Job is woken: its next turn stops a repair still listed.
         self.repairs().ended(&job);
-        let verdict = verdict_of(&ended);
+        let verdict = verdict_of(&ended, limit);
         self.repair_ended(&job, &repair, broke, &verdict).await;
     }
 

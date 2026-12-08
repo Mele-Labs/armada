@@ -37,7 +37,7 @@ use gpui_component::input::{Input, InputEvent, InputState, TextareaState};
 use ipc::PullReviewList;
 
 use crate::dropdown::{Dropdown, Entry, Picked};
-use crate::job_view::pane_tree::{self as tree, Arrangement, Dir, Shape, Size};
+use crate::pane_tree::{self as tree, Arrangement, Dir, Shape, Size};
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
 use crate::titlebar::parts::{card, sans, Btn, Weight};
@@ -309,7 +309,7 @@ impl ReviewsScreen {
             refreshed: false,
             layouts: Layouts::new(arrangement.clone()),
             arrangement,
-            rail_width: rail_width::load(),
+            rail_width: rail_width::DEFAULT,
             control,
             area: Rc::default(),
             strips: Rc::default(),
@@ -520,6 +520,38 @@ impl ReviewsScreen {
     pub fn open_asked_findings(&mut self, asked: &ipc::ReviewAsked, window: &mut Window, cx: &mut Context<Self>) {
         self.findings_next = Some(asked.number);
         self.open_asked(asked, window, cx);
+    }
+
+    /// A merged pull request from a component's Changes on the Design place, opened as a press on its row opens it. On Fleet it
+    /// is held as the inbox would hold its row, with the repository and manifest the change names, so its page reads. On the
+    /// fixtures one the inbox does not list is drawn from what that place knows.
+    pub fn open_merged(&mut self, change: &crate::design::model::Change, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_live() {
+            // A repository with no forge remote names none: there is no page to read.
+            if change.repository.is_empty() || change.manifest.is_empty() {
+                return;
+            }
+            let asked = ipc::ReviewAsked {
+                manifest_id: ipc::ManifestId::carried(change.manifest.clone()),
+                repository: change.repository.clone(),
+                number: change.number,
+                title: change.title.clone(),
+                author: String::new(),
+                address: String::new(),
+            };
+            self.open_asked(&asked, window, cx);
+            return;
+        }
+        let number = change.number;
+        if mock::page(number).is_none() {
+            // The fixtures' ago is kept for the life of the app: a page is made once for a number.
+            self.pages.entry(number).or_insert_with(|| mock::merged(number, &change.title, &change.job, Box::leak(change.ago.clone().into_boxed_str())));
+        }
+        // Its page is already known, so it opens at once rather than waiting on the inbox's first read.
+        self.focused = Some(number);
+        self.waiting = None;
+        window.focus(&self.rows, cx);
+        self.show(number, window, cx);
     }
 
     /// The pull request being opened or open, for a test.
@@ -1140,7 +1172,7 @@ impl ReviewsScreen {
                 _ => None,
             };
             critique.or_else(|| {
-                page.flag(finding).map(|flag| model::Finding { id: flag.id.clone(), title: flag.title.clone(), path: flag.path.clone(), line: flag.line, comment: flag.comment.clone() })
+                page.flag(finding).map(|flag| model::Finding { id: flag.id.clone(), title: flag.title.clone(), path: flag.path.clone(), line: flag.line, left: false, comment: flag.comment.clone() })
             })
         }) else {
             return;
@@ -1153,11 +1185,19 @@ impl ReviewsScreen {
         // His edit of the suggestion is what goes, not what the critique wrote.
         let body = self.suggestions.get(&(number, found.id.clone())).map(|boxed| boxed.state.read(cx).value().to_string()).filter(|said| !said.trim().is_empty()).unwrap_or(found.comment);
         self.let_go(number, &found.id, window, cx);
-        let excerpt = self.page().and_then(|page| model::excerpt(&page.files, &found.path, found.line));
-        let draft = DraftOf { id: id.clone(), number, path: found.path, line: found.line, body, finding: Some(found.id), excerpt };
+        let excerpt = self.page().and_then(|page| model::excerpt(&page.files, &found.path, found.line, found.left));
+        let draft = DraftOf { id: id.clone(), number, path: found.path, line: found.line, left: found.left, body, finding: Some(found.id), excerpt, on_file: false };
         let boxed = self.boxed(&format!("reviews:draft:{id}"), Some(&draft.body), 2, 6, window, cx);
         self.boxes.insert(id, boxed);
         self.drafts.push(draft);
+        cx.notify();
+    }
+
+    /// A draft whose line is in no hunk goes as a comment on its file, or back as one on its line.
+    fn post_draft_on_file(&mut self, id: &str, on_file: bool, cx: &mut Context<Self>) {
+        if let Some(draft) = self.drafts.iter_mut().find(|draft| draft.id == id) {
+            draft.on_file = on_file;
+        }
         cx.notify();
     }
 

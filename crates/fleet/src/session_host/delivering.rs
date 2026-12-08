@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     DeliveryChoice, Instant, SessionId, SessionRecord, SessionRow, SessionVoice, SetSessionAutoLand, WaitingAct, WaitingActKind, WaitingItem,
@@ -19,10 +18,10 @@ use crate::daemon::Fleet;
 use crate::session_host::delivery_setting::DeliveryKept;
 
 /// The item's id, and the target of its `answer` act.
-pub(crate) const DELIVERY_ITEM: &str = "delivery";
+pub const DELIVERY_ITEM: &str = "delivery";
 
 /// What the owner is asked. Choices 0, 1 and 2 are [`DeliveryChoice::OFFERED`] in order.
-pub(crate) fn delivery_item(since: Instant) -> WaitingItem {
+pub fn delivery_item(since: Instant) -> WaitingItem {
     WaitingItem {
         order: 0,
         why: String::new(),
@@ -42,16 +41,23 @@ pub(crate) fn delivery_item(since: Instant) -> WaitingItem {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
+        done: None,
+        quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+        check_leftovers: None,
+        check_ask: None,
+        first_mate: None,
     }
 }
 
 /// The answer kept on the Job: the choice of its `delivery` row, if it has one and it is answered.
 // The agent is told the answer in words, so only the tests read it so far.
 #[allow(dead_code)]
-pub(crate) fn delivery_of(rows: &[SessionRow]) -> Option<DeliveryChoice> {
+pub fn delivery_of(rows: &[SessionRow]) -> Option<DeliveryChoice> {
     rows.iter().find_map(|row| match row {
         SessionRow::Delivery { choice, .. } => *choice,
         _ => None,
@@ -59,18 +65,18 @@ pub(crate) fn delivery_of(rows: &[SessionRow]) -> Option<DeliveryChoice> {
 }
 
 /// Whether the thread already has a `delivery` row, asked or answered.
-pub(crate) fn delivery_asked(rows: &[SessionRow]) -> bool {
+pub fn delivery_asked(rows: &[SessionRow]) -> bool {
     rows.iter().any(|row| matches!(row, SessionRow::Delivery { .. }))
 }
 
 /// What the agent is told of a landing the owner chose.
-pub(crate) fn chosen_words(choice: DeliveryChoice) -> String {
+pub fn chosen_words(choice: DeliveryChoice) -> String {
     format!("Fleet: the owner chose {}. {}", choice.label(), choice.detail())
 }
 
 /// The landing the start card answered, for a Job whose first message did not name one: the agent was
 /// not told it with the message.
-pub(crate) fn card_choice(rows: &[SessionRow]) -> Option<DeliveryChoice> {
+pub fn card_choice(rows: &[SessionRow]) -> Option<DeliveryChoice> {
     rows.iter().find_map(|row| match row {
         SessionRow::Delivery { choice: Some(choice), named: false, .. } => Some(*choice),
         _ => None,
@@ -78,7 +84,7 @@ pub(crate) fn card_choice(rows: &[SessionRow]) -> Option<DeliveryChoice> {
 }
 
 /// The Job's first message from the person.
-pub(crate) fn first_message(rows: &[SessionRow]) -> Option<&str> {
+pub fn first_message(rows: &[SessionRow]) -> Option<&str> {
     rows.iter().find_map(|row| match row {
         SessionRow::Message { from: SessionVoice::You, text, .. } => Some(text.as_str()),
         _ => None,
@@ -103,7 +109,7 @@ const NEGATED: &[&str] = &["not merge", "n't merge", "not land", "n't land", "no
 
 /// The delivery a message names, if it names exactly one. **Conservative**: no phrase, two different
 /// deliveries, or a negated one is `None`, and the owner is asked.
-pub(crate) fn named_delivery(text: &str) -> Option<DeliveryChoice> {
+pub fn named_delivery(text: &str) -> Option<DeliveryChoice> {
     let said = text.to_lowercase().replace('\u{2019}', "'");
     if NEGATED.iter().any(|phrase| said.contains(phrase)) {
         return None;
@@ -125,26 +131,17 @@ pub(crate) fn named_delivery(text: &str) -> Option<DeliveryChoice> {
 
 /// What the agent is told when the question is put: stop until it is answered. **It says Fleet asked**,
 /// or the agent, told a decision of the owner's goes on `waiting_for`, asks it a second time.
-pub(crate) const ASKED: &str = "Fleet: the owner is choosing how this work is delivered: auto land, open a pull request only, or keep it local. \
+pub const ASKED: &str = "Fleet: the owner is choosing how this work is delivered: auto land, open a pull request only, or keep it local. \
 Fleet has asked him already, so do not ask it again, in waiting_for or with AskUserQuestion. \
 Stop now and end your turn. Do not edit, commit or push. Fleet sends the choice when it is made.";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job has entered a step that asks. Keep a `delivery` row, answered where the first message
     /// named one and asking where it did not, and tell the agent to stop in the second case.
     /// **Answers whether the step's own instructions were held back**: they go with the choice. A
     /// Job whose thread has no message from the person yet is left alone, and a row already kept
     /// is never written again.
-    pub(crate) async fn delivery_entered(self: &Arc<Self>, id: &str) -> bool {
+    pub async fn delivery_entered(self: &Arc<Self>, id: &str) -> bool {
         let Ok(rows) = self.rows_of(id).await else { return false };
         if delivery_asked(&rows) {
             return false;
@@ -166,7 +163,7 @@ where
     /// Auto land answered turns the Session's flag on, by the path `set_session_auto_land` takes.
     /// The other two answers leave the flag as it is. **A refusal never undoes the answer**: the
     /// forge is asked after the reply, and its words go to the agent as a notice of their own.
-    pub(crate) async fn auto_land_follows(self: &Arc<Self>, id: &str, choice: Option<DeliveryChoice>) {
+    pub async fn auto_land_follows(self: &Arc<Self>, id: &str, choice: Option<DeliveryChoice>) {
         if choice != Some(DeliveryChoice::AutoLand) {
             return;
         }
@@ -179,7 +176,7 @@ where
 
     /// Keep the `delivery` row `message` gives: answered where it names a delivery or a setting answers it, open
     /// where neither does. **The first message names it before a setting does.**
-    pub(crate) async fn delivery_row_kept(&self, id: &str, message: &str) -> DeliveryKept {
+    pub async fn delivery_row_kept(&self, id: &str, message: &str) -> DeliveryKept {
         let named = named_delivery(message);
         let by_setting = match named {
             Some(_) => None,
@@ -211,7 +208,7 @@ where
 
     /// `answer_waiting` on the `delivery` item: keep the choice on its row and tell the agent, with the
     /// instructions of the step that asked.
-    pub(crate) async fn delivery_chosen(
+    pub async fn delivery_chosen(
         self: &Arc<Self>,
         id: &str,
         choice: Option<u32>,

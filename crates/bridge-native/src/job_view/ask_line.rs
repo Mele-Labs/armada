@@ -83,30 +83,11 @@ impl JobView {
         self.review_items(job, cx).into_iter().chain(self.artifact_items(job, None)).find(|one| same_item(&one.id, key) || (plan && one.kind == super::review::Kind::Plan))
     }
 
-    /// A press on a line in Needs you: the panel folds and the thread comes to the ask's card, where it is answered. An ask the
-    /// thread holds no card for opens the sheet on it.
+    /// A press on a line in Needs you: the panel folds and the ask comes to the front of the Needs you card, where it is
+    /// answered. An ask the card does not hold opens the sheet on it.
     pub(super) fn go_to_ask(&mut self, item: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(job) = self.shown.clone() else { return };
-        let place = self.held_item(&job, item, cx).and_then(|held| self.ask_place(&job, &held, cx));
-        let Some((at, key)) = place else {
-            self.open_ask(item, window, cx);
-            return;
-        };
         self.set_needs(false, None, window, cx);
-        self.aim(&key);
-        if let Some(page) = self.pages.get_mut(&job) {
-            page.list.scroll_to(gpui::ListOffset { item_ix: page.entry(at), offset_in_item: gpui::px(0.) });
-        }
-        cx.notify();
-    }
-
-    /// Where the thread draws the card that answers `item`, and the card's key: the first card, where it is the Job's first
-    /// ask. Only the first open ask stands as a card; any other is a line in the thread, so the sheet takes it.
-    pub(super) fn ask_place(&self, job: &str, item: &Item, cx: &gpui::App) -> Option<(usize, String)> {
-        let page = self.pages.get(job)?;
-        let first = self.first_ask(job, cx).filter(|first| same_item(&first.id, &item.id) || artifact_in(first).is_some_and(|artifact| artifact_in(item) == Some(artifact)))?;
-        let at = page.extras.iter().position(|one| matches!(one, super::Extra::First(_)))?;
-        Some((page.items + at, super::first_card::first_key(&first)))
+        self.ask_to_front(item, window, cx);
     }
 
     /// The thread card of a page or a draft that still asks, as one line that opens the sheet on it: only the first open ask
@@ -404,10 +385,10 @@ pub(super) fn pointer(key: &str, item: &str, ask: Ask, question: &str, since: &s
         .child(glyph(look, "chevron-right", Size::Small, look.color(token::FG_MUTED)))
         .tab_index(0)
         .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
-        // Needs you brings the thread to the ask's card; a line in a card or a tab opens the sheet on it.
+        // Needs you brings the thread to the ask's card; a line in the thread brings its ask to the front of the Needs you card.
         .on_click(cx.listener(move |this, _, window, cx| match stands {
             Stands::List => this.go_to_ask(&open, window, cx),
-            Stands::Thread => this.open_ask(&open, window, cx),
+            Stands::Thread => this.ask_to_front(&open, window, cx),
         }));
     labelled(line, Role::Button, question).into_any_element()
 }
@@ -437,6 +418,67 @@ mod tests {
     const FIRST: &str = "Which colour does the stale chip take?";
     const SECOND: &str = "Where does the chip show how far behind it is?";
 
+    /// An ask that comes in while the band is folded keeps it folded, comes to the band's front, and is marked New until he opens the
+    /// card (his pick, 4 Dec: a dark chip before its name, its dot filled dark with a white ring).
+    #[gpui::test]
+    fn an_ask_coming_in_while_the_band_is_folded_stays_folded_and_stands_as_new(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "job-view", "mock-01", size(px(1440.), px(900.)), |jobs| {
+            jobs.iter_mut().filter(|one| one.id.as_str() == "mock-01").for_each(|one| one.waiting_for.retain(|item| item.id != "agent-2"));
+        });
+        let queue = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).iter().map(|one| (one.item.id.clone(), one.item.name.clone())).collect::<Vec<_>>());
+        let before = queue(&view, cx);
+        assert!(!before.is_empty() && !before.iter().any(|(id, _)| id == "agent-2"), "the card holds the asks but the one yet to come: {before:?}");
+        view.update_in(cx, |view, window, cx| view.fold_ask(true, window, cx));
+        redraw(cx);
+        assert!(!drawn(cx, Role::Status, "New"), "nothing is new yet");
+        // One more comes in: Fleet's list gains its row.
+        let list = view.read_with(cx, |view, _| view.list.clone());
+        let jobs = crate::mock::jobs("job-view").expect("the fixture decodes");
+        list.update(cx, |list, cx| list.replace_records(jobs, cx));
+        redraw(cx);
+        let after = queue(&view, cx);
+        let arrived = after.iter().find(|(id, _)| id == "agent-2").unwrap_or_else(|| panic!("the arrival joins the card: {after:?}")).1.clone();
+        let (folded, new, name) = view.read_with(cx, |view, cx| (view.ask_folded("mock-01"), view.dock_of("mock-01").map(|dock| dock.new_since_fold.clone()), view.front_ask_name("mock-01", cx)));
+        assert!(folded, "the band stays folded");
+        assert_eq!(new, Some(vec!["agent-2".to_string()]), "the arrival is marked");
+        assert_eq!(name.as_deref(), Some(arrived.as_str()), "the band names the new ask");
+        assert!(drawn(cx, Role::Status, "New"), "and holds the New chip");
+        // Its entrance is stamped once, at the first frame the chip is drawn, and a later frame leaves the stamp where it was.
+        let stamp = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.dock_of("mock-01").and_then(|dock| dock.new_chip_at.get()));
+        let first = stamp(&view, cx);
+        assert!(first.is_some(), "the chip's entrance began when it first appeared");
+        redraw(cx);
+        assert_eq!(stamp(&view, cx), first, "and is not begun again by a later frame");
+        view.update_in(cx, |view, window, cx| view.fold_ask(false, window, cx));
+        redraw(cx);
+        assert!(!drawn(cx, Role::Status, "New"), "opening the card clears it");
+        assert_eq!(stamp(&view, cx), None, "and the next chip welcomes afresh");
+        assert_eq!(view.read_with(cx, |view, _| view.dock_of("mock-01").map(|dock| dock.new_since_fold.len())), Some(0));
+    }
+
+    /// A fold he made holds through a thread's older items read in: their questions are seen, never a new ask, so the panel does not
+    /// open by itself as he scrolls up. A question that is new, on a thread that arrives any other way, still opens it.
+    #[gpui::test]
+    fn older_items_read_in_never_open_the_panel_he_folded(cx: &mut gpui::TestAppContext) {
+        // The first Job asks a question the thread's head holds, and no row of its list stands for it: no card stands over it.
+        let (view, cx) = rooted_job(cx, "job-view", "mock-01", size(px(1440.), px(900.)), |jobs| {
+            jobs.iter_mut().filter(|one| one.id.as_str() == "mock-01").for_each(|one| one.waiting_for.clear());
+        });
+        let opened = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.dock_of("mock-01").and_then(|dock| dock.open));
+        let arrive = |view: &gpui::Entity<JobView>, older: bool, cx: &mut gpui::VisualTestContext| {
+            view.update(cx, |view, cx| {
+                view.dock_mut().expect("the Job is open").seen.clear();
+                view.arrive(&"mock-01".into(), older, cx);
+            })
+        };
+        cx.update(|window, cx| view.update(cx, |view, cx| view.set_needs(false, None, window, cx)));
+        arrive(&view, true, cx);
+        assert_eq!(opened(&view, cx), Some(false), "older items read in leave the fold as he made it");
+        assert!(view.read_with(cx, |view, _| view.dock_of("mock-01").is_some_and(|dock| !dock.seen.is_empty())), "and their questions are seen");
+        arrive(&view, false, cx);
+        assert_eq!(opened(&view, cx), Some(true), "a question that is new opens the panel, as it did");
+    }
+
     fn bounds(cx: &mut gpui::VisualTestContext, role: Role, name: &str) -> gpui::Bounds<gpui::Pixels> {
         cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds))
             .unwrap_or_else(|| panic!("{name} was not drawn"))
@@ -456,6 +498,7 @@ mod tests {
                 attachments: vec![ipc::SessionUpload { name: "stale-chip.png".into(), media_type: "image/png".into(), data: String::new() }],
                 mentions: vec![ipc::SessionTag { kind: ipc::TagKind::Branch, id: "chip-colour".into(), title: "chip-colour".into(), url: None }],
             },
+            by_job: None,
             at: ipc::Instant::carried(at),
         }
     }
@@ -473,7 +516,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_first_question_is_the_card_in_the_thread_answered_there_and_the_next_takes_its_place(cx: &mut gpui::TestAppContext) {
+    fn the_first_question_stands_on_the_needs_you_card_answered_there_and_the_next_takes_its_place(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "job-view", "mock-01", size(px(1440.), px(900.)), |_| {});
         cx.update(|window, cx| view.update(cx, |view, cx| view.set_needs(false, None, window, cx)));
         redraw(cx);
@@ -497,7 +540,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn both_questions_are_answered_on_their_cards_once_needs_you_brought_the_thread_there(cx: &mut gpui::TestAppContext) {
+    fn both_questions_are_answered_on_the_needs_you_card_once_going_to_the_first(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "job-view", "mock-01", size(px(1440.), px(900.)), |_| {});
         cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_ask("ask:call-1", window, cx)));
         redraw(cx);
@@ -516,7 +559,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_question_answered_in_words_on_its_card_sends_his_words(cx: &mut gpui::TestAppContext) {
+    fn a_question_answered_in_words_from_its_card_sends_his_words_from_the_message_box(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "job-view", "mock-01", size(px(1440.), px(900.)), |_| {});
         cx.update(|window, cx| view.update(cx, |view, cx| view.set_needs(false, None, window, cx)));
         redraw(cx);
@@ -524,20 +567,19 @@ mod tests {
         let words = within(cx, Role::Button, "Answer in words", card).center();
         cx.simulate_click(words, gpui::Modifiers::none());
         redraw(cx);
+        assert!(drawn(cx, Role::TextInput, "Answer in words"), "the message box answers the question");
         let card = bounds(cx, Role::Article, &format!("Question: {FIRST}"));
-        assert!(drawn_like(cx, Role::Button, "Amber").is_empty(), "the box takes the options' place");
-        within(cx, Role::Button, "Cancel", card);
+        within(cx, Role::Button, "Amber", card);
         cx.simulate_input("Amber, as the other waiting marks");
         redraw(cx);
-        let send = within(cx, Role::Button, "Send answer", card).center();
-        cx.simulate_click(send, gpui::Modifiers::none());
+        cx.update(|window, cx| view.update(cx, |view, cx| view.send(window, cx)));
         redraw(cx);
-        assert!(!drawn(cx, Role::Article, &format!("Question: {FIRST}")), "sent, the question leaves the thread");
+        assert!(!drawn(cx, Role::Article, &format!("Question: {FIRST}")), "sent, the question leaves the card");
         assert!(!sheet_holds(&view, cx, "ask:call-1"), "and the sheet");
     }
 
     #[gpui::test]
-    fn a_question_answered_in_the_sheet_leaves_the_thread_and_needs_you_at_once(cx: &mut gpui::TestAppContext) {
+    fn questions_submitted_in_the_sheet_leave_the_thread_and_needs_you_at_once(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "job-view", "mock-01", size(px(1440.), px(900.)), |_| {});
         cx.update(|window, cx| view.update(cx, |view, cx| view.set_needs(false, None, window, cx)));
         redraw(cx);
@@ -546,23 +588,41 @@ mod tests {
         let amber = bounds(cx, Role::RadioButton, "Amber").center();
         cx.simulate_click(amber, gpui::Modifiers::none());
         redraw(cx);
-        let send = bounds(cx, Role::Button, "Send answer").center();
-        cx.simulate_click(send, gpui::Modifiers::none());
+        let next = bounds(cx, Role::Button, "Next").center();
+        cx.simulate_click(next, gpui::Modifiers::none());
+        redraw(cx);
+        assert!(sheet_holds(&view, cx, "ask:call-1"), "a held answer is not sent, so the question stays in the sheet");
+        assert!(drawn(cx, Role::Article, &format!("Question: {FIRST}")), "nor does it leave the thread before Submit");
+        // The Job's other questions hold their first option, and the first comes up again: Submit stands once each holds one.
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                let questions: Vec<String> = view.review_items("mock-01", cx).iter().filter(|item| item.kind == super::super::review::Kind::Question).map(|item| item.key()).collect();
+                if let Some(review) = view.review_mut() {
+                    for key in questions {
+                        review.held.entry(key).or_insert(super::super::review::Held::Choice(0));
+                    }
+                }
+                view.review_at("ask:call-1", window, cx);
+            })
+        });
+        redraw(cx);
+        let submit = bounds(cx, Role::Button, "Submit").center();
+        cx.simulate_click(submit, gpui::Modifiers::none());
         redraw(cx);
         if view.read_with(cx, |view, _| view.review_open()) {
             cx.simulate_keystrokes("escape");
             redraw(cx);
         }
         assert!(!view.read_with(cx, |view, _| view.review_open()), "Esc shuts the sheet");
-        assert!(!drawn(cx, Role::Article, &format!("Question: {FIRST}")), "the question answered in the sheet leaves the thread");
-        assert!(drawn(cx, Role::Article, &format!("Question: {SECOND}")), "the one still asking takes the card");
+        assert!(!drawn(cx, Role::Article, &format!("Question: {FIRST}")), "the questions submitted in the sheet leave the thread");
+        assert!(!drawn(cx, Role::Article, &format!("Question: {SECOND}")), "both of them");
         cx.update(|window, cx| view.update(cx, |view, cx| view.set_needs(true, None, window, cx)));
         redraw(cx);
-        assert!(drawn_like(cx, Role::Button, FIRST).is_empty(), "nor does Needs you list it");
+        assert!(drawn_like(cx, Role::Button, FIRST).is_empty() && drawn_like(cx, Role::Button, SECOND).is_empty(), "nor does Needs you list them");
     }
 
     #[gpui::test]
-    fn a_question_pressed_in_needs_you_brings_the_thread_to_its_card(cx: &mut gpui::TestAppContext) {
+    fn a_question_stands_on_the_needs_you_card_wherever_the_thread_is_and_going_to_another_brings_it_to_the_front(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "job-view", "mock-01", size(px(1440.), px(900.)), |_| {});
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
@@ -574,19 +634,16 @@ mod tests {
             })
         });
         redraw(cx);
-        assert!(!drawn(cx, Role::Article, &format!("Question: {FIRST}")), "at the thread's top the card is out of sight");
+        assert!(drawn(cx, Role::Article, &format!("Question: {FIRST}")), "at the thread's top the card still stands over the box");
         cx.update(|window, cx| view.update(cx, |view, cx| view.set_needs(true, None, window, cx)));
         redraw(cx);
-        for choice in ["Amber", "Orange", "Grey", "In the tooltip", "In the chip"] {
-            assert!(drawn_like(cx, Role::Button, choice).is_empty() && drawn_like(cx, Role::RadioButton, choice).is_empty(), "{choice} is not drawn in Needs you");
-        }
-        let listed = bounds(cx, Role::Button, FIRST);
-        cx.simulate_click(listed.center(), gpui::Modifiers::none());
+        cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_ask("ask:call-1#1", window, cx)));
         redraw(cx);
         redraw(cx);
-        assert!(!view.read_with(cx, |view, _| view.review_open()), "the sheet stays shut while the thread holds the card");
+        assert!(!view.read_with(cx, |view, _| view.review_open()), "the sheet stays shut while the card holds the question");
         assert!(!view.read_with(cx, |view, cx| view.needs_up("mock-01", cx)), "Needs you folds");
-        assert!(drawn(cx, Role::Article, &format!("Question: {FIRST}")), "the thread is brought to the question's card");
+        assert!(drawn(cx, Role::Article, &format!("Question: {SECOND}")), "the card brings that question to its front");
+        assert!(sheet_holds(&view, cx, "ask:call-1"), "and the first still waits");
     }
 
     #[gpui::test]
@@ -662,7 +719,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_waiting_plan_after_the_first_ask_is_a_line_that_opens_the_sheet_on_it(cx: &mut gpui::TestAppContext) {
+    fn a_waiting_plan_after_the_first_ask_is_a_line_that_brings_it_to_the_card(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "job-view", "mock-01", size(px(1440.), px(900.)), |_| {});
         cx.update(|window, cx| view.update(cx, |view, cx| view.set_needs(false, None, window, cx)));
         redraw(cx);
@@ -677,15 +734,15 @@ mod tests {
             cx.notify();
         });
         redraw(cx);
-        assert!(!drawn(cx, Role::Article, "Plan to approve"), "while a question comes first, the plan is no card");
+        assert!(!drawn(cx, Role::Article, "Plan to approve"), "while it asks, the plan is no card in the thread");
         cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_ask("plan:2", window, cx)));
         redraw(cx);
-        let chosen = view.read_with(cx, |view, _| view.review_open().then(|| view.review_chosen()).flatten().map(|item| item.id));
-        assert_eq!(chosen.as_deref(), Some("plan:2"), "a press on its line in Needs you opens the sheet on it");
+        assert!(!view.read_with(cx, |view, _| view.review_open()), "going to it opens no sheet");
+        assert_eq!(drawn_like(cx, Role::Article, "Plan: ").len(), 1, "the plan comes to the front of the Needs you card");
     }
 
     #[gpui::test]
-    fn a_waiting_plan_that_is_first_is_the_first_card_approved_there_and_it_leaves_the_sheet(cx: &mut gpui::TestAppContext) {
+    fn a_waiting_plan_that_is_first_stands_on_the_needs_you_card_approved_there_and_it_leaves_the_sheet(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job_with(
             cx,
             "job-view",
@@ -704,10 +761,10 @@ mod tests {
         cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_ask("plan:2", window, cx)));
         redraw(cx);
         redraw(cx);
-        assert!(!view.read_with(cx, |view, _| view.review_open()), "the thread holds its card, so the sheet stays shut");
+        assert!(!view.read_with(cx, |view, _| view.review_open()), "the Needs you card holds it, so the sheet stays shut");
         let name = view.read_with(cx, |view, cx| view.first_ask("mock-01", cx)).map(|first| format!("Plan: {}", first.name)).expect("the plan is first");
         let card = bounds(cx, Role::Article, &name);
-        within(cx, Role::Button, "Ask for changes", card);
+        within(cx, Role::Button, "Read it", card);
         let approve = within(cx, Role::Button, "Approve", card).center();
         cx.simulate_click(approve, gpui::Modifiers::none());
         redraw(cx);
@@ -716,7 +773,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_page_after_the_first_ask_is_a_line_until_its_turn_on_the_first_card(cx: &mut gpui::TestAppContext) {
+    fn a_page_after_the_first_ask_is_a_line_in_the_thread_until_its_turn_on_the_needs_you_card(cx: &mut gpui::TestAppContext) {
         const CARD: &str = "Document: Stale branch design, Revision 2";
         const PIN: &str = "Drawing: Tail layout";
         const PAGE: &str = "Page: Approve Stale branch design";
@@ -728,7 +785,7 @@ mod tests {
             size(px(1440.), px(900.)),
             |jobs| {
                 let job = jobs.iter_mut().find(|job| job.id.as_str() == "mock-01").expect("the fixture has mock-01");
-                // Only the sketch and the page ask, so the first card is the sketch's and the page waits its turn.
+                // Only the sketch and the page ask, so the sketch is in front and the page waits its turn.
                 job.waiting_for.retain(|item| item.id.starts_with("sketch:"));
                 let item = br#"{"id":"document:design","text":"Approve Stale branch design","since":"2026-11-09T13:50:00Z","source":"document"}"#;
                 job.waiting_for.push(ipc::decode::<ipc::WaitingItem>("page item", item).expect("the page item decodes"));
@@ -745,35 +802,31 @@ mod tests {
         redraw(cx);
         let sketch = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, cx| view.review_items("mock-01", cx).iter().any(|one| one.name.contains("Tail layout")));
         assert!(sheet_holds(&view, cx, "document:design") && sketch(&view, cx), "the sheet holds both while they wait");
-        // The sketch is first, so the first card is its one place: no pin stands for it while it asks.
+        // The Needs you card is the sketch's one place while it asks: no pin stands for it.
         let extras = view.read_with(cx, |view, _| view.pages.get("mock-01").map(|page| page.extras.clone()).unwrap_or_default());
         assert!(extras.iter().all(|extra| !matches!(extra, super::super::Extra::Sketch(_))), "no pin while it asks: {extras:?}");
-        cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_ask(&first_id(&view, cx), window, cx)));
-        redraw(cx);
-        assert!(!drawn(cx, Role::Article, CARD), "while the sketch comes first, the page is no card");
+        assert!(drawn(cx, Role::Article, PIN), "the sketch is in front on the card");
+        assert!(!drawn(cx, Role::Article, CARD), "while it asks, the page is no card in the thread");
         assert!(drawn(cx, Role::Button, "Approve Stale branch design"), "it is one line in the thread");
         cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_ask("document:design", window, cx)));
         redraw(cx);
-        let chosen = view.read_with(cx, |view, _| view.review_open().then(|| view.review_chosen()).flatten().map(|item| item.id));
-        assert_eq!(chosen.as_deref(), Some("document:design"), "a press on its line in Needs you opens the sheet on it");
-        cx.update(|window, cx| view.update(cx, |view, cx| view.close_review(window, cx)));
+        assert!(!view.read_with(cx, |view, _| view.review_open()), "going to it opens no sheet");
+        assert!(drawn(cx, Role::Article, PAGE), "the page comes to the front of the card");
         cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_ask(&first_id(&view, cx), window, cx)));
         redraw(cx);
         let pin = bounds(cx, Role::Article, PIN);
         let approve = within(cx, Role::Button, "Approve", pin).center();
         cx.simulate_click(approve, gpui::Modifiers::none());
         redraw(cx);
-        assert!(!sketch(&view, cx), "approved on its card, the sketch leaves the sheet");
-        // Its turn: the page is first now, and the first card is where it is answered.
-        cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_ask("document:design", window, cx)));
-        redraw(cx);
-        assert!(!view.read_with(cx, |view, _| view.review_open()), "the thread comes to its card");
+        assert!(!sketch(&view, cx), "approved on the card, the sketch leaves the sheet");
+        // Its turn: the page is in front now, and answered there.
+        assert!(!view.read_with(cx, |view, _| view.review_open()), "no sheet opens");
         let card = bounds(cx, Role::Article, PAGE);
         within(cx, Role::Button, "Ask for changes", card);
         let approve = within(cx, Role::Button, "Approve", card).center();
         cx.simulate_click(approve, gpui::Modifiers::none());
         redraw(cx);
-        assert!(!sheet_holds(&view, cx, "document:design"), "approved on the first card, the page leaves the sheet");
+        assert!(!sheet_holds(&view, cx, "document:design"), "approved on the card, the page leaves the sheet");
         assert!(drawn(cx, Role::Article, CARD), "settled, the page draws as its card again");
     }
 

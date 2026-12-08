@@ -16,8 +16,8 @@ Only the native Bridge reads it, and it draws none of it yet; `classic-final:pac
 | `FeatureRow.cover` (`list_features`, and the page's `feature`) | Fleet writes, Bridge reads | The newest standing picture's id. Absent where none |
 | `LibrarianPart::Pictures`, step `take_pictures` | Fleet writes, Bridge reads | `pictures` in `features.librarianParts` and in a run's `ran`; its step on `list_features` and `librarian.step` |
 
-**Who calls what.** `add_feature_picture` is a Job's, placed by its connection, and the door offers it to a Job and not the Operator.
-`remove_feature_picture` is the person's, as `answer_retire` is: the Operator through the door, Bridge on the port, and a 403 `api.the_persons_own` from inside a Job.
+**Who calls what.** `add_feature_picture` is a Job's, placed by its connection.
+`remove_feature_picture` is the person's, as `answer_retire` is: Bridge on the port, and a 403 `api.the_persons_own` from inside a Job.
 Its refusals are 404 `fleet.picture_unknown`, and for the add 422 `fleet.feature_unknown`, `fleet.picture_source` and `fleet.picture_unreadable`.
 
 **`why` becomes a catalog rule**, a `not_this_feature` about the feature, as `reject_in_catalog` keeps one, and is kept on the removal too.

@@ -41,6 +41,7 @@ mod issues;
 mod logbook;
 mod margins;
 mod teaching;
+mod standing_rules;
 mod mods;
 mod other_macs;
 mod projects;
@@ -73,6 +74,7 @@ pub use lifecycles::Lifecycles;
 pub use logbook::Logbook;
 pub use margins::Margins;
 pub use teaching::Teaching;
+pub use standing_rules::StandingRulesKept;
 pub use mods::Mods;
 pub use other_macs::{ActAnswered, ActBegun, ActTurn, OtherMacs, TerminalShared, CONVERSATION_PIECE};
 pub use projects::Projects;
@@ -91,15 +93,51 @@ pub use studios::Studios;
 pub use watches::Watches;
 pub use graphs::Graphs;
 
+// The twins `#[twin]` writes, one beside each trait.
+pub use accounts::DynAccounts;
+pub use admitting::DynAdmitting;
+pub use app_runs::DynAppRuns;
+pub use asides::DynAsides;
+pub use authoring::DynAuthoring;
+pub use clashing::DynClashing;
+pub use commands::DynCommands;
+pub use conversing::DynConversations;
+pub use features::DynFeatures;
+pub use graphs::DynGraphs;
+pub use hosted_sessions::DynHostedSessions;
+pub use issues::{DynIssues, DynAutopilots};
+pub use judge::DynJudgeReadings;
+pub use lifecycles::DynLifecycles;
+pub use logbook::DynLogbook;
+pub use margins::DynMargins;
+pub use mods::DynMods;
+pub use other_macs::DynOtherMacs;
+pub use projects::DynProjects;
+pub use pull_request_panel::DynPullRequestPanel;
+pub use pull_requests::DynPullRequests;
+pub use queries::DynQueries;
+pub use rehearsing::DynRehearsing;
+pub use requests::DynRequests;
+pub use retros::DynRetros;
+pub use sessions::DynSessions;
+pub use settings::DynSettings;
+pub use shared_home::DynSharedHome;
+pub use story::DynStory;
+pub use studios::DynStudios;
+pub use teaching::DynTeaching;
+pub use standing_rules::DynStandingRulesKept;
+pub use watches::DynWatches;
+
 use ipc::WireError;
 
 /// A daemon that answers all three surfaces.
 ///
 /// **The name of the whole seam, and it has no method of its own.** It is what
-/// [`router`](crate::router) and the composition root take, because a process
-/// serving the listener holds something that must answer everything; a handler
-/// takes the one surface it uses instead, so a read that reached for a command
-/// would not compile.
+/// [`Served`](crate::Served)'s constructors and the composition root take, because a
+/// process serving the listener holds something that must answer everything. A
+/// handler reaches one surface through [`Served`](crate::Served)'s accessor for it,
+/// such as `served.queries()`, so a read that reached for a command names
+/// `commands()` at the call. There is no accessor to the whole daemon.
 ///
 /// **One spelling, not two.** The blanket implementation below means a type
 /// implements the three and gets this free — `impl Daemon for` anything is not
@@ -137,6 +175,7 @@ pub trait Daemon:
     + Retros
     + Logbook
     + Teaching
+    + StandingRulesKept
     + Authoring
     + Sessions
     + HostedSessions
@@ -174,6 +213,7 @@ impl<
             + Retros
             + Logbook
             + Teaching
+            + StandingRulesKept
             + Authoring
             + Sessions
             + HostedSessions
@@ -202,6 +242,53 @@ impl<
     > Daemon for D
 {
 }
+
+/// [`Daemon`] as a `dyn`: what [`Served`](crate::Served) holds and every handler reaches.
+///
+/// **Why the router does not take a `D: Daemon`.** Generic handlers compiled every route again in
+/// each crate that named the daemon's type, `armada` and `fleet-router` each, at over 6 GB of one
+/// compile. Over this trait object they compile once, here, and a daemon's crate builds only the
+/// forwarding its twins write. Each future is boxed, once per call. `docs/spikes/ci-test-compile.md`,
+/// *The router over a trait object*.
+pub trait DynDaemon:
+    DynQueries
+    + DynCommands
+    + DynConversations
+    + DynAdmitting
+    + DynStudios
+    + DynRetros
+    + DynLogbook
+    + DynTeaching
+    + DynStandingRulesKept
+    + DynAuthoring
+    + DynSessions
+    + DynHostedSessions
+    + DynClashing
+    + DynPullRequests
+    + DynPullRequestPanel
+    + DynIssues
+    + DynProjects
+    + DynAutopilots
+    + DynRehearsing
+    + DynMods
+    + DynSettings
+    + DynAccounts
+    + DynSharedHome
+    + DynJudgeReadings
+    + DynAsides
+    + DynStory
+    + DynRequests
+    + DynWatches
+    + DynGraphs
+    + DynAppRuns
+    + DynLifecycles
+    + DynMargins
+    + DynOtherMacs
+    + DynFeatures
+{
+}
+
+impl<D: Daemon> DynDaemon for D {}
 
 /// A request the daemon would not serve.
 ///

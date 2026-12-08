@@ -256,6 +256,25 @@ export type ModelChoices = {
   offered?: OfferedModel[];
   /** Whether `offered` was read from the harness, or is the built-in names. */
   read: ModelsRead;
+  /**
+   * Every agent CLI a Job may run on, the machine's own first, each with its models
+   * and whether this machine has it installed. Absent from a Fleet before 5 Dec 2026.
+   */
+  runs_on?: HarnessChoice[];
+};
+
+/** One agent CLI a Job may name in `StartSession::harness`, and the models it offers. */
+export type HarnessChoice = {
+  /** What a Job names, and what a picker shows. */
+  name: string;
+  /** Whether this machine can start it. A Job naming one that is not is refused. */
+  installed: boolean;
+  /** Whether it is `harness.agent`: what a Job naming none runs on. */
+  default?: boolean;
+  /** The models it takes, by the name a Job gives `model`. */
+  models?: OfferedModel[];
+  /** Whether `models` was read from the CLI, or is the built-in names. */
+  read: ModelsRead;
 };
 
 /** One model the harness offers, named without a version. */

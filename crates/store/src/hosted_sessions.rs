@@ -69,12 +69,14 @@ pub struct KeptHosting {
     pub terminal_dir: Option<String>,
     /// The Operator's own session: one for each project, which has no repository, no slot and no Manifest.
     pub operator: bool,
+    /// The agent CLI the person gave the Job, by its picked name. `None` is the machine's own.
+    pub harness: Option<String>,
 }
 
 const COLUMNS: &str =
     "session_id, manifest_id, model, effort, mode, ran, lease_slot, lease_branch, fork_of, on_your_words, \
      setup, workflow, proposed, turn_model, turn_effort, paused_at, paused_resuming, auto_land, \
-     mod_job, start_held, workflow_chosen, from_job, from_tab, mod_of_bay, project, side_job, terminal_dir, operator";
+     mod_job, start_held, workflow_chosen, from_job, from_tab, mod_of_bay, project, side_job, terminal_dir, operator, harness";
 
 fn kept(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptHosting> {
     Ok(KeptHosting {
@@ -106,6 +108,7 @@ fn kept(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptHosting> {
         side_job: row.get::<_, i64>(25)? != 0,
         terminal_dir: row.get(26)?,
         operator: row.get::<_, i64>(27)? != 0,
+        harness: row.get(28)?,
     })
 }
 
@@ -115,7 +118,7 @@ impl Store {
             .execute(
                 &format!(
                     "INSERT OR REPLACE INTO hosted_sessions ({COLUMNS})
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)"
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)"
                 ),
                 params![
                     hosting.session_id,
@@ -146,6 +149,7 @@ impl Store {
                     i64::from(hosting.side_job),
                     hosting.terminal_dir,
                     i64::from(hosting.operator),
+                    hosting.harness,
                 ],
             )
             .map(|_| ())
@@ -219,6 +223,22 @@ impl Store {
             .map_err(fault(doing))
             .map_err(WriteError::Database)?;
         let rows = statement.query_map([], kept).map_err(fault(doing)).map_err(WriteError::Database)?;
+        rows.collect::<Result<_, _>>().map_err(fault(doing)).map_err(WriteError::Database)
+    }
+
+    /// Every live Job started for `project`, the first mate's own session left out, oldest first.
+    pub fn live_hostings_of_project(&self, project: &str) -> Result<Vec<KeptHosting>, WriteError> {
+        let doing = "reading a project's Jobs";
+        let columns = COLUMNS.split(", ").map(|column| format!("h.{column}")).collect::<Vec<_>>().join(", ");
+        let mut statement = self
+            .conn
+            .prepare(&format!(
+                "SELECT {columns} FROM hosted_sessions h JOIN sessions s ON s.id = h.session_id
+                 WHERE h.project = ?1 AND h.operator = 0 AND s.state <> 'ended' ORDER BY s.started_at, s.id"
+            ))
+            .map_err(fault(doing))
+            .map_err(WriteError::Database)?;
+        let rows = statement.query_map([project], kept).map_err(fault(doing)).map_err(WriteError::Database)?;
         rows.collect::<Result<_, _>>().map_err(fault(doing)).map_err(WriteError::Database)
     }
 

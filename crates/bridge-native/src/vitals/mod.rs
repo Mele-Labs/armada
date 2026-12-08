@@ -1,13 +1,14 @@
 //! The Vitals page: this Mac's load, memory, Checks, compiler, Drones and disk over the last day, each tile with its graph against
-//! the settings that limit it, and those settings in the tile's foot. A setting changed there moves its dashed line at once, in the
+//! the settings that limit it, and those settings in the tile's foot. Under them, the machine by Job: its CPU stacked by Job over
+//! the span, and a row a Job with Fleet and other apps closing the list. A setting changed there moves its dashed line at once, in the
 //! accent while it is only typed, and is sent to Fleet's `change_limit`: the foot's controls are Settings › Limits' own, drawn by a
 //! Settings overlay this page holds as its store, whose saves go to that route here. Every change lands in the Limit changes tile
 //! with an Undo.
 //!
 //! It reads `get_vitals` for the span the switch names (`wire.rs`) when it is entered and when the span changes, and adds each
 //! `vitals.changed` reading the connection folds; a gap in the stream reads it again. The mock scenarios answer the same calls from
-//! the fixtures (`mock.rs`), so mock and live share one path. Like Usage it is a place of the Operator's screen
-//! (`operator/screen.rs`), reached by name from the palette or by `open_vitals`.
+//! the fixtures (`mock.rs`), so mock and live share one path. Like Usage it is a place of the Cockpit's screen
+//! (`cockpit.rs`), reached by name from the palette or by `open_vitals`.
 
 mod mock;
 pub mod model;
@@ -23,14 +24,14 @@ use std::rc::Rc;
 
 use gpui::{prelude::*, App, Context, Entity, FocusHandle, Global, KeyDownEvent, ScrollHandle, Subscription, Task, Window};
 use gpui_component::input::InputEvent;
-use ipc::{ChangeLimit, LimitChange, LimitChanged, SettingKind, SettingValue, SettingsList, Vitals};
+use ipc::{ChangeLimit, DiskCleanup, LimitChange, LimitChanged, SettingKind, SettingValue, SettingsList, Vitals};
 
 use crate::fleet::{FleetConnection, VitalsMoved};
 use crate::keymap::Act;
 use crate::settings::mock::MockFleet;
 use crate::settings::overlay::{typed_value, SaveTo, SettingsOverlay, Typed};
 use crate::settings::wire::{Refused, Wire};
-use model::{Change, Control, Face, Limit, Limits, Span, Tile, WINDOWS};
+use model::{Change, Cleanup, Control, Face, Limit, Limits, Span, Tile, WINDOWS};
 
 /// Set once a Vitals page exists in the app, so the palette offers the row that brings it up.
 pub struct Mounted;
@@ -55,6 +56,26 @@ fn send(source: &Source, ask: &ChangeLimit, cx: &App) -> Task<Result<LimitChange
         Source::Mock(_, fleet) => Task::ready(fleet.borrow_mut().change(ask)),
     }
 }
+
+/// `clean_disk`, to Fleet or to the fixtures' stand-in for it, which takes a moment to answer so the page shows it working.
+fn clean_disk(source: &Source, cx: &App) -> Task<Result<DiskCleanup, Refused>> {
+    match source {
+        Source::Live(fleet) => match fleet.read(cx).held().port() {
+            Some(port) => wire::cleanup(port, cx),
+            None => crate::settings::wire::unreachable(),
+        },
+        Source::Mock(_, fleet) => {
+            let (fleet, wait) = (fleet.clone(), cx.background_executor().timer(MOCK_CLEANUP));
+            cx.foreground_executor().spawn(async move {
+                wait.await;
+                fleet.borrow_mut().clean()
+            })
+        }
+    }
+}
+
+/// How long the fixtures' Fleet takes to clean the disk.
+const MOCK_CLEANUP: std::time::Duration = std::time::Duration::from_millis(1_800);
 
 /// The limits' saves sent as `change_limit`: a Reset is a change to what ships. While one is out, the value it sends is held in
 /// `pending`, so the line moves before Fleet answers; the change Fleet logged is left in `logged` for the page's log.
@@ -92,6 +113,11 @@ pub struct VitalsScreen {
     pub within: FocusHandle,
     /// A stop a tile, in `Tile::ALL`'s order: the arrows move between them and Tab goes on into the tile's settings.
     tiles: Vec<FocusHandle>,
+    /// The Disk tile's Cleanup button.
+    cleanup_stop: FocusHandle,
+    /// Where the last press of it stands.
+    cleanup: Cleanup,
+    cleaning: Option<Task<()>>,
     /// The Undo of each row of the change log, by the change's id.
     undo_stops: BTreeMap<u64, FocusHandle>,
     source: Source,
@@ -103,6 +129,9 @@ pub struct VitalsScreen {
     /// The change log's rows, newest first.
     changes: Vec<Change>,
     faces: Vec<Face>,
+    /// Each Job's colour, given the first time the page sees it and kept while the page is open.
+    hues: model::Hues,
+    by_job: model::ByJob,
     /// The settings and their controls: Settings › Limits' own, saving through `change_limit`.
     limits: Entity<SettingsOverlay>,
     /// The value each change on its way to Fleet sends, by key.
@@ -161,6 +190,9 @@ impl VitalsScreen {
         VitalsScreen {
             within: cx.focus_handle(),
             tiles: Tile::ALL.iter().map(|_| cx.focus_handle().tab_stop(true)).collect(),
+            cleanup_stop: cx.focus_handle().tab_stop(true),
+            cleanup: Cleanup::Idle,
+            cleaning: None,
             undo_stops: BTreeMap::new(),
             source,
             span: Span::Hour,
@@ -168,6 +200,8 @@ impl VitalsScreen {
             failed: None,
             changes: Vec::new(),
             faces: Vec::new(),
+            hues: model::Hues::new(),
+            by_job: model::ByJob::default(),
             limits,
             pending,
             logged,
@@ -315,6 +349,8 @@ impl VitalsScreen {
         if let Some(vitals) = &self.vitals {
             self.faces = model::faces(vitals, &limits);
             self.changes = model::log(&vitals.changes);
+            model::hued(&vitals.readings, &mut self.hues);
+            self.by_job = model::by_job(vitals, &self.hues);
         }
         for change in &self.changes {
             if !self.undo_stops.contains_key(&change.id) {
@@ -424,18 +460,44 @@ impl VitalsScreen {
                         this.limits.update(cx, |limits, cx| limits.set_list(list, window, cx));
                     }
                     Err(refused) => {
-                        let said = refused.said.clone();
+                        let told = refused.clone();
                         this.limits.update(cx, |limits, cx| {
                             limits.refused.insert(key.clone(), refused.said);
                             cx.notify();
                         });
-                        cx.defer(move |cx| crate::toasts::tell(said, cx));
+                        cx.defer(move |cx| told.tell("The change was not undone", cx));
                     }
                 }
                 this.settle(cx);
             });
         }));
         self.settle(cx);
+    }
+
+    /// Cleanup on the Disk tile: Fleet frees disk space now, one press at a time. The button works while it is out, and the tile
+    /// says what was freed once Fleet answers.
+    pub(crate) fn clean(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.cleanup == Cleanup::Running {
+            return;
+        }
+        self.cleanup = Cleanup::Running;
+        let sent = clean_disk(&self.source, cx);
+        self.cleaning = Some(cx.spawn_in(window, async move |this, cx| {
+            let answer = sent.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.cleaning = None;
+                this.cleanup = match answer {
+                    Ok(done) => Cleanup::Done(done),
+                    Err(refused) => Cleanup::Refused(refused.said),
+                };
+                // The fixtures' Fleet sends no `vitals.changed`, so the page reads the disk it left.
+                if matches!(this.source, Source::Mock(..)) {
+                    this.read(window, cx);
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
     }
 
     /// A span picked: the switch moves now, the graphs stay until Fleet answers for it. A press on the span shown after a failed

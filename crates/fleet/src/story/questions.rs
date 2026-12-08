@@ -9,7 +9,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{Instant, JobQuestion, JobQuestions, MarkAnswerRead, JobAnswer, SessionId, SessionRow, SessionVoice, WireError};
 use store::KeptQuestion;
@@ -21,26 +20,26 @@ use crate::daemon::Fleet;
 /// How many due questions one pass of the loop takes.
 const AT_ONCE: u32 = 3;
 /// The most of a reply the model reads, and how much of that is its opening. The rest is its close, where an agent puts what it concludes.
-pub(crate) const REPLY_CHARS: usize = 4000;
+pub const REPLY_CHARS: usize = 4000;
 const REPLY_HEAD_CHARS: usize = 1000;
 /// The most of his question the model reads.
 const WORDS_CHARS: usize = 1500;
 /// The longest excerpt of an answer kept.
-pub(crate) const EXCERPT_CHARS: usize = 300;
+pub const EXCERPT_CHARS: usize = 300;
 
-pub(crate) const ANSWERS: &str = "answers:";
+pub const ANSWERS: &str = "answers:";
 /// How many reads of one question, in a row, may come back failed or unclear before it waits for a turn's end.
-pub(crate) const TRIES: u32 = 3;
+pub const TRIES: u32 = 3;
 /// The most of an unclear answer the warning carries.
 const UNCLEAR_CHARS: usize = 200;
 
 /// The failed or unclear reads of each question, by Job and row, since its last clear read or its Job's last turn end.
 #[derive(Default)]
-pub(crate) struct Tries(Mutex<HashMap<(String, String), u32>>);
+pub struct Tries(Mutex<HashMap<(String, String), u32>>);
 
 impl Tries {
     /// One more failed or unclear read of the question: whether it may be tried again.
-    pub(crate) fn failed(&self, session: &str, row: &str) -> bool {
+    pub fn failed(&self, session: &str, row: &str) -> bool {
         let mut held = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let tries = held.entry((session.to_string(), row.to_string())).or_insert(0);
         *tries += 1;
@@ -48,7 +47,7 @@ impl Tries {
     }
 
     /// The question was read clearly, or its Job's turn ended: it starts over.
-    pub(crate) fn cleared(&self, session: &str, row: Option<&str>) {
+    pub fn cleared(&self, session: &str, row: Option<&str>) {
         let mut held = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         held.retain(|(one, at), _| one != session || row.is_some_and(|row| row != at));
     }
@@ -58,7 +57,7 @@ const NO_SUCH_QUESTION: &str = "fleet.no_such_question";
 const QUESTION_OPEN: &str = "fleet.question_open";
 
 /// `reply` as the model reads it: whole where it is short, else its opening and its close.
-pub(crate) fn reply_cut(reply: &str) -> String {
+pub fn reply_cut(reply: &str) -> String {
     let reply = reply.trim();
     let count = reply.chars().count();
     if count <= REPLY_CHARS {
@@ -70,7 +69,7 @@ pub(crate) fn reply_cut(reply: &str) -> String {
 }
 
 /// What the model is asked about one question and one reply.
-pub(crate) fn asked(words: &str, reply: &str) -> String {
+pub fn asked(words: &str, reply: &str) -> String {
     format!(
         "A person asked a coding agent a question. Read the agent's reply and say whether it answers the question.\n\
          A reply answers when it gives the person what he asked for, even in part. A reply that only says it will look, \
@@ -88,7 +87,7 @@ pub(crate) fn asked(words: &str, reply: &str) -> String {
 ///
 /// **The label is not needed**: the cheapest model answers a bare `yes` more often than `answers: yes`, which left a
 /// question he saw answered open for good. Markdown around either is read through. The labelled line wins, else the first.
-pub(crate) fn read_of(said: &str) -> Option<bool> {
+pub fn read_of(said: &str) -> Option<bool> {
     let lines: Vec<String> = said
         .lines()
         .map(|line| line.replace(['*', '_', '`'], "").trim().trim_start_matches(['-', '>']).trim().to_lowercase())
@@ -106,7 +105,7 @@ pub(crate) fn read_of(said: &str) -> Option<bool> {
 }
 
 /// The first prose of `reply`, cut to [`EXCERPT_CHARS`]: fenced code, table rows, rules and headings left out.
-pub(crate) fn excerpt_of(reply: &str) -> String {
+pub fn excerpt_of(reply: &str) -> String {
     let mut fenced = false;
     let mut prose: Vec<&str> = Vec::new();
     for line in reply.lines() {
@@ -147,18 +146,12 @@ fn question_wire(kept: KeptQuestion) -> JobQuestion {
     JobQuestion { row_id: kept.row_id, words: kept.words, asked_at: Instant::carried(&kept.at), answer }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job's turn ended: its open questions are due a read. **One quick write and nothing awaited on the model.**
-    pub(crate) async fn questions_due_at(&self, session: &str) {
+    pub async fn questions_due_at(&self, session: &str) {
+        if !self.job_story_on() {
+            return;
+        }
         self.hosts().question_tries().cleared(session, None);
         if let Err(why) = self.store().lock().await.questions_due(session) {
             self.session_warned(session, "its questions were not marked due a read", format!("{why:?}"));
@@ -166,12 +159,15 @@ where
     }
 
     /// One pass of the notice loop: the due questions are read, each on its own task, and none is awaited.
-    pub(crate) async fn questions_reading(self: &Arc<Self>) {
+    pub async fn questions_reading(self: &Arc<Self>) {
+        if !self.job_story_on() {
+            return;
+        }
         drop(self.questions_taken_to_read().await);
     }
 
     /// The due questions, taken and each given a task. **Taken once**: a second pass finds none of them.
-    pub(crate) async fn questions_taken_to_read(self: &Arc<Self>) -> Vec<JoinHandle<()>> {
+    pub async fn questions_taken_to_read(self: &Arc<Self>) -> Vec<JoinHandle<()>> {
         let Ok(taken) = self.store().lock().await.take_due_questions(AT_ONCE) else { return Vec::new() };
         taken
             .into_iter()
@@ -232,7 +228,7 @@ where
     }
 
     /// `list_job_questions`.
-    pub(crate) async fn job_questions_listed(&self, session: &SessionId) -> Result<JobQuestions, Refusal> {
+    pub async fn job_questions_listed(&self, session: &SessionId) -> Result<JobQuestions, Refusal> {
         let id = session.as_str();
         let store = self.store().lock().await;
         if store.session(id).map_err(|why| self.ledger_fault(why))?.is_none() {
@@ -243,7 +239,7 @@ where
     }
 
     /// `mark_answer_read`: he read the answer. Marking one already read changes nothing and answers it as it stands.
-    pub(crate) async fn answer_read_marked(&self, mark: MarkAnswerRead) -> Result<JobQuestion, Refusal> {
+    pub async fn answer_read_marked(&self, mark: MarkAnswerRead) -> Result<JobQuestion, Refusal> {
         let id = mark.session_id.as_str();
         let (marked, question) = {
             let mut store = self.store().lock().await;

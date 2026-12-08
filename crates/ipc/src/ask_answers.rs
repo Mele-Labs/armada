@@ -75,5 +75,8 @@ pub struct AnsweredAsk {
     /// The pictures and files he attached and what he tagged, so the card draws them with his words.
     #[serde(default, skip_serializing_if = "AnswerExtras::is_empty")]
     pub extras: AnswerExtras,
+    /// The Job that gave this answer for him, through `command_started_sessions`. Absent on his own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_job: Option<crate::SessionId>,
     pub at: Instant,
 }

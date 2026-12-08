@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AnswerDocument, AnswerSessionAsk, AnswerSketch, AnswerWaiting, AnswerWaitingParts, ApprovePlan, DispatchJob, SendPlanChanges,
-    SendSessionMessageBody, SessionId, StartSession, StopSession,
+    SendNow, SendSessionMessageBody, SessionId, StartSession, StopSession,
 };
 
 /// One act on a Job. Adjacently tagged, since `DispatchJob` has a `kind` of its own that an internal tag would clash with.
@@ -24,6 +24,8 @@ pub enum JobAct {
     SketchAnswer(AnswerSketch),
     DocumentAnswer(AnswerDocument),
     Stop(StopSession),
+    /// His Send now on a message queued behind the running turn. Since 5 Dec 2026.
+    SendNow(SendNow),
     /// The pull request `repository` `number`, which Job `session_id` owns.
     Merge { session_id: SessionId, repository: String, number: u64 },
     Start(StartSession),
@@ -58,12 +60,64 @@ pub enum JobAct {
     /// His answer on a Ready to try card, sent only where the sending Mac's running build holds the card's branch at
     /// its tip. Since 24 Nov 2026.
     ReadyAnswer(crate::AnswerReadyToTry),
+    /// His answer on a Ready to try card, sent where the sending Mac could not read the card from this one and its
+    /// running build does not hold the card's branch at its tip. **The Mac that holds the Job runs it only for a card
+    /// tried in the Job's slot**, which has no build to hold. Since 30 Nov 2026.
+    ReadyAnswerUnread(crate::AnswerReadyToTry),
     /// His comment or reply in a page's margin, sent or held. Since 26 Nov 2026.
     MarginComment(crate::CommentMargin),
     /// His Send held on a page's margin. Since 26 Nov 2026.
     MarginSendHeld(crate::SendHeldMargin),
     /// His Make this change, Accept, Reject or Settle on a margin thread. Since 26 Nov 2026.
     MarginAct(crate::ActOnMargin),
+    /// A bug report or a note of his made on the sending Mac, for the first mate of a shared project this Mac holds.
+    /// Answered with a [`NoteTaken`]. Since 3 Dec 2026.
+    HoldNote(NoteFromMac),
+    /// What the first mate on the sending Mac did with a note this Mac sent it, or that it stopped waiting there.
+    /// Since 3 Dec 2026.
+    NoteBack(NoteBack),
+    /// His Pause. Since 5 Dec 2026.
+    Pause(crate::PauseSession),
+    /// His Resume. Since 5 Dec 2026.
+    Resume(crate::ResumeSession),
+    /// His Snooze, or his Wake now, which has no `until`. Since 5 Dec 2026.
+    Snooze(crate::SnoozeSession),
+}
+
+/// A note crossing to the Mac whose first mate it waits on: what that first mate is told of it, and when it was made.
+/// `id` is the note's own on the Mac it was made on, so the outcome crossing back names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoteFromMac {
+    pub id: String,
+    pub kind: crate::NoteKind,
+    /// The shared project, which the receiving Mac holds.
+    pub project: String,
+    pub title: String,
+    pub words: String,
+    /// The Job that reported a bug, on the sending Mac, and its title. Empty for a note he left himself.
+    #[serde(default)]
+    pub session_id: String,
+    #[serde(default)]
+    pub job_title: String,
+    /// When it was made, RFC 3339: its hold runs from here on both Macs.
+    pub held_at: String,
+}
+
+/// Whether the receiving Mac's first mate took a [`NoteFromMac`]. **Not taken where no first mate runs there, or its hold
+/// has passed**, and the sending Mac takes the direct way at once.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoteTaken {
+    pub taken: bool,
+}
+
+/// A note's end on the Mac whose first mate held it: settled, or `lapsed_at` when it stopped waiting there unsettled.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoteBack {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<crate::NoteSettled>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lapsed_at: Option<String>,
 }
 
 /// How a move ended on the Mac the Job went to.
@@ -130,7 +184,11 @@ impl JobAct {
             JobAct::SketchAnswer(one) => Some(&one.session_id),
             JobAct::DocumentAnswer(one) => Some(&one.session_id),
             JobAct::Stop(one) => Some(&one.session_id),
+            JobAct::SendNow(one) => Some(&one.session_id),
             JobAct::Close(one) => Some(&one.session_id),
+            JobAct::Pause(one) => Some(&one.session_id),
+            JobAct::Resume(one) => Some(&one.session_id),
+            JobAct::Snooze(one) => Some(&one.session_id),
             JobAct::Merge { session_id, .. } => Some(session_id),
             JobAct::JobMessage(one) => Some(&one.to),
             JobAct::Move { session_id } => Some(session_id),
@@ -141,12 +199,12 @@ impl JobAct {
             JobAct::ArtifactVote(one) => Some(&one.session_id),
             JobAct::ArtifactSeen(one) => Some(&one.session_id),
             JobAct::ArtifactPartAnswer(one) => Some(&one.session_id),
-            JobAct::ReadyAnswer(one) => Some(&one.session_id),
+            JobAct::ReadyAnswer(one) | JobAct::ReadyAnswerUnread(one) => Some(&one.session_id),
             JobAct::MarginComment(one) => Some(&one.session_id),
             JobAct::MarginSendHeld(one) => Some(&one.session_id),
             JobAct::MarginAct(one) => Some(&one.session_id),
             JobAct::ArtifactArchive(one) | JobAct::ArtifactRestore(one) => one.session_id.as_ref(),
-            JobAct::Start(_) | JobAct::Dispatch(_) | JobAct::Arrive(_) => None,
+            JobAct::Start(_) | JobAct::Dispatch(_) | JobAct::Arrive(_) | JobAct::HoldNote(_) | JobAct::NoteBack(_) => None,
         }
     }
 
@@ -172,6 +230,7 @@ impl JobAct {
             JobAct::SketchAnswer(_) => "sketch_answer",
             JobAct::DocumentAnswer(_) => "document_answer",
             JobAct::Stop(_) => "stop",
+            JobAct::SendNow(_) => "send_now",
             JobAct::Close(_) => "close",
             JobAct::Merge { .. } => "merge",
             JobAct::Start(_) => "start",
@@ -189,9 +248,15 @@ impl JobAct {
             JobAct::ArtifactRestore(_) => "artifact_restore",
             JobAct::ArtifactPartAnswer(_) => "artifact_part_answer",
             JobAct::ReadyAnswer(_) => "ready_answer",
+            JobAct::ReadyAnswerUnread(_) => "ready_answer_unread",
             JobAct::MarginComment(_) => "margin_comment",
             JobAct::MarginSendHeld(_) => "margin_send_held",
             JobAct::MarginAct(_) => "margin_act",
+            JobAct::HoldNote(_) => "hold_note",
+            JobAct::NoteBack(_) => "note_back",
+            JobAct::Pause(_) => "pause",
+            JobAct::Resume(_) => "resume",
+            JobAct::Snooze(_) => "snooze",
         }
     }
 }

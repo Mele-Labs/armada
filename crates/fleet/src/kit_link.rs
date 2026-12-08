@@ -28,9 +28,11 @@
 //! Everything here is a function of what was read, so the rules run without a Fleet. [`serving`] reads, writes and
 //! speaks for Fleet.
 
+internal! {
 mod serving;
+}
 
-pub(crate) use serving::{SettleSent, Told};
+pub use serving::{SettleSent, Told};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -42,31 +44,31 @@ use crate::home::pieces::{plain, Piece};
 use crate::home::Syncs;
 
 /// An item by its kind, a memory note's repository, and its name: how two Macs name the same item.
-pub(crate) type Key = (HomeKind, Option<String>, String);
+pub type Key = (HomeKind, Option<String>, String);
 
 /// One of this Mac's pieces, read for a crossing.
 #[derive(Clone, Debug)]
-pub(crate) struct Mine {
-    pub(crate) kind: HomeKind,
-    pub(crate) piece: Piece,
-    pub(crate) hash: String,
-    pub(crate) changed_at: Option<Instant>,
+pub struct Mine {
+    pub kind: HomeKind,
+    pub piece: Piece,
+    pub hash: String,
+    pub changed_at: Option<Instant>,
     /// Why it does not leave this Mac: a credential, naming the host, or a mod not valid here.
-    pub(crate) refused: Option<String>,
+    pub refused: Option<String>,
 }
 
 impl Mine {
-    pub(crate) fn key(&self) -> Key {
+    pub fn key(&self) -> Key {
         (self.kind, self.piece.repository.clone(), self.piece.name.clone())
     }
 }
 
 /// A linked Mac, as this Mac last heard it.
 #[derive(Clone, Debug)]
-pub(crate) struct Other {
-    pub(crate) mac: String,
-    pub(crate) offer: KitOffer,
-    pub(crate) agreed: BTreeMap<Key, String>,
+pub struct Other {
+    pub mac: String,
+    pub offer: KitOffer,
+    pub agreed: BTreeMap<Key, String>,
 }
 
 impl Other {
@@ -82,12 +84,12 @@ impl Other {
     }
 }
 
-pub(crate) fn key_of(piece: &KitPiece) -> Key {
+pub fn key_of(piece: &KitPiece) -> Key {
     (piece.kind, piece.repository.clone(), piece.name.clone())
 }
 
 /// The hash of `piece`'s canonical text, the same on every Mac for the same text.
-pub(crate) fn hash_of(kind: HomeKind, piece: &Piece) -> String {
+pub fn hash_of(kind: HomeKind, piece: &Piece) -> String {
     let mut hash = Sha256::new();
     for (path, text) in canonical(kind, piece) {
         hash.update(path.as_bytes());
@@ -98,13 +100,13 @@ pub(crate) fn hash_of(kind: HomeKind, piece: &Piece) -> String {
     format!("{:x}", hash.finalize())
 }
 
-pub(crate) fn piece_of(sent: &KitPiece) -> Piece {
+pub fn piece_of(sent: &KitPiece) -> Piece {
     Piece { name: sent.name.clone(), repository: sent.repository.clone(), files: sent.files.clone(), says: sent.says.clone(), source: sent.source.clone() }
 }
 
 /// What this Mac sends: the kinds and items it has on, and each piece of them that may leave it, with `agreed`, its
 /// markers with the Mac that asked.
-pub(crate) fn offer(name: &str, syncs: &Syncs, mine: &[Mine], agreed: &BTreeMap<Key, String>) -> KitOffer {
+pub fn offer(name: &str, syncs: &Syncs, mine: &[Mine], agreed: &BTreeMap<Key, String>) -> KitOffer {
     let pieces = mine
         .iter()
         .filter(|one| one.refused.is_none() && syncs.takes(one.kind, &one.piece.name, one.piece.repository.as_deref()))
@@ -125,7 +127,7 @@ pub(crate) fn offer(name: &str, syncs: &Syncs, mine: &[Mine], agreed: &BTreeMap<
 
 /// A piece another Mac sent that may be put here: **its names come from another machine, so none is trusted to be
 /// a path** until it is one segment, and every file under it stays under it.
-pub(crate) fn fit_to_put(sent: &KitPiece) -> bool {
+pub fn fit_to_put(sent: &KitPiece) -> bool {
     let named = sent.kind == HomeKind::Allowlist || plain(&sent.name);
     let repository = sent.repository.as_deref().is_none_or(plain);
     let files = sent.files.keys().all(|path| !path.starts_with('/') && path.split('/').all(|part| !part.is_empty() && part != "." && part != ".."));
@@ -134,15 +136,15 @@ pub(crate) fn fit_to_put(sent: &KitPiece) -> bool {
 
 /// How one item stands against one Mac, from the three hashes, and whether to take theirs.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Judged {
-    pub(crate) mark: KitMark,
-    pub(crate) take: bool,
+pub struct Judged {
+    pub mark: KitMark,
+    pub take: bool,
     /// The marker to record now, where it moves without a take.
-    pub(crate) agree: Option<String>,
+    pub agree: Option<String>,
 }
 
 /// `agreed` is this Mac's marker with the other, `theirs` the other's marker with this one, as its offer carried it.
-pub(crate) fn judged(here: Option<&str>, there: Option<&str>, agreed: Option<&str>, theirs: Option<&str>) -> Judged {
+pub fn judged(here: Option<&str>, there: Option<&str>, agreed: Option<&str>, theirs: Option<&str>) -> Judged {
     let (mark, take, agree) = match (here, there) {
         (Some(h), Some(t)) if h == t => (KitMark::Same, false, (agreed != Some(h)).then(|| h.to_string())),
         (Some(h), Some(t)) => {
@@ -164,19 +166,19 @@ pub(crate) fn judged(here: Option<&str>, there: Option<&str>, agreed: Option<&st
 
 /// A piece to put here from Mac `mac`, over this Mac's own where it has one.
 #[derive(Clone, Debug)]
-pub(crate) struct Take {
-    pub(crate) mac: String,
-    pub(crate) kind: HomeKind,
-    pub(crate) piece: Piece,
-    pub(crate) replacing: Option<Piece>,
-    pub(crate) hash: String,
+pub struct Take {
+    pub mac: String,
+    pub kind: HomeKind,
+    pub piece: Piece,
+    pub replacing: Option<Piece>,
+    pub hash: String,
 }
 
 /// What an exchange does: the pieces to put here, and the markers that move without one.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Plan {
-    pub(crate) takes: Vec<Take>,
-    pub(crate) agrees: Vec<(String, Key, String)>,
+pub struct Plan {
+    pub takes: Vec<Take>,
+    pub agrees: Vec<(String, Key, String)>,
 }
 
 /// Every key this Mac takes, here or in a linked Mac's offer, in [`HomeKind::ALL`]'s order and then by name.
@@ -194,7 +196,7 @@ fn keys(syncs: &Syncs, mine: &[Mine], others: &[Other]) -> Vec<Key> {
 
 /// What to take from `others` and which markers move. **An item is taken from one Mac at most** in one exchange; a
 /// second Mac's newer version is judged again on the next.
-pub(crate) fn plan(syncs: &Syncs, mine: &[Mine], others: &[Other]) -> Plan {
+pub fn plan(syncs: &Syncs, mine: &[Mine], others: &[Other]) -> Plan {
     let mut plan = Plan::default();
     for key in keys(syncs, mine, others) {
         let here = mine.iter().find(|one| one.key() == key);
@@ -221,7 +223,7 @@ fn side(mac_name: &str, piece: &Piece, changed_at: Option<&Instant>) -> KitSide 
 }
 
 /// Every row, marked against each linked Mac that sends it. `here_name` is this Mac's name.
-pub(crate) fn rows(here_name: &str, syncs: &Syncs, mine: &[Mine], others: &[Other]) -> Vec<KitLinkRow> {
+pub fn rows(here_name: &str, syncs: &Syncs, mine: &[Mine], others: &[Other]) -> Vec<KitLinkRow> {
     keys(syncs, mine, others)
         .into_iter()
         .map(|key| {
@@ -262,6 +264,6 @@ pub(crate) fn rows(here_name: &str, syncs: &Syncs, mine: &[Mine], others: &[Othe
 }
 
 /// The item a key names on the wire.
-pub(crate) fn item_of(key: &Key) -> HomeItem {
+pub fn item_of(key: &Key) -> HomeItem {
     HomeItem { kind: key.0, name: key.2.clone(), repository: key.1.clone() }
 }

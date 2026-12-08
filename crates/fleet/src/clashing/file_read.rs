@@ -8,12 +8,11 @@
 
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::clash::{self, FileDiffs, NotChecked, Verdict};
 use api::Refusal;
 use ipc::{ClashFile, ClashSide, WireError};
 
-use super::checking::{base_of, changed_since_base};
+use super::checking::{base_of, own_since_base};
 use super::{Opposed, Side, Who};
 use crate::daemon::Fleet;
 
@@ -26,10 +25,11 @@ const UNREADABLE: &str = "fleet.clash_unreadable";
 
 /// The pair's worktrees whose clash on `path` is what the clash names: one that both changed
 /// themselves, as `checking::between_any` has it, since a worktree cut from a newer main carries
-/// main's changes and git sets them against the older one's.
+/// main's changes and git sets them against the older one's. Each side's own changes start above the
+/// heads of the worktrees beside it (`under_one`, `under_other`), as the check has them.
 fn file_between_any(
-    one: &[PathBuf],
-    other: &[PathBuf],
+    (one, under_one): (&[PathBuf], &[PathBuf]),
+    (other, under_other): (&[PathBuf], &[PathBuf]),
     base: &str,
     path: &str,
 ) -> Result<Option<FileDiffs>, NotChecked> {
@@ -38,7 +38,7 @@ fn file_between_any(
         for b in other.iter().filter(|b| *b != a) {
             match clash::between(a, b) {
                 Ok(Verdict::Conflict(found)) if found.iter().any(|one| one == path) => {
-                    match (changed_since_base(a, base), changed_since_base(b, base)) {
+                    match (own_since_base(a, base, under_one), own_since_base(b, base, under_other)) {
                         (Ok(mine), Ok(theirs)) if mine.contains(path) && theirs.contains(path) => {
                             return clash::file_between(a, b, path).map(Some);
                         }
@@ -69,16 +69,7 @@ fn file_against_main(worktrees: &[PathBuf], tip: &str, path: &str) -> Result<Opt
     unknown.map_or(Ok(None), Err)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn clash_refusal(&self, code: &'static str, message: String) -> WireError {
         WireError::raised(code, message, self.run_id())
     }
@@ -91,7 +82,7 @@ where
     }
 
     /// `path` of the clash between `session_id` and the other holder, as each changed it.
-    pub(crate) async fn clash_file(
+    pub async fn clash_file(
         &self,
         session_id: &str,
         other_kind: ClashSide,
@@ -133,8 +124,15 @@ where
                 let Some(theirs) = self.writing_in(&other).await.filter(|theirs| theirs.manifest == mine.manifest) else {
                     return Err(self.no_longer_standing(path));
                 };
+                let under_mine = self.worktrees_beside(&mine.manifest, &who).await;
+                let under_theirs = self.worktrees_beside(&mine.manifest, &other).await;
                 tokio::task::spawn_blocking(move || {
-                    file_between_any(&mine.worktrees, &theirs.worktrees, &base, &wanted)
+                    file_between_any(
+                        (&mine.worktrees, &under_mine),
+                        (&theirs.worktrees, &under_theirs),
+                        &base,
+                        &wanted,
+                    )
                 })
                 .await
             }

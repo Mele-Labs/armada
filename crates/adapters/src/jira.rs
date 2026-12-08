@@ -52,7 +52,14 @@ impl JiraSettings {
                 KEYS.join(", ")
             ));
         }
-        let site = block.get("site").ok_or("the jira tracker needs `site`")?;
+        let Some(site) = block.get("site") else {
+            // Both keys at once where both are missing, so a block picked bare is told everything it lacks.
+            return Err(if block.contains_key("project") || block.contains_key("jql") {
+                "the jira tracker needs `site`".to_string()
+            } else {
+                "the jira tracker needs `site`, and `project` or `jql` to say which issues it lists".to_string()
+            });
+        };
         let projects: Vec<String> = block
             .get("project")
             .map(|named| {

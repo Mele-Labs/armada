@@ -1,8 +1,9 @@
 //! The pool of warm worktrees a repository leases out, and takes back.
 //!
 //! A slot is a permanent checkout at `<repo>/.armada/slots/slot-<n>`, leased
-//! onto a new branch (or an existing one, at its tip) with its build kept, and
-//! released only when nothing on it would be lost: committed on its branch.
+//! onto a new branch (or an existing one, at its tip) with its build cloned from the warm build of
+//! the base (`warm`) or, with none ready, kept, and released only when nothing on it would be
+//! lost: committed on its branch.
 //! `docs/concepts/fleet.md`, *Worktree slots*, has the design.
 //!
 //! **The holder is recorded, and never a lock held open.** The command that
@@ -28,16 +29,18 @@ mod record;
 mod reclaiming;
 mod rescue;
 mod saving;
+mod seeding;
 mod shape;
 pub(crate) mod strays;
 mod trim;
+pub mod warm;
 pub(crate) mod watching;
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use adapter_traits::{BaseSpec, SLOT_ROOT as SLOTS};
+use adapter_traits::SLOT_ROOT as SLOTS;
 
 pub use answers::{
     Committed, Full, Lease, LeaseRefused, Leased, ParkRefused, Parked, ReleaseRefused, Released,
@@ -47,7 +50,7 @@ use existing::Onto;
 use git::{count, git, git_ok};
 pub use history::{checkouts_in, checkouts_of, turns_of, Checkout, Turn, KEPT_DAYS};
 pub use record::Holder;
-pub use strays::{end_pids, listening_ports, served_from};
+pub use strays::{end_pids, listening_ports, served_from, working_directory};
 use record::Record;
 pub use shape::Unshaped;
 pub(crate) use watching::acted;
@@ -68,6 +71,9 @@ const SETTLE_EVERY: Duration = Duration::from_millis(20);
 /// Copies a warm build directory into a new slot, copy-on-write. Injected,
 /// because the clone is a system call this crate is not allowed to make.
 pub type Seed<'a> = &'a dyn Fn(&Path, &Path) -> Result<(), String>;
+
+/// A [`Seed`] as a plain function, which a `Copy` adapter can hold.
+pub type SeedFn = fn(&Path, &Path) -> Result<(), String>;
 
 /// Who the record beside the slot at `path` names, alive or not; `None` for a
 /// slot nobody holds, and for a path that is no slot.
@@ -156,8 +162,8 @@ pub struct Pool {
 
 impl Pool {
     /// `count` slots under `root`, the repository's own checkout, leased from
-    /// `base`, unless a person changed the pool on this machine: `shape`. `seeds` is `setup.seed.paths`: cloned into a new slot, and kept
-    /// across leases with the rest of [`WARM`].
+    /// `base`, unless a person changed the pool on this machine: `shape`. `seeds` is `setup.seed.paths`: cloned into a slot that lacks one at each
+    /// lease, and moved out at release while the warm build is ready (`seeding`).
     pub fn at(root: &Path, count: usize, base: &str, seeds: Vec<String>) -> Pool {
         let mut keep: Vec<String> = WARM.iter().map(|path| (*path).to_string()).collect();
         for path in &seeds {
@@ -183,7 +189,7 @@ impl Pool {
         self
     }
 
-    /// This pool, trimming a released slot's `target/` as `trim` says.
+    /// This pool, trimming each build folder of a released slot as `trim` says.
     pub fn trimming(mut self, trim: Trim) -> Pool {
         self.trim = trim;
         self
@@ -349,10 +355,12 @@ impl Pool {
                     continue;
                 }
             };
-            let lease = self.point(number, onto, branch, &from, holder, since, None)?;
+            let lease = self.point(number, onto, branch, &from, holder, since)?;
+            let seeded_from = self.seeded(&lease.path, seed);
             drop(lock);
             return Ok(Leased::Took(Lease {
                 reclaimed_from,
+                seeded_from,
                 unfetched,
                 ..lease
             }));
@@ -377,10 +385,12 @@ impl Pool {
         if lock.is_none() || !self.leasable(number) || self.state_of(number) != SlotState::Unmade {
             return Ok(Leased::Full(Full { slots }));
         }
-        let seeded_from = self.made(number, &from, seed).map_err(LeaseRefused::Vcs)?;
-        let lease = self.point(number, onto, branch, &from, holder, since, seeded_from)?;
+        self.made(number, &from).map_err(LeaseRefused::Vcs)?;
+        let lease = self.point(number, onto, branch, &from, holder, since)?;
+        let seeded_from = self.seeded(&lease.path, seed);
         drop(lock);
         Ok(Leased::Took(Lease {
+            seeded_from,
             unfetched,
             made: true,
             ..lease
@@ -390,28 +400,27 @@ impl Pool {
     /// Make slot `number`'s checkout if it is open and not made, and leave it free: the slow half of
     /// a lease, which `take` does under the same lock. **Nothing is done where another take has the
     /// slot's lock**, so a lease running meanwhile finds it busy and never half made, and nothing
-    /// where it is made already.
-    pub fn make(&self, number: usize, seed: Seed<'_>) -> Result<(), LeaseRefused> {
+    /// where it is made already. Its build folders are cloned by the lease that takes it.
+    pub fn make(&self, number: usize) -> Result<(), LeaseRefused> {
         let Some(lock) = self.locked(number).map_err(LeaseRefused::Vcs)? else {
             return Ok(());
         };
         if !self.leasable(number) || self.state_of(number) != SlotState::Unmade {
             return Ok(());
         }
-        self.made(number, &self.base_ref(), seed).map_err(LeaseRefused::Vcs)?;
+        self.made(number, &self.base_ref()).map_err(LeaseRefused::Vcs)?;
         drop(lock);
         Ok(())
     }
 
-    /// `git worktree add` for slot `number` at `from`, and its seed paths cloned in. The caller
-    /// holds the slot's lock. The commit the seed came from, where it started warm.
-    fn made(&self, number: usize, from: &str, seed: Seed<'_>) -> Result<Option<String>, String> {
+    /// `git worktree add` for slot `number` at `from`. The caller holds the slot's lock.
+    fn made(&self, number: usize, from: &str) -> Result<(), String> {
         let path = self.path_of(number);
         git(
             &self.root,
             &["worktree", "add", "--detach", "--quiet", &path.to_string_lossy(), from],
-        )?;
-        Ok(self.seeded(&path, seed))
+        )
+        .map(|_| ())
     }
 
     /// Give a slot back: refused while it holds uncommitted files or commits
@@ -491,8 +500,10 @@ impl Pool {
         git(&slot, &["switch", "--detach", "--quiet"]).map_err(ReleaseRefused::Vcs)?;
         Record::clear(&self.record_path(number)).map_err(ReleaseRefused::Vcs)?;
         self.noted_release(number, &record);
+        self.reset_builds(&slot);
+        let now = SystemTime::now();
         for target in disk::build_folders_in(&slot) {
-            trim_target(&target, self.trim, SystemTime::now());
+            trim_target(&target, self.trim, now);
         }
         Ok(Released {
             slot: number,
@@ -638,7 +649,6 @@ impl Pool {
         from: &str,
         holder: &Holder,
         since: u64,
-        seeded_from: Option<String>,
     ) -> Result<Lease, LeaseRefused> {
         let path = self.path_of(number);
         if !git::is_checkout(&path) {
@@ -711,53 +721,11 @@ impl Pool {
             slot: number,
             path,
             reclaimed_from: None,
-            seeded_from,
+            seeded_from: None,
             unfetched: None,
             made: false,
             cut: matches!(onto, Onto::New),
         })
-    }
-
-    /// Clone each seed path from the warmest base checkout into a new slot.
-    /// Answers the commit it came from, or `None` where the slot starts cold.
-    fn seeded(&self, slot: &Path, seed: Seed<'_>) -> Option<String> {
-        let commit = self.warmest_base()?;
-        let base = PathBuf::from(
-            BaseSpec::at(&self.root.to_string_lossy(), &commit)
-                .ok()?
-                .path(),
-        );
-        let mut any = false;
-        for path in &self.seeds {
-            let (from, to) = (base.join(path), slot.join(path));
-            if from.is_dir() && !to.exists() && seed(&from, &to).is_ok() {
-                any = true;
-            }
-        }
-        any.then_some(commit)
-    }
-
-    /// The base checkout whose seed is warm, preferring the base's own commit
-    /// and otherwise the one warmed last.
-    fn warmest_base(&self) -> Option<String> {
-        let root = self.root.to_string_lossy();
-        let head = git::read(&self.root, &["rev-parse", &self.base_ref()]).ok();
-        let mut warm: Vec<(std::time::SystemTime, String)> =
-            std::fs::read_dir(self.root.join(".armada/bases"))
-                .ok()?
-                .flatten()
-                .filter_map(|entry| {
-                    let commit = entry.file_name().to_string_lossy().into_owned();
-                    let marker = BaseSpec::at(&root, &commit).ok()?.seed_marker();
-                    let warmed = std::fs::metadata(marker).ok()?.modified().ok()?;
-                    Some((warmed, commit))
-                })
-                .collect();
-        if let Some(head) = head.filter(|head| warm.iter().any(|(_, c)| c == head)) {
-            return Some(head);
-        }
-        warm.sort();
-        warm.pop().map(|(_, commit)| commit)
     }
 
     /// Fetch the base from `origin`, where there is one.

@@ -2,7 +2,7 @@
 //!
 //! | Part | Draws |
 //! |---|---|
-//! | Header band | The kind's tile, the title at text-xl, the revision picker, where it stands, the Edit switch, the For line, and Dismiss, Ask for changes and Approve |
+//! | Header band | The kind's tile, the title at text-xl, the revision picker, where it stands, the Edit switch, the For line, and Dismiss, Ask for changes and Approve. A page is answered in the review sheet alone, its margin beside it there while it asks: its tab answers nothing |
 //! | Contents | The headings, on the left where there is room, else a menu above the words |
 //! | Words | A draft's blocks with a note's words marked in his colour, a moved block with a running edge |
 //! | Gutter | Each note pinned beside its block; a table takes the whole width and its notes stand under it; in a narrow reader every note stands under its paragraph |
@@ -12,15 +12,14 @@
 
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, Hsla, KeyDownEvent, Role, SharedString, Window};
 use gpui_component::input::{Enter, Textarea};
-use gpui_component::text::TextView;
-use ipc::{ArtifactBy, ArtifactForm, ItemHow};
+use ipc::{ArtifactBy, ArtifactForm, ArtifactLinkKind, ItemHow};
 
 use super::acts::{kbd, SHEET};
 use super::band_card::{state_chip, tile};
 use super::reader::{BlockKind, Reader, Room, Subject};
 use super::row_tabs::RowTab;
 use super::rows::{mono, tip};
-use super::sketch_card::{act, link_chip, mixed, Kind};
+use super::sketch_card::{act, link_icon, mixed, Kind};
 use super::JobView;
 use crate::dropdown::Entry;
 use crate::labels::labelled;
@@ -45,6 +44,8 @@ pub(super) fn revision_said(shown: u32) -> String {
 
 /// The revisions a menu can name: ids a menu entry may carry.
 const REVS: [&str; 24] = ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24"];
+/// The For line's links a menu can name: Fleet keeps at most two, and an older revision may carry a few more.
+const LINKS: [&str; 6] = ["l0", "l1", "l2", "l3", "l4", "l5"];
 const HEADS: [&str; 40] = [
     "h0", "h1", "h2", "h3", "h4", "h5", "h6", "h7", "h8", "h9", "h10", "h11", "h12", "h13", "h14", "h15", "h16", "h17", "h18", "h19", "h20", "h21", "h22", "h23", "h24", "h25", "h26", "h27", "h28", "h29", "h30", "h31",
     "h32", "h33", "h34", "h35", "h36", "h37", "h38", "h39",
@@ -83,6 +84,27 @@ pub(super) fn key_of(key: &str, asking: bool, editable: bool, page: bool) -> Opt
     })
 }
 
+/// A canvas over the whole of its parent that keeps the width it was laid out at in `width`, and draws once more where the
+/// width moved: the reader's room and the margin's place are read from it.
+pub(super) fn width_probe(width: std::rc::Rc<std::cell::Cell<gpui::Pixels>>, me: gpui::WeakEntity<JobView>) -> impl IntoElement {
+    gpui::canvas(
+        move |bounds, _, cx| {
+            if (f32::from(width.get()) - f32::from(bounds.size.width)).abs() > 1. {
+                width.set(bounds.size.width);
+                let me = me.clone();
+                cx.defer(move |cx| {
+                    me.update(cx, |_, cx| cx.notify()).ok();
+                });
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
 impl JobView {
     /// The body of a draft's or a page's tab: the reader.
     pub(super) fn reader_body(&self, id: &SharedString, tab: &RowTab, look: &Look, cx: &Context<Self>) -> AnyElement {
@@ -99,27 +121,18 @@ impl JobView {
         let sheet_on = sheet_item.as_ref().map(|item| item.id.clone());
         let pointer = sheet_item.map(|item| self.ask_pointer(&format!("reader:{}", item.id), &item, super::ask_line::Stands::Thread, look, cx));
         let (head, foot) = self.reader_head(id, &name, held, &subject, earlier, in_sheet, look, cx);
+        // A document written as blocks draws its own contents, head and notes under the band (`blocks`).
+        if tab.kind == super::row_tabs::RowKind::Document && ipc::blocks::is_block_document(&tab.key) {
+            return self.blocks_body(id, &name, held, &subject.title, head, foot, look, cx);
+        }
         let strip = (!room.rail()).then(|| self.reader_strip(id, &name, held, look, cx)).flatten();
         let rail = room.rail().then(|| self.reader_rail(id, &name, held, look, cx));
         let words = self.reader_words(id, &name, held, &subject, room, look, cx);
-        let (me, width) = (cx.weak_entity(), held.width.clone());
-        let measure = gpui::canvas(
-            move |bounds, _, cx| {
-                if (f32::from(width.get()) - f32::from(bounds.size.width)).abs() > 1. {
-                    width.set(bounds.size.width);
-                    let me = me.clone();
-                    cx.defer(move |cx| {
-                        me.update(cx, |_, cx| cx.notify()).ok();
-                    });
-                }
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
-        let (job, key_name, asking, editable, page) = (id.clone(), name.clone(), subject.asking && !earlier && !in_sheet, !subject.closed && !earlier, subject.form == ArtifactForm::Page);
+        let measure = width_probe(held.width.clone(), cx.weak_entity());
+        // A page in its Job's tab is answered in the review sheet alone, so A, C and D answer nothing here.
+        let in_tab = tab.kind == super::row_tabs::RowKind::Document;
+        let (job, key_name, asking, editable, page) = (id.clone(), name.clone(), subject.asking && !earlier && !in_sheet && !in_tab, !subject.closed && !earlier, subject.form == ArtifactForm::Page);
+        let waits = in_tab && subject.asking;
         let (job_c, name_c) = (id.clone(), name.clone());
         let body = div()
             .id("reader-body")
@@ -130,7 +143,7 @@ impl JobView {
             .children(rail)
             .child(div().flex_1().min_w_0().flex().flex_col().children(strip).child(words))
             .child(measure);
-        let ask = held.ask.as_ref().filter(|_| subject.asking && !earlier && !in_sheet).map(|(_, _, note)| self.reader_ask_box(id, &name, held, note, look, cx));
+        let ask = held.ask.as_ref().filter(|_| subject.asking && !earlier && !in_sheet && !in_tab).map(|(_, _, note)| self.reader_ask_box(id, &name, held, note, look, cx));
         let said = held.said.clone().map(|why| div().px(look.length(token::SPACE_4)).py(look.length(token::SPACE_2)).child(super::acts::refusal(look, "reader", why)));
         labelled(
             div()
@@ -155,6 +168,11 @@ impl JobView {
                 }))
                 .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                     let mods = &event.keystroke.modifiers;
+                    // Esc closes the panel open over a page first, then the Comment button over his selection.
+                    if event.keystroke.key == "escape" && !mods.modified() && (this.margin_close(&job, &key_name, window, cx) || this.margin_toolbar_off(&job, &key_name, cx)) {
+                        cx.stop_propagation();
+                        return;
+                    }
                     // Words typed into a note or a block are theirs: the reader hears a bare key anywhere else in it.
                     if mods.modified() || this.reader_of(&job, &key_name).is_none_or(|held| held.typing(window, cx)) {
                         return;
@@ -165,6 +183,9 @@ impl JobView {
                         return;
                     }
                     let Some(act) = key_of(event.keystroke.key.as_str(), asking, editable, page) else { return };
+                    if waits && act == RKey::Act(RAct::Archive) {
+                        return;
+                    }
                     cx.stop_propagation();
                     this.reader_key(&job, &key_name, act, window, cx);
                 }))
@@ -183,7 +204,7 @@ impl JobView {
 
     /// The header band: where it stands fills it, and his colour fills it while he edits. Two lines that never wrap: the
     /// kind, the title, the revision and where it stands, with the answers at the right; then the For line cut to one
-    /// line, with what else is his to press at the right. The title gives way first.
+    /// line, a press unfolding it, with what else is his to press at the right. The title gives way first.
     #[allow(clippy::too_many_arguments)]
     ///
     /// In the focus view the acts leave the header for a bar pinned at the foot: the revision picker, the notes toggle and what
@@ -197,10 +218,13 @@ impl JobView {
         let last = subject.revisions.last();
         let yours = last.filter(|last| last.by == ArtifactBy::Owner && last.number == subject.newest && !editing).map(|last| format!("r{} is your edit", last.number));
         let picker = self.reader_picker(id, name, shown, look, cx);
-        let switch = (!subject.closed && !earlier && matches!(subject.form, ArtifactForm::Draft | ArtifactForm::Page)).then(|| self.reader_switch(id, name, editing, look, cx));
+        // A document written as blocks has no words to edit in place: the Job rewrites it.
+        let switch = (!subject.closed && !earlier && matches!(subject.form, ArtifactForm::Draft | ArtifactForm::Page) && !ipc::blocks::is_block_document(&held.key)).then(|| self.reader_switch(id, name, editing, look, cx));
         let (words, discard, save) = if editing { self.reader_edit_acts(id, name, held, look, cx) } else { (None, None, None) };
+        // A page is answered in the review sheet alone, where its margin stands beside it while it asks: its tab answers nothing.
+        let page_tab = held.kind == super::row_tabs::RowKind::Document;
         // While Ask for changes is open under the words, its box holds the answer and the header holds none.
-        let asking = subject.asking && !earlier && !editing && held.ask.is_none() && !in_sheet;
+        let asking = subject.asking && !earlier && !editing && held.ask.is_none() && !in_sheet && !page_tab;
         let go = |which: RAct, label: &'static str, key: &'static str, said: &'static str, kind: Kind| -> AnyElement {
             let (job, name_c) = (id.clone(), name.to_string());
             labelled(
@@ -216,6 +240,21 @@ impl JobView {
         let approve = asking.then(|| go(RAct::Approve, "Approve", "A", "Approve it as it stands, with your notes", Kind::Approve));
         // The answers keep their order, Discard and Save while he edits, then Ask for changes and Approve.
         let answers: Vec<AnyElement> = [discard, save, ask, approve].into_iter().flatten().collect();
+        // A document written as blocks carries its own title: the band keeps only its controls, on one slim row at the right.
+        if ipc::blocks::is_block_document(&held.key) {
+            let away = (!subject.asking && !subject.archived && !earlier && !editing).then(|| go(RAct::Archive, "Archive", "D", "Fold it away from your list", Kind::Ghost));
+            let shared = held.shared.clone().map(|said| {
+                labelled(
+                    div().id(SharedString::from(format!("reader-shared:{name}"))).flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(said.clone()),
+                    Role::Status,
+                    said,
+                )
+            });
+            // The state stands only where it says more than that he is reading it.
+            let chip = (subject.stand != super::band_card::Stand::Reading).then(|| state_chip(look, format!("reader-state:{name}"), subject.stand, subject.words.as_deref(), None));
+            let share = self.reader_share_button(id, name, look, cx);
+            return (self.blocks_controls(id, name, held, picker, chip, away, shared.map(IntoElement::into_any_element), share, look, cx), None);
+        }
         let (picker_at_top, picker_pinned) = if pinned { (None, Some(picker)) } else { (Some(picker), None) };
         let (answers_at_top, answers_pinned) = if pinned { (Vec::new(), answers) } else { (answers, Vec::new()) };
         let title = SharedString::from(subject.title.clone());
@@ -241,7 +280,7 @@ impl JobView {
             .children((!editing).then(|| state_chip(look, format!("reader-state:{name}"), subject.stand, subject.words.as_deref(), None)))
             .children(answers_at_top);
         // What he can do besides answering: Edit, and putting it away.
-        let away = if subject.asking && in_sheet {
+        let away = if subject.asking && (in_sheet || page_tab) {
             None
         } else if subject.asking && !earlier && !editing {
             Some(go(RAct::Dismiss, "Dismiss", "D", "Put it away with no answer", Kind::Ghost))
@@ -250,9 +289,16 @@ impl JobView {
         } else {
             None
         };
-        let line = subject.for_line.as_ref().filter(|line| line.text.as_deref().is_some_and(|text| !text.trim().is_empty()) || !line.links.is_empty());
-        let line = if editing { words } else { line.map(|line| self.reader_for_line(name, line, look)) };
+        let line = if editing {
+            words
+        } else {
+            let key = format!("reader-for:{name}");
+            let open = self.for_unfolded(&key);
+            super::band_card::for_sentence(subject.for_line.as_ref()).map(|text| super::band_card::for_line(look, key, text, open, cx))
+        };
         let notes = self.reader_notes_button(id, name, held.notes_on, look, cx);
+        // The For line's links stand behind one button, so the line reads as its sentence alone.
+        let links = subject.for_line.as_ref().map(|line| &line.links).filter(|links| !links.is_empty() && !editing).map(|links| self.reader_links_button(id, name, links, look, cx));
         // Share, last of the acts as Classic's head has it, with what a save came to before it.
         let share = (subject.form == ArtifactForm::Page && !editing).then(|| self.reader_share_button(id, name, look, cx));
         let shared = held.shared.clone().map(|said| {
@@ -262,7 +308,7 @@ impl JobView {
                 said,
             )
         });
-        let (under_acts, foot_acts) = if pinned { ((None, None, None), (switch, away, Some(notes))) } else { ((switch, away, Some(notes)), (None, None, None)) };
+        let (under_acts, foot_acts) = if pinned { ((None, None, None), (switch, away, notes)) } else { ((switch, away, notes), (None, None, None)) };
         let under = div()
             .flex()
             .items_center()
@@ -272,6 +318,7 @@ impl JobView {
             .children(under_acts.0)
             .children(under_acts.1)
             .children(under_acts.2)
+            .children(links)
             .children(shared)
             .children(share);
         let foot = pinned.then(|| {
@@ -314,44 +361,70 @@ impl JobView {
         (head, foot)
     }
 
-    /// The For line on one line, cut with an ellipsis where it does not fit, its whole words in a tooltip.
-    fn reader_for_line(&self, name: &str, line: &ipc::ArtifactFor, look: &Look) -> AnyElement {
-        let text = line.text.clone().unwrap_or_default();
-        let whole = SharedString::from(text.clone());
-        div()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .text_size(look.length(token::TEXT_XS))
-            .line_height(look.length(token::LEADING_XS))
-            .text_color(look.color(token::FG_MUTED))
-            .child(
-                div()
-                    .id(SharedString::from(format!("reader-for:{name}")))
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .gap(look.length(token::SPACE_1))
-                    .when(!text.trim().is_empty(), |one| one.tooltip(tip(whole.clone())))
-                    .child(div().flex_none().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child("For:"))
-                    .child(div().flex_1().min_w_0().truncate().child(whole)),
-            )
-            .children(line.links.iter().map(|link| link_chip(look, link)))
-            .into_any_element()
-    }
-
-    /// The notes' margin on or off, as the registry gives a document's head: the glyph shows what a press does.
-    fn reader_notes_button(&self, id: &SharedString, name: &str, on: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let (job, name_c) = (id.clone(), name.to_string());
-        let said = if on { "Hide the notes margin" } else { "Show the notes margin" };
+    /// The For line's links: a button over a menu of them, its tooltip naming them.
+    fn reader_links_button(&self, id: &SharedString, name: &str, links: &[ipc::ArtifactLink], look: &Look, cx: &Context<Self>) -> AnyElement {
+        let (job, name_c, held) = (id.clone(), name.to_string(), links.to_vec());
+        let said = format!("Links: {}", links.iter().map(|link| link.label.as_str()).collect::<Vec<_>>().join(", "));
         labelled(
-            super::head::icon_button(look, "reader-notes", if on { "panel-right-close" } else { "panel-right-open" }, format!("{said}, N").into(), on, false)
-                .id(SharedString::from(format!("reader-notes:{name}")))
-                .on_click(cx.listener(move |this, _, _, cx| this.reader_toggle_notes(&job, &name_c, cx))),
-            Role::Switch,
-            "Notes",
+            super::head::icon_button(look, "reader-links", "link", said.into(), false, false)
+                .id(SharedString::from(format!("reader-links:{name}")))
+                .on_click(cx.listener(move |this, _, window, cx| this.reader_links(&job, &name_c, &held, window.mouse_position(), window, cx))),
+            Role::Button,
+            "Links",
         )
         .into_any_element()
+    }
+
+    /// The links as a menu. An address opens in the browser, a pull request in its panel, a plan step on the Plan tab.
+    fn reader_links(&mut self, id: &SharedString, name: &str, links: &[ipc::ArtifactLink], at: gpui::Point<gpui::Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.reader_of(id, name).is_none() {
+            return;
+        }
+        let entries: Vec<Entry> = links.iter().zip(LINKS.iter()).map(|(link, slot)| Entry::Act { id: slot, label: link.label.clone().into(), icon: Some(link_icon(link.kind)), danger: false }).collect();
+        let (job, held) = (id.clone(), links.to_vec());
+        let back = Some(self.row_focus.clone());
+        self.open_pop("Links", entries, at, false, back, move |this, picked, window, cx| {
+            let Some(link) = LINKS.iter().position(|slot| *slot == picked).and_then(|at| held.get(at)) else { return };
+            this.follow_link(&job, link, window, cx);
+        }, window, cx);
+    }
+
+    /// Where one For link goes. A pull request the Job no longer holds, and an address that is not the web's, go nowhere.
+    fn follow_link(&mut self, id: &SharedString, link: &ipc::ArtifactLink, window: &mut Window, cx: &mut Context<Self>) {
+        let web = link.target.starts_with("https://") || link.target.starts_with("http://");
+        match link.kind {
+            ArtifactLinkKind::PlanStep | ArtifactLinkKind::Task => self.add_tab("plan", window, cx),
+            ArtifactLinkKind::PullRequest => {
+                let number = link.target.trim_start_matches('#').parse::<u64>().ok();
+                match self.pulls_of(id, cx).into_iter().find(|pull| Some(pull.number) == number) {
+                    Some(pull) => self.open_pull(pull, window, cx),
+                    None if web => cx.open_url(&link.target),
+                    None => {}
+                }
+            }
+            ArtifactLinkKind::Link if web => cx.open_url(&link.target),
+            ArtifactLinkKind::Link => {}
+        }
+    }
+
+    /// The notes' margin on or off, as the registry gives a draft's head: the glyph shows what a press does. A page has no
+    /// margin, its talk being over it: its head has the way to its resolved threads in this place.
+    fn reader_notes_button(&self, id: &SharedString, name: &str, on: bool, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        if self.reader_of(id, name).is_some_and(|held| held.kind == super::row_tabs::RowKind::Document) {
+            return Some(self.margin_resolved_button(id, name, look, cx));
+        }
+        let (job, name_c) = (id.clone(), name.to_string());
+        let said = if on { "Hide the notes margin" } else { "Show the notes margin" };
+        Some(
+            labelled(
+                super::head::icon_button(look, "reader-notes", if on { "panel-right-close" } else { "panel-right-open" }, format!("{said}, N").into(), on, false)
+                    .id(SharedString::from(format!("reader-notes:{name}")))
+                    .on_click(cx.listener(move |this, _, _, cx| this.reader_toggle_notes(&job, &name_c, cx))),
+                Role::Switch,
+                "Notes",
+            )
+            .into_any_element(),
+        )
     }
 
     /// While he edits: what he is editing, Discard and Save.
@@ -654,22 +727,10 @@ impl JobView {
                 .filter(|(_, note)| held.notes_on && note.block == one.block.id)
                 .map(|(place, note)| self.reader_pin(id, name, place, note, held.on == Some(place), look, cx))
                 .collect();
-            let words = match (editing, &one.block.kind) {
-                (Some(edit), _) => self.reader_edit_block(name, at, edit.areas.get(at), changed.get(at).copied().unwrap_or(false), look),
-                (None, BlockKind::Heading(level)) => heading(look, *level, &one.block.source),
-                (None, _) => match &one.state {
-                    Some(state) => {
-                        let view = TextView::new(state)
-                            .w_full()
-                            .text_size(look.length(token::TEXT_SM))
-                            .line_height(gpui::relative(1.6))
-                            .text_color(look.color(token::FG_DEFAULT))
-                            .selectable(true)
-                            .on_link_click(|address, _, _, cx| cx.open_url(address));
-                        div().w_full().child(view).into_any_element()
-                    }
-                    None => div().into_any_element(),
-                },
+            let words = match editing {
+                Some(edit) => self.reader_edit_block(name, at, edit.areas.get(at), changed.get(at).copied().unwrap_or(false), look),
+                // Drawn as blocks, by the draft's page.
+                None => div().w_full().child(one.slice.clone()).into_any_element(),
             };
             let moved = held.moved.get(at).copied().unwrap_or(false) && editing.is_none();
             let words = if moved {
@@ -966,30 +1027,6 @@ impl JobView {
             _ => {}
         }
     }
-}
-
-/// A heading as the reader sets it: the page's own `h1` at text-lg, an `h2` in the step colour, the rest muted.
-fn heading(look: &Look, level: u8, source: &str) -> AnyElement {
-    let words = super::reader::heading_words(source);
-    let (size, line, ink) = match level {
-        1 => (token::TEXT_LG, token::LEADING_LG, token::FG_DEFAULT),
-        2 => (token::TEXT_SM, token::LEADING_SM, token::KIND_STEP),
-        _ => (token::TEXT_SM, token::LEADING_SM, token::FG_MUTED),
-    };
-    labelled(
-        div()
-            .id(SharedString::from(format!("reader-heading:{words}")))
-            .w_full()
-            .mt(look.length(token::SPACE_3))
-            .text_size(look.length(size))
-            .line_height(look.length(line))
-            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-            .text_color(look.color(ink))
-            .child(SharedString::from(words.clone())),
-        Role::Heading,
-        words,
-    )
-    .into_any_element()
 }
 
 fn cut(words: &str, most: usize) -> String {

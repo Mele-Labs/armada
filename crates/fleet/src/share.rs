@@ -12,7 +12,6 @@
 //! a shared project, and a Job held from another Mac, which only a shared one is. `api::phone_share` puts every
 //! route the Phone Gateway calls through these.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::ScopeId;
 use ipc::{BugReports, Event, ManifestSummary, ProjectAct, Projects, SessionId, StartSession, WireError};
@@ -24,7 +23,7 @@ use crate::session_host::NO_SUCH_SESSION;
 
 /// Whether the request being answered came from his phone or another of his Macs, which reach only a Job in a
 /// shared project.
-pub(crate) fn from_phone_or_other_mac() -> bool {
+pub fn from_phone_or_other_mac() -> bool {
     api::via().is_some_and(|via| [api::PHONE, api::MAC].contains(&via.as_wire()))
 }
 
@@ -45,16 +44,7 @@ impl<T> Crosses<T> {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether project `id` is shared with his other Macs: its file read, and the switch on.
     pub fn project_shared(&self, id: &str) -> bool {
         ScopeId::new(id).ok().and_then(|scope| self.projects_held().get(&scope).map(|one| one.shared_with_macs())).unwrap_or(false)
@@ -92,7 +82,7 @@ where
 
     /// `event`, where it may be sent to another Mac whole or cut to what is shared. **Every kind is ruled on
     /// here by name**, so a new kind does not build until someone says whether it crosses. A kind that is
-    /// not about one Job, or is about this Mac (its servers, repositories, settings, mods, Operator, plan
+    /// not about one Job, or is about this Mac (its servers, repositories, settings, mods, plan
     /// and terminals), stays.
     pub async fn event_for_other_mac(&self, event: Event) -> Option<Crosses<Event>> {
         let job = match &event {
@@ -102,7 +92,8 @@ where
             Event::JobThreadTail(tail) => tail.session_id.clone(),
             Event::JobThreadChanged(changed) => changed.session_id.clone(),
             Event::ProjectsChanged(projects) => {
-                return Some(Crosses(Event::ProjectsChanged(self.projects_for_other_mac(projects.clone()).sent())));
+                let shared = self.with_first_mates(self.projects_for_other_mac(projects.clone())).await;
+                return Some(Crosses(Event::ProjectsChanged(shared.sent())));
             }
             Event::PreviewOffersChanged(offers) => {
                 return Some(Crosses(Event::PreviewOffersChanged(self.preview_offers_cut(offers.clone()))));
@@ -131,6 +122,7 @@ where
             | Event::BuildNotesChanged(_)
             | Event::SessionAside(_)
             | Event::SessionStory(_)
+            | Event::JobMapChanged(_)
             | Event::CallsChanged(_)
             | Event::ModsChanged(_)
             | Event::SettingsChanged(_)
@@ -139,9 +131,6 @@ where
             | Event::StudioDeleted(_)
             | Event::StudioJobActed(_)
             | Event::WordsSent(_)
-            | Event::OperatorBoardChanged(_)
-            | Event::OperatorPageChanged(_)
-            | Event::OperatorDispatched(_)
             | Event::TerminalOpened(_)
             | Event::TerminalExited(_)
             | Event::TerminalShown(_)
@@ -152,6 +141,7 @@ where
             | Event::PlanUsageChanged(_)
             | Event::ModelDownshiftChanged(_)
             | Event::AgentSignInChanged(_)
+            | Event::HarnessSetupChanged(_)
             | Event::ReviewRunChanged { .. }
             | Event::ReviewListsChanged(_)
             | Event::ReviewWalkChanged { .. }
@@ -159,6 +149,7 @@ where
             | Event::GraphsChanged(_)
             | Event::JobLifecyclesChanged(_)
             | Event::KeepDraftsChanged(_)
+            | Event::FleetAsksChanged
             | Event::TimelineAppended(_)
             | Event::LibrarianStep(_)
             | Event::NoteClaimed(_)
@@ -221,12 +212,10 @@ where
     pub async fn event_for_phone(&self, event: Event) -> Option<Event> {
         let seen = match &event {
             Event::SessionChanged(record) => self.job_for_phone(record.id.as_str()).await,
-            Event::OperatorDispatched(dispatched) => match &dispatched.session_id {
-                Some(job) => self.job_for_phone(job.as_str()).await,
-                None => self.manifest_for_phone(&dispatched.manifest_id).await,
-            },
             // Only acts waiting for another Mac, which holds nothing but what it shared.
             Event::QueuedChanged(_) => true,
+            // Names no Job: the phone reads To review again, which is cut to what it sees.
+            Event::FleetAsksChanged => true,
             _ => false,
         };
         seen.then_some(event)
@@ -282,7 +271,8 @@ where
     pub async fn bug_reports_for_other_mac(&self, reports: BugReports) -> Crosses<BugReports> {
         let mut kept = Vec::with_capacity(reports.reports.len());
         for report in reports.reports {
-            if self.job_shared(&report.session_id).await {
+            // One held from another Mac is that Mac's to share, and never goes back out.
+            if report.mac.is_none() && self.job_shared(&report.session_id).await {
                 kept.push(report);
             }
         }
@@ -305,6 +295,19 @@ where
         Crosses(offer)
     }
 
+    /// `shared` with each project's first mate contract on it, where one is saved: one contract per project, read on the
+    /// other Mac from its copy (*Two Macs*, 3 Dec). Only a project the filter let through carries one.
+    pub async fn with_first_mates(&self, shared: Crosses<Projects>) -> Crosses<Projects> {
+        let mut projects = shared.sent();
+        for project in &mut projects.projects {
+            let saved = self.store().lock().await.first_mate(&project.id).ok().flatten().is_some();
+            if saved {
+                project.first_mate = self.first_mate_of(&project.id).await.ok().map(Box::new);
+            }
+        }
+        Crosses(projects)
+    }
+
     pub fn projects_for_other_mac(&self, projects: Projects) -> Crosses<Projects> {
         let shared = projects
             .projects
@@ -312,6 +315,15 @@ where
             .filter(|one| one.mac.is_none() && one.unread.is_none() && self.project_shared(&one.id))
             .collect();
         Crosses(Projects { projects: shared, loose: Vec::new(), left_out: Vec::new(), left_behind: Vec::new() })
+    }
+
+    /// A read of a project's first mate Record, or an Undo on it, from another Mac goes on only where the project is
+    /// this Mac's own and shared. **Otherwise it is refused exactly as for a project that does not exist.**
+    pub fn first_mate_record_shared(&self, project: &str) -> Result<(), Refusal> {
+        match self.project_shared(project) {
+            true => Ok(()),
+            false => Err(Refusal::NotFound(WireError::raised(NO_SUCH_PROJECT, format!("there is no project {project}"), self.run_id()))),
+        }
     }
 
     /// A task act from another Mac goes on only where its row, or its project, is in a shared project of this
@@ -338,7 +350,18 @@ where
             // A merge is for projects this Mac shares: the one it keeps, and the one it gives up.
             ProjectAct::Absorb { kept, .. } => project_shared(Some(kept)),
             ProjectAct::GiveUp { gone, .. } => project_shared(Some(gone)),
-            ProjectAct::DeleteProject { project } => project_shared(Some(project)),
+            ProjectAct::DeleteProject { project }
+            | ProjectAct::SaveFirstMate { project, .. }
+            | ProjectAct::WriteProjectPage { project, .. }
+            | ProjectAct::RemoveProjectPage { project, .. } => project_shared(Some(project)),
+            ProjectAct::SetSubProjectRelease { id, .. } => {
+                let project = self.store().lock().await.sub_project(id).map_err(|why| self.ledger_fault(why))?.map(|one| one.project);
+                match project {
+                    Some(project) => project_shared(Some(&project)),
+                    None => Err(Refusal::NotFound(WireError::raised(fleet_feature_library::sub_projects::NO_SUCH_SUB_PROJECT, format!("no sub project is kept under {id}"), self.run_id()))),
+                }
+            }
+            ProjectAct::AddProjectNote { note, .. } => project_shared(Some(&note.project)),
             // Where the file is kept is chosen only here, so an edit that names a place is refused whole.
             ProjectAct::EditProject { project, edit } => {
                 project_shared(Some(project))?;
@@ -365,6 +388,11 @@ where
             | ProjectAct::UnlinkTaskIssue { row, .. }
             | ProjectAct::LinkTaskPull { row, .. }
             | ProjectAct::UnlinkTaskPull { row, .. }
+            | ProjectAct::MoveIdea { row, .. }
+            | ProjectAct::ConfirmIdeaProposal { row }
+            | ProjectAct::UndoIdeaMove { row, .. }
+            | ProjectAct::LinkIdea { row, .. }
+            | ProjectAct::UnlinkIdea { row, .. }
             | ProjectAct::RemoveProjectRow { row } => row_shared(row),
         }
     }

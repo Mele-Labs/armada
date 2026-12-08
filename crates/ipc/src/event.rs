@@ -15,8 +15,6 @@ use serde::{Deserialize, Serialize};
 use crate::act_failed::ActFailed;
 use crate::asides::Aside;
 use crate::story::StoryChanged;
-use crate::operator_board::{OperatorBoardChanged, OperatorDispatched};
-use crate::operator_page::OperatorPageChanged;
 use crate::thought::WordsSent;
 use crate::hosted_sessions::{SessionRowChanged, SessionSubagentChanged};
 use crate::merge_line::MergeLines;
@@ -183,19 +181,13 @@ pub enum Event {
     // A person's words were sent to a running Job.
     #[serde(rename = "operator.words_sent")]
     WordsSent(WordsSent),
-    // The Operator's board moved: an arrival came, went into a call, was ruled, or was reordered.
-    #[serde(rename = "operator.board_changed")]
-    OperatorBoardChanged(OperatorBoardChanged),
-    // The Operator did something with a dispatch it held: started a Job, folded it into a live one, or asked.
-    #[serde(rename = "operator.dispatched")]
-    OperatorDispatched(OperatorDispatched),
-    // The Operator's page moved: an item joined Your turn or settled, the order, the top line.
-    #[serde(rename = "operator.page_changed")]
-    OperatorPageChanged(OperatorPageChanged),
     // A session after any fact about it, whole, so a client replaces the row it
     // holds. `docs/concepts/session.md`.
     #[serde(rename = "session.changed")]
     SessionChanged(SessionRecord),
+    // Something in the map of the Jobs a Job started may have moved: the Job it names, for a client to read `get_job_map` again.
+    #[serde(rename = "job_map.changed")]
+    JobMapChanged(crate::JobMapChanged),
     // One Job's graphs, whole, and the rows its feeds took since the last, after a show, a withdraw or a
     // read. `docs/practices/protocol/a-job-shows-a-live-graph.md`.
     #[serde(rename = "graphs.changed")]
@@ -261,6 +253,10 @@ pub enum Event {
     // `docs/concepts/session/a-job-whose-sign-in-expired.md`.
     #[serde(rename = "agent_sign_in.changed")]
     AgentSignInChanged(AgentSignIn),
+    // A harness Fleet installs and signs in moved: an install or sign-in started or ended, whole.
+    // `docs/practices/protocol/a-harness-installed-and-signed-in.md`.
+    #[serde(rename = "harness_setup.changed")]
+    HarnessSetupChanged(crate::HarnessSetup),
     // A run of an agent about one pull request moved: queued, running, done or failed, whole.
     // `docs/concepts/pull-review.md`, *Agent runs*.
     #[serde(rename = "review_run.changed")]
@@ -292,6 +288,10 @@ pub enum Event {
     // A rule or a lifecycle a Job kept for every Job was begun, approved or dismissed in a repository, with the repository alone.
     #[serde(rename = "keep_drafts.changed")]
     KeepDraftsChanged(KeepDraftsChanged),
+    // Fleet raised, settled or closed one of its own asks: a client that draws To review reads `list_to_review` again.
+    // `docs/practices/protocol/fleet-asks-in-to-review.md`.
+    #[serde(rename = "fleet_asks.changed")]
+    FleetAsksChanged,
     // One entry Fleet just kept for the timeline. Since 23.82.
     #[serde(rename = "timeline.appended")]
     TimelineAppended(TimelineAppended),
@@ -322,10 +322,67 @@ impl Event {
             .unwrap_or_default()
     }
 
-    /// The Manifest this event's body names at its top level, where it names
-    /// one. Read out of the serialisation for [`Event::kind`]'s reason.
+    /// The Manifest this event's body names, where it names one: at its top
+    /// level, read out of the serialisation for [`Event::kind`]'s reason, or
+    /// inside the one record a kind carries whole.
     pub fn about(&self) -> Option<String> {
-        let value = serde_json::to_value(self).ok()?;
-        value.get("manifest_id")?.as_str().map(str::to_string)
+        let inside = match self {
+            Event::ReviewRunChanged { run } => Some(&run.manifest_id),
+            Event::ReviewWalkChanged { walk } => Some(&walk.manifest_id),
+            Event::TimelineAppended(appended) => appended.event.manifest_id.as_ref(),
+            _ => {
+                let value = serde_json::to_value(self).ok()?;
+                return value.get("manifest_id")?.as_str().map(str::to_string);
+            }
+        };
+        inside.map(|manifest_id| manifest_id.as_str().to_string())
     }
+
+    /// Whose this event is, for a count scoped to one repository.
+    /// `docs/practices/protocol.md`, *Whose an event is*.
+    pub fn reach(&self) -> EventReach {
+        if self.is_the_machines() {
+            return EventReach::Machine;
+        }
+        if let Some(manifest) = self.about() {
+            return EventReach::Manifest(manifest);
+        }
+        serde_json::to_value(self)
+            .ok()
+            .and_then(|value| value.get("session_id")?.as_str().map(str::to_string))
+            .map_or(EventReach::Unsaid, EventReach::Session)
+    }
+
+    /// The kinds about the machine and no repository's work. **Declared, never
+    /// inferred**: a kind left off this list is one repository's.
+    fn is_the_machines(&self) -> bool {
+        matches!(
+            self,
+            Event::ModsChanged(_)
+                | Event::SettingsChanged(_)
+                | Event::VitalsChanged(_)
+                | Event::PlanUsageChanged(_)
+                | Event::ModelDownshiftChanged(_)
+                | Event::KitChanged(_)
+                | Event::HomeLayoutChanged(_)
+                | Event::AgentSignInChanged(_)
+                | Event::HarnessSetupChanged(_)
+        )
+    }
+}
+
+/// Whose an event is, for a count scoped to one repository.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EventReach {
+    /// The machine's, which every repository's caller counts.
+    Machine,
+    /// The work of the Manifest named, counted for that repository's caller alone.
+    Manifest(String),
+    /// One Job's, named by its session id alone: counted for the Manifest that Job's
+    /// `session.changed` names. `armada-fm4j`.
+    Session(String),
+    /// Some repository's work with nothing in its body to say whose. **Left
+    /// out of every scoped count, and where a kind added later falls**, so a
+    /// new kind cannot show one repository's activity to another.
+    Unsaid,
 }

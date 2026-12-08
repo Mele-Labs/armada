@@ -40,12 +40,49 @@ pub struct StartAnotherSession {
     /// for the person as any start's is. The Session waited on is told what `after.needs` says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<crate::session_waits::StartAfter>,
+    /// More Jobs this one waits on, with `after`: **it starts when `after` and each of these hold**, and
+    /// each may name its own condition. Present without `after`, the first of these is the wait that
+    /// stands for it. A Job named twice is refused. Since 30 Nov 2026.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also_after: Vec<crate::session_waits::StartAfter>,
     /// The story kind the person's words are, an id of [`crate::story_kinds`]. **Present, the Job starts on that
     /// kind's workflow**, as the dispatch sheet starts it, and on none where the kind has none; the proposer does not
     /// change it. Refused 422 `fleet.story_kind_unknown` for an id the file does not hold, and as `StartSession`'s
     /// `workflow` is where the repository holds no such workflow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    /// The workflow the Job starts on, an id the repository holds, set as the person's pick on the start card sets it.
+    /// **Present, it is the Job's workflow whatever `kind` says**, and blank starts a Job on none. Refused as
+    /// `StartSession`'s `workflow` is. Since 1 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
+    /// The plan the Job starts on, in `record_plan`'s shape without `session_id`. **Recorded for the new Job and approved
+    /// by the caller before its first turn**, kept as the caller's answer with `by_job`, so its plan step is passed
+    /// and does not wait on the person. Refused as `record_plan` refuses it, and then no Job is left. Since 1 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<crate::RecordPlan>,
+    /// **It lands last by design**, as a broad sweep that rebases on fresh main does. Where it and another Job
+    /// write the same files, Fleet keeps their clash settled with the other first, as `settle_clash` would, and
+    /// tells neither of them. `docs/concepts/fleet.md`, *Claims a Job holds*.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub yields: bool,
+    /// **It is not the caller's**: work the person asked for that is unrelated to the caller's own. No `started_by` or
+    /// `started_to` row is written, so it is in no tree, its asks stay on its own row, no `jobs_ended` gate or `all_done`
+    /// of the caller waits on it and it takes no place below the caller. Refused with `group`. Since 1 Dec 2026.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
+    /// The agent CLI the new Job runs on, by a name [`ModelChoices::runs_on`](crate::ModelChoices::runs_on)
+    /// gives, as the composer's menu picks it. Absent is the machine's own, `harness.agent`. Refused as
+    /// [`StartSession::harness`](crate::StartSession::harness) is, where it names none or one this machine
+    /// has not installed. Since 6 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
+    /// The model the new Job runs on. Absent is the machine's own default, as Dispatch's `Auto`. Since 6 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The effort the new Job runs at. Absent is the CLI's own. Since 6 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
 }
 
 /// `start_another_session`'s body: one Job's fields at the top, or several Jobs in `jobs`, never both.
@@ -62,8 +99,24 @@ pub struct StartAnotherSessions {
     pub group: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<crate::session_waits::StartAfter>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also_after: Vec<crate::session_waits::StartAfter>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<crate::RecordPlan>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub yields: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
     /// **Each started as a call of its own would start it**, in order: the same linking under the
     /// caller and the same refusals. One refused leaves the others started.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -122,6 +175,18 @@ pub struct SessionHeld {
     /// Whether it waits on its start card. `false` is a Job that has begun, or is about to once the proposer has
     /// read its brief.
     pub held: bool,
+    /// **Set where no Job was started**: the start went to the project's first mate, and `session_id` is blank.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_first_mate: Option<StartToFirstMate>,
+}
+
+/// A start that went to the project's first mate in place of starting a Job.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartToFirstMate {
+    /// The held start's id, as `list_held_starts` lists it.
+    pub start: String,
+    /// What the caller is told of it.
+    pub said: String,
 }
 
 /// A Session as another's thread names it, to open it by.

@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ArtifactBy, ArtifactRef, JobArtifact, SendSessionMessage, SessionId};
 use store::KeptArchive;
@@ -19,23 +18,14 @@ const ARTIFACT_NOT_ARCHIVED: &str = "fleet.artifact_not_archived";
 const MOST_NAMED: usize = 20;
 
 /// What the Job is sent when he archives one that waited on him.
-pub(crate) fn archived_told(title: &str) -> String {
+pub fn archived_told(title: &str) -> String {
     format!("He archived \"{title}\". It is off his list with no verdict.")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Archive one artifact. Where it waits on him, its item is dismissed in the same write, and where he
     /// archived it the Job is told first, so a send that fails leaves it as it was.
-    pub(crate) async fn artifact_archived(
+    pub async fn artifact_archived(
         self: Arc<Self>,
         caller: Option<api::Caller>,
         by: ArtifactBy,
@@ -80,19 +70,21 @@ where
     }
 
     /// Lift one artifact's archive, and the dismissal the archive wrote. Nothing is sent.
-    pub(crate) async fn artifact_restored(&self, caller: Option<api::Caller>, restore: ArtifactRef) -> Result<JobArtifact, Refusal> {
+    pub async fn artifact_restored(&self, caller: Option<api::Caller>, restore: ArtifactRef) -> Result<JobArtifact, Refusal> {
         let id = self.artifact_job(caller, restore.session_id)?;
         let artifact = self.artifact_held(&id, &restore.artifact).await?;
         let lifted = self.store().lock().await.restore_artifact(&id, &artifact.id).map_err(|why| self.ledger_fault(why))?;
         if lifted.is_none() {
             return Err(self.hosted_refusal(ARTIFACT_NOT_ARCHIVED, &format!("`{}` is not archived", artifact.id)));
         }
+        self.store().lock().await.restore_project_artifact_by_origin(&id, &artifact.id, self.now().epoch_millis().unwrap_or(0))
+            .map_err(|why| self.ledger_fault(why))?;
         self.published_hosted(&id).await?;
         self.artifact_held(&id, &artifact.id).await
     }
 
     /// The Job the connection places, else the one the body names.
-    fn artifact_job(&self, caller: Option<api::Caller>, named: Option<SessionId>) -> Result<String, Refusal> {
+    pub(super) fn artifact_job(&self, caller: Option<api::Caller>, named: Option<SessionId>) -> Result<String, Refusal> {
         caller
             .and_then(|caller| self.session_holding(&caller))
             .or_else(|| named.map(|named| named.as_str().trim().to_string()))
@@ -101,7 +93,7 @@ where
     }
 
     /// The id of the artifact the Job holds as `named`, its id or its title, refused naming the ids it does hold.
-    pub(crate) async fn artifact_named(&self, id: &str, named: &str) -> Result<String, Refusal> {
+    pub async fn artifact_named(&self, id: &str, named: &str) -> Result<String, Refusal> {
         match self.artifact_held(id, named).await {
             Ok(artifact) => Ok(artifact.id),
             Err(refused) => {
@@ -112,7 +104,7 @@ where
     }
 
     /// The artifact the Job holds as `named`, refused naming the ids it does hold.
-    pub(crate) async fn artifact_held(&self, id: &str, named: &str) -> Result<JobArtifact, Refusal> {
+    pub async fn artifact_held(&self, id: &str, named: &str) -> Result<JobArtifact, Refusal> {
         let named = named.trim();
         // A page is named as the Job wrote it, at its slot: its id is Fleet's copy of it.
         let home = super::documents::is_page_path(named).then(|| self.page_home(id, named));

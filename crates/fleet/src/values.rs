@@ -15,11 +15,11 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Review, Vcs, WorkProduct};
+use adapter_traits::Review;
 use api::Refusal;
 use config::settings::{self as keys, Key as _};
 use config::{kit_values_text, parse_kit_values, shipped_values, Layers, ResolvedValue, ResolvedValues};
-use core_model::{AgentStarts, AutoMerge, Component, Envelope, FieldValue, Layer, Level, Look, ManifestId as Repository, PrMode, ReviewMode, Reviews, ReviewsNamed, ScopeId, TrackerNamed, Ulid, Values, WalkReview, DeliverySetting};
+use core_model::{AgentStarts, AutoMerge, FEWEST_JOBS_AT_ONCE, FEWEST_VERSIONS, MOST_JOBS_AT_ONCE, MOST_VERSIONS, Component, Envelope, FieldValue, Layer, Level, Look, ManifestId as Repository, PrMode, ReviewMode, Reviews, ReviewsNamed, ScopeId, TrackerNamed, Ulid, Values, WalkReview, DeliverySetting};
 use ipc::{KitValuesSaved, LookSet, ManifestId, ReviewsSet, SaveKitValues, ValuesSet};
 use store::KeptValue;
 
@@ -29,12 +29,12 @@ use crate::projects::NO_SUCH_PROJECT;
 
 /// A value a project or Kit was given that its key does not take: an `auto_merge` that is not `never`,
 /// `checks-pass` or `always`, a `density` that is not `compact`, `default` or `roomy`, or blank text. A 422.
-pub(crate) const REFUSED: &str = "fleet.project_values_refused";
+pub const REFUSED: &str = "fleet.project_values_refused";
 /// Kit's `values.yml` could not be written. A 500.
-pub(crate) const KIT_UNWRITABLE: &str = "fleet.kit_values_unwritable";
+pub const KIT_UNWRITABLE: &str = "fleet.kit_values_unwritable";
 
 /// The file Kit keeps its values in, under Kit's folder.
-pub(crate) const KIT_FILE: &str = "values.yml";
+pub const KIT_FILE: &str = "values.yml";
 
 const AUTONOMY: &str = "autonomy.";
 const REVIEWS_PLANS: &str = "reviews.plans";
@@ -47,7 +47,7 @@ const DELIVERY: &str = "delivery";
 const PROVIDER: &str = "provider";
 
 /// What one layer sets, as the wire carries it. `None` where it sets nothing.
-pub(crate) fn values_set(values: &Values) -> Option<ValuesSet> {
+pub fn values_set(values: &Values) -> Option<ValuesSet> {
     if values.is_empty() {
         return None;
     }
@@ -57,7 +57,7 @@ pub(crate) fn values_set(values: &Values) -> Option<ValuesSet> {
         auto_merge: values.auto_merge.map(|policy| policy.as_written().to_string()),
         review_model: values.review_model.clone(),
         look: (*look != Look::default())
-            .then(|| LookSet { layout: look.layout.clone(), theme: look.theme.clone(), density: look.density.clone(), board: look.board.as_ref().map(board_wire), metrics: crate::project_metrics::recipes_wire(&look.metrics) }),
+            .then(|| LookSet { layout: look.layout.clone(), theme: look.theme.clone(), density: look.density.clone(), board: look.board.as_ref().map(board_wire), places: look.places.as_ref().map(places_wire), metrics: crate::project_metrics::recipes_wire(&look.metrics) }),
         tracker: values.tracker.as_ref().map(tracker_wire),
         reviews: (values.reviews != ReviewsNamed::default()).then(|| ReviewsSet {
             plans: values.reviews.plans.map(|mode| mode.as_wire().to_string()),
@@ -65,14 +65,18 @@ pub(crate) fn values_set(values: &Values) -> Option<ValuesSet> {
             walks: values.reviews.walks.map(|mode| mode.as_wire().to_string()),
         }),
         agent_starts: values.agent_starts.map(|starts| starts.as_wire().to_string()),
+        jobs_at_once: values.jobs_at_once,
+        preview: values.preview,
+        versions: values.versions,
         delivery: values.delivery.map(|delivery| delivery.as_wire().to_string()),
         workflows_off: values.workflows_off.clone(),
         review_on_new_pr: values.review_on_new_pr.clone(),
+        review_harness: values.review_harness.clone(),
     })
 }
 
 /// A board as the wire carries it.
-pub(crate) fn board_wire(board: &core_model::Board) -> ipc::BoardLayout {
+pub fn board_wire(board: &core_model::Board) -> ipc::BoardLayout {
     ipc::BoardLayout {
         blocks: board
             .blocks
@@ -80,6 +84,11 @@ pub(crate) fn board_wire(board: &core_model::Board) -> ipc::BoardLayout {
             .map(|one| ipc::BoardBlock { kind: one.kind.clone(), x: one.x, y: one.y, w: one.w, h: one.h, view: one.view.clone() })
             .collect(),
     }
+}
+
+/// A project's places as the wire carries them.
+fn places_wire(places: &core_model::Places) -> ipc::PlacesSet {
+    ipc::PlacesSet { order: places.order.clone(), first: places.first.clone() }
 }
 
 /// A tracker as the wire carries it: the Manifest block's keys, `provider` among them.
@@ -92,7 +101,7 @@ fn tracker_wire(named: &TrackerNamed) -> BTreeMap<String, String> {
 }
 
 /// What a Manifest's `tracker:` block names, as a layer holds it.
-pub(crate) fn tracker_named(block: &config::TrackerBlock) -> TrackerNamed {
+pub fn tracker_named(block: &config::TrackerBlock) -> TrackerNamed {
     TrackerNamed { provider: block.provider().map(str::to_string), keys: block.keys().clone() }
 }
 
@@ -116,7 +125,7 @@ fn word<T>(one: &ResolvedValue<T>, said: impl Fn(&T) -> String) -> ipc::Resolved
 }
 
 /// Every key as the wire carries it.
-pub(crate) fn resolved_wire(resolved: &ResolvedValues) -> ipc::ResolvedValues {
+pub fn resolved_wire(resolved: &ResolvedValues) -> ipc::ResolvedValues {
     ipc::ResolvedValues {
         pr_mode: word(&resolved.pr_mode, |mode| mode.as_wire().to_string()),
         auto_merge: word(&resolved.auto_merge, |policy| policy.as_written().to_string()),
@@ -124,13 +133,16 @@ pub(crate) fn resolved_wire(resolved: &ResolvedValues) -> ipc::ResolvedValues {
         layout: word(&resolved.layout, Clone::clone),
         theme: word(&resolved.theme, Clone::clone),
         density: word(&resolved.density, Clone::clone),
-        tracker: Some(ipc::ResolvedTracker { value: resolved.tracker.value.as_ref().map(tracker_wire), from: layer_wire(resolved.tracker.from) }),
+        tracker: Some(ipc::ResolvedTracker { value: resolved.tracker.value.as_ref().map(tracker_wire), from: layer_wire(resolved.tracker.from), built_in: Vec::new(), refused: None }),
         reviews: Some(reviews_wire(
             &resolved.reviews.all(),
             layer_wire(resolved.reviews.nearest_layer()),
             [layer_wire(resolved.reviews.plans.from), layer_wire(resolved.reviews.pull_requests.from), layer_wire(resolved.reviews.walks.from)],
         )),
         agent_starts: Some(word(&resolved.agent_starts, |starts| starts.as_wire().to_string())),
+        jobs_at_once: Some(word(&resolved.jobs_at_once, |places| places.to_string())),
+        preview: Some(word(&resolved.preview, |preview| preview.to_string())),
+        versions: Some(word(&resolved.versions, |versions| versions.to_string())),
         delivery: Some(word(&resolved.delivery, |delivery| delivery.as_wire().to_string())),
         autonomy: resolved
             .autonomy
@@ -182,11 +194,11 @@ fn rows_of(resolved: &ResolvedValues) -> Vec<KeptValue> {
 }
 
 /// What a Job froze, read back from its rows. **The words are the ones [`rows_of`] wrote**.
-pub(crate) struct Frozen(Vec<KeptValue>);
+pub struct Frozen(Vec<KeptValue>);
 
 impl Frozen {
     /// What a Job froze, `None` where it froze nothing.
-    pub(crate) fn of(rows: Vec<KeptValue>) -> Option<Frozen> {
+    pub fn of(rows: Vec<KeptValue>) -> Option<Frozen> {
         (!rows.is_empty()).then_some(Frozen(rows))
     }
 
@@ -202,18 +214,18 @@ impl Frozen {
     }
 
     /// The Job's pull request mode, where Kit, its repository, its project or the Job itself set it.
-    pub(crate) fn pr_mode(&self) -> Option<PrMode> {
+    pub fn pr_mode(&self) -> Option<PrMode> {
         self.set_above_the_machine("pr_mode").and_then(PrMode::from_wire)
     }
 
     /// The model an agent run that reviews the Job's work runs on, where a layer above the Machine set it.
-    pub(crate) fn review_model(&self) -> Option<String> {
+    pub fn review_model(&self) -> Option<String> {
         self.set_above_the_machine("review_model").map(str::to_string)
     }
 
     /// How the Job's work is reviewed before the person sees it, as its start said. **Off for a Job that froze
     /// nothing for it**, one that started before the key existed among them: a setting never reaches back.
-    pub(crate) fn reviews(&self) -> Reviews {
+    pub fn reviews(&self) -> Reviews {
         let word = |key: &str| self.row(key).and_then(|row| row.value.as_deref());
         Reviews {
             plans: word(REVIEWS_PLANS).and_then(ReviewMode::from_wire).unwrap_or_default(),
@@ -223,7 +235,7 @@ impl Frozen {
     }
 
     /// Every key as the wire carries it, the autonomy kinds in the order of the kinds.
-    pub(crate) fn wire(&self) -> ipc::ResolvedValues {
+    pub fn wire(&self) -> ipc::ResolvedValues {
         let one = |key: &str| match self.row(key) {
             Some(row) => ipc::ResolvedValue { value: row.value.clone(), from: layer_wire(layer_read(&row.layer)), learned: false, inherited: None, inherited_from: None },
             None => ipc::ResolvedValue { value: None, from: ipc::ValueLayer::Default, learned: false, inherited: None, inherited_from: None },
@@ -244,6 +256,9 @@ impl Frozen {
                 reviews_wire(&self.reviews(), layer_wire(nearest), kinds.map(layer_wire))
             }),
             agent_starts: self.row(AGENT_STARTS).map(|row| ipc::ResolvedValue { value: row.value.clone(), from: layer_wire(layer_read(&row.layer)), learned: false, inherited: None, inherited_from: None }),
+            jobs_at_once: None,
+            preview: None,
+            versions: None,
             delivery: self.row(DELIVERY).map(|row| ipc::ResolvedValue { value: row.value.clone(), from: layer_wire(layer_read(&row.layer)), learned: false, inherited: None, inherited_from: None }),
             autonomy: core_model::rule::ActKind::ALL
                 .iter()
@@ -257,23 +272,14 @@ impl Frozen {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) fn values_refused(&self, said: String) -> Refusal {
+impl Fleet {
+    pub fn values_refused(&self, said: String) -> Refusal {
         Refusal::Unacceptable(self.project_refusal(REFUSED, said))
     }
 
     /// The values a person wrote on the wire, or the first word that is not one its key takes: a 422
     /// `fleet.project_values_refused`. **Only what is present is set**, and text is trimmed.
-    pub(crate) fn values_read(&self, written: &ValuesSet) -> Result<Values, Refusal> {
+    pub fn values_read(&self, written: &ValuesSet) -> Result<Values, Refusal> {
         let text = |key: &str, held: &Option<String>| match held.as_deref().map(str::trim) {
             Some("") => Err(self.values_refused(format!("{key} is blank, and a value that is set has a word"))),
             Some(held) => Ok(Some(held.to_string())),
@@ -314,6 +320,18 @@ where
                 self.values_refused(format!("`{word}` is not an agent start: it is `at_once` or `ask_me`"))
             })?),
         };
+        let jobs_at_once = match written.jobs_at_once {
+            Some(places) if !(FEWEST_JOBS_AT_ONCE..=MOST_JOBS_AT_ONCE).contains(&places) => {
+                return Err(self.values_refused(format!("{places} is not a number of Jobs to run at once: it is from {FEWEST_JOBS_AT_ONCE} to {MOST_JOBS_AT_ONCE}")));
+            }
+            places => places,
+        };
+        let versions = match written.versions {
+            Some(versions) if !(FEWEST_VERSIONS..=MOST_VERSIONS).contains(&versions) => {
+                return Err(self.values_refused(format!("{versions} is not a number of versions to make side by side: it is from {FEWEST_VERSIONS} to {MOST_VERSIONS}")));
+            }
+            versions => versions,
+        };
         let delivery = match written.delivery.as_deref().map(str::trim) {
             None => None,
             Some(word) => Some(DeliverySetting::from_wire(word).ok_or_else(|| {
@@ -336,22 +354,33 @@ where
                 _ => {}
             }
         }
+        let review_harness = match written.review_harness.as_deref().map(str::trim).filter(|name| !name.is_empty()) {
+            None => None,
+            Some(name) => Some(adapters::HostedHarness::named(name).map(|harness| harness.name().to_string()).ok_or_else(|| {
+                let known: Vec<&str> = adapters::HostedHarness::ALL.iter().map(|one| one.name()).collect();
+                self.values_refused(format!("`{name}` is not an agent a review runs on: it is one of {}", known.join(", ")))
+            })?),
+        };
         Ok(Values {
             workflows_off,
             review_on_new_pr,
+            review_harness,
             tracker,
             reviews,
             agent_starts,
+            jobs_at_once,
+            preview: written.preview,
+            versions,
             delivery,
             pr_mode: written.pr_mode.map(|mode| mode.domain()),
             auto_merge,
             review_model: text("review_model", &written.review_model)?,
-            look: Look { layout: text("layout", &look.layout)?, theme: text("theme", &look.theme)?, density, board: self.board_read(look.board.as_ref())?, metrics: self.metrics_read(look.metrics.as_deref())? },
+            look: Look { layout: text("layout", &look.layout)?, theme: text("theme", &look.theme)?, density, board: self.board_read(look.board.as_ref())?, places: self.places_read(look.places.as_ref())?, metrics: self.metrics_read(look.metrics.as_deref())? },
         })
     }
 
     /// The board a person saved: **every block's kind and view are kept as written**, one that is blank is refused.
-    pub(crate) fn board_read(&self, board: Option<&ipc::BoardLayout>) -> Result<Option<core_model::Board>, Refusal> {
+    pub fn board_read(&self, board: Option<&ipc::BoardLayout>) -> Result<Option<core_model::Board>, Refusal> {
         let Some(board) = board else { return Ok(None) };
         let mut blocks = Vec::with_capacity(board.blocks.len());
         for one in &board.blocks {
@@ -362,6 +391,16 @@ where
             blocks.push(core_model::BoardBlock { kind: kind.to_string(), x: one.x, y: one.y, w: one.w, h: one.h, view: view.to_string() });
         }
         Ok(Some(core_model::Board { blocks }))
+    }
+
+    /// The places a person saved: **every id is kept as written**, so one this build does not know survives, and one that
+    /// is blank is refused. `first` need not be among `order`: which page a window opens on is Bridge's to settle.
+    pub fn places_read(&self, places: Option<&ipc::PlacesSet>) -> Result<Option<core_model::Places>, Refusal> {
+        let Some(places) = places else { return Ok(None) };
+        if places.order.iter().chain(places.first.as_ref()).any(|id| id.trim().is_empty()) {
+            return Err(self.values_refused("a place of the window is named by its id, and one of them is blank".to_string()));
+        }
+        Ok(Some(core_model::Places { order: places.order.clone(), first: places.first.clone() }))
     }
 
     /// The `reviews` a person wrote, or the first word that is not one its kind takes. **A kind left out is not
@@ -385,7 +424,7 @@ where
 
     /// What Kit sets: `values.yml` in Kit's folder. **Nothing is set where the file is absent**, and where it
     /// will not read as well, which is said once on the log: a Job is not refused for a file it cannot see.
-    pub(crate) fn kit_values(&self) -> Values {
+    pub fn kit_values(&self) -> Values {
         let path: PathBuf = self.kit_folder().join(KIT_FILE);
         match std::fs::read_to_string(&path) {
             Ok(text) => parse_kit_values(&path, &text).unwrap_or_else(|why| {
@@ -397,7 +436,7 @@ where
     }
 
     /// A warning in the envelope on Fleet's standard error: what failed here raises nothing for the person.
-    pub(crate) fn values_warned(&self, msg: &str, subject: Option<&str>, why: impl std::fmt::Display) {
+    pub fn values_warned(&self, msg: &str, subject: Option<&str>, why: impl std::fmt::Display) {
         let mut envelope = Envelope::new(self.now(), Level::Warn, Component::Fleet, self.run().clone(), msg);
         if let Some(subject) = subject {
             envelope = envelope.with_field("subject", FieldValue::Str(subject.to_string()));
@@ -417,14 +456,19 @@ where
                 theme: now.chosen(keys::THEME).filter(|theme| !theme.trim().is_empty()),
                 density: now.chosen(keys::SPACING).filter(|density| !density.trim().is_empty()),
                 board: None,
+                places: None,
                 metrics: Vec::new(),
             },
             tracker: None,
             reviews: ReviewsNamed::default(),
             agent_starts: None,
+            jobs_at_once: now.chosen(keys::STARTED_JOBS_AT_ONCE).and_then(|places| u8::try_from(places).ok()).filter(|places| (FEWEST_JOBS_AT_ONCE..=MOST_JOBS_AT_ONCE).contains(places)),
+            preview: None,
+            versions: None,
             delivery: None,
             workflows_off: Vec::new(),
             review_on_new_pr: Vec::new(),
+            review_harness: None,
         }
     }
 
@@ -447,7 +491,7 @@ where
 
     /// The project `id` as its file read, or as a copy of another Mac's carries it, or the refusals `project_values`
     /// gives.
-    pub(crate) async fn project_held(&self, id: &str) -> Result<core_model::Project, Refusal> {
+    pub async fn project_held(&self, id: &str) -> Result<core_model::Project, Refusal> {
         let read = ScopeId::new(id).ok().and_then(|scope| self.projects_held().get(&scope).cloned());
         match read {
             Some(project) => Ok(project),
@@ -466,7 +510,7 @@ where
 
     /// Every key for `project` and `repository`, each with the layer it came from. **Either may be absent**: no
     /// project leaves the Project layer empty, and no repository leaves the repository layer and autonomy empty.
-    pub(crate) async fn values_resolved(&self, project: Option<&str>, repository: Option<&ManifestId>) -> Result<ResolvedValues, Refusal> {
+    pub async fn values_resolved(&self, project: Option<&str>, repository: Option<&ManifestId>) -> Result<ResolvedValues, Refusal> {
         let repository = repository.map(|named| self.served_named(Some(named))).transpose()?;
         let repository_id = repository.as_ref().map(|served| Repository::carried(Ulid::carried(served.manifest().id().as_str())));
         let from_project = match project {
@@ -502,7 +546,7 @@ where
     /// Whether a Job that an agent starts in `repository` waits on the person's start card, for `project` where it
     /// has one. **True only for `ask_me`**: a project that does not read or does not hold the repository falls back
     /// to no project, and a layer that cannot be read is `at_once`, since his work is never held by a fault.
-    pub(crate) async fn agent_start_held(&self, project: Option<&str>, repository: &str) -> bool {
+    pub async fn agent_start_held(&self, project: Option<&str>, repository: &str) -> bool {
         let repository = ManifestId::carried(repository);
         let resolved = match self.values_resolved(project, Some(&repository)).await {
             Ok(resolved) => Ok(resolved),
@@ -513,9 +557,22 @@ where
     }
 
     /// `get_values`.
-    pub(crate) async fn values_asked(&self, project: Option<String>, repository: Option<ManifestId>) -> Result<ipc::ResolvedValues, Refusal> {
+    pub async fn values_asked(&self, project: Option<String>, repository: Option<ManifestId>) -> Result<ipc::ResolvedValues, Refusal> {
         let project = project.map(|id| id.trim().to_string()).filter(|id| !id.is_empty());
-        let wire = resolved_wire(&self.values_resolved(project.as_deref(), repository.as_ref()).await?);
+        let resolved = self.values_resolved(project.as_deref(), repository.as_ref()).await?;
+        let mut wire = resolved_wire(&resolved);
+        if let Some(tracker) = wire.tracker.as_mut() {
+            let choice = resolved.tracker.value.as_ref().map_or_else(adapter_traits::TrackerChoice::of_the_forge, |named| {
+                adapter_traits::TrackerChoice::named(named.provider.as_deref(), &named.keys)
+            });
+            tracker.built_in = self
+                .trackers()
+                .built_in()
+                .into_iter()
+                .map(|one| ipc::TrackerBuiltIn { provider: one.provider.to_string(), name: one.name.to_string(), forge: one.forge })
+                .collect();
+            tracker.refused = self.trackers().refused(&choice);
+        }
         match project {
             Some(project) => {
                 let mut wire = self.project_values_annotated(wire, &project, repository.as_ref()).await?;
@@ -550,7 +607,7 @@ where
 
     /// The values a Job starting in `repository` for `project` takes. **`None` where they could not be read**, said
     /// on the log: a start is never refused for it, and the Job reads the live layers where it reads a value.
-    pub(crate) async fn values_to_freeze(&self, repository: &str, project: Option<&str>) -> Option<ResolvedValues> {
+    pub async fn values_to_freeze(&self, repository: &str, project: Option<&str>) -> Option<ResolvedValues> {
         match self.values_resolved(project, Some(&ManifestId::carried(repository))).await {
             Ok(resolved) => Some(resolved),
             Err(why) => {
@@ -561,20 +618,20 @@ where
     }
 
     /// Keep `resolved` as what the Job `id` froze.
-    pub(crate) async fn job_values_frozen(&self, id: &str, resolved: &ResolvedValues) {
+    pub async fn job_values_frozen(&self, id: &str, resolved: &ResolvedValues) {
         if let Err(why) = self.store().lock().await.keep_job_values(id, &rows_of(resolved)) {
             self.values_warned("a Job's values were not kept", Some(id), format!("{why:?}"));
         }
     }
 
     /// What the Job `id` froze, where it froze any.
-    pub(crate) async fn job_values(&self, id: &str) -> Option<Frozen> {
+    pub async fn job_values(&self, id: &str) -> Option<Frozen> {
         Frozen::of(self.store().lock().await.job_values(id).ok()?)
     }
 
     /// How the Job `id` offers a pull request: what a layer above the Machine set at its start, else the Machine's
     /// word as it stands now, else ready.
-    pub(crate) async fn pr_mode_of_job(&self, id: &str) -> PrMode {
+    pub async fn pr_mode_of_job(&self, id: &str) -> PrMode {
         match self.job_values(id).await.and_then(|frozen| frozen.pr_mode()) {
             Some(mode) => mode,
             None => self.machine_values().pr_mode.unwrap_or_default(),
@@ -582,7 +639,7 @@ where
     }
 
     /// `review` as the Job `id` offers it: a draft where its pull request mode says draft.
-    pub(crate) async fn review_as_offered_by(&self, id: &str, review: Review) -> Review {
+    pub async fn review_as_offered_by(&self, id: &str, review: Review) -> Review {
         match self.pr_mode_of_job(id).await {
             PrMode::Draft => review.as_draft(),
             PrMode::Ready => review,
@@ -591,12 +648,12 @@ where
 
     /// The model an agent run that reviews the Job `id`'s work runs on, where a layer above the Machine set one at
     /// its start. **Absent defers to `models.review`**, which is live.
-    pub(crate) async fn review_model_of_job(&self, id: &str) -> Option<String> {
+    pub async fn review_model_of_job(&self, id: &str) -> Option<String> {
         self.job_values(id).await.and_then(|frozen| frozen.review_model())
     }
 
     /// `save_kit_values`: Kit's `values.yml`, whole. Nothing is kept where a word is not one its key takes.
-    pub(crate) async fn kit_values_saved(&self, save: SaveKitValues) -> Result<KitValuesSaved, Refusal> {
+    pub async fn kit_values_saved(&self, save: SaveKitValues) -> Result<KitValuesSaved, Refusal> {
         if save.values.tracker.is_some() {
             return Err(self.values_refused("Kit sets no tracker: a tracker is a project's, or a repository's own".to_string()));
         }
@@ -605,6 +662,9 @@ where
         }
         if !save.values.review_on_new_pr.is_empty() {
             return Err(self.values_refused("Kit offers no review on a new pull request: that is a project's".to_string()));
+        }
+        if save.values.review_harness.is_some() {
+            return Err(self.values_refused("Kit names no review agent: a project names its own, and the machine's is models.reviewHarness".to_string()));
         }
         let values = self.values_read(&save.values)?;
         let path = self.kit_folder().join(KIT_FILE);

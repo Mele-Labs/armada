@@ -227,11 +227,18 @@ impl Slot<'_> {
     }
 }
 
+/// Whether a redirect into `word` is in a slot the session holds, or in scratch space. **Scratch
+/// needs no slot**: a session holding none (a subagent, or one before its first lease) may still
+/// redirect into `/tmp`. A removal keeps the stricter rule.
+fn holds_or_scratch(slot: Option<Slot>, word: &str) -> bool {
+    slot.map_or_else(|| in_the_slot(word, &[], false, ""), |slot| slot.holds(word))
+}
+
 /// One segment of a shell line, already split from the rest.
 pub(super) fn segment(said: &str, slot: Option<Slot>, own: Own, covered: &[&str]) -> Option<Because> {
     if truncating_redirect(said)
         && !redirect_targets(said).iter().all(|target| {
-            slot.is_some_and(|slot| slot.holds(target))
+            holds_or_scratch(slot, target)
                 || covered.contains(&target.trim_matches(|c| c == '\'' || c == '"'))
         })
     {

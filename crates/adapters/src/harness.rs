@@ -7,7 +7,6 @@
 //! **not** print its environment, measured, so argv is the one channel public
 //! by construction. The prompt goes in on stdin as the session's first turn.
 
-use std::convert::Infallible;
 
 use adapter_traits::{AgentHarness, DroneEvent, Effort, FileAct, ToolUse};
 
@@ -132,8 +131,6 @@ impl HeadlessAgent {
 const ALWAYS_LOAD: &str = "anthropic/alwaysLoad";
 
 impl AgentHarness for HeadlessAgent {
-    type Error = Infallible;
-
     fn always_loads_tool(&self) -> Option<&'static str> {
         Some(ALWAYS_LOAD)
     }

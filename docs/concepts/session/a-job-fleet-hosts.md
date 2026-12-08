@@ -4,8 +4,7 @@
 
 A person can start a job from Bridge. Fleet runs it, keeps its thread, and
 puts it on the same ledger with `origin` `bridge`. It is the person at
-work, in their own configuration. A Job started on your words, by the
-[Operator](../operator.md), is the same engine with the door's `On your words` rows.
+work, in their own configuration. A Job started on your words is the same engine with the door's `On your words` rows.
 
 > **Rule.** A hosted job holds what the person's terminal holds: their
 > servers, plugins, skills and settings, with no `--strict-mcp-config` and no
@@ -61,16 +60,20 @@ address, `s-` and the first eight characters of its id, starts a turn in it. A
 turn that opens with no message of the person's outstanding is a wake, and the
 thread says whose. **A job whose process was ended is resumed by the
 message**, written for the sender, which is a hosted job Fleet can read the
-send of. **A paused job is not woken by it**: the message is kept and read after the person resumes it (*Pausing a Job*). `settings.session-quiet-timeout` is how long a process may sit idle.
+send of. **A paused job is written to by no job**: the message is refused, and the sender is told the job is paused. `settings.session-quiet-timeout` is how long a process may sit idle.
 [Spike 26](../../spikes/026-does-a-message-from-another-session-wake-a-live-process.md).
 **A job writes to any live job**, in any repository, whichever job started either of them.
-Before `SendMessage` runs, the mod asks Fleet (`message_reach`), which places the sender by its connection and refuses only an address that names an ended job, or a job address no job has.
+Before `SendMessage` runs, the mod asks Fleet (`message_reach`), which places the sender by its connection and refuses only an address that names an ended job, a paused job, or a job address no job has.
+**A paused job is refused to its parent too.** Decided by the owner, 3 Dec 2026: "you definitely shouldn't communicate with a paused job."
+A message kept for its Resume became its first turn after a pause of any length, and a parent that needs its child resumes it first with `command_started_jobs`, which the child's thread shows.
+A job on his other Mac that is paused there is refused the same way, and his other Mac refuses one sent to a job paused here with 409 `fleet.message_job_paused`.
 **A job in a terminal is placed by its id**, which the mod sends with the ask, because no connection of a hosted process places it and Fleet reads none of its calls; the id is read only for a live terminal job.
 **A message is carried once, and the sender is told by whom.**
 The CLI's own `SendMessage` reaches only a job whose process runs.
-To a job between turns, paused, on its start card or on his other Mac, Fleet carries the message itself, and the mod answers the call with Fleet's word, `Queued for job "…" (s-…)` and why, so the CLI never says the job is not reachable.
+To a job between turns, on its start card or on his other Mac, Fleet carries the message itself, and the mod answers the call with Fleet's word, `Queued for job "…" (s-…)` and why, so the CLI never says the job is not reachable.
 The mod's ask and Fleet's reading of the call off the sender's stream settle the carrier between them, whichever comes first.
-`ListAgents` lists only jobs with a running process, so the mod adds the live jobs with none (`quiet_jobs`, a terminal job named by `?session_id=`), each marked between turns, paused or not started.
+`ListAgents` lists only jobs with a running process, so the mod adds the live jobs with none (`quiet_jobs`, a terminal job named by `?session_id=`), each marked between turns or not started.
+A paused job is not listed, since no job may write to it.
 **`message_job` is the act beside `SendMessage`.**
 Fleet carries it whatever runs, with no mod in between, and its answer says whether the job's agent was sent it or it was queued, and why.
 It refuses a job Fleet hosts nothing of, such as one in a terminal, which reads a `SendMessage` while its agent runs.
@@ -188,6 +191,13 @@ and from its next write the job leases a slot like any other, **save its setup
 files, which still land in the checkout**: an ignored file written on a slot branch
 would never reach it. The hosting row's `setup` marks the job as Setup's, so the
 window outlasts the `manifest_id` it is bound to.
+
+**A project's first mate writes in its own folder and nowhere else.**
+It holds no repository and no slot, so the gate keeps it to the folder Fleet started it in: a file tool's path under it passes, its pages under `.armada/documents/` there and its scratch files, and every other path is refused, a checkout's own `.armada/documents/` included.
+Its `.claude` there is refused too: the skills in it are links into the project's checkouts (`adapters::project_skills`), and its settings are not its own to change.
+A shell line that writes passes only where it stands in the folder, every absolute path it names is under it (bar `/dev/null`), and it holds no variable, `~`, substitution, `..`, pattern, `.claude` or interpreter, since what such a line writes cannot be read from it.
+Its reads go anywhere a project's gate lets them.
+`fleet::session_host::gate`, `first_mate_wrote`.
 
 The same slots decide for **every write path alike**:
 
@@ -418,6 +428,7 @@ is going. The keeper's own stderr, the agent's and how the agent exited go to
 A Job that starts background agents and ends its turn has done what its rules say, so its process stays while a `subagent` row stands whose transcript shows no finished turn, or a `background` row stands.
 A quiet spell waits, and ends the process at the first sweep after they end.
 So does the move into a slot, since a new process cannot carry a subagent and the process cannot change its directory.
+**So does a restart onto what the Job names** (the owner, 30 Nov 2026): a tune, a model switched off and a harness that signed out each end the process once the turn is over and nothing it left running is working, at that turn's end or at the first sweep after (armada-kwoz).
 
 While a move waits, the Job's writes stay refused, and those of its agents, which are told to stop writing.
 The turn that stood down ends as any other, so the Job reads as working from its rows, and a turn begun meanwhile is shown as usual.
@@ -433,9 +444,9 @@ A background task counts from when it started, since it writes nowhere Fleet rea
 What is then cut off is told as below.
 
 **A process Fleet replaces takes its subagents with it.** A subagent runs inside
-its agent's process, so the keeper only carries it across a Fleet restart. A tune
-and a lost keeper end the process whatever is working, and so does a quiet spell or
-a move once an agent has hung. The one that resumes has never heard of the subagents
+its agent's process, so the keeper only carries it across a Fleet restart. A lost
+keeper ends the process whatever is working, and so does a quiet spell, a move or a
+tune once an agent has hung. The one that resumes has never heard of the subagents
 that were working. When Fleet starts a process for a job that has run, every `subagent`
 row still `standing` whose transcript shows no finished turn was cut off. Fleet
 gives those rows back, keeps their type, description and id in the restart's
@@ -465,4 +476,6 @@ Without it, such a row stood for the life of the process and read the Job as wor
 **The exit code is the one fact read out of prose:** no key carries it, so only the end of the notice's `summary` is read, in the two forms the harness writes (`completed (exit code 0)`, `failed with exit code 3`).
 A summary in neither form has no `exit`.
 `detail.output` is only known once the task ends.
+**A task that ended stays ended.** The mod tells every task it saw start again to a Fleet that came back, and it is never told how a subagent's command ended, so a start told for a `spent` row is not taken.
+Without it, twelve commands that had ended read as running after a restart on 1 Dec 2026.
 A terminal Job's `background` rows are not kept: its mod does not report them.

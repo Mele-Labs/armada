@@ -1,0 +1,10 @@
+[operations.set_sub_project_release]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Set the date a sub project is meant to release, or clear it"
+notes = """
+`POST /sub_projects/:id/release`, body `SetSubProjectRelease`: `release`, `YYYY-MM-DD`, or absent to clear it. `docs/practices/protocol/projects.md`, *Pages*. Answers `SubProjects` as `list_sub_projects` does.
+
+A 404 `fleet.no_such_sub_project` for an `id` Fleet keeps none under, and a 422 `fleet.release_not_a_date` for a `release` that is not a date.
+"""

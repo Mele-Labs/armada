@@ -18,6 +18,10 @@ use super::window::{Next, Take, WalkWindow};
 use super::Walk;
 
 /// Play `walk` to its end. `Ok` says every step was reached and its target drawn.
+/// The folders beside a walk's pictures that hold the copies his card draws: the strip's, and the one in view.
+pub const SMALL: &str = "small";
+pub const VIEW: &str = "view";
+
 pub fn run(walk: &'static Walk, takes: Vec<Take>, shots: Option<PathBuf>, hold: Option<u64>, pace: Option<u64>, width: Option<f32>, height: Option<f32>) -> Result<(), String> {
     play(walk, takes, shots, hold, pace, width, height, None)
 }
@@ -28,11 +32,15 @@ pub type Seen<'a> = &'a mut dyn FnMut(usize, &RgbaImage, Option<Bounds<Pixels>>)
 /// [`run`], handing each step's picture to `seen` as well: the shot check reads them instead of a folder.
 #[allow(clippy::too_many_arguments)]
 pub fn play(walk: &'static Walk, takes: Vec<Take>, shots: Option<PathBuf>, hold: Option<u64>, pace: Option<u64>, width: Option<f32>, height: Option<f32>, mut seen: Option<Seen<'_>>) -> Result<(), String> {
+    // Only `Application::run` starts gpui's own patch listener, and a headless walk never calls it.
+    #[cfg(feature = "hot")]
+    dioxus_devtools::connect_subsecond();
     let platform = gpui_platform::current_platform(true);
     let mut cx = HeadlessAppContext::with_platform(platform.text_system(), Arc::new(crate::assets::Assets), || {
         gpui_platform::current_headless_renderer()
     });
     cx.update(crate::init_app);
+    cx.update(crate::file_view::use_mock);
     // The check's clock does not move between draws, so a picture would hold a turn's first frame
     // forever; with motion reduced each one-shot animation draws where it ends.
     cx.update(|cx| cx.set_reduce_motion(true));
@@ -51,6 +59,10 @@ pub fn play(walk: &'static Walk, takes: Vec<Take>, shots: Option<PathBuf>, hold:
     cx.update_window(handle.into(), |_, window, _| window.activate_window()).map_err(|why| why.to_string())?;
     if let Some(dir) = &shots {
         std::fs::create_dir_all(dir).map_err(|why| format!("{}: {why}", dir.display()))?;
+        // Each step's line, one a line, beside its picture: Fleet puts them under the pictures on his card.
+        let lines: Vec<String> = walk.steps.iter().map(|step| step.say.replace('\n', " ")).collect();
+        let path = dir.join(format!("{}-steps.txt", walk.name));
+        std::fs::write(&path, lines.join("\n") + "\n").map_err(|why| format!("{}: {why}", path.display()))?;
     }
     for at in 0..walk.steps.len() {
         // A window on screen draws every frame; here a step's callbacks (a picture taken two frames
@@ -112,8 +124,18 @@ pub fn play(walk: &'static Walk, takes: Vec<Take>, shots: Option<PathBuf>, hold:
             }
             let picture = cx.capture_screenshot(handle.into()).map_err(|why| why.to_string())?;
             if let Some(dir) = &shots {
-                let path = dir.join(format!("{}-{:02}.png", walk.name, at + 1));
+                let name = format!("{}-{:02}.png", walk.name, at + 1);
+                let path = dir.join(&name);
                 picture.save(&path).map_err(|why| format!("{}: {why}", path.display()))?;
+                // Smaller copies for his card, which holds every picture it draws for as long as it runs: the strip's
+                // and the one in view. Each is drawn from the picture above where it is missing.
+                for (folder, width) in [(SMALL, 240), (VIEW, 1280)] {
+                    let height = (picture.height() * width).div_ceil(picture.width().max(1));
+                    let into = dir.join(folder);
+                    std::fs::create_dir_all(&into).map_err(|why| format!("{}: {why}", into.display()))?;
+                    let path = into.join(&name);
+                    image::imageops::thumbnail(&picture, width, height).save(&path).map_err(|why| format!("{}: {why}", path.display()))?;
+                }
             }
             if let Some(seen) = seen.as_mut() {
                 seen(at, &picture, walking.read_with(&cx, |walking, _| walking.stage()));

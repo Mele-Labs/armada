@@ -14,6 +14,9 @@ use crate::{ActAnswered, ActBegun, ActTurn, OtherMacs, Refusal};
 /// The Studio whose deletion the fake's share filter holds back.
 pub const THE_PRIVATE_STUDIO: &str = "01PRIVATE";
 
+/// The one Job the phone does not see.
+pub const THE_UNSHARED_JOB: &str = "01UNSHARED";
+
 fn no_such_job(job: &SessionId) -> Refusal {
     Refusal::NotFound(ipc::WireError::raised("fleet.no_such_session", format!("No Job Fleet holds is named {}.", job.as_str()), super::shapes::run_id()))
 }
@@ -24,7 +27,7 @@ impl OtherMacs for FakeDaemon {
     }
 
     async fn share_preview_offers(&self) -> Result<ipc::PreviewOffers, Refusal> {
-        Ok(ipc::PreviewOffers { offers: Vec::new(), refresh: None, left_out: Vec::new(), restarting: false })
+        Ok(ipc::PreviewOffers { offers: Vec::new(), app_branches: Default::default(), fleet_branches: Vec::new(), mac_view_only: Vec::new(), app_installed: Default::default(), refresh: None, left_out: Vec::new(), restarting: false })
     }
 
     async fn share_bug_reports(&self) -> Result<BugReports, Refusal> {
@@ -35,8 +38,8 @@ impl OtherMacs for FakeDaemon {
         Ok(Projects { projects: Vec::new(), loose: Vec::new(), left_out: Vec::new(), left_behind: Vec::new() })
     }
 
-    async fn job_for_phone(&self, _job: &str) -> bool {
-        true
+    async fn job_for_phone(&self, job: &str) -> bool {
+        job != THE_UNSHARED_JOB
     }
 
     async fn run_for_phone(&self, _run_id: &str) -> bool {
@@ -85,7 +88,11 @@ impl OtherMacs for FakeDaemon {
         None
     }
 
-    fn ready_in_this_build(&self, _asked: &ipc::AnswerReadyToTry) -> Result<(), Refusal> {
+    async fn ready_in_this_build(&self, _mac: &str, _asked: &ipc::AnswerReadyToTry) -> Result<bool, Refusal> {
+        Ok(false)
+    }
+
+    async fn ready_tried_in_slot(&self, _asked: &ipc::AnswerReadyToTry) -> Result<(), Refusal> {
         Ok(())
     }
 
@@ -106,6 +113,14 @@ impl OtherMacs for FakeDaemon {
             Event::StudioDeleted(gone) if gone.id.as_str() == THE_PRIVATE_STUDIO => None,
             _ => Some(event),
         }
+    }
+
+    async fn share_first_mate_acts(&self, project: String, _since: Option<String>) -> Result<ipc::FirstMateActs, Refusal> {
+        Err(Refusal::NotFound(ipc::WireError::raised("fleet.no_such_project", format!("there is no project {project}"), super::shapes::run_id())))
+    }
+
+    async fn undo_first_mate_act_from_mac(self: Arc<Self>, sent: ipc::FirstMateUndoFromMac) -> Result<ipc::FirstMateAct, Refusal> {
+        Err(Refusal::NotFound(ipc::WireError::raised("fleet.no_such_project", format!("there is no project {}", sent.project), super::shapes::run_id())))
     }
 
     async fn share_job_thread(self: Arc<Self>, read: JobThreadRead) -> Result<JobThread, Refusal> {
@@ -226,6 +241,14 @@ impl OtherMacs for FakeDaemon {
 
     async fn move_settled_from_mac(self: Arc<Self>, _mac: String, settled: ipc::MoveSettled) -> Result<(), Refusal> {
         Err(no_job(&settled.session_id))
+    }
+
+    async fn note_from_mac(self: Arc<Self>, _mac: String, _note: ipc::NoteFromMac) -> Result<ipc::NoteTaken, Refusal> {
+        Ok(ipc::NoteTaken { taken: false })
+    }
+
+    async fn note_back_from_mac(self: Arc<Self>, _mac: String, back: ipc::NoteBack) -> Result<(), Refusal> {
+        Err(no_job(&SessionId::carried(back.id)))
     }
 
     async fn share_job_conversation(&self, _mac: String, job: SessionId, _from: u64) -> Result<Vec<u8>, Refusal> {

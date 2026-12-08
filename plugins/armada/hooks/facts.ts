@@ -14,7 +14,7 @@ const COMMAND_MOST = 300
  * repository's. **Bump it with `version` in `.claude-plugin/plugin.json`**: the mod cannot read that
  * file while it runs, and a Fleet test (`terminal_session.rs`) holds the two equal.
  */
-export const MOD_VERSION = '0.3.83'
+export const MOD_VERSION = '0.3.91'
 
 /** What fills the context window, trimmed for Fleet (`ContextBreakdown`, `crates/ipc/src/context_breakdown.rs`). */
 export type ContextBreakdown = {
@@ -266,9 +266,53 @@ export function ghIssueCreate(command: string): boolean {
 
 export type GhAct = { act: 'create' | 'merge' | 'close'; number?: string }
 
-/** A `gh pr` command that makes, lands or closes a pull request. */
+/** `command` with each heredoc's body taken out: text handed to another command is not a command that runs. */
+export function withoutHeredocs(command: string): string {
+  const kept: string[] = []
+  let ending: { tag: string; tabs: boolean } | undefined
+  for (const line of command.split('\n')) {
+    if (ending !== undefined) {
+      if ((ending.tabs ? line.replace(/^\t+/, '') : line) === ending.tag) ending = undefined
+      continue
+    }
+    kept.push(line)
+    const opens = /(?<!<)<<(?!<)(-?)\s*(['"]?)([A-Za-z_][\w-]*)\2/.exec(line)
+    if (opens !== null) ending = { tag: opens[3]!, tabs: opens[1] === '-' }
+  }
+  return kept.join('\n')
+}
+
+/** `base` and the relative `to`, as one absolute path with its `.` and `..` read. */
+function joined(base: string, to: string): string {
+  const kept: string[] = []
+  for (const part of `${base}/${to}`.split('/')) {
+    if (part === '' || part === '.') continue
+    if (part === '..') kept.pop()
+    else kept.push(part)
+  }
+  return `/${kept.join('/')}`
+}
+
+/**
+ * The folder `gh pr create` in `command` runs in: `cwd` moved by each `cd` before it. A Job opens a pull
+ * request from any slot it holds, and its pre-PR Checks read that one (armada-jqoe). A `cd` to `~` or a
+ * variable is not read, and leaves the folder as it was.
+ */
+export function prOpenedIn(command: string, cwd: string): string {
+  const run = withoutHeredocs(command)
+  const at = /\bgh\s+pr\s+create\b/.exec(run)?.index ?? run.length
+  let dir = cwd
+  for (const cd of run.slice(0, at).matchAll(/(?:^|[;&|(\n])\s*cd\s+(?:'([^']*)'|"([^"]*)"|([^\s;&|)]+))/g)) {
+    const to = cd[1] ?? cd[2] ?? cd[3] ?? ''
+    if (to.startsWith('~') || to.includes('$')) continue
+    dir = to.startsWith('/') ? joined('', to) : joined(dir, to)
+  }
+  return dir
+}
+
+/** A `gh pr` command that makes, lands or closes a pull request, outside any heredoc's body. */
 export function ghAct(command: string): GhAct | undefined {
-  const hit = /\bgh\s+pr\s+(create|merge|close)\b([^|;&]*)/.exec(command)
+  const hit = /\bgh\s+pr\s+(create|merge|close)\b([^|;&]*)/.exec(withoutHeredocs(command))
   if (hit === null) return undefined
   // `--auto` asks the forge to merge later, or puts it in the merge queue: nothing has merged
   // yet, and Fleet's pull reading settles it when it does (#2027 read as merged, 8 Oct 2026).

@@ -1,0 +1,13 @@
+[operations.record_case_result]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Record a UAT session's result for one of its cases, with the evidence of every step. Give `round`, `case` (its id), `result` (passed, failed or blocked), a one-line `note`, and `steps`, each `step` (from 1), `checked_by`, `checked`, `result` and `artefact`"
+notes = """
+`POST /features/uat_rounds/result`, body `RecordCaseResult`: `round`, `case`, `result`, `note`, `steps` (each a `StepEvidence`) and an optional `session_id`. Answered with the `UatRound` as it stands after.
+
+**The job is the one whose process holds the connection**, and it must be the round's newest session: an earlier session's result is refused, so a retest's result is never overwritten by the run before it. The result is the case's `latest`; every run is kept as the case's history across rounds.
+
+422 `fleet.uat_session_not_running` for a Job that is not the round's newest session, `fleet.uat_case_not_in_session` for a case this session does not run, `fleet.uat_case_unknown` for a case the round does not hold, and `fleet.uat_no_evidence` for empty `steps`. 404 `fleet.uat_round_unknown`; 409 `fleet.uat_round_signed_off`.
+"""

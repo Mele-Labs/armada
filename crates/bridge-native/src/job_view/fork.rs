@@ -166,14 +166,11 @@ impl JobView {
         }
     }
 
-    /// Edit and Add note on words selected in an open draft: each offered where the draft has it.
+    /// Add note on words selected in an open draft, where the draft has it. Its words are edited where Open shows its page.
     fn draft_menu(&mut self, at: Point<Pixels>, from_keys: bool, row: String, words: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(key) = draft_row(&row) else { return };
         let Some(card) = self.shown.as_ref().and_then(|job| self.pages.get(job)).and_then(|page| page.keys.get(key)) else { return };
         let mut entries = Vec::new();
-        if card.change.is_some() {
-            entries.push(Entry::Act { id: "edit", label: "Edit".into(), icon: Some("pencil"), danger: false });
-        }
         if card.send_back.is_some() {
             entries.push(Entry::Act { id: "note", label: "Add note".into(), icon: Some("message-square-plus"), danger: false });
         }
@@ -190,7 +187,7 @@ impl JobView {
         let Some(key) = draft_row(row) else { return };
         let Some(job) = self.shown.clone() else { return };
         let card = self.pages.get(&job).and_then(|page| page.keys.get(key));
-        let run = card.and_then(|card| if choice == "edit" { card.change } else { card.send_back }).map(|(_, run)| run);
+        let run = card.and_then(|card| card.send_back).map(|(_, run)| run);
         let Some(run) = run else { return };
         run(self, window, cx);
         if choice == "note" {
@@ -205,24 +202,16 @@ impl JobView {
     }
 
     fn fork_menu(&mut self, at: Point<Pixels>, from_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
-        // The Operator is never a closed Job: a send with no live session waits in Fleet for the next one.
-        let live = self.beside_in() || self.shown.as_ref().is_some_and(|job| !self.closed(job, cx));
-        // The Operator's thread offers Reply and Teach only.
-        let side = self.beside_in();
+        let live = self.shown.as_ref().is_some_and(|job| !self.closed(job, cx));
         let mut entries = vec![Entry::Act { id: "teach", label: "Teach".into(), icon: Some("graduation-cap"), danger: false }];
         if live {
             entries.push(Entry::Act { id: "reply", label: "Reply".into(), icon: Some("reply"), danger: false });
         }
-        if !side {
-            entries.push(Entry::Act { id: "fork", label: "Fork from here".into(), icon: Some("git-fork"), danger: false });
-            entries.push(Entry::Act { id: "ask", label: "Ask".into(), icon: Some("eye"), danger: false });
-            entries.push(Entry::Act { id: "judge", label: "Judge".into(), icon: Some("scale"), danger: false });
-        }
+        entries.push(Entry::Act { id: "fork", label: "Fork from here".into(), icon: Some("git-fork"), danger: false });
+        entries.push(Entry::Act { id: "ask", label: "Ask".into(), icon: Some("eye"), danger: false });
+        entries.push(Entry::Act { id: "judge", label: "Judge".into(), icon: Some("scale"), danger: false });
         let back = self.focus.clone();
-        self.open_pop("Selection", entries, at, from_keys, Some(back), move |this, id, window, cx| {
-            // The pick answers on the side the menu was opened on.
-            this.as_side(side, |this| this.fork_act(id, window, cx));
-        }, window, cx);
+        self.open_pop("Selection", entries, at, from_keys, Some(back), move |this, id, window, cx| this.fork_act(id, window, cx), window, cx);
     }
 
     /// The words selected in the thread, taken for the side chat to quote: the bar and the selection go.
@@ -236,10 +225,6 @@ impl JobView {
     fn fork_act(&mut self, act: &'static str, window: &mut Window, cx: &mut Context<Self>) {
         if act == "judge" {
             self.judge_selected(window, cx);
-            return;
-        }
-        // The Operator's thread offers Reply and Teach only.
-        if self.beside_in() && !matches!(act, "reply" | "teach") {
             return;
         }
         let Some(picked) = self.fork.shown.take() else { return };
@@ -274,6 +259,7 @@ impl JobView {
             return;
         };
         let start = StartSession {
+            harness: None,
             manifest_id: manifest,
             title: None,
             model: None,
@@ -368,9 +354,7 @@ impl JobView {
             }
         }
         let look = cx.look();
-        // The Operator is never a closed Job: a send with no live session waits in Fleet for the next one.
-        let live = self.beside_in() || self.shown.as_ref().is_some_and(|job| !self.closed(job, cx));
-        let side = self.beside_in();
+        let live = self.shown.as_ref().is_some_and(|job| !self.closed(job, cx));
         let act = |id: &'static str, said: &'static str, icon: &'static str| {
             labelled(
                 div()
@@ -411,10 +395,10 @@ impl JobView {
                 .shadow(look.shadows(token::SHADOW_OVERLAY))
                 .occlude()
                 .children(live.then(|| act("reply", "Reply", "reply")))
-                .children((!side).then(|| act("fork", "Fork from here", "git-fork")))
+                .child(act("fork", "Fork from here", "git-fork"))
                 .child(act("teach", "Teach", "graduation-cap"))
-                .children((!side).then(|| self.selection_ask(look, cx)))
-                .children((!side).then(|| self.selection_judge(&picked.row, &picked.words, look, cx))),
+                .child(self.selection_ask(look, cx))
+                .child(self.selection_judge(&picked.row, &picked.words, look, cx)),
             Role::Toolbar,
             "Selection",
         );
@@ -431,8 +415,8 @@ mod tests {
 
     use gpui::{Entity, TestAppContext, VisualTestContext};
 
-    use super::super::operator_harness::{staged, JOB, OPERATOR_ROW};
     use super::super::parts_fold::redraw;
+    use super::super::test_stage::{staged, Stage, JOB};
     use super::*;
 
     /// A selection of `row`'s words, standing in the middle of `viewport`.
@@ -445,40 +429,25 @@ mod tests {
         view.read_with(cx, |view, _| view.pages[JOB].list.viewport_bounds())
     }
 
-    /// Select words in the Operator's thread, or the Job's.
-    fn select(view: &Entity<JobView>, beside: bool, row: &str, cx: &mut VisualTestContext) {
+    fn select(view: &Entity<JobView>, row: &str, cx: &mut VisualTestContext) {
         let within = viewport(view, cx);
-        view.update(cx, |view, _| {
-            let picked = selection(row, within);
-            if beside {
-                view.on_beside(|view| view.fork.shown = Some(picked)).expect("the Operator is beside");
-            } else {
-                view.fork.shown = Some(picked);
-            }
-        });
+        view.update(cx, |view, _| view.fork.shown = Some(selection(row, within)));
     }
 
-    /// The ids the selection's menu lists (not the Mod and Report every point menu carries), opened on the Operator's thread or the Job's.
-    fn menu(view: &Entity<JobView>, beside: bool, cx: &mut VisualTestContext) -> Vec<&'static str> {
+    /// The ids the selection's menu lists (not the Mod and Report every point menu carries).
+    fn menu(view: &Entity<JobView>, cx: &mut VisualTestContext) -> Vec<&'static str> {
         view.update_in(cx, |view, window, cx| {
-            let mut open = |this: &mut JobView| {
-                this.fork_menu(Point::default(), false, window, cx);
-                let ids = this.pop.as_ref().map(|pop| pop.menu.read(cx).entries.iter().filter_map(|entry| if let Entry::Act { id, .. } = entry { Some(*id) } else { None }).filter(|id| !id.starts_with("point-")).collect()).unwrap_or_default();
-                this.pop = None;
-                ids
-            };
-            if beside {
-                view.on_beside(open).expect("the Operator is beside")
-            } else {
-                open(view)
-            }
+            view.fork_menu(Point::default(), false, window, cx);
+            let ids = view.pop.as_ref().map(|pop| pop.menu.read(cx).entries.iter().filter_map(|entry| if let Entry::Act { id, .. } = entry { Some(*id) } else { None }).filter(|id| !id.starts_with("point-")).collect()).unwrap_or_default();
+            view.pop = None;
+            ids
         })
     }
 
     /// The buttons the bar over the selected words draws, in order; None where no bar is drawn.
-    fn bar_buttons(stage: &Entity<super::super::operator_harness::Stage>, beside: bool, row: &'static str, cx: &mut VisualTestContext) -> Option<Vec<String>> {
+    fn bar_buttons(stage: &Entity<Stage>, row: &'static str, cx: &mut VisualTestContext) -> Option<Vec<String>> {
         stage.update(cx, |stage, cx| {
-            stage.bar = Some(Rc::new(move |job, cx| if beside { job.on_beside(|job| job.render_fork_bar(row, cx)).flatten() } else { job.render_fork_bar(row, cx) }));
+            stage.bar = Some(Rc::new(move |job, cx| job.render_fork_bar(row, cx)));
             cx.notify();
         });
         redraw(cx);
@@ -499,39 +468,11 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_operators_selection_offers_reply_and_teach_only(cx: &mut TestAppContext) {
-        let (view, stage, cx) = staged(cx, &[]);
-        assert!(!view.read_with(cx, |view, cx| view.closed(super::super::operator_harness::OPERATOR, cx)), "the Operator's box stays open though its session holds no live Job record");
-        assert_eq!(menu(&view, true, cx), ["teach", "reply"], "the menu: Reply stays with no live session, and no Fork, Ask or Judge");
-        select(&view, true, OPERATOR_ROW, cx);
-        assert_eq!(bar_buttons(&stage, true, OPERATOR_ROW, cx), Some(vec!["Reply".to_string(), "Teach".to_string()]), "the bar: Reply stays with no live session, and no Fork, Ask or Judge");
-    }
-
-    #[gpui::test]
-    fn a_jobs_selection_still_offers_reply_fork_teach_ask_and_judge(cx: &mut TestAppContext) {
-        let (view, stage, cx) = staged(cx, &[]);
-        assert_eq!(menu(&view, false, cx), ["teach", "reply", "fork", "ask", "judge"], "the menu");
-        select(&view, false, "m1", cx);
+    fn a_jobs_selection_offers_reply_fork_teach_ask_and_judge(cx: &mut TestAppContext) {
+        let (view, stage, cx) = staged(cx);
+        assert_eq!(menu(&view, cx), ["teach", "reply", "fork", "ask", "judge"], "the menu");
+        select(&view, "m1", cx);
         let bar: Vec<String> = ["Reply", "Fork from here", "Teach", "Ask", "Judge"].iter().map(|one| one.to_string()).collect();
-        assert_eq!(bar_buttons(&stage, false, "m1", cx), Some(bar), "the bar");
-    }
-
-    #[gpui::test]
-    fn a_selection_in_the_operators_thread_is_not_the_jobs(cx: &mut TestAppContext) {
-        let (view, _, cx) = staged(cx, &[]);
-        select(&view, true, OPERATOR_ROW, cx);
-        let (job_has, operator_has) = view.update(cx, |view, cx| {
-            let operator = view.on_beside(|view| view.render_fork_bar(OPERATOR_ROW, cx).is_some()).expect("the Operator is beside");
-            (view.fork.shown.is_some() || view.render_fork_bar(OPERATOR_ROW, cx).is_some(), operator)
-        });
-        assert!(operator_has, "the Operator's thread shows its own selection");
-        assert!(!job_has, "the Job's thread does not");
-        select(&view, false, "m1", cx);
-        select(&view, true, OPERATOR_ROW, cx);
-        view.update(cx, |view, _| {
-            assert_eq!(view.fork.shown.as_ref().map(|picked| picked.row.as_str()), Some("m1"), "the Job keeps its own words");
-            assert_eq!(view.on_beside(|view| view.fork.shown.as_ref().map(|picked| picked.row.clone())), Some(Some(OPERATOR_ROW.to_string())), "and the Operator its own");
-        });
+        assert_eq!(bar_buttons(&stage, "m1", cx), Some(bar), "the bar");
     }
 }
-

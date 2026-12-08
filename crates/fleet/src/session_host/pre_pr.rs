@@ -7,14 +7,18 @@
 //! **Quiet where it cannot tell**: a Job with no slot, or changes that will not read, answers
 //! `passed`. The pull request is then opened as it was before this existed, and CI is the gate.
 //!
+//! **Answered within [`ANSWER_WITHIN`] whatever the Checks take**: the hook stops waiting soon after,
+//! and a hook that gave up could only say Fleet did not answer. A Check the time does not reach is
+//! named in `unrun` rather than run, and the agent is told which and why.
+//!
 //! **Not where the slot has uncommitted changes**: the Checks read files on disk, so they would
 //! pass on work the pull request will not carry. The agent is told to commit, and no Check runs.
 
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
+use config::settings as keys;
 use checks_runner::{Attempt, CheckWidth};
 use ipc::{CheckBeforePr, ManifestId, PrePrCheckRan, PrePrChecked};
 use verification::Exit;
@@ -24,14 +28,45 @@ use crate::daemon::Fleet;
 
 const PRE_PR_UNNAMED: &str = "fleet.pre_pr_unnamed";
 
-/// How long one pre-PR Check is given before it counts as failed.
-const BUDGET: Duration = Duration::from_secs(4 * 60);
-/// The last lines of a Check's output the agent is told.
-const TAIL_LINES: usize = 40;
+/// **How long the whole answer may take**: every Check and the looks after them. Under the 300 s the
+/// mod's hook waits (`PRE_PR_WAIT_MS` in `plugins/armada/hooks/register.ts`), so the hook always reads
+/// an answer, and a Fleet that is out or wedged is the only silence it reports.
+pub const ANSWER_WITHIN: Duration = Duration::from_secs(270);
+
+/// Less time than this left is not worth starting a Check in: it is named as unrun instead.
+const LEAST_TURN: Duration = Duration::from_secs(1);
+
+/// The name `unrun` gives the kept looks when the time ran out before they were compared.
+const LOOKS: &str = "looks";
+
+/// What a pre-PR Check is held to: how long one is given before it counts as failed, and how many of the
+/// last lines of its output the agent is told. `timeouts.prePrCheckSeconds` and `limits.prePrTailLines`
+/// say them. `whole` is [`ANSWER_WITHIN`], which no setting moves since the hook's wait is fixed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bounds {
+    pub budget: Duration,
+    pub tail_lines: usize,
+    pub whole: Duration,
+}
+
+impl Bounds {
+    /// What the two settings are on this machine now.
+    pub fn now(settings: &config::settings::Resolved) -> Bounds {
+        Bounds {
+            budget: settings.get(keys::PRE_PR_CHECK_SECONDS),
+            tail_lines: usize::try_from(settings.get(keys::PRE_PR_TAIL_LINES)).unwrap_or(0),
+            whole: ANSWER_WITHIN,
+        }
+    }
+
+    /// The values the settings ship with, for a test.
+    #[cfg(any(test, feature = "test-support"))]
+    pub const SHIPPED: Bounds = Bounds { budget: Duration::from_secs(4 * 60), tail_lines: 40, whole: ANSWER_WITHIN };
+}
 
 /// One Check to run: its key, its command, the directory it runs in, the exit it expects and the
 /// width its `${width}` is filled with, as at a gate.
-pub(crate) struct ToRun {
+pub struct ToRun {
     pub name: String,
     pub run: String,
     pub dir: std::path::PathBuf,
@@ -40,19 +75,41 @@ pub(crate) struct ToRun {
 }
 
 /// Run each in turn, and say what they came to. **Every Check runs, so a second failure is in the
-/// same answer as the first** and the agent fixes both before it asks again.
-pub(crate) async fn ran(checks: Vec<ToRun>) -> PrePrChecked {
+/// same answer as the first** and the agent fixes both before it asks again, while `bounds.whole` lasts.
+pub async fn ran(checks: Vec<ToRun>, bounds: Bounds) -> PrePrChecked {
+    ran_by(checks, bounds, Instant::now() + bounds.whole).await
+}
+
+/// `ran`, against a deadline set when the call arrived. **A Check is given its budget or what is
+/// left, whichever is less**; one the deadline cut short, or never reached, is unrun, not failed.
+async fn ran_by(checks: Vec<ToRun>, bounds: Bounds, until: Instant) -> PrePrChecked {
     let mut ran: Vec<PrePrCheckRan> = Vec::new();
+    let mut unrun: Vec<String> = Vec::new();
     for check in checks {
+        let left = until.saturating_duration_since(Instant::now());
+        if left < LEAST_TURN {
+            unrun.push(check.name);
+            continue;
+        }
+        let given = bounds.budget.min(left);
         let run = checks_runner::resolve_width(&check.run, check.width);
-        let attempt = checks_runner::run(&run, &check.dir, BUDGET).await;
+        let attempt = checks_runner::run(&run, &check.dir, given).await;
+        if given < bounds.budget && matches!(attempt.exit, Exit::TimedOut { .. }) {
+            unrun.push(check.name);
+            continue;
+        }
         ran.push(PrePrCheckRan {
             passed: passed(&attempt.exit, check.expect),
-            tail: tail(&run, &attempt),
+            tail: tail(&run, &attempt, bounds.tail_lines),
             name: check.name,
         });
     }
-    PrePrChecked { passed: ran.iter().all(|one| one.passed), says: says(&ran), checks: ran }
+    PrePrChecked {
+        passed: ran.iter().all(|one| one.passed),
+        says: says(&ran, &unrun, bounds.whole),
+        checks: ran,
+        unrun,
+    }
 }
 
 /// How many dirty paths the agent is told by name.
@@ -63,7 +120,7 @@ const DIRTY_LISTED: usize = 10;
 /// So a slot with any uncommitted change that git does not ignore (untracked files too, since a new
 /// file left out of the commit is left out of the pull request) answers `passed: false` and runs
 /// nothing. `None` where the slot is clean or git will not say, so the Checks run as before.
-pub(crate) fn commit_first(slot: &Path) -> Option<PrePrChecked> {
+pub fn commit_first(slot: &Path) -> Option<PrePrChecked> {
     let out = std::process::Command::new("git")
         .arg("-C")
         .arg(slot)
@@ -96,18 +153,22 @@ pub(crate) fn commit_first(slot: &Path) -> Option<PrePrChecked> {
     if dirty.len() > DIRTY_LISTED {
         says.push_str(&format!("  and {} more\n", dirty.len() - DIRTY_LISTED));
     }
-    Some(PrePrChecked { passed: false, says, checks: Vec::new() })
+    Some(PrePrChecked { passed: false, says, ..PrePrChecked::default() })
 }
 
 /// `ran`, once the slot's changes are committed. No Check to run asks nothing of the slot.
-pub(crate) async fn ran_in(slot: std::path::PathBuf, checks: Vec<ToRun>) -> PrePrChecked {
+pub async fn ran_in(slot: std::path::PathBuf, checks: Vec<ToRun>, bounds: Bounds) -> PrePrChecked {
+    ran_in_by(slot, checks, bounds, Instant::now() + bounds.whole).await
+}
+
+async fn ran_in_by(slot: std::path::PathBuf, checks: Vec<ToRun>, bounds: Bounds, until: Instant) -> PrePrChecked {
     if checks.is_empty() {
-        return ran(checks).await;
+        return ran_by(checks, bounds, until).await;
     }
     let held = tokio::task::spawn_blocking(move || commit_first(&slot)).await.ok().flatten();
     match held {
         Some(answer) => answer,
-        None => ran(checks).await,
+        None => ran_by(checks, bounds, until).await,
     }
 }
 
@@ -116,10 +177,10 @@ fn passed(exit: &Exit, expect: i64) -> bool {
 }
 
 /// The command and the last lines of what it printed, or why it never printed anything.
-fn tail(command: &str, attempt: &Attempt) -> String {
+fn tail(command: &str, attempt: &Attempt, tail_lines: usize) -> String {
     let printed = format!("{}{}", attempt.output.stdout, attempt.output.stderr);
     let lines: Vec<&str> = printed.lines().collect();
-    let kept = lines[lines.len().saturating_sub(TAIL_LINES)..].join("\n");
+    let kept = lines[lines.len().saturating_sub(tail_lines)..].join("\n");
     let ended = match &attempt.exit {
         Exit::Code(code) => format!("exited {code}"),
         Exit::Signalled { signal } => format!("ended by signal {signal}"),
@@ -129,11 +190,24 @@ fn tail(command: &str, attempt: &Attempt) -> String {
     format!("$ {command}\n{kept}\n({ended})")
 }
 
-/// What the agent reads where something failed: empty where all passed.
-fn says(ran: &[PrePrCheckRan]) -> String {
+/// What the agent reads where something failed or never ran: empty where all ran and passed.
+fn says(ran: &[PrePrCheckRan], unrun: &[String], whole: Duration) -> String {
     let failed: Vec<&PrePrCheckRan> = ran.iter().filter(|one| !one.passed).collect();
+    let short = (!unrun.is_empty()).then(|| {
+        format!(
+            "Not run, since the pre-PR checks have {} s in all and it ran out first: {}.",
+            whole.as_secs(),
+            unrun.join(", ")
+        )
+    });
     if failed.is_empty() {
-        return String::new();
+        return match short {
+            Some(short) => format!(
+                "The pre-PR checks did not all run. {short} Every check that ran passed. Run gh pr create again \
+                 to open the pull request without the rest; CI is then their only gate.\n"
+            ),
+            None => String::new(),
+        };
     }
     let mut out = String::from(
         "Not opened: this repository checks a change before its pull request opens, and the Checks below failed. \
@@ -142,22 +216,27 @@ fn says(ran: &[PrePrCheckRan]) -> String {
     for one in failed {
         out.push_str(&format!("\n{} failed:\n{}\n", one.name, one.tail));
     }
+    if let Some(short) = short {
+        out.push_str(&format!("\n{short}\n"));
+    }
     out
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+/// The slot `id` holds that `dir` is in, read through links on both sides: the slot a pull request is
+/// opened from, which need not be the one the Job's row names.
+fn held_slot_holding(served: &crate::repositories::Served, id: &str, dir: &Path) -> Option<String> {
+    let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let dir = real(dir);
+    crate::slot_holders::slots_of(served, id)
+        .into_iter()
+        .map(|slot| adapter_traits::slot_path(served.root().trim_end_matches('/'), slot))
+        .find(|slot| dir.starts_with(real(Path::new(slot))))
+}
+
+impl Fleet {
     /// `check_before_pr`: the pre-PR Checks the Job's changes reach, run in its slot. **The Job is
     /// placed by the connection** where Fleet hosts it, else by the body, as `show_window`'s is.
-    pub(crate) async fn pre_pr_checked(
+    pub async fn pre_pr_checked(
         &self,
         caller: Option<api::Caller>,
         asked: CheckBeforePr,
@@ -167,32 +246,51 @@ where
             .or_else(|| asked.session_id.map(|named| named.as_str().trim().to_string()))
             .filter(|id| !id.is_empty())
             .ok_or_else(|| self.hosted_refusal(PRE_PR_UNNAMED, "a job whose pull request is to open"))?;
+        let bounds = Bounds::now(&self.machine_settings().now());
+        let until = Instant::now() + bounds.whole;
         let (_, hosting) = self.session_and_hosting(&id).await?;
         let served = self.served_named(Some(&ManifestId::carried(&hosting.manifest_id)))?;
         let nothing = PrePrChecked { passed: true, ..PrePrChecked::default() };
         if hosting.lease_slot.is_none() {
             return Ok(nothing);
         }
-        let slot = Self::directory_of(&served, &hosting);
+        let slot = asked
+            .dir
+            .as_deref()
+            .and_then(|dir| held_slot_holding(&served, &id, Path::new(dir)))
+            .unwrap_or_else(|| Self::directory_of(&served, &hosting));
         let base = crate::clashing::base_of(&served);
         let read = slot.clone();
         let changed = tokio::task::spawn_blocking(move || crate::clashing::changed_since_base(Path::new(&read), &base))
             .await;
         let configured = match changed {
-            Ok(Ok(changed)) => self.configured_checked(&served, &slot, changed.into_iter().collect()).await,
+            Ok(Ok(changed)) => {
+                self.configured_checked(&served, &slot, changed.into_iter().collect(), bounds, until).await
+            }
             _ => nothing,
         };
-        Ok(self.with_looks(&id, configured).await)
+        Ok(self.with_looks(&id, configured, bounds.whole, until).await)
     }
 
     /// **The looks the Job kept, set against its head commit** after the Checks: a look that drifted fails
     /// the pull request's opening as a Check does, and the Job is told which steps and where the pictures are.
     /// A Job that kept none runs nothing. A slot with changes to commit is told that first, as before.
-    async fn with_looks(&self, id: &str, mut answer: PrePrChecked) -> PrePrChecked {
+    /// **The looks get what is left of the answer's time**, and where it runs out they are unrun.
+    async fn with_looks(&self, id: &str, mut answer: PrePrChecked, whole: Duration, until: Instant) -> PrePrChecked {
         if answer.checks.is_empty() && !answer.passed {
             return answer;
         }
-        let looks = self.looks_compared(id, None, crate::approved_looks_checking::BUILD_WAIT).await;
+        let left = until.saturating_duration_since(Instant::now());
+        let wait = crate::approved_looks_checking::BUILD_WAIT.min(left);
+        // At least a moment: a Job that kept no looks answers at once, and is not told they ran out.
+        let looks = match tokio::time::timeout(left.max(LEAST_TURN), self.looks_compared(id, None, wait)).await {
+            Ok(looks) => looks,
+            Err(_) => {
+                answer.unrun.push(LOOKS.to_string());
+                answer.says = says(&answer.checks, &answer.unrun, whole);
+                return answer;
+            }
+        };
         if looks.is_empty() {
             return answer;
         }
@@ -204,7 +302,7 @@ where
             answer.checks.push(PrePrCheckRan { name: format!("look:{}", look.walk), passed, tail });
         }
         answer.passed = answer.checks.iter().all(|one| one.passed);
-        answer.says = says(&answer.checks);
+        answer.says = says(&answer.checks, &answer.unrun, whole);
         answer
     }
 
@@ -213,6 +311,8 @@ where
         served: &crate::repositories::Served,
         slot: &str,
         changed: Vec<String>,
+        bounds: Bounds,
+        until: Instant,
     ) -> PrePrChecked {
         let workspaces = served.workspaces();
         let to_run: Vec<ToRun> = config::pre_pr_checks(served.manifest(), &workspaces, &changed)
@@ -231,6 +331,6 @@ where
                 })
             })
             .collect();
-        ran_in(std::path::PathBuf::from(slot), to_run).await
+        ran_in_by(std::path::PathBuf::from(slot), to_run, bounds, until).await
     }
 }

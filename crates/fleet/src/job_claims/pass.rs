@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, ClaimKind, Claimant, Delivery, Holder, HolderKind, Vcs, WorkProduct};
+use adapter_traits::{ClaimKind, Claimant, Holder, HolderKind};
 
 use super::wanting::JobRead;
 use crate::flaky_tests::{test_waits_kept, WaitEnded};
@@ -14,6 +14,7 @@ use super::words::{files_shared, item_closed, wait_over, waiting};
 use super::{exchanged, Answered, Asked, JobHeld, Wait, WaitedOn, Wanted, PASS_EVERY};
 use crate::daemon::Fleet;
 use crate::red_claim::repository_key_of;
+use store::job_clash_standing as standing;
 
 /// What a pass leaves to say: the words to each Job, sent as one notice, and each Job whose record
 /// moved.
@@ -42,6 +43,31 @@ fn shared_told_to(job: &JobRead, by: &Claimant) -> Vec<String> {
         true => Vec::new(),
         false => vec![job.id.clone()],
     }
+}
+
+/// The shared files to say this pass: those found now and those held back before, less any where
+/// either Job is `paused`, which are held back in their place. **Nothing is said to a paused Job, nor
+/// about one**: it cannot answer, and its Resume says what was held back. A file held back is dropped
+/// once neither Job holds it as it did: the other gave it up, or this Job no longer holds what it contested.
+fn shared_unpaused(job: &JobRead, held: &mut JobHeld, found: Vec<(Vec<Wanted>, Claimant)>, paused: &BTreeSet<String>) -> Vec<(Vec<Wanted>, Claimant)> {
+    let mut all: Vec<(Wanted, Claimant)> = std::mem::take(&mut held.withheld)
+        .into_iter()
+        .filter(|(one, by)| held.sent.contains(one) || held.elsewhere.get(one).is_some_and(|now| same_job(&now.holder, &by.holder)))
+        .collect();
+    all.extend(found.into_iter().flat_map(|(files, by)| files.into_iter().map(move |one| (one, by.clone()))));
+    let mut said: Vec<(Vec<Wanted>, Claimant)> = Vec::new();
+    for (one, by) in all {
+        if paused.contains(&job.id) || paused.contains(&by.holder.id) {
+            held.withheld.insert(one, by);
+            continue;
+        }
+        match said.iter_mut().find(|(_, who)| same_job(&who.holder, &by.holder)) {
+            Some((files, _)) if !files.contains(&one) => files.push(one),
+            Some(_) => {}
+            None => said.push((vec![one], by)),
+        }
+    }
+    said
 }
 
 /// What a Job's wait word does to what the store keeps it was told, so a restart says it once.
@@ -168,18 +194,9 @@ fn waits_kept(job: &JobRead, held: &mut JobHeld, person_held: &BTreeMap<String, 
     words
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep every live Job's claims, once [`PASS_EVERY`] has gone by since the last pass.
-    pub(crate) async fn claims_kept(self: &Arc<Self>) {
+    pub async fn claims_kept(self: &Arc<Self>) {
         let now = self.now().epoch_millis().unwrap_or_default();
         let due = self.job_claims().with(|kept| {
             let due = kept.passed_at.is_none_or(|at| now.saturating_sub(at) >= PASS_EVERY.as_millis() as i64);
@@ -194,7 +211,7 @@ where
     }
 
     /// One pass over every live Job, whatever the time.
-    pub(crate) async fn claims_passed(self: &Arc<Self>) {
+    pub async fn claims_passed(self: &Arc<Self>) {
         let now = self.now().epoch_millis().unwrap_or_default();
         let since = self.now().as_str().to_string();
         let configured: String = self.machine_settings().now().get(config::settings::MACHINE_NAME);
@@ -209,6 +226,12 @@ where
         });
         let mut said = Said::default();
         let mut ended: Vec<WaitEnded> = Vec::new();
+        let yielding: BTreeSet<String> = jobs.iter().filter(|job| job.yields).map(|job| job.id.clone()).collect();
+        let paused: BTreeSet<String> = {
+            let store = self.store().lock().await;
+            let hostings = store.hostings().unwrap_or_default();
+            hostings.into_iter().filter(|one| one.paused_at.is_some()).map(|one| one.session_id).collect()
+        };
         for job in jobs {
             let person_held = job.person_held(&assignees);
             let (asked, wanted, before) = self.job_claims().with(|kept| {
@@ -231,6 +254,7 @@ where
                 let held = kept.jobs.entry(job.id.clone()).or_default();
                 over = held.called(calls, now);
                 answered_in(held, answered, &wanted, now, &mut shared);
+                shared = shared_unpaused(&job, held, std::mem::take(&mut shared), &paused);
                 went_unsent = held.unsent && !before.1;
                 let words = waits_kept(&job, held, &person_held, &since);
                 ended.extend(test_waits_kept(&job, held, &since));
@@ -261,7 +285,7 @@ where
                     true => waits.take().unwrap_or_default(),
                     false => Vec::new(),
                 };
-                let words = self.claims_unrepeated(&to, waits, shared).await;
+                let words = self.claims_unrepeated(&to, &job.title, waits, shared, &yielding).await;
                 if !words.is_empty() {
                     said.told.entry(to).or_default().extend(words);
                 }
@@ -289,10 +313,26 @@ where
         }
     }
 
-    /// The words to `session` that it was not told before, as the store keeps it, so a restart, which
+    /// The words to `session`, titled `title`, that it was not told before, as the store keeps it, so a restart, which
     /// forgets `held`, does not repeat them, and no file it settled with the other Job. A store that cannot say
-    /// tells again rather than stays quiet.
-    async fn claims_unrepeated(&self, session: &str, waits: Vec<Word>, shared: Vec<(Vec<Wanted>, Claimant)>) -> Vec<String> {
+    /// tells again rather than stays quiet. **A pair where either Job is `yielding` is told nothing**: its clash is kept
+    /// with the other Job first, as `settle_clash` would keep it.
+    async fn claims_unrepeated(&self, session: &str, title: &str, waits: Vec<Word>, shared: Vec<(Vec<Wanted>, Claimant)>, yielding: &BTreeSet<String>) -> Vec<String> {
+        if waits.is_empty() && shared.is_empty() {
+            return Vec::new();
+        }
+        // Asked before the store is held, which `messageable` takes too. **A peer that has ended is told of
+        // nothing**: `settle_clash` refuses its address, so a notice about it could never be settled.
+        let mut messageable = BTreeSet::new();
+        let mut gone = BTreeSet::new();
+        for (_, by) in &shared {
+            if self.job_ended(&by.holder.id).await {
+                gone.insert(by.holder.id.clone());
+            } else if self.messageable(session, &by.holder.id).await {
+                messageable.insert(by.holder.id.clone());
+            }
+        }
+        let shared: Vec<_> = shared.into_iter().filter(|(_, by)| !gone.contains(&by.holder.id)).collect();
         if waits.is_empty() && shared.is_empty() {
             return Vec::new();
         }
@@ -313,13 +353,28 @@ where
             }
             words.push(word.text);
         }
+        let mut kept = Vec::new();
         for (files, by) in shared {
             let holder = holder_key(&by.holder);
             // A file the pair settled which lands first is theirs already: nothing to agree.
-            let settled = store.job_clash(session, &by.holder.id).ok().flatten();
-            let new: Vec<&Wanted> = files
-                .iter()
-                .filter(|file| !settled.as_ref().is_some_and(|clash| clash.settles(&file.named)))
+            let settled = store.job_clashes_between(session, &by.holder.id).unwrap_or_default();
+            let unsettled = files.iter().filter(|file| !settled.iter().any(|clash| clash.settles(&file.named)));
+            // A Job started to land last needs no exchange: the other goes first. One he ruled, or that waits on him,
+            // is told as any pair's is.
+            let yielder = [session, by.holder.id.as_str()].into_iter().find(|one| yielding.contains(*one));
+            if let Some(yielder) = yielder.filter(|_| settled.iter().all(|clash| clash.standing == standing::AGREED)) {
+                let unsettled: Vec<String> = unsettled.map(|file| file.named.clone()).collect();
+                if !unsettled.is_empty() {
+                    let (mine, theirs) = ((session, title), (by.holder.id.as_str(), by.title.as_str()));
+                    let (yielder, other) = if yielder == session { (mine, theirs) } else { (theirs, mine) };
+                    let clash = self.clash_yielded(&settled, yielder, other, &unsettled);
+                    if let Ok(clash) = store.put_job_clash(&clash) {
+                        kept.push(clash);
+                    }
+                }
+                continue;
+            }
+            let new: Vec<&Wanted> = unsettled
                 .filter(|file| !store.claims_told_before(session, &about_file(file), &holder).unwrap_or(false))
                 .collect();
             if new.is_empty() {
@@ -328,7 +383,11 @@ where
             for file in &new {
                 let _ = store.keep_claims_told(session, &about_file(file), &holder, &now);
             }
-            words.push(files_shared(&new, &by));
+            words.push(files_shared(&new, &by, messageable.contains(&by.holder.id)));
+        }
+        drop(store);
+        for clash in &kept {
+            self.clash_published(clash).await;
         }
         words
     }
@@ -352,8 +411,13 @@ where
 
     /// A Job ended: give back every claim it holds, so another Job need not wait the 30 minutes
     /// of its lapse. A store that does not answer leaves them to lapse.
-    pub(crate) async fn claims_given_back(&self, session: &str) {
-        let _ = self.store().lock().await.forget_claims_told(session, None);
+    pub async fn claims_given_back(&self, session: &str) {
+        {
+            let mut store = self.store().lock().await;
+            let _ = store.forget_claims_told(session, None);
+            // Its clashes go with it: the other Job is left no order to settle with a Job that is gone.
+            let _ = store.forget_job_clashes_of(session);
+        }
         let Some(held) = self.job_claims().with(|kept| kept.jobs.remove(session)) else { return };
         if held.sent.is_empty() {
             return;
@@ -417,6 +481,50 @@ mod tests {
         let mut again = Vec::new();
         answered_in(&mut held, Some(retaken), &wanted, 0, &mut again);
         assert!(again.is_empty(), "the same Job retaking a file is not news");
+    }
+
+    /// The owner's ruling, 3 Dec 2026: Fleet tells no Job about a paused Job, and tells a paused Job nothing.
+    #[test]
+    fn a_file_shared_with_a_paused_job_is_held_back_until_neither_is_paused() {
+        let job = JobRead { id: "j1".into(), ..JobRead::default() };
+        let mut held = JobHeld::default();
+        let mut found = Vec::new();
+        let answer = Answered { held: vec![(Wanted::file("src/a.rs"), other())], ..Answered::default() };
+        answered_in(&mut held, Some(answer), &BTreeSet::from([Wanted::file("src/a.rs")]), 0, &mut found);
+        let paused = BTreeSet::from(["j2".to_string()]);
+
+        assert!(shared_unpaused(&job, &mut held, found, &paused).is_empty(), "nothing about a paused Job");
+        assert!(shared_unpaused(&job, &mut held, Vec::new(), &paused).is_empty(), "still paused");
+        let said = shared_unpaused(&job, &mut held, Vec::new(), &BTreeSet::new());
+        assert_eq!(said, vec![(vec![Wanted::file("src/a.rs")], other())], "its Resume says it");
+        assert!(shared_unpaused(&job, &mut held, Vec::new(), &BTreeSet::new()).is_empty(), "said once");
+    }
+
+    #[test]
+    fn a_file_this_job_holds_and_a_paused_job_contested_is_said_after_the_resume() {
+        let job = JobRead { id: "j1".into(), ..JobRead::default() };
+        let mut held = JobHeld { sent: BTreeSet::from([Wanted::file("src/a.rs")]), ..JobHeld::default() };
+        let mut found = Vec::new();
+        let answer = Answered { contested: vec![(Wanted::file("src/a.rs"), other())], ..Answered::default() };
+        answered_in(&mut held, Some(answer), &BTreeSet::from([Wanted::file("src/a.rs")]), 0, &mut found);
+
+        assert!(shared_unpaused(&job, &mut held, found, &BTreeSet::from(["j2".to_string()])).is_empty());
+        let said = shared_unpaused(&job, &mut held, Vec::new(), &BTreeSet::new());
+        assert_eq!(said, vec![(vec![Wanted::file("src/a.rs")], other())]);
+    }
+
+    #[test]
+    fn a_paused_job_is_told_of_no_shared_file_and_one_given_up_meanwhile_is_dropped() {
+        let job = JobRead { id: "j1".into(), ..JobRead::default() };
+        let mut held = JobHeld::default();
+        let mut found = Vec::new();
+        let answer = Answered { held: vec![(Wanted::file("src/a.rs"), other())], ..Answered::default() };
+        answered_in(&mut held, Some(answer), &BTreeSet::from([Wanted::file("src/a.rs")]), 0, &mut found);
+
+        assert!(shared_unpaused(&job, &mut held, found, &BTreeSet::from(["j1".to_string()])).is_empty());
+        held.elsewhere.clear();
+        assert!(shared_unpaused(&job, &mut held, Vec::new(), &BTreeSet::new()).is_empty(), "j2 holds it no more");
+        assert!(held.withheld.is_empty());
     }
 
     #[test]

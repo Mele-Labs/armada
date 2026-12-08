@@ -6,27 +6,17 @@ use std::time::Duration;
 
 use tokio::task::JoinHandle;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::adrift::Adrift;
 use crate::daemon::Fleet;
 
 /// Run the passes that wait on time every `tick`; their own intervals still gate them. Starts
 /// Autopilot's passes beside it: the picks, and the decisions it answers.
-pub fn keep_noticing<H, V, W>(
-    fleet: Arc<Fleet<H, V, W>>,
+pub fn keep_noticing(
+    fleet: Arc<Fleet>,
     tick: Duration,
     adrift: impl Fn(Adrift) + Send + Sync + 'static,
-) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+) -> JoinHandle<()> {
     let adrift = Arc::new(adrift);
     crate::autopilot::keep_autopiloting(Arc::clone(&fleet), tick, Arc::clone(&adrift));
     crate::autopilot::keep_deciding(Arc::clone(&fleet), tick, Arc::clone(&adrift));
@@ -38,7 +28,7 @@ where
         waits.slot_waits_ended_at_boot().await;
         waits.gate_runs_lost_at_boot().await;
         waits.slot_lines_restored().await;
-        waits.operator_orders_read().await;
+        waits.check_bay_restored().await;
     });
     // Away for longer than a few missed beats is an outage, which a stop says it was lost to.
     let started = Arc::clone(&fleet);
@@ -71,8 +61,11 @@ where
         let mut pages_read = tokio::time::Instant::now();
         let mut stops_swept: Option<tokio::time::Instant> = None;
         let mut steps_read: Option<tokio::time::Instant> = None;
+        let mut catalog_repaired = false;
+        let mut reminders_read: Option<tokio::time::Instant> = None;
         let mut alive = tokio::time::Instant::now();
         let mut turns_looked = tokio::time::Instant::now();
+        let mut unheard_looked = tokio::time::Instant::now();
         loop {
             ticker.tick().await;
             if alive.elapsed() >= crate::session_host::stopping::BEAT {
@@ -110,12 +103,28 @@ where
                 turns_looked = tokio::time::Instant::now();
                 fleet.builds_taken_in_turns().await;
             }
+            // A terminal Job whose agent went without saying so: its row ends rather than reading live for ever.
+            if unheard_looked.elapsed() >= crate::session_host::ending::UNHEARD_EVERY {
+                unheard_looked = tokio::time::Instant::now();
+                fleet.terminals_unheard_ended().await;
+            }
             // A native walk's build from its Job's commit: the next one started, a failure told.
             Box::pin(fleet.walk_builds_driven()).await;
             // Sessions the plan's limit stopped, woken once it has reset.
             fleet.limits_lifted().await;
-            // The Operator's own session, started while its switch is on and ended once it is off.
-            fleet.operator_session_kept().await;
+            // Each project's first mate: its session started where its contract is on, and ended where it is off.
+            fleet.project_sessions_kept().await;
+            // A reminder a first mate set that came due, its daily retro, and its daily token cap read.
+            if reminders_read.is_none_or(|at| at.elapsed() >= crate::project_session::WAKES_EVERY) {
+                reminders_read = Some(tokio::time::Instant::now());
+                fleet.first_mate_reminders_due().await;
+            }
+            // What a first mate holds for a Job and dropped, past its hold: the Job's row drawn again with it his.
+            fleet.first_mate_holds_lapsed().await;
+            // Bug reports held for Armada's first mate: told to it once, and his once their hold passes unsettled.
+            fleet.first_mate_notes_moved().await;
+            // A start a Job asked for that its first mate left past the hold, or queued and stopped: started as before.
+            fleet.first_mate_starts_lapsed().await;
             // Snoozed Jobs whose time has come, back in front of the person.
             fleet.snoozes_ended().await;
             // Jobs a terminal Job's answer signed back in, woken with `Continue`.
@@ -138,17 +147,21 @@ where
                 steps_read = Some(tokio::time::Instant::now());
                 fleet.steps_stalled_told().await;
             }
-            // A Later that ran out puts its item back, which the page is told of.
-            fleet.laters_run_out().await;
             // A Ready to try card whose reminder came, back in its Job's thread.
             fleet.ready_cards_come_back().await;
-            // A bug report, a new issue or a note left, told to the Operator's session once.
+            // A Job's ask an earlier Fleet held back, raised on its Needs you, and each note left filed as an ask.
             fleet.sources_handed().await;
             // What each live Job holds, claimed in its project's store, renewed and waited on.
             fleet.claims_kept().await;
+            // A standing rule not yet told to a live Job, told once.
+            fleet.standing_rules_told().await;
             // Who wrote the same file as whom, once the wait after a write is over.
             fleet.clashes_checked().await;
-            // Armada's own catalog, kept once for a project that holds its repository and no feature, Operator or not.
+            // A catalog under a gone project or another project's repository, put right once per store before any seed.
+            if !catalog_repaired {
+                catalog_repaired = fleet.catalog_repaired().await;
+            }
+            // Armada's own catalog, kept once for a project whose repositories are Armada's alone and that holds no feature.
             fleet.projects_seeded().await;
             // Armada's glossary beside it, kept once for the same projects.
             fleet.glossaries_seeded().await;

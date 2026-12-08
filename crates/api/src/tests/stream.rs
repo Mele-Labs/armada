@@ -159,3 +159,74 @@ fn a_tally_reads_as_one_line_for_the_stream() {
     );
     assert!(events.tallied(tally.upto()).is_empty());
 }
+
+/// A count scoped to one repository keeps its own events and the machine's, and leaves out another
+/// repository's: one naming its Manifest, and one whose body names none to say whose. `armada-1026`.
+#[test]
+fn a_scoped_count_leaves_out_another_repositorys_events_and_keeps_the_machines() {
+    let events = Broadcaster::new();
+    let from = events.cursor();
+    events.publish(an_event());
+    events.publish(ipc::Event::StudioDeleted(ipc::StudioDeleted {
+        id: ipc::StudioId::carried("01THEIRS"),
+        manifest_id: ipc::ManifestId::carried("01OTHER"),
+    }));
+    events.publish(ipc::Event::RepositoriesChanged(ipc::RepositoryList {
+        repositories: Vec::new(),
+    }));
+    events.publish(ipc::Event::SessionStory(ipc::StoryChanged {
+        session_id: ipc::SessionId::carried("01THEIRJOB"),
+    }));
+    events.publish(ipc::Event::KitChanged(ipc::KitChanged {}));
+
+    let within = crate::stream::Within { manifest_id: "01MF" };
+    let counted = events.since_within(from, Some(&within));
+    let kinds: Vec<(&str, u64)> = counted
+        .kinds
+        .iter()
+        .map(|tally| (tally.kind.as_str(), tally.count))
+        .collect();
+    assert_eq!(kinds, [("kit.changed", 1), ("studio.deleted", 1)]);
+    assert_eq!(events.since(from).kinds.len(), 4, "unscoped, every kind is counted");
+}
+
+/// A Job's events that name only its session are counted for the Manifest its `session.changed`
+/// names, those before it included, and never for another repository's caller. `armada-fm4j`.
+#[test]
+fn a_scoped_count_keeps_its_own_jobs_session_events() {
+    let events = Broadcaster::new();
+    let from = events.cursor();
+    let story = |session: &str| {
+        ipc::Event::SessionStory(ipc::StoryChanged {
+            session_id: ipc::SessionId::carried(session),
+        })
+    };
+    let changed = |session: &str, manifest: &str| {
+        ipc::Event::SessionChanged(ipc::SessionRecord {
+            id: ipc::SessionId::carried(session),
+            manifest_id: Some(ipc::ManifestId::carried(manifest)),
+            ..crate::tests::door_receipts::long_lived()
+        })
+    };
+    events.publish(story("01MINE"));
+    events.publish(changed("01MINE", "01MF"));
+    events.publish(story("01MINE"));
+    events.publish(changed("01THEIRS", "01OTHER"));
+    events.publish(story("01THEIRS"));
+    events.publish(story("01UNSEEN"));
+
+    let counted = |manifest_id: &str| {
+        let within = crate::stream::Within { manifest_id };
+        events
+            .since_within(from, Some(&within))
+            .kinds
+            .iter()
+            .map(|tally| (tally.kind.clone(), tally.count))
+            .collect::<Vec<_>>()
+    };
+    let own = |story: u64, changed: u64| {
+        vec![("session.changed".to_string(), changed), ("session.story".to_string(), story)]
+    };
+    assert_eq!(counted("01MF"), own(2, 1));
+    assert_eq!(counted("01OTHER"), own(1, 1));
+}

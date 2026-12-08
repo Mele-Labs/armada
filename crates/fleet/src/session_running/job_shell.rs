@@ -9,7 +9,6 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, SessionRunEvent};
 use ipc::{JobTerminal, ReadTerminal, TerminalScreen, TerminalTyped, TypeInTerminal};
 use tokio::sync::broadcast::error::RecvError;
@@ -81,7 +80,7 @@ fn echoed(text: &str, printed: &str) -> bool {
 }
 
 /// What `read_terminal` waits for: text, or a regular expression.
-enum Until {
+pub(super) enum Until {
     Text(String),
     Pattern(regex::Regex),
 }
@@ -123,7 +122,7 @@ async fn heard(live: &mut tokio::sync::broadcast::Receiver<SessionRunEvent>, unt
 
 impl SessionRuns {
     /// Until the shell `run_id` has printed something and then gone quiet, or [`SETTLING`].
-    async fn settled(&self, run_id: &str) {
+    pub(super) async fn settled(&self, run_id: &str) {
         let Some(run) = self.in_flight(run_id) else {
             return;
         };
@@ -144,7 +143,7 @@ impl SessionRuns {
 
     /// Type `keys` into `run_id` and answer what it printed after, as [`heard`] gathers it. `None`
     /// where the run is not in flight or the keys did not reach it.
-    async fn typed_and_heard(&self, run_id: &str, keys: String, wait: Duration) -> Option<(String, bool)> {
+    pub(super) async fn typed_and_heard(&self, run_id: &str, keys: String, wait: Duration) -> Option<(String, bool)> {
         let run = self.in_flight(run_id)?;
         let mut live = {
             let mut state = run.state.lock().expect("not poisoned");
@@ -194,7 +193,7 @@ impl SessionRuns {
     }
 
     /// `session`'s terminals whose shells are in flight, lowest number first, with their run ids.
-    pub(crate) fn shells_open(&self, session: &str) -> Vec<(u32, String)> {
+    pub fn shells_open(&self, session: &str) -> Vec<(u32, String)> {
         let shells = self.shells.lock().expect("not poisoned");
         let Some(own) = shells.get(session) else {
             return Vec::new();
@@ -210,7 +209,7 @@ impl SessionRuns {
     /// `session`'s terminal `number` in flight and what it holds, once `until` was printed since
     /// the agent last typed or `deadline` passed, and whether it was. Read as the screen resolved
     /// it, so an escape between two letters does not hide a match.
-    async fn shell_awaited(
+    pub(super) async fn shell_awaited(
         &self,
         session: &str,
         number: u32,
@@ -246,7 +245,7 @@ impl SessionRuns {
 
     /// What `session`'s terminal `number` prints from now on, where its shell is in flight: a
     /// terminal watch's.
-    pub(crate) fn shell_heard(&self, session: &str, number: u32) -> Option<tokio::sync::broadcast::Receiver<SessionRunEvent>> {
+    pub fn shell_heard(&self, session: &str, number: u32) -> Option<tokio::sync::broadcast::Receiver<SessionRunEvent>> {
         let id = self.shell_open(session, number)?;
         Some(self.in_flight(&id)?.feed.subscribe())
     }
@@ -270,19 +269,10 @@ impl SessionRuns {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The person's plain open, as the tests make it: [`Opening::Any`], answered with the run id.
-    #[cfg(test)]
-    pub(crate) async fn open_job_shell(
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn open_job_shell(
         self: Arc<Self>,
         session_id: &str,
         cols: Option<u16>,
@@ -357,7 +347,7 @@ where
     /// The agent's typing, into the terminal it named, its last used, or a new one opened for it.
     /// **Never the person's terminal by default**: an agent that never used one, or whose last has
     /// ended, is given a new one.
-    pub(crate) async fn typed_in_job_shell(
+    pub async fn typed_in_job_shell(
         self: Arc<Self>,
         caller: Option<api::Caller>,
         typed: TypeInTerminal,
@@ -427,7 +417,7 @@ where
 
     /// The last `lines` of the terminal the agent named, its last used, or the Job's first open, as
     /// the person's pane shows them, once `until` was printed or its wait ran out.
-    pub(crate) async fn job_shell_read(
+    pub async fn job_shell_read(
         &self,
         caller: Option<api::Caller>,
         asked: ReadTerminal,
@@ -458,7 +448,7 @@ where
     /// A Side Job's open terminals as their screens stand, for the agent to read ahead of the
     /// person's message: each one's last [`SCREEN_LINES`] lines, kept as `read_terminal` keeps them.
     /// `None` where none is open.
-    pub(crate) async fn terminals_shown(&self, session: &str) -> Option<String> {
+    pub async fn terminals_shown(&self, session: &str) -> Option<String> {
         let mut shown = Vec::new();
         for (number, run_id) in self.session_runs().shells_open(session) {
             let Some(held) = self.session_runs().shell_held(session, number) else { continue };

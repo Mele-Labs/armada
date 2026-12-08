@@ -41,9 +41,9 @@ is the back-fill by hand that this section existed to prevent.
 
 ```
 ⌘K       command palette
-⌘J       the Operator's talk box on the Cockpit, in the native Bridge only: with a Job open on the Cockpit it keeps the Job's side chat
-⌥⌘J      the newest toast the Operator raised, in the native Bridge only: A its pick, L Later, Esc shuts it
-⌥⌘N      the history of the Operator's toasts, in the native Bridge only
+⌘J       a Job's side chat, in the native Bridge only, with a Job open on the Cockpit
+⌥⌘J      the newest toast, in the native Bridge only: A its pick, L Later, Esc shuts it
+⌥⌘N      the history of toasts, in the native Bridge only
 ⇧⌘K      Kit, the Claude Code setup kind by kind, in the native Bridge only
 ⌘T       new Side Job: started with no sheet and opened on its thread, in the native Bridge only
 ⌥⌘C      capture a note onto the open Studio
@@ -51,8 +51,11 @@ is the back-fill by hand that this section existed to prevent.
 ⌘R       reload the Job browser's page, in the native Bridge only, where a Job browser is in front
 ⌘Enter   send the message in the field that has focus
 ⇧⌘Enter  Queue for later: save a Session's request as an idea, not started
+⇧⌘↵      Send held: the comments held in a page's margin, in a Job's thread, in the native Bridge only
 ⌘N       dispatch, from every surface and from a field
 ⌥1–⌥9    choose a repository to dispatch to; in the native Bridge, a project and its repository
+⌃⌘1–⌃⌘9  switch to a project: the one at that place in the project switcher, in the native Bridge only
+⌃⌘P      open the project switcher with the keys in Find, in the native Bridge only
 ⌥A       dispatch after another Job: a Job with an @ typed in the request
 ⌥M       message the Job: put the caret in the open Job's message box
 ⌥↵       yes to a card waiting in the Job's thread: Approve, Allow once, Answer  (confirms)
@@ -71,10 +74,13 @@ is the back-fill by hand that this section existed to prevent.
 ⌥⌘U      Judge the words selected in the open Job's thread, in the native Bridge only
 ⌥⌘G      Judge the card in focus in the open Job's thread: a sketch, document, draft, Ready to try or reply, in the native Bridge only
 ⌥⌘L      Judge the Job of the focused row of the Jobs list, in the native Bridge only
+⌥⌘E      Design: the project's components, each drawn live, on the Project place's Design tab, in the native Bridge only
 ⇧⌘J      Judge…: what the open Job holds, to pick one to judge, in the native Bridge only
-⌘1–⌘9    go to a tab: Cockpit (in the native Bridge it holds the Jobs list and the Operator's page, and it has no Operator or Jobs tab), Jobs, Studios, Logbook, Reviews, Issues, Features (native only), Projects or System, as the bar draws them, from a Job's message box too
+⌘1–⌘9    go to a tab: Cockpit (in the native Bridge it holds the Jobs list and the home, and it has no Jobs tab), Jobs, Studios, Logbook, Reviews, Issues, Features (native only), Projects or System, as the bar draws them, from a Job's message box too
+⌘0       open the first mate: the project's own, where a Job opens, from anywhere, a text box included, in the native Bridge only
 ⌘,       open Settings
-⌘O       open a file in the side panel
+⌘O       open a file: the file finder ⌘P opens
+⌘P       find a file: fuzzy over the project's repositories, or a whole path led by / or ~, from anywhere, a text box included, in the native Bridge only
 ⌘D       split the focused pane of the open Job, the new pane to its right
 ⌘⌥D      split the focused pane of the open Job, the new pane below it
 ⌥⌘Enter  zoom the focused pane over the Cockpit, or put it back
@@ -84,7 +90,7 @@ is the back-fill by hand that this section existed to prevent.
 ⌘⌥←↑→↓   move the focus to the pane beside the focused one
 ⌃⌘]      move the tab the keys are on to the next pane
 ⌃⌘= ⌃⌘-  grow or shrink the focused pane by one step
-Esc      close an overlay, or return to the list from a detail route
+Esc      close an overlay, or return to the list from a detail route   (anywhere)
 ⇧⌘R      refresh, re-reading everything Fleet holds
 ⇧⌘D      debug Bridge: shoot the window and start a Session on it  (pnpm dev only)
 ```
@@ -173,7 +179,6 @@ s              dispatch the rows: the selected ones, or the focused one   (proje
 D              mark done   (projects only)
 K              keep open   (projects only)
 1–9            pick an answer   (call only)
-Enter          send the answer   (call only)
 l              later   (call only)
 d              dismiss for good   (call only)
 e              expand the request   (call only)
@@ -181,14 +186,6 @@ b              make the best decision   (call only)
 g              just get it done   (call only)
 t              reply in words   (call only)
 v              Open walk   (call only)
-a              yes   (call only)
-/              ask the Operator   (call only)
-j / k / ↓ / ↑  move between calls   (call only)
-⌥↑ ⌥↓          move the call up or down   (call only)
-h              always here   (call only)
-⇧a             always   (call only)
-c              send changes   (call only)
-f              forget   (call only)
 e              Edit the entry   (logbook only)
 l              Lock or unlock the entry   (logbook only)
 f              Forget the entry   (logbook only)   (confirms)
@@ -201,12 +198,14 @@ d              Dispatch job to fix the failed hand off   (thread only)
 a              approve   (review sheet only)
 c              ask for changes   (review sheet only)
 d              dismiss   (review sheet only)
-e              edit   (review sheet only)
 j / k / ↓ / ↑  move between items   (review sheet only)
 1–9            go to step   (review sheet only)
 ⌘E             good   (review sheet only)
 ⇧⌘E            needs work   (review sheet only)
 ⌥⌘O            open Job   (review sheet only)
+⌘B             bold   (block text only)
+⌘I             italic   (block text only)
+⌘E             code   (block text only)
 Enter          New shell, in a terminal whose shell ended   (terminal only)
 j / k / ↓ / ↑  move between pieces   (kit only)
 Tab / ⇧Tab     move between panes   (kit only)
@@ -225,6 +224,10 @@ a              apply the setting   (usage only)
 ⌘E             next environment   (api client only)
 [ / ]          headers, body or environment   (api client only)
 ⌘S             save the request   (api client only)
+⌘S             save the file to the copy shown   (file viewer only)
+⇧⌘M           show rendered Markdown, or the coloured text again   (file viewer only)
+⇧⌘B           switch copy: your checkout or a live Job's   (file viewer only)
+⇧⌘N           start a Job with the edit made in your checkout, and put the checkout back   (file viewer only)
 e              edit the board   (project board only)
 e              edit the home   (Cockpit home only)
 ← / → / ↑ / ↓  move a home block one cell, while the home is edited   (Cockpit home only)
@@ -243,21 +246,24 @@ s              open the story of the ask   (features only)
 c              catch up the librarian   (features only)
 v              change the layout of Who's on what   (features only)
 f              open the feature of this note   (features only)
+⌘F             find in the list   (features only)
+Space          fold the group   (features only)
+← / → / ↑ / ↓  move between components   (design only)
+Enter          open the component's page   (design only)
+⌘F             find a component   (design only)
+⌥↑ / ⌥↓        move the row up or down   (design only)
+Esc            back to the components   (design only)
 ```
 
 **The Cockpit's keys and a call in front have scopes of their own**, `dashboard`
 and `call`, because their keys act on neither a list nor a Job. A call in front
-takes the digits, `Enter`, `l`, `d`, `e`, `b` and `g` while it is up and gives them
+takes the digits, `l`, `d`, `e`, `b` and `g` while it is up and gives them
 back when it goes; `l` and `Esc` both put it at the back of the stack, and
 `b` and `g` stand only on a question an agent asked and could answer itself,
 never on a call Fleet raises about a state. On a Job's question they answer with
 `mode` `best` or `quick`, which Fleet turns into the instruction the Drone is told.
 `m` shows the map, `w` brings a waiting call back and `?` lists the keys. None is
 a palette row yet: each is read from the Cockpit's own sheet.
-On the Operator's page the item open in Your turn is the call in front.
-There `a` says Yes to the Operator's pick, `/` asks the Operator about the item, the arrows, `j` and `k` open the next or the previous item, and `⌥↑ ⌥↓` move it.
-`h` and `⇧a` say Yes and keep it as a rule, here or everywhere, where Fleet keeps one; `d` says No, and `c` opens a plan to send changes.
-`f` forgets the rule Every rule has on, or the rule or hold whose Forget has the keys, and asks nothing first, unlike the Logbook's.
 
 **The Logbook page has a scope of its own, `logbook`.** Its three keys act on the selected
 entry: `e` edits its text in place, `l` locks it against rewriting or lets go, and `f` forgets it
@@ -305,7 +311,7 @@ The bare keys stand down in the filter, the add box and the file's text box, whi
 What stays in Kit's own screen, since it is a state of the screen and not a key: `Esc` and `Enter` on the question before a plugin is removed, `Esc` and `Enter` in the add box, `Esc` and `⌘S` while a file is edited, and `Esc` out of the filter.
 
 **The Usage page has a scope of its own, `usage`, in the native Bridge.**
-It has no tab and no key to reach it, as in Classic: the palette finds it by the name Usage, or by tokens, burn, spend or plan usage.
+It has no tab and no key to reach it, as in the Electron Bridge: the palette finds it by the name Usage, or by tokens, burn, spend or plan usage.
 `j`, `k` and the arrows move the row down the table of settings that change the burn and on down the kinds of waste.
 `Enter` or `Space` on a kind opens the panel of the Jobs it hit and shuts it where it is open; on a setting it opens the list of values it takes, and `a` sends the value the list stands on.
 The keys go on down the open panel's Jobs, and `Enter` or `Space` on one opens that Job's Tokens tab.
@@ -333,7 +339,7 @@ Its arrows never meet a list's: the scope is the board alone, so `move_focus` ke
 `↑` and `↓` move through the list or the saved requests an address finds, `↵` opens the row, and `Esc` gives the keys back to the thread.
 
 **The Cockpit's home has a scope of its own, `cockpit home`, in the native Bridge.**
-It is the right side of the Cockpit while no Job is open and the Operator is off, and its keys are the project board's under their own names, so rebinding one never moves the other.
+It is the right side of the Cockpit while no Job is open, and its keys are the project board's under their own names, so rebinding one never moves the other.
 `e` turns the home between drawn and edited.
 While it is edited, the arrows move the block that has focus one cell on the six-column grid, ⇧ with an arrow resizes it one cell, and `v` cycles the block's view where it has more than one.
 The scope is the home alone, so the arrows keep `move_focus` everywhere else.
@@ -356,6 +362,12 @@ It opens the page of the feature the note's element belongs to beside the card, 
 **A Job's Story tab takes the `features` keys.**
 `j`, `k` and the arrows move between the ask heads, `Enter` folds or unfolds the ask the keys are on, and one ask is unfolded at a time.
 `Tab` and `⇧Tab` go between the heads and the Filed under rows of the unfolded ask, where `j` and `k` move and `Enter` opens the feature's page; `Esc` goes back to the heads.
+
+**A Job's Artifacts, Pull requests and Issues tabs take the `features` keys too.**
+`j`, `k` and the arrows move over the group headings and the rows, `Enter` opens a row and `Space` or `Enter` folds a heading.
+`Tab` and `⇧Tab` go between the rows, the filter chips and the sort menu, where `←` and `→` move along them.
+`⌘F` puts the caret in the tab's Find box, and `Esc` clears it and gives the keys back to the rows.
+
 **One overlay holds what opens from a Story or a feature's page.** A page opened from a Filed under row, and a Story opened from a page's Story link, replace each other on one stack, so there is never a second layer.
 `Esc` and Back go back one, and the last closes the overlay.
 
@@ -521,6 +533,7 @@ Where `@` has a list open in the box, Esc closes the list first.
 Each ask is answered on its own: there is no key that answers every ask at once.
 In the In this build sheet, which opens on a preview build that holds branches Jobs offered, `1`–`9` run the chosen note's steps, `⌘E` marks it good, `⇧⌘E` marks it as needing work and puts the caret in its box, `⌥⌘O` closes the sheet and opens the note's Job, `↑` and `↓` move between notes, `⌘↵` sends the feedback and Esc closes it.
 It takes the review sheet's scope, since it is the same kind of sheet, and its keys are heard only while it is up.
+A draft's words in the review sheet are edited in place. While the caret is in them `⌘B`, `⌘I` and `⌘E` make the selection bold, italic or code, or the next words typed where nothing is selected.
 
 **The target card is the waiting card that holds focus, and otherwise the newest card still waiting.**
 It wears a ring, and only it draws kbds, so a person sees which card a key hits.
@@ -599,10 +612,12 @@ Choosing one goes to the Projects tab on that task's project, or All tasks for a
 3. Navigation.
 4. Commands, where a Commands mod brings any.
 5. Run in the checkout, where the page showing declares Checks or Commands.
-6. Repositories, where there is more than one to pick.
-7. Jobs, by any word of the title or by id.
-8. Pull requests, Issues and Tasks, found by title or number. Tasks are listed only while something is typed.
-9. Settings.
+6. Projects, listed only while something is typed: his own, the copies of another Mac's with *from* and that Mac's name, then repositories in no project.
+   Pressing one scopes the window as the title bar's project picker does.
+7. Repositories, where there is more than one to pick.
+8. Jobs, by any word of the title or by id.
+9. Pull requests, Issues and Tasks, found by title or number. Tasks are listed only while something is typed.
+10. Settings.
 
 A section with no row is not drawn.
 Only work in hand is listed: a Job that is not over.

@@ -16,7 +16,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use checks_runner::{Priority, TouchedRun, Writing};
 use core_model::{EdgeGrain, FieldValue, Level, ManifestId, Narrowing};
 use ipc::TestsReaching;
@@ -28,11 +27,11 @@ use crate::daemon::Fleet;
 use crate::places::Asking;
 
 /// The manifest's Check whose tests close the gate.
-const TEST_CHECK: &str = "test";
+pub(crate) const TEST_CHECK: &str = "test";
 
 /// What a Job's push asks: where its worktree is and the branch pushed.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Asked {
+pub struct Asked {
     pub job: String,
     pub worktree: String,
     pub branch: Option<String>,
@@ -56,7 +55,7 @@ pub struct GateRuns {
 
 impl GateRuns {
     /// A push of `asked.job` in `repository`. Replaces the Job's run still queued.
-    pub(crate) fn asked(&self, repository: &str, asked: Asked) {
+    pub fn asked(&self, repository: &str, asked: Asked) {
         let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
         let line = lines.entry(repository.to_string()).or_default();
         match line.queued.iter_mut().find(|one| one.job == asked.job) {
@@ -68,12 +67,12 @@ impl GateRuns {
     }
 
     /// Resolves when a push was asked since the last wake.
-    pub(crate) async fn woken(&self) {
+    pub async fn woken(&self) {
         self.woken.notified().await;
     }
 
     /// The repositories with a run owed and none going, each marked as going.
-    pub(crate) fn due(&self) -> Vec<String> {
+    pub fn due(&self) -> Vec<String> {
         let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
         lines
             .iter_mut()
@@ -86,7 +85,7 @@ impl GateRuns {
     }
 
     /// The oldest run owed in `repository`. None ends the repository's going: the next push starts it.
-    pub(crate) fn next(&self, repository: &str) -> Option<Asked> {
+    pub fn next(&self, repository: &str) -> Option<Asked> {
         let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
         let line = lines.get_mut(repository)?;
         if line.queued.is_empty() {
@@ -109,25 +108,30 @@ impl GateRuns {
 
 /// How a run came out, for the verdict.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Ended {
+pub enum Ended {
     /// No test was touched, so none ran.
     NoTestTouched,
     Passed,
     /// The run failed. `failed` are the tests its summary named, none where it named none, and
     /// `red_at_base` are those of them that fail at the base on main too.
     Failed { failed: Vec<String>, red_at_base: Vec<String> },
+    /// The run ended before it named a test: a build that failed, the budget, a signal. It says nothing
+    /// of the tests, so the gate holds and no red is kept. `why` is how it ended and its last lines.
+    NotRun { why: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Verdict {
+pub enum Verdict {
     Green { fact: String, already_red: Vec<String> },
     /// `failed` are the tests red here and not at the base.
     Red { failed: Vec<String>, already_red: Vec<String> },
+    /// The tests were not reached: the gate holds, and the Job is told `said`.
+    NotRun { said: String },
 }
 
 /// What a run at the commit whose first seven characters are `sha7` comes to. **Green where every test
 /// that failed is red at the base too**; a failure the summary named no test for holds the gate.
-pub(crate) fn verdict(sha7: &str, ended: &Ended) -> Verdict {
+pub fn verdict(sha7: &str, ended: &Ended) -> Verdict {
     match ended {
         Ended::NoTestTouched => Verdict::Green { fact: format!("Checks passed at {sha7}: no test touched"), already_red: Vec::new() },
         Ended::Passed => Verdict::Green { fact: format!("Checks passed at {sha7}"), already_red: Vec::new() },
@@ -141,7 +145,38 @@ pub(crate) fn verdict(sha7: &str, ended: &Ended) -> Verdict {
                 false => Verdict::Red { failed: new, already_red },
             }
         }
+        Ended::NotRun { why } => Verdict::NotRun { said: format!("Checks could not run at {sha7}: {why}") },
     }
+}
+
+/// How many of a run's last lines a run that named no test is told with.
+const LAST_LINES: usize = 12;
+
+/// How a run that failed came out: the tests its summary named, or, where it named none, the run did
+/// not reach the tests and `NotRun` says how it ended. `red_at_base` is left for the caller.
+pub fn ended_of(attempt: &checks_runner::Attempt) -> Ended {
+    let failed = checks_runner::failing_tests(&attempt.output);
+    if !failed.is_empty() {
+        return Ended::Failed { failed, red_at_base: Vec::new() };
+    }
+    let how = match &attempt.exit {
+        Exit::Code(code) => format!("it exited {code} before naming a test"),
+        Exit::TimedOut { after } => format!("it ran past its budget of {}s", after.as_secs()),
+        Exit::Signalled { signal } => format!("signal {signal} ended it"),
+        Exit::NeverRan(why) => format!("it never started ({why:?})"),
+    };
+    let output = &attempt.output;
+    let text = match output.stderr.trim().is_empty() {
+        true => &output.stdout,
+        false => &output.stderr,
+    };
+    let lines: Vec<&str> = text.lines().filter(|line| !line.trim().is_empty()).collect();
+    let last = lines[lines.len().saturating_sub(LAST_LINES)..].join("\n");
+    let why = match last.is_empty() {
+        true => format!("{how}, and printed nothing."),
+        false => format!("{how}. Its last lines:\n{last}"),
+    };
+    Ended::NotRun { why }
 }
 
 /// What the agent is told of a red run: the tests that failed here, and any red on main as well.
@@ -163,7 +198,7 @@ fn short(sha: &str) -> String {
 /// The `(member, name)` of each test the map says reaches the changed paths, for the Check `key`: a
 /// test-grain edge as it is, a file-grain edge read for the tests in the file, as `armada check`
 /// reads them. Blocking: it reads source.
-fn mapped_tests(answer: &TestsReaching, key: &str, root: &Path, dir: &str, narrowing: &Narrowing) -> Vec<(String, String)> {
+pub(crate) fn mapped_tests(answer: &TestsReaching, key: &str, root: &Path, dir: &str, narrowing: &Narrowing) -> Vec<(String, String)> {
     let mut found: Vec<(String, String)> = Vec::new();
     if !answer.holds_edges {
         return found;
@@ -198,19 +233,27 @@ fn open_group(store: &Store, id: &str) -> Option<String> {
     plan.groups.into_iter().find(|group| group.gate.as_deref() == Some(CHECKS_GREEN) && group.closed.is_none()).map(|group| group.id)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+/// The first open `checks_green` group whose work has begun, an edit seen under its paths or a task of it in
+/// progress or done, and that the commit's `changed` paths reach. **A green run closes no group before that**,
+/// or one commit settles every gate of the plan at once (bug armada-4v5z), and no green commit closes a group
+/// it holds none of the work of, such as another Job's branch or a merge from main (bug armada-263j).
+fn worked_group(store: &Store, id: &str, changed: &[String]) -> Option<String> {
+    let plan = store.session_plan(id).ok()??;
+    let begun = |group: &store::KeptPlanGroup| {
+        group.worked_at.is_some()
+            || group.tasks.iter().any(|task| matches!(crate::plan_record::status(task), Some("in_progress" | "completed")))
+    };
+    let holds = |group: &store::KeptPlanGroup| changed.iter().any(|path| crate::plan_record::under(&group.paths, path));
+    plan.groups
+        .into_iter()
+        .find(|group| group.gate.as_deref() == Some(CHECKS_GREEN) && group.closed.is_none() && begun(group) && holds(group))
+        .map(|group| group.id)
+}
+
+impl Fleet {
     /// The Job pushed its branch. Queues a run where a group gated on `checks_green` is open, and does
     /// nothing otherwise.
-    pub(crate) fn gate_check_asked(&self, store: &Store, session: &KeptSession, branch: Option<String>) {
+    pub fn gate_check_asked(&self, store: &Store, session: &KeptSession, branch: Option<String>) {
         let Some(repository) = session.manifest_id.as_deref() else { return };
         if open_group(store, &session.id).is_none() {
             return;
@@ -220,7 +263,7 @@ where
     }
 
     /// Start each repository's runs owed, on a task of its own.
-    pub(crate) fn gate_checks_started(self: &Arc<Self>) {
+    pub fn gate_checks_started(self: &Arc<Self>) {
         for repository in self.gate_runs().due() {
             let fleet = Arc::clone(self);
             tokio::spawn(async move {
@@ -256,7 +299,7 @@ where
         };
         let _place = self.room_asking(Asking::GateChecked).place().await;
         if !check.covers(&changed) {
-            return self.gate_checked(&asked.job, &sha, Ended::NoTestTouched).await;
+            return self.gate_checked(&asked.job, &sha, &changed, Ended::NoTestTouched).await;
         }
         let root = PathBuf::from(served.root());
         let dir = served.manifest().dir().to_string();
@@ -273,7 +316,7 @@ where
             _ => Vec::new(),
         };
         let command = match checks_runner::touched_run_with(&manifest_dir, check.one_test(), check.narrow(), &changed, &from_map) {
-            TouchedRun::None => return self.gate_checked(&asked.job, &sha, Ended::NoTestTouched).await,
+            TouchedRun::None => return self.gate_checked(&asked.job, &sha, &changed, Ended::NoTestTouched).await,
             TouchedRun::NotApplicable => return said(format!("the {TEST_CHECK} Check cannot run a test by name")),
             TouchedRun::Tests { command, .. } => command,
         };
@@ -282,11 +325,16 @@ where
         }
         let attempt = self.gate_command_ran(check, &command, &manifest_dir).await;
         if attempt.exit == Exit::Code(0) {
-            return self.gate_checked(&asked.job, &sha, Ended::Passed).await;
+            return self.gate_checked(&asked.job, &sha, &changed, Ended::Passed).await;
         }
-        let failed = checks_runner::failing_tests(&attempt.output);
-        let red_at_base = self.red_at_base(&id, check, &root, &dir, &met, &failed).await;
-        self.gate_checked(&asked.job, &sha, Ended::Failed { failed, red_at_base }).await;
+        let ended = match ended_of(&attempt) {
+            Ended::Failed { failed, .. } => {
+                let red_at_base = self.red_at_base(&id, check, &root, &dir, &met, &failed).await;
+                Ended::Failed { failed, red_at_base }
+            }
+            other => other,
+        };
+        self.gate_checked(&asked.job, &sha, &changed, ended).await;
     }
 
     /// Which of `failed` fail at `base` too: the base's answers kept, and only the tests it has not been
@@ -312,7 +360,7 @@ where
     }
 
     /// `command` in `dir`, at the width the Check is given, behind a place the caller holds.
-    async fn gate_command_ran(&self, check: &config::Check, command: &str, dir: &Path) -> checks_runner::Attempt {
+    pub(crate) async fn gate_command_ran(&self, check: &config::Check, command: &str, dir: &Path) -> checks_runner::Attempt {
         let width = self.places_width().narrowed_to(check.width());
         let command = checks_runner::resolve_width(command, width);
         let mut env = vec![(checks_runner::HELD_ENV.to_string(), "1".to_string())];
@@ -322,7 +370,7 @@ where
 
     /// A run began at `sha`: kept as running and the Job drawn again. False where no group is open, and
     /// nothing is run.
-    pub(crate) async fn gate_check_began(&self, id: &str, sha: &str) -> bool {
+    pub async fn gate_check_began(&self, id: &str, sha: &str) -> bool {
         let began = {
             let mut store = self.store().lock().await;
             let run = KeptGateChecks { commit: short(sha), state: "running".into(), failed: Vec::new(), already_red: Vec::new(), at: self.timeline().now() };
@@ -336,25 +384,31 @@ where
 
     /// The runs the last Fleet began ended with it, as [`GateRuns`] does, so none is still `running`. A
     /// held `all_done` then reaches Needs you, where a kept `running` hid it for good. Called once at boot.
-    pub(crate) async fn gate_runs_lost_at_boot(&self) {
+    pub async fn gate_runs_lost_at_boot(&self) {
         let lost = self.store().lock().await.forget_running_gate_checks().unwrap_or_default();
         for id in lost {
             let _ = self.published_hosted(&id).await;
         }
     }
 
-    /// A run at `sha` ended. Closes the first open `checks_green` gate where the verdict is green and
-    /// keeps the run as red where it is not. Nothing is kept for a Job whose gate has closed.
-    pub(crate) async fn gate_checked(self: &Arc<Self>, id: &str, sha: &str, ended: Ended) {
+    /// A run at `sha`, which changed `changed` since the base, ended. Closes the first open `checks_green`
+    /// gate of a group those paths reach where the verdict is green, and keeps the run as red where it is
+    /// not. Nothing is kept for a Job whose gate has closed.
+    pub async fn gate_checked(self: &Arc<Self>, id: &str, sha: &str, changed: &[String], ended: Ended) {
         let sha7 = short(sha);
         let now = self.timeline().now();
         let mut closed = None;
-        let mut red = None;
+        let mut told = None;
         let kept = {
             let mut store = self.store().lock().await;
-            let Some(group_id) = open_group(&store, id) else { return };
-            match verdict(&sha7, &ended) {
-                Verdict::Green { fact, already_red } => {
+            if open_group(&store, id).is_none() {
+                return;
+            }
+            let worked = worked_group(&store, id, changed);
+            match (verdict(&sha7, &ended), worked) {
+                // Green with no group worked closes nothing, and the run's state goes.
+                (Verdict::Green { .. }, None) => store.clear_session_gate_checks(id).is_ok(),
+                (Verdict::Green { fact, already_red }, Some(group_id)) => {
                     let gate = KeptGate {
                         group_id,
                         gate: CHECKS_GREEN.to_string(),
@@ -370,9 +424,13 @@ where
                     closed = wrote.as_ref().is_ok_and(|wrote| *wrote).then_some(gate);
                     wrote.is_ok() && store.clear_session_gate_checks(id).is_ok()
                 }
-                Verdict::Red { failed, already_red } => {
-                    red = Some(red_said(&sha7, &failed, &already_red));
+                (Verdict::Red { failed, already_red }, _) => {
+                    told = Some(red_said(&sha7, &failed, &already_red));
                     store.keep_session_gate_checks(id, &KeptGateChecks { commit: sha7, state: "red".into(), failed, already_red, at: now }).is_ok()
+                }
+                (Verdict::NotRun { said }, _) => {
+                    told = Some(said);
+                    store.clear_session_gate_checks(id).is_ok()
                 }
             }
         };
@@ -382,7 +440,7 @@ where
         if let Some(gate) = closed {
             self.gates_closed(id, &[gate]).await;
         }
-        if let Some(text) = red.filter(|_| kept) {
+        if let Some(text) = told.filter(|_| kept) {
             let _ = self.told_by_fleet(id, &text, ipc::Notice::GateHold).await;
         }
     }

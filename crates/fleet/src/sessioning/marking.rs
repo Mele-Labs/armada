@@ -5,7 +5,7 @@
 //! The order of the checks is the rule, so a change to one side is a change to the other until
 //! Electron reads this too.
 
-use ipc::{owed_kind, AttachmentState, JobGroup, JobLamp, JobMark, JobState, OwedKind, SessionRecord, SessionStanding, SessionTurn, WaitingSource};
+use ipc::{asks_him, owed_kind,AttachmentState, JobGroup, JobLamp, JobMark, JobState, OwedKind, SessionRecord, SessionStanding, SessionTurn, WaitingSource};
 
 /// What the thread says that the record does not.
 pub(super) struct Thread {
@@ -64,13 +64,19 @@ fn state_of(record: &SessionRecord, thread: &Thread, read: bool) -> JobState {
         return JobState::Limited;
     }
     let asked = hosted.and_then(|one| one.asked.as_ref()).or(record.terminal.as_ref().and_then(|one| one.asked.as_ref()));
-    if asked.is_some() {
+    // A card held for the Job above, or for its project's first mate, waits on them, not on him.
+    let held_above = record.with_parent.iter().chain(&record.with_first_mate).any(|one| one.source == WaitingSource::AskCard);
+    if asked.is_some() && !held_above {
         return JobState::Waiting;
     }
     let owes: Vec<&ipc::WaitingItem> = record.waiting_for.iter().filter(|one| one.source != WaitingSource::Done).collect();
+    // What he must answer reads over a turn or a subagent still at work: an agent's question or approval, a quiz
+    // round, an open card. Built work to look at, and a thing for him to do, leave the Job reading as it works.
     let holds_him = |one: &&ipc::WaitingItem| match one.source {
-        WaitingSource::SlotChoice => one.creating_since.is_none(),
-        WaitingSource::Delivery | WaitingSource::Plan | WaitingSource::TaskDone | WaitingSource::Sketch | WaitingSource::Document => true,
+        WaitingSource::SlotChoice => ipc::acts_now(one),
+        WaitingSource::Delivery | WaitingSource::Plan | WaitingSource::TaskDone | WaitingSource::Sketch | WaitingSource::Component | WaitingSource::Document => true,
+        WaitingSource::Agent | WaitingSource::Quiz => asks_him(one),
+        WaitingSource::AskCard => !held_above,
         _ => false,
     };
     if owes.iter().any(holds_him) {
@@ -201,7 +207,7 @@ const QUIET_AFTER_MINUTES: i64 = 15;
 
 /// Whether the Job needs him, as the Cockpit's ship reads it (`phase` is `needs`): its row asks, or a
 /// failing pull request of its own alarms on an idle Job. The call it raises is `standing_calls`'.
-pub(crate) fn needs_him(record: &SessionRecord, state: JobState) -> bool {
+pub fn needs_him(record: &SessionRecord, state: JobState) -> bool {
     tone_and_phase(record, state).1 == Phase::Needs
 }
 

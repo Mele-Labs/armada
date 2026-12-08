@@ -13,7 +13,6 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{ReportedTask, ReportedTaskStatus, SessionActivity, SessionGate, SessionTodo, SessionTodoState, SubagentActivity, TaskTail};
 
 use crate::build_keeping::build_heard;
@@ -23,17 +22,19 @@ use super::account::Writing;
 use crate::daemon::Fleet;
 
 /// The most often a session's row is published for what it is doing.
-pub(crate) const PUBLISH_EVERY: Duration = Duration::from_secs(2);
+pub const PUBLISH_EVERY: Duration = Duration::from_secs(2);
 
 /// The longest word `now` carries from a command or a file name, and the longest todo.
 const WORD_AT_MOST: usize = 40;
 const NAME_AT_MOST: usize = 80;
 const TODO_AT_MOST: usize = 200;
 const SAID_AT_MOST: usize = 160;
+/// What `now` says while the Session runs a subagent.
+const SUBAGENT_NOW: &str = "Running a subagent";
 
 /// What a session did last, and when its row last went out for it.
 #[derive(Default)]
-pub(crate) struct Activity {
+pub struct Activity {
     now: Option<String>,
     said: Option<String>,
     todos: Vec<SessionTodo>,
@@ -53,7 +54,7 @@ pub(crate) struct Activity {
 
 /// What a call asks of the publisher.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Publish {
+pub enum Publish {
     Not,
     Now,
     After(Duration),
@@ -61,7 +62,7 @@ pub(crate) enum Publish {
 
 impl Activity {
     /// Take one call. `every` is the most often a row goes out for it.
-    pub(crate) fn saw(&mut self, gate: &SessionGate, every: Duration) -> Publish {
+    pub fn saw(&mut self, gate: &SessionGate, every: Duration) -> Publish {
         if let Some(agent) = gate.agent_id.as_deref() {
             return match self.subagent_saw(agent, gate) {
                 true => self.changed(every),
@@ -99,7 +100,7 @@ impl Activity {
     /// The task list the mod heard, whole, which is the agent's list where its CLI serves `TaskCreate`
     /// and `TaskUpdate` and the gate sees no `TodoWrite`. Whether it changed. The caller publishes the
     /// row, since the report that brought it already does.
-    pub(crate) fn tasks_told(&mut self, tasks: &[ReportedTask]) -> bool {
+    pub fn tasks_told(&mut self, tasks: &[ReportedTask]) -> bool {
         let todos: Vec<SessionTodo> = tasks
             .iter()
             .filter_map(|one| {
@@ -136,7 +137,7 @@ impl Activity {
 
     /// The agent said something this turn: the first line of it, at most [`SAID_AT_MOST`] characters.
     /// A text with nothing in it changes nothing.
-    pub(crate) fn said(&mut self, text: &str, every: Duration) -> Publish {
+    pub fn said(&mut self, text: &str, every: Duration) -> Publish {
         let Some(line) = said_line(text) else { return Publish::Not };
         self.writing.said_seen(text);
         if self.said.as_deref() == Some(line.as_str()) {
@@ -147,7 +148,7 @@ impl Activity {
     }
 
     /// A background command wrote: its newest lines go on the row, at most once in `every`.
-    pub(crate) fn tail_set(&mut self, call: &str, lines: Vec<String>, every: Duration) -> Publish {
+    pub fn tail_set(&mut self, call: &str, lines: Vec<String>, every: Duration) -> Publish {
         match self.tails.iter_mut().find(|one| one.call == call) {
             Some(held) if held.lines == lines => return Publish::Not,
             Some(held) => held.lines = lines,
@@ -157,27 +158,33 @@ impl Activity {
     }
 
     /// A background command ended: its lines go. Whether it had any.
-    pub(crate) fn tail_gone(&mut self, call: &str) -> bool {
+    pub fn tail_gone(&mut self, call: &str) -> bool {
         let held = self.tails.len();
         self.tails.retain(|one| one.call != call);
         self.tails.len() != held
     }
 
     /// Every background command is over, as a replaced process leaves it.
-    pub(crate) fn tails_all_gone(&mut self) {
+    pub fn tails_all_gone(&mut self) {
         self.tails.clear();
     }
 
-    /// A subagent ended: its line goes. Whether it had one.
-    pub(crate) fn subagent_ended(&mut self, agent: &str) -> bool {
+    /// A subagent ended: its line goes, and with the last of them the Session's own `now` where that says it ran one, since
+    /// a turn parked on a question would otherwise show it until the turn ends. Whether the row changed.
+    pub fn subagent_ended(&mut self, agent: &str) -> bool {
         let held = self.subagents.len();
         self.subagents.retain(|one| one.id != agent);
-        self.subagents.len() != held
+        let mut changed = self.subagents.len() != held;
+        if self.subagents.is_empty() && self.now.as_deref() == Some(SUBAGENT_NOW) {
+            self.now = None;
+            changed = true;
+        }
+        changed
     }
 
     /// Something the row carries changed, though not through a call this holds: the row goes out
     /// at most once in `every`, as for a call.
-    pub(crate) fn changed(&mut self, every: Duration) -> Publish {
+    pub fn changed(&mut self, every: Duration) -> Publish {
         self.unsent = true;
         if self.trailing {
             return Publish::Not;
@@ -195,7 +202,7 @@ impl Activity {
     }
 
     /// The wait is over. Whether there is a change to publish.
-    pub(crate) fn trailed(&mut self) -> bool {
+    pub fn trailed(&mut self) -> bool {
         self.trailing = false;
         let owed = self.unsent;
         if owed {
@@ -212,7 +219,7 @@ impl Activity {
 
     /// A turn began, and Fleet publishes the row at once. What the last turn was doing is not what
     /// this one is: `now` goes, and the agent's list stays, true across turns.
-    pub(crate) fn turn_began(&mut self) {
+    pub fn turn_began(&mut self) {
         self.now = None;
         self.said = None;
         self.subagents.clear();
@@ -222,12 +229,12 @@ impl Activity {
     }
 
     /// The session ended: nothing is kept, and a waiting task finds nothing owed.
-    pub(crate) fn ended(&mut self) {
+    pub fn ended(&mut self) {
         *self = Activity::default();
     }
 
     /// As the row carries it. Absent where it holds nothing.
-    pub(crate) fn wire(&self) -> Option<SessionActivity> {
+    pub fn wire(&self) -> Option<SessionActivity> {
         let held = SessionActivity {
             now: self.now.clone(),
             todos: self.todos.clone(),
@@ -297,7 +304,7 @@ fn plan_of(gate: &SessionGate) -> Option<Observed> {
 }
 
 /// The one short fact a call makes of `now`. `None` for a tool Fleet does not name, which leaves it as it was.
-pub(crate) fn now_of(gate: &SessionGate) -> Option<String> {
+pub fn now_of(gate: &SessionGate) -> Option<String> {
     let text = |key: &str| gate.tool_input.get(key).and_then(|said| said.as_str());
     match gate.tool_name.as_str() {
         "Edit" | "Write" | "MultiEdit" | "NotebookEdit" => {
@@ -307,7 +314,7 @@ pub(crate) fn now_of(gate: &SessionGate) -> Option<String> {
         "Read" => Some(format!("Reading {}", file_name(text("file_path")?)?)),
         "Grep" | "Glob" => Some("Searching".into()),
         "WebFetch" | "WebSearch" => Some("Fetching".into()),
-        "Agent" | "Task" => Some("Running a subagent".into()),
+        "Agent" | "Task" => Some(SUBAGENT_NOW.into()),
         "Bash" => Some(format!("Running {}", command_name(text("command")?)?)),
         _ => None,
     }
@@ -422,16 +429,7 @@ fn simple(word: &str) -> bool {
         && word.chars().all(|c| c.is_ascii_alphanumeric() || "._+-:".contains(c))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A hosted session's tool call, before it runs. **Takes a std lock for a moment and awaits
     /// nothing**: the gate answers the call, and the publish, when there is one, is a task of its own.
     pub(super) fn call_seen(self: &Arc<Self>, gate: &SessionGate) {
@@ -455,7 +453,7 @@ where
     }
 
     /// Publish the row as [`Activity`] said: now, after a wait, or not.
-    pub(crate) fn publish_step(self: &Arc<Self>, id: String, step: Publish) {
+    pub fn publish_step(self: &Arc<Self>, id: String, step: Publish) {
         let fleet = Arc::clone(self);
         match step {
             Publish::Not => {}
@@ -477,7 +475,7 @@ where
     }
 
     /// What the row carries of it.
-    pub(crate) fn activity_of(&self, id: &str) -> Option<SessionActivity> {
+    pub fn activity_of(&self, id: &str) -> Option<SessionActivity> {
         self.hosts().of(id).state().activity.wire()
     }
 
@@ -489,12 +487,12 @@ where
     }
 
     /// A subagent of the session ended: its line goes. Whether the row changed, which the caller publishes.
-    pub(crate) fn activity_subagent_over(&self, id: &str, agent: &str) -> bool {
+    pub fn activity_subagent_over(&self, id: &str, agent: &str) -> bool {
         self.hosts().of(id).state().activity.subagent_ended(agent)
     }
 
     /// The session ended.
-    pub(crate) fn activity_ended(&self, id: &str) {
+    pub fn activity_ended(&self, id: &str) {
         let runtime = self.hosts().of(id);
         runtime.state().activity.ended();
         runtime.state().tailing = Default::default();

@@ -1,6 +1,7 @@
 //! The floor plan, as a block of the Cockpit's home: the plan alone, as many columns as its own width holds, with no header and no
 //! Switch on (the home's strip holds that). The feature map where the project's catalog holds features, else the code map of its
-//! modules. It reads the library the Features screen already holds (`FeaturesScreen::watch`) and one overview read for the code
+//! modules, for the project the title bar is on: the floor has no project chips of its own (2 Dec 2026, the owner's pick).
+//! It reads the library the Features screen already holds (`FeaturesScreen::watch`) and one overview read for the code
 //! map, and draws; the chip on a feature joins its Job to the Jobs list's record, so its hue is the one that Job's group wears
 //! there, never a field of the wire. The code map has no doors: Fleet has no project-wide floor plan to draw them from.
 
@@ -15,7 +16,7 @@ use super::{curate, mock, wire, FeaturesScreen, Load, Source};
 use crate::jobs::JobsList;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look, Token};
-use crate::operator::view::chip;
+use crate::card::press::chip;
 use crate::settings::wire::Refused;
 use crate::titlebar::parts::{sans, tip};
 
@@ -176,29 +177,6 @@ impl Floor {
         div().flex_1().min_w_0().flex().flex_wrap().items_center().justify_end().gap_x(look.length(token::SPACE_3)).children(crate::jobs::legend().into_iter().map(|(said, hue)| {
             div().flex_none().flex().items_center().gap(look.length(token::SPACE_1)).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(dot(look, hue, false)).child(said)
         }))
-    }
-
-    /// One chip for each project Fleet names, the one on the floor ringed: the Features screen's own pick, kept the same way.
-    fn switcher(&self, look: &Look, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let features = self.features.read(cx);
-        let chips = features.chips(cx);
-        if chips.is_empty() {
-            return None;
-        }
-        let shown = features.shown_project(cx);
-        let row: Vec<AnyElement> = chips
-            .into_iter()
-            .map(|(id, name)| {
-                let on = shown.as_deref() == Some(id.as_str());
-                let press = id.clone();
-                let pill = super::projects::project_pill(look, format!("floor-project-{id}"), &name, on).on_click(cx.listener(move |this, _, _, cx| {
-                    let project = press.clone();
-                    this.features.update(cx, |features, cx| features.choose(project, cx));
-                }));
-                labelled(pill, Role::Button, name).into_any_element()
-            })
-            .collect();
-        Some(div().id("floor-projects").flex_none().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).children(row).into_any_element())
     }
 
     /// A grey shape where an area will be, while the library is read.
@@ -377,7 +355,6 @@ impl Render for Floor {
             Load::Failed(why) => Some(Err(why.clone())),
             Load::Read(library) => Some(Ok(cards(library, self.list.read(cx).records()))),
         };
-        let switcher = self.switcher(look, cx);
         let mapped = matches!(&library, Some(Ok(cards)) if !cards.is_empty());
         let body = match library {
             None => self.bones(look),
@@ -385,8 +362,8 @@ impl Render for Floor {
             Some(Ok(cards)) if cards.is_empty() => self.rooms(look),
             Some(Ok(cards)) => self.feature_map(cards, look, cx),
         };
-        // The project chips with the key to the chips' colours beside them, then the plan.
-        let top = (switcher.is_some() || mapped).then(|| {
+        // The key to the chips' colours, then the plan.
+        let top = mapped.then(|| {
             div()
                 .flex_none()
                 .flex()
@@ -394,8 +371,7 @@ impl Render for Floor {
                 .items_center()
                 .gap_x(look.length(token::SPACE_3))
                 .gap_y(look.length(token::SPACE_2))
-                .children(switcher)
-                .children(mapped.then(|| self.legend(look).min_w(look.length(token::SPACE_12) * 3.)))
+                .child(self.legend(look).min_w(look.length(token::SPACE_12) * 3.))
         });
         div()
             .id("home-floor-plan")

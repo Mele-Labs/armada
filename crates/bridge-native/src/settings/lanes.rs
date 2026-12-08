@@ -20,7 +20,7 @@ use crate::lanes_editor::{EditorEvent, EditorWire, LanesEditor, Place as Publish
 use crate::look::{token, Look};
 
 /// The default's level.
-const DEFAULT: &str = "default";
+pub(super) const DEFAULT: &str = "default";
 
 pub struct WorkflowLanes {
     /// The editor of each row, by its key: the draft stays with the row while Settings is open.
@@ -66,11 +66,17 @@ pub fn shipped(one: &Listed) -> bool {
 /// that project's, any other row is offered the project picked.
 fn subject_of(one: &Listed, project: Option<(String, String)>) -> Subject {
     let (level, manifest) = scope_of(one);
-    Subject { workflow: one.id.clone(), level, repository: manifest.clone(), manifest, held_under: one.manifest.clone(), source: wire_of(one.place), shipped: shipped(one), project }
+    Subject { workflow: Some(one.id.clone()), level, repository: manifest.clone(), manifest, held_under: one.manifest.clone(), source: wire_of(one.place), shipped: shipped(one), project }
 }
 
 /// The editor's reads and saves, answered by Settings' own wire.
-struct SettingsWire(WeakEntity<SettingsOverlay>);
+pub(super) struct SettingsWire(pub(super) WeakEntity<SettingsOverlay>);
+
+/// The workflow a read is of. A subject with no workflow reads none of its definition or draft, and the editor asks for
+/// none of them.
+fn workflow_of<T>(at: &Subject) -> Result<String, Task<Result<T, Refused>>> {
+    at.workflow.clone().ok_or_else(|| Task::ready(Err(Refused::said("No workflow"))))
+}
 
 impl SettingsWire {
     fn with<T: 'static>(&self, cx: &mut App, make: impl FnOnce(&mut SettingsOverlay, &mut Context<SettingsOverlay>) -> Task<Result<T, Refused>>) -> Task<Result<T, Refused>> {
@@ -81,32 +87,55 @@ impl SettingsWire {
 impl EditorWire for SettingsWire {
     fn lanes(&self, at: &Subject, cx: &mut App) -> Task<Result<ipc::JobLanesView, Refused>> {
         let at = at.clone();
-        self.with(cx, move |this, cx| this.wire.workflow_lanes(&at.workflow, &at.level, &at.manifest, cx))
+        self.with(cx, move |this, cx| match &at.workflow {
+            Some(workflow) => this.wire.workflow_lanes(workflow, &at.level, &at.manifest, cx),
+            None => this.wire.lifecycle_lanes(&at.level, &at.manifest, cx),
+        })
     }
 
     fn definition(&self, at: &Subject, cx: &mut App) -> Task<Result<ipc::WorkflowDefinition, Refused>> {
+        let workflow = match workflow_of(at) {
+            Ok(workflow) => workflow,
+            Err(none) => return none,
+        };
         let at = at.clone();
-        self.with(cx, move |this, cx| this.wire.workflow_definition(&at.workflow, at.source, &at.held_under, cx))
+        self.with(cx, move |this, cx| this.wire.workflow_definition(&workflow, at.source, &at.held_under, cx))
     }
 
     fn armada_lanes(&self, at: &Subject, cx: &mut App) -> Task<Result<ipc::JobLanesView, Refused>> {
+        let workflow = match workflow_of(at) {
+            Ok(workflow) => workflow,
+            Err(none) => return none,
+        };
         let at = at.clone();
-        self.with(cx, move |this, cx| this.wire.workflow_lanes(&at.workflow, DEFAULT, &at.manifest, cx))
+        self.with(cx, move |this, cx| this.wire.workflow_lanes(&workflow, DEFAULT, &at.manifest, cx))
     }
 
     fn armada_definition(&self, at: &Subject, cx: &mut App) -> Task<Result<ipc::WorkflowDefinition, Refused>> {
+        let workflow = match workflow_of(at) {
+            Ok(workflow) => workflow,
+            Err(none) => return none,
+        };
         let at = at.clone();
-        self.with(cx, move |this, cx| this.wire.workflow_definition(&at.workflow, "armada", &at.held_under, cx))
+        self.with(cx, move |this, cx| this.wire.workflow_definition(&workflow, "armada", &at.held_under, cx))
     }
 
     fn base_definition(&self, at: &Subject, cx: &mut App) -> Task<Result<ipc::WorkflowDefinition, Refused>> {
+        let workflow = match workflow_of(at) {
+            Ok(workflow) => workflow,
+            Err(none) => return none,
+        };
         let (at, (source, project)) = (at.clone(), at.place());
-        self.with(cx, move |this, cx| this.wire.workflow_base(&at.workflow, source, project.as_deref(), &at.held_under, cx))
+        self.with(cx, move |this, cx| this.wire.workflow_base(&workflow, source, project.as_deref(), &at.held_under, cx))
     }
 
     fn workflow_draft(&self, at: &Subject, cx: &mut App) -> Task<Result<ipc::WorkflowDraft, Refused>> {
+        let workflow = match workflow_of(at) {
+            Ok(workflow) => workflow,
+            Err(none) => return none,
+        };
         let (at, (source, project)) = (at.clone(), at.place());
-        self.with(cx, move |this, cx| this.wire.workflow_draft(&at.workflow, source, project.as_deref(), &at.held_under, cx))
+        self.with(cx, move |this, cx| this.wire.workflow_draft(&workflow, source, project.as_deref(), &at.held_under, cx))
     }
 
     fn put_workflow_draft(&self, manifest: &str, put: ipc::PutWorkflowDraft, cx: &mut App) -> Task<Result<ipc::WorkflowDraft, Refused>> {
@@ -120,8 +149,12 @@ impl EditorWire for SettingsWire {
     }
 
     fn discard_workflow_draft(&self, at: &Subject, cx: &mut App) -> Task<Result<ipc::WorkflowDraftDiscarded, Refused>> {
+        let workflow = match workflow_of(at) {
+            Ok(workflow) => workflow,
+            Err(none) => return none,
+        };
         let (at, (source, project)) = (at.clone(), at.place());
-        self.with(cx, move |this, cx| this.wire.discard_workflow_draft(&at.workflow, source, project.as_deref(), &at.held_under, cx))
+        self.with(cx, move |this, cx| this.wire.discard_workflow_draft(&workflow, source, project.as_deref(), &at.held_under, cx))
     }
 
     fn publish_workflow_draft(&self, manifest: &str, publish: ipc::PublishWorkflowDraft, cx: &mut App) -> Task<Result<ipc::WorkflowPublished, Refused>> {
@@ -130,7 +163,11 @@ impl EditorWire for SettingsWire {
     }
 
     fn affected_jobs(&self, at: &Subject, place: &PublishedAt, cx: &mut App) -> Task<Result<ipc::AffectedJobs, Refused>> {
-        let (workflow, place) = (at.workflow.clone(), place.clone());
+        let workflow = match workflow_of(at) {
+            Ok(workflow) => workflow,
+            Err(none) => return none,
+        };
+        let place = place.clone();
         self.with(cx, move |this, cx| this.wire.affected_jobs(&workflow, &place.source, place.project.as_deref(), &place.manifest, cx))
     }
 
@@ -161,6 +198,19 @@ impl EditorWire for SettingsWire {
     fn review_tools(&self, manifest: &str, cx: &mut App) -> Task<Result<ipc::ReviewTools, Refused>> {
         let manifest = manifest.to_string();
         self.with(cx, move |this, cx| this.wire.review_tools_resolved(&manifest, cx))
+    }
+
+    fn judge_types(&self, manifest: &str, cx: &mut App) -> Task<Result<Vec<ipc::JudgeType>, Refused>> {
+        let manifest = manifest.to_string();
+        self.with(cx, move |this, cx| {
+            let project = this.scope.project.as_ref().map(|(id, _)| id.clone());
+            this.wire.judge_types(&manifest, project.as_deref(), cx)
+        })
+    }
+
+    fn files(&self, manifest: &str, query: &str, cx: &mut App) -> Task<Result<ipc::FilesFound, Refused>> {
+        let (manifest, query) = (manifest.to_string(), query.to_string());
+        self.with(cx, move |this, cx| this.wire.files_found(&manifest, &query, cx))
     }
 
     fn workflow_names(&self, cx: &mut App) -> Vec<(String, String)> {
@@ -272,6 +322,7 @@ impl SettingsOverlay {
                 for (_, editor) in self.lanes.editors.iter().filter(|(row, _)| **row != key) {
                     editor.update(cx, |editor, cx| editor.reload(cx));
                 }
+                self.lifecycles.reload(None, cx);
                 // The bar the keys were on is gone: they go to the canvas where the row stays, else to the pages.
                 match (&copy, self.lanes.editors.get(&key)) {
                     (None, Some(editor)) => editor.update(cx, |editor, cx| editor.focus_canvas(window, cx)),
@@ -281,6 +332,11 @@ impl SettingsOverlay {
                 self.read_list(copy.map(|copy| copy.key()), None, window, cx);
             }
         }
+    }
+
+    /// Every row's editor: what a Publish elsewhere changes in the rules they draw is read again.
+    pub(super) fn lanes_editors(&self) -> Vec<Entity<LanesEditor>> {
+        self.lanes.editors.values().cloned().collect()
     }
 
     /// The picked row's editor, which an agent's change lands in.
