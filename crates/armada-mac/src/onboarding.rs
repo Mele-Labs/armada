@@ -8,7 +8,7 @@ use gpui::{div, img, prelude::*, AnyElement, App, Context, Div, Entity, Focusabl
     ImageFormat, Role, Task, TitlebarOptions, Window, WindowOptions};
 use gpui_component::{button::{Button, ButtonCustomVariant, ButtonVariants}, input::{Input, InputState}, Disableable, Selectable};
 
-use crate::{labels::{label_root, labelled}, look::home_fixture_tokens as tokens, navigation::{self, History}, words};
+use crate::{labels::{label_root, labelled}, look::home_fixture_tokens as tokens, navigation::{self, History}, preview_update, words};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Route {
@@ -18,6 +18,7 @@ enum Route {
     Compose,
     Voyage,
     Review,
+    Updates,
 }
 
 const REPOSITORIES: [&str; 3] = ["shop-web", "shop-api", "shop-docs"];
@@ -28,7 +29,7 @@ const CREW_STEPS: [(&str, &str); 3] = [
 ];
 
 
-struct Onboarding {
+pub(crate) struct Onboarding {
     route: History<Route>,
     project: Entity<InputState>,
     request: Entity<InputState>,
@@ -42,6 +43,9 @@ struct Onboarding {
     crew: [Arc<Image>; 3],
     focus: FocusHandle,
     look: tokens::Tokens,
+    install: Option<preview_update::Install>,
+    update_status: preview_update::Status,
+    update_error: Option<String>,
 }
 
 struct Voyage {
@@ -66,6 +70,34 @@ impl Onboarding {
             route: History::new(Route::Repositories), project, request, focus, repo: 0,
             credential_ready: false, policy_confirmed: false, voyage: None, crew_run: None,
             boot_frame: None, boot_art: boot::Art::load(), crew, look: tokens::Tokens::load(),
+            install: preview_update::Install::current(), update_status: preview_update::Status::default(), update_error: None,
+        }
+    }
+
+    fn watch_updates(&mut self, cx: &mut Context<Self>) {
+        let Some(install) = self.install.clone() else { return };
+        self.update_status = install.status();
+        cx.spawn(async move |view, cx| loop {
+            cx.background_executor().timer(Duration::from_secs(1)).await;
+            let status = install.status();
+            if view.update(cx, |this, cx| {
+                if this.update_status != status {
+                    this.update_status = status;
+                    cx.notify();
+                }
+            }).is_err() {
+                break;
+            }
+        }).detach();
+    }
+
+    pub(crate) fn apply_preview_update(&mut self, requested: std::io::Result<()>, cx: &mut Context<Self>) {
+        match requested {
+            Ok(()) => cx.quit(),
+            Err(why) => {
+                self.update_error = Some(why.to_string());
+                cx.notify();
+            }
         }
     }
 
@@ -269,6 +301,10 @@ impl Render for Onboarding {
             Route::Compose => ("onboarding.compose", self.compose(cx)),
             Route::Voyage => ("onboarding.voyage", self.voyage(cx)),
             Route::Review => ("onboarding.review", self.review(cx)),
+            Route::Updates => ("preview_update.title", self.install.clone().map_or_else(div, |install| {
+                preview_update::render(&install, &self.update_status, &self.look, cx)
+                    .children(self.update_error.clone())
+            })),
         };
         label_root(div().id("onboarding").track_focus(&self.focus).key_context(navigation::CONTEXT)
             .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
@@ -278,6 +314,9 @@ impl Render for Onboarding {
             .child(div().flex().items_center().justify_between()
                 .child(div().text_size(self.look.length("display-text")).child(words::get(title)))
                 .child(div().flex().gap(self.look.length("item-gap"))
+                    .when(self.install.is_some(), |row| row.child(self.action(
+                        self.update_status.entry_word(), true, false, cx,
+                        |this, window, cx| this.go(Route::Updates, window, cx))))
                     .child(Button::new("onboarding.back").label(words::get("onboarding.back"))
                         .disabled(!self.route.can_back()).on_click(cx.listener(|this, _, window, cx| this.back(window, cx))))
                     .child(Button::new("onboarding.forward").label(words::get("onboarding.forward"))
@@ -294,6 +333,7 @@ pub(crate) fn open(cx: &mut App) {
     };
     if let Err(why) = cx.open_window(options, |window, cx| {
         let view = cx.new(|cx| Onboarding::new(window, cx));
+        view.update(cx, |this, cx| this.watch_updates(cx));
         boot::start(&view, window, cx);
         view
     }) {
@@ -307,6 +347,7 @@ pub(crate) fn open(cx: &mut App) {
         }
     }).detach();
     cx.activate(true);
+    preview_update::check_in();
 }
 
 #[cfg(test)]

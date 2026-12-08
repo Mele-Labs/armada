@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Publish a tested Mac-only candidate for an existing Armada Preview install.
+# The agent calls this after verification. It never changes the running app.
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+[[ $# -eq 3 ]] || { echo "usage: stage-mac-preview <binary> <installed Armada Preview.app> <release note>" >&2; exit 2; }
+binary="$1" installed="$2" note="$3"
+[[ -d "$installed" && "$(basename "$installed")" == 'Armada Preview.app' && -n "$note" ]] || exit 2
+updates="$(dirname "$installed")/.armada-preview-updates"
+mkdir -p "$updates"
+lock="$updates/busy"
+mkdir "$lock"
+trap 'rmdir "$lock"' EXIT
+candidate=$(mktemp -d "$updates/candidate.XXXXXXXX")
+trap 'rm -rf "$candidate"; rmdir "$lock"' EXIT
+"$here/mac-app" --preview "$binary" "$candidate" >/dev/null
+printf '%s\n' "$note" > "$candidate/note.txt"
+[[ ! -e "$updates/ready" ]] || mv "$updates/ready" "$candidate/old-ready"
+if mv "$candidate" "$updates/ready"; then
+  rm -rf "$updates/ready/old-ready"
+else
+  [[ ! -e "$candidate/old-ready" ]] || mv "$candidate/old-ready" "$updates/ready"
+  exit 1
+fi
+echo "Armada Preview update ready: $note"

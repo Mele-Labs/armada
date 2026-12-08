@@ -32,6 +32,7 @@ mod no_literals;
 mod onboarding;
 mod prefs;
 mod ready;
+pub mod preview_update;
 #[allow(dead_code)]
 mod settings;
 mod shell;
@@ -61,7 +62,7 @@ pub fn run() {
             home_fixture::open(cx);
             return;
         }
-        if std::env::args_os().any(|arg| arg == "--onboarding-fixture") {
+        if std::env::args_os().any(|arg| arg == "--onboarding-fixture") || preview_update::Install::current().is_some() {
             onboarding::open(cx);
             return;
         }

@@ -366,3 +366,12 @@ healthy = "Main healthy"
 restart = "Restart to see it"
 restart_detail = "Armada and Fleet"
 dismiss_update = "Dismiss update notice"
+
+[preview_update]
+title = "Updates"
+available = "Update available"
+intro = "Tested builds appear here when they’re marked ready."
+current = "No update is ready."
+apply = "Update"
+revert = "Revert"
+no_candidate = "This build is no longer available."
