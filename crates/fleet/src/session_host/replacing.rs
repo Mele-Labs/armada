@@ -385,6 +385,7 @@ impl Fleet {
             self.handoff_undone(old, &new).await;
             return Err(reason_of("ledger did not move", &said_of(&why)));
         }
+        self.tickets_handed_on(old, &new).await;
         if let Err(why) = self.old_ended(old).await {
             self.handoff_undone(old, &new).await;
             return Err(why);
