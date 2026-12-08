@@ -8,6 +8,7 @@ Read [Armada Mac foundations](FOUNDATIONS.md) before building a screen, interact
 Before drawing anything, read Chartroom in `docs/contracts/design-system/maritime-command.md` first and the shared component spec second. Use the exact approved Stitch revision named in the screen handoff. Ask when both leave a visible choice open.
 Use one shared Chartroom implementation for any component used by multiple pages. When adding a second caller, move a page-local component into the shared library and update both callers.
 Follow Classic walk mechanics only when using Classic as the review host.
+Use the [preview update runbook](PREVIEW-UPDATES.md) when offering a tested Armada Preview build.
 
 - Rebuild time is a budget: a change that makes the warm rebuild or the test run slower says so and why.
 - Split by place into small crates, with a thin app crate on top; until then, keep each place's code in its own module so it lifts out whole.

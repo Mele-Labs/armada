@@ -70,6 +70,8 @@ Each ends with the questions it found and did not answer.
   customization, themes, pages, keybindings, macros, plugins, and iteration.
 - [Armada Mac working model](../crates/armada-mac/WORKING-MODEL.md) — project
   setup, Voyages, Sittings, crew, documents, and saved product decisions.
+- [Armada Preview updates](../crates/armada-mac/PREVIEW-UPDATES.md) — how agents
+  verify and stage tested Mac builds, and how Voyage and Skiff offers work.
 
 ## Contracts
 

@@ -112,8 +112,4 @@ If a candidate fails to build or start, keep the last working preview available.
 Make supported text, token, and layout changes visible while the app runs.
 Measure the rebuild and refresh cycle when changing the way screens are assembled.
 
-For a local Mac-only preview, package with `scripts/mac-app --preview` and publish a tested candidate with `scripts/stage-mac-preview`.
-The agent supplies the tested binary, the installed Armada Preview bundle, and one release note.
-The staging command leaves the installed build running.
-Armada Preview discovers the staged build in Updates and retains its prior bundle after a successful startup.
-The paired Fleet update needs the app and Fleet candidate IDs to be bound and verified together.
+Agents use the [preview update runbook](PREVIEW-UPDATES.md) to build, verify, and stage candidates.
