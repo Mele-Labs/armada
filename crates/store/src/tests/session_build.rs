@@ -23,6 +23,7 @@ fn entry(at: &str, kind: &str, subject_kind: &str, subject_id: &str) -> Timeline
         service: None,
         service_name: None,
         to_id: None,
+        wait_id: None,
         live: false,
         over: false,
     }

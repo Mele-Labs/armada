@@ -1,7 +1,7 @@
 //! The fold of a Job's time: values in, a split out, with no Fleet. A second goes to the first
 //! bucket in the order that claims it, and the buckets sum to the whole.
 
-use fleet::job_time::{by_build, cuts_inside, fold, spans_between, stints, Span, Split, Times, Turn};
+use fleet::job_time::{by_build, cuts_inside, fold, spans_between, spans_of_waits, stints, Span, Split, Times, Turn};
 use fleet::job_timing::turn_of;
 use store::KeptTurnTimed;
 
@@ -92,6 +92,23 @@ fn a_job_that_ends_before_it_began_has_nothing_and_a_claim_is_cut_to_the_job() {
 fn an_open_closes_at_the_next_close_after_it_or_at_the_end() {
     assert_eq!(spans_between(&[10, 30], &[20, 50], 100), [span(10, 20), span(30, 50)]);
     assert_eq!(spans_between(&[60], &[20, 50], 100), [span(60, 100)]);
+}
+
+/// Two waits open at once each end at their own resolve (armada-5pv0). Paired with the first close of
+/// any kind, the second wait would end when the first was resolved, and his time would read short.
+#[test]
+fn two_waits_open_at_once_each_end_at_their_own_resolve() {
+    let a = || Some("a".to_string());
+    let b = || Some("b".to_string());
+    let opens = [(0, a()), (5, b())];
+    let closes = [(10, a()), (20, b())];
+    assert_eq!(spans_of_waits(&opens, &closes, 100), [span(0, 10), span(5, 20)]);
+    assert_eq!(spans_between(&[0, 5], &[10, 20], 100), [span(0, 10), span(5, 10)], "the pairing that read short");
+
+    let message = [(8, None), (20, b())];
+    assert_eq!(spans_of_waits(&opens, &message, 100), [span(0, 8), span(5, 8)], "an unnamed close, such as his message, ends any wait");
+    assert_eq!(spans_of_waits(&[(0, None)], &closes, 100), [span(0, 10)], "an unnamed open ends at the first close");
+    assert_eq!(spans_of_waits(&[(30, b())], &closes, 100), [span(30, 100)], "a wait never resolved runs to the end");
 }
 
 #[test]

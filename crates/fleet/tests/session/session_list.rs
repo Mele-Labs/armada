@@ -41,6 +41,7 @@ fn entry(minute: u32, kind: &str, subject_kind: &str, id: &str, repo: &str) -> T
         service: None,
         service_name: None,
         to_id: None,
+        wait_id: None,
         live: false,
         over: false,
     }

@@ -210,20 +210,21 @@ impl Store {
             .map_err(failed(doing))
     }
 
-    /// When each of the Session's timeline entries of these `kinds` was written, oldest first.
-    pub fn timeline_stamps(&self, session_id: &str, kinds: &[&str]) -> Result<Vec<String>, WriteError> {
+    /// When each of the Session's timeline entries of these `kinds` was written, oldest first, with
+    /// the waiting_for item it is about where it names one.
+    pub fn timeline_stamps(&self, session_id: &str, kinds: &[&str]) -> Result<Vec<(String, Option<String>)>, WriteError> {
         let doing = "reading what the timeline kept of a job";
         let marks = vec!["?"; kinds.len()].join(", ");
         let mut statement = self
             .conn
             .prepare(&format!(
-                "SELECT at FROM timeline_events WHERE subject_kind = 'session' AND subject_id = ? AND kind IN ({marks}) ORDER BY at"
+                "SELECT at, wait_id FROM timeline_events WHERE subject_kind = 'session' AND subject_id = ? AND kind IN ({marks}) ORDER BY at"
             ))
             .map_err(failed(doing))?;
         let arguments = std::iter::once(session_id).chain(kinds.iter().copied());
         statement
-            .query_map(rusqlite::params_from_iter(arguments), |row| row.get(0))
-            .and_then(|rows| rows.collect::<Result<Vec<String>, _>>())
+            .query_map(rusqlite::params_from_iter(arguments), |row| Ok((row.get(0)?, row.get(1)?)))
+            .and_then(|rows| rows.collect::<Result<Vec<_>, _>>())
             .map_err(failed(doing))
     }
 

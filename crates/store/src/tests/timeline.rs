@@ -19,6 +19,7 @@ fn entry(at: &str, kind: &str) -> TimelineEntry {
         service: None,
         service_name: None,
         to_id: None,
+        wait_id: None,
         live: true,
         over: false,
     }
@@ -48,6 +49,26 @@ fn an_entry_is_kept_whole_and_numbered() {
     assert!(!window.cut);
     assert_eq!(window.events[0].entry, asked);
     assert_eq!(window.events[0].seq, first);
+}
+
+/// The wait an entry is about is kept, so a resolve can be paired with its own open (armada-5pv0).
+#[test]
+fn the_wait_an_entry_is_about_comes_back_with_its_stamp() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    let mut waiting = entry("2026-10-12T10:00:00.000Z", "session.waiting");
+    waiting.subject_kind = "session".to_string();
+    waiting.wait_id = Some("pick".to_string());
+    store.append_timeline(&waiting).expect("kept");
+    let mut message = entry("2026-10-12T10:01:00.000Z", "session.resolved");
+    message.subject_kind = "session".to_string();
+    store.append_timeline(&message).expect("kept");
+
+    let stamps = store.timeline_stamps("01JOB", &["session.waiting", "session.resolved"]).expect("read");
+    assert_eq!(
+        stamps,
+        [("2026-10-12T10:00:00.000Z".to_string(), Some("pick".to_string())), ("2026-10-12T10:01:00.000Z".to_string(), None)]
+    );
 }
 
 /// What a burst counted comes back in the order it went in, and an entry with none comes back with none.
