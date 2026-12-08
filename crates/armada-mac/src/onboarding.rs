@@ -77,16 +77,22 @@ impl Onboarding {
     fn watch_updates(&mut self, cx: &mut Context<Self>) {
         let Some(install) = self.install.clone() else { return };
         self.update_status = install.status();
-        cx.spawn(async move |view, cx| loop {
-            cx.background_executor().timer(Duration::from_secs(1)).await;
-            let status = install.status();
-            if view.update(cx, |this, cx| {
-                if this.update_status != status {
-                    this.update_status = status;
-                    cx.notify();
+        cx.spawn(async move |view, cx| {
+            cx.background_executor().spawn({
+                let install = install.clone();
+                async move { install.record_pair_support() }
+            }).await;
+            loop {
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+                let status = install.status();
+                if view.update(cx, |this, cx| {
+                    if this.update_status != status {
+                        this.update_status = status;
+                        cx.notify();
+                    }
+                }).is_err() {
+                    break;
                 }
-            }).is_err() {
-                break;
             }
         }).detach();
     }

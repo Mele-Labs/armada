@@ -17,6 +17,8 @@
 <h2>Updated Home and drag targets</h2>
 <p>The later Stitch export saved as <code>stitch-home-2026-12-07</code> supplies the Home layout and the active drag design. The Home HTML SHA-256 is <code>9f4ab42a324e5c292ec4f9b3620c2a3ba618bda3549ed2380765a8a9e7fa0419</code>. The active drag HTML SHA-256 is <code>48b57a292db03d6d628b97154d19c3fab793207ea2375a77f30f0e007e9fa020</code>.</p>
 <p>Home places Posts across the top and Active voyages alongside Next sitting. The rail groups secondary places under More and gives Pages collapsible folders and a filter. Blocks insert at highlighted gaps. The comparisons below record the earlier Home revision.</p>
+<h2>Home customization fixture</h2>
+<p>Open Home fixture from Armada Preview. Right-click a block or press Cmd+Shift+I to open the inspector. The fixture supports text, surface, height, position and visibility edits for Home blocks. A hidden block can be selected from Hidden blocks. The Home layout crate owns the saved arrangement and overrides, and the fixture writes them only in interactive windows.</p>
 <h2>Verification</h2>
 <p>The native walk covers hover and opens the Sitting by pointer, returns to Home, then opens it again with Tab and Enter. The Sitting transition and return use fixture data.</p>
 <p><a href="fixtures/home/prepare_reference.py">Prepare the pinned HTML</a> for a static browser capture. It freezes crew portraits and excludes the prototype's Reshape control to match the live-page decision. Capture at 1440 × 1024, scale 2. Run the <a href="fixtures/home/compare.py">comparison script</a> with Pillow against the full-size native walk PNG. The Mac app’s headless capture contains the Home content at the same viewport and requires no crop.</p>

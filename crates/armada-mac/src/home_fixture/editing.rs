@@ -121,6 +121,22 @@ impl HomeFixture {
                 .child(self.inspector_button("home_blocks.taller", cx, |this, _, cx| this.resize_inspected(1., cx)))
                 .child(self.inspector_button("home_blocks.earlier", cx, |this, _, cx| this.move_inspected(false, cx)))
                 .child(self.inspector_button("home_blocks.later", cx, |this, _, cx| this.move_inspected(true, cx)))
+                .child(self.inspector_button(if self.layout.muted_surface(&id) { "home_blocks.default_surface" }
+                    else { "home_blocks.muted_surface" }, cx, |this, _, cx| {
+                        if let Some(inspector) = &this.inspector {
+                            this.layout.toggle_surface(&inspector.id);
+                            this.save_layout();
+                            cx.notify();
+                        }
+                    }))
+                .child(self.inspector_button(if self.layout.hidden(&id) { "home_blocks.show_block" }
+                    else { "home_blocks.hide_block" }, cx, |this, _, cx| {
+                        if let Some(inspector) = &this.inspector {
+                            this.layout.toggle_visibility(&inspector.id);
+                            this.save_layout();
+                            cx.notify();
+                        }
+                    }))
                 .child(self.inspector_button("home_blocks.reset_block", cx, move |this, window, cx| {
                     this.layout.reset_block(&id);
                     this.save_layout();

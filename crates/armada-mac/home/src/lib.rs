@@ -26,6 +26,10 @@ pub struct Layout {
 struct BlockEdit {
     title: Option<String>,
     height: Option<f32>,
+    #[serde(default)]
+    muted_surface: bool,
+    #[serde(default)]
+    hidden: bool,
 }
 
 impl Layout {
@@ -104,6 +108,28 @@ impl Layout {
 
     pub fn set_rail_width(&mut self, width: f32) {
         self.rail = width.is_finite().then_some(width);
+    }
+
+    pub fn muted_surface(&self, id: &str) -> bool {
+        self.edits.get(id).is_some_and(|edit| edit.muted_surface)
+    }
+
+    pub fn toggle_surface(&mut self, id: &str) {
+        if self.order.iter().any(|block| block == id) {
+            let edit = self.edits.entry(id.to_owned()).or_default();
+            edit.muted_surface = !edit.muted_surface;
+        }
+    }
+
+    pub fn hidden(&self, id: &str) -> bool {
+        self.edits.get(id).is_some_and(|edit| edit.hidden)
+    }
+
+    pub fn toggle_visibility(&mut self, id: &str) {
+        if self.order.iter().any(|block| block == id) {
+            let edit = self.edits.entry(id.to_owned()).or_default();
+            edit.hidden = !edit.hidden;
+        }
     }
 
     pub fn reset_block(&mut self, id: &str) {

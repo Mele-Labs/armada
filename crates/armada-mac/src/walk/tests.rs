@@ -122,6 +122,15 @@ fn mac_home_can_inspect_rename_and_resize_a_block(cx: &mut TestAppContext) {
     cx.simulate_click(apply, Modifiers::none());
     cx.run_until_parked();
     bounds(cx, Role::Group, "Crew posts");
+    let hide = action(cx, "Hide block");
+    cx.simulate_click(hide, Modifiers::none());
+    cx.run_until_parked();
+    assert!(!cx.update(|window, cx| cx.global::<LabelBook>()
+        .find(window.window_handle().window_id(), Role::Group, "Crew posts").is_some()));
+    let show = action(cx, "Show block");
+    cx.simulate_click(show, Modifiers::none());
+    cx.run_until_parked();
+    bounds(cx, Role::Group, "Crew posts");
     let reopened = cx.update(|_, cx| HomeFixture::with_layout(cx, Some(path.clone())).expect("reopened Home"));
     assert_eq!(cx.update(|_, cx| reopened.read(cx).saved_title("fixture.home.posts")), Some("Crew posts".to_owned()));
     std::fs::remove_file(path).expect("remove the fixture layout");

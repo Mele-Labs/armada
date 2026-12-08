@@ -365,8 +365,9 @@ impl HomeFixture {
         let height = self.layout.height(id).map(gpui::px);
         let editor = self.block_resize_handle(id, group.clone(), cx);
         Some(labelled(div().id(id.to_owned()).group(group).relative().min_w_0()
-            .child(div().when_some(height, |body, height| body.h(height).overflow_hidden())
-                .child(content.when_some(height, |content, height| content.min_h(height))))
+            .child(div().id("body").when_some(height, |body, height| body.h(height).overflow_y_scroll())
+                .child(content.when_some(height, |content, height| content.min_h(height))
+                    .when(self.layout.muted_surface(id), |content| content.bg(self.color("surface-container-low")))))
             .when(selected, |block| block.border(self.length("focus-width")).border_color(self.color("primary")))
             .on_mouse_down(MouseButton::Right, cx.listener(move |this, _, window, cx| {
                 this.inspect(block_id.clone(), window, cx);
@@ -375,12 +376,12 @@ impl HomeFixture {
             .child(handle).child(editor), Role::Group, self.block_title(id)))
     }
 
-    fn drop_gap(&self, index: usize, vertical: bool, dragging: bool, cx: &mut Context<Self>) -> impl IntoElement {
+    fn drop_gap(&self, place: usize, index: usize, vertical: bool, dragging: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let tint = self.color("sitting-tint");
         let amber = self.color("primary");
         let text = self.color("on-primary");
         let subdued = self.color("sitting-border");
-        let gap = div().id(("home.drop-gap", index)).flex_none().flex().items_center().justify_center()
+        let gap = div().id(("home.drop-gap", place)).flex_none().flex().items_center().justify_center()
             .rounded(self.length("post-radius"))
             .when(vertical, |line| line.w(self.length("grid-gap")).h_full())
             .when(!vertical, |line| line.h(self.length("grid-gap")).w_full())
@@ -393,27 +394,43 @@ impl HomeFixture {
                     cx.notify();
                 }
             }));
-        labelled(gap, Role::Group, format!("{} {}", crate::words::get("home_blocks.drop"), index + 1))
+        labelled(gap, Role::Group, format!("{} {}", crate::words::get("home_blocks.drop"), place + 1))
     }
 
     fn overview(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let children = self.layout.order();
         let source = self.dragged_block.as_ref().and_then(|id| children.iter().position(|child| child == id));
-        let valid = |gap| cx.has_active_drag() && source.is_some_and(|source| gap != source && gap != source + 1);
-        let (top_gap, row_gap, column_gap, end_gap) = (valid(0), valid(1), valid(2), valid(children.len()));
-        let mut blocks = children.iter().filter_map(|id| self.block(id, window, cx));
-        let top = blocks.next();
-        let left = blocks.next();
-        let right = blocks.collect::<Vec<_>>();
+        let dragging = cx.has_active_drag();
+        let valid = |gap| dragging && source.is_some_and(|source| gap != source && gap != source + 1);
+        let mut visible = children.iter().enumerate().filter(|(_, id)| !self.layout.hidden(id));
+        let top = visible.next();
+        let left = visible.next();
+        let right = visible.collect::<Vec<_>>();
+        let top_gap = top.map_or(children.len(), |(index, _)| index);
+        let row_gap = left.map_or(children.len(), |(index, _)| index);
+        let column_gap = right.first().map_or(children.len(), |(index, _)| *index);
+        let end_gap = children.len();
+        let top = top.and_then(|(_, id)| self.block(id, window, cx));
+        let left = left.and_then(|(_, id)| self.block(id, window, cx));
+        let right = right.into_iter().filter_map(|(_, id)| self.block(id, window, cx)).collect::<Vec<_>>();
+        let hidden = children.iter().filter(|id| self.layout.hidden(id)).map(|id| {
+            let block = id.clone();
+            gpui_component::button::Button::new(format!("home.hidden.{block}"))
+                .label(self.block_title(id)).on_click(cx.listener(move |this, _, window, cx| {
+                    this.inspect(block.clone(), window, cx);
+                }))
+        }).collect::<Vec<_>>();
         div().flex().flex_col().px(self.length("shell-padding")).pb(self.length("shell-padding"))
-            .child(self.drop_gap(0, false, top_gap, cx))
+            .child(self.drop_gap(0, top_gap, false, valid(top_gap), cx))
             .children(top)
-            .child(self.drop_gap(1, false, row_gap, cx))
+            .child(self.drop_gap(1, row_gap, false, valid(row_gap), cx))
             .child(div().flex().items_stretch()
                 .child(div().w(relative(0.58)).min_w_0().children(left))
-                .child(self.drop_gap(2, true, column_gap, cx))
+                .child(self.drop_gap(2, column_gap, true, valid(column_gap), cx))
                 .child(div().flex_1().min_w_0().flex().flex_col().gap(self.length("card-padding")).children(right)))
-            .child(self.drop_gap(children.len(), false, end_gap, cx))
+            .child(self.drop_gap(3, end_gap, false, valid(end_gap), cx))
+            .when(!hidden.is_empty(), |page| page.child(div().flex().flex_wrap().items_center().gap(self.length("item-gap"))
+                .child(self.quiet(crate::words::get("home_blocks.hidden_blocks"))).children(hidden)))
 
     }
 

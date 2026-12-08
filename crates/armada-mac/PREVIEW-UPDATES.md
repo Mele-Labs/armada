@@ -74,6 +74,8 @@ The same **Update** and **Revert** behavior applies to builds offered by crew wo
 Updates that require Fleet need a paired offer.
 Build and rehearse the Fleet candidate as a kept snapshot, then test the Mac candidate with that exact Fleet build in an isolated setup.
 The paired candidate must include the Fleet binary that implements the paired transition.
+First apply and open a Mac-only update that enables paired offers.
+The staging command checks that the installed Mac build supports the pair before publishing it.
 After verification, use the same staging command with the current kept Fleet build name and the tested snapshot name.
 
 ```bash

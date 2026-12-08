@@ -76,6 +76,15 @@ impl Install {
         Some(Self { bundle: bundle.to_owned(), updates: bundle.parent()?.join(".armada-preview-updates") })
     }
 
+    pub(crate) fn record_pair_support(&self) {
+        let Ok(info) = Command::new("/usr/bin/codesign").args(["-dvv"]).arg(&self.bundle).output() else { return };
+        let detail = String::from_utf8_lossy(&info.stderr);
+        let Some(hash) = detail.lines().find_map(|line| line.strip_prefix("CDHash=")) else { return };
+        if fs::create_dir_all(&self.updates).is_ok() {
+            let _ = fs::write(self.updates.join("pair-supported.txt"), hash);
+        }
+    }
+
     fn source(&self, action: Action) -> PathBuf {
         self.updates.join(match action {
             Action::Update => "ready/Armada Preview.app",

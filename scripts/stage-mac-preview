@@ -17,6 +17,12 @@ trap 'rm -rf "$candidate"; rmdir "$lock"' EXIT
 "$here/mac-app" --preview "$binary" "$candidate" >/dev/null
 printf '%s\n' "$note" > "$candidate/note.txt"
 if [[ $# -eq 6 ]]; then
+  installed_hash=$(/usr/bin/codesign -dvv "$installed" 2>&1 | sed -n 's/^CDHash=//p')
+  if [[ -z "$installed_hash" || ! -f "$updates/pair-supported.txt" ||
+        "$(cat "$updates/pair-supported.txt")" != "$installed_hash" ]]; then
+    echo "stage-mac-preview: apply and open a Mac-only update that supports Fleet pairs first" >&2
+    exit 1
+  fi
   fleet_support="$HOME/Library/Application Support/Armada"
   fleet_from="$5" fleet_to="$6"
   [[ "$fleet_from" =~ ^[A-Za-z0-9-]+$ && "$fleet_to" =~ ^[A-Za-z0-9-]+$ && "$fleet_from" != "$fleet_to" ]]
