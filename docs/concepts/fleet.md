@@ -593,6 +593,8 @@ Stopping a run is the only forge write besides queueing; Fleet posts nothing.
 
 **A drop for want of a runner is put back, once for each time `limits.queueRequeuesPerCommit` allows, and told to nobody.**
 The drop is read as infrastructure when the queue's run for it has failed jobs and every one has an annotation saying no runner took it or it ran past its time limit.
+GitHub marks a job no runner took as cancelled, so a cancelled job counts when its annotation says so, and a cancel that says nothing else is no failure.
+A job that failed only after a runner or time failure had ended waited on it, as the `ci` gate does, and is set aside.
 **A job that failed in its own code makes the drop the Job's**, told as above, and so does a drop with no failed job or a run the forge would not read.
 Each put-back is kept under the pull request's commit, so a new commit starts the count again.
 
