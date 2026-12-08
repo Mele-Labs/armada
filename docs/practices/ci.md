@@ -118,6 +118,7 @@ A push the queue did not test, such as the owner's bypass, still runs every Chec
 **`test_map` runs on a push to `main` and nowhere else, at most once a day, and gates nothing.** It builds the workspace again with coverage on, runs every test of the Check `test`, and uploads which files each test reached as the artifact `test-map-<sha>`, kept three days (`armada test-map record`, `docs/practices/rust.md`).
 Fleet downloads it for the commit `main` moved to and keeps the laps as edges of that commit (`docs/concepts/test-map.md`, *How it stays current*).
 The job's first step lists the pushes to `main` of the last day and records only when none of their `test_map` jobs recorded or is still recording, read from its step *Record the laps*.
+A step left unfinished in a job that ended is a runner that died, and the push records again (armada-wos9).
 A push in between skips every other step, uploads nothing, and Fleet carries on with the last laps it had.
 Decided by the owner, 31 Oct 2026 (armada-r1tz): run on every push, it was cancelled at its 180-minute limit on 59 of 60 pushes from 30 Oct 05:26 UTC, so no laps were uploaded, every run read as a red `main`, and each push held a runner for three hours that the merge queue needed.
 A pull request and a merge group never run it: it is a cold instrumented build of every member, and the map's own rule puts that on the forge's runner after a merge, never on a shared machine.
