@@ -101,7 +101,9 @@ Compare native captures to the exact approved design revision at the same dimens
 Exercise the real pointer and keyboard paths on that fixture, including an edit or move for a configurable screen.
 Record what was verified and which behavior uses sample data.
 Keep the rebuild and preview loop independent of Classic.
-Build preview updates in the background and surface a ready update in the app.
+Install the development app as Armada Preview in Finder and the Dock, alongside Classic.
+Build preview candidates in the background.
+Offer an update in Armada Preview when an agent has tested the candidate and marked it ready.
 Keep the current build running until the user presses Update in the app.
 If a build fails, keep the current preview available.
 Make supported text, token, and layout changes visible while the app runs.
