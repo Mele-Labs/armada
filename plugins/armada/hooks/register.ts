@@ -30,6 +30,8 @@ import {
   ghAct,
   prOpenedIn,
   ghIssueCreate,
+  bdCreate,
+  beadsFiledIn,
   issuesIn,
   mayMoveBranch,
   micros,
@@ -858,6 +860,13 @@ async function afterBash($: Dollar, command: string, text: string): Promise<void
   if (ghIssueCreate(command)) {
     for (const issue of issuesIn(text)) {
       say($, id, { kind: 'attached', attachment: { kind: 'issue', target: issue.number, detail: { address: issue.url } } })
+    }
+  }
+  // What `bd create` printed is the id of an issue the session filed. Fleet keeps it only where the
+  // Job's tracker is one the Manifest or its project names.
+  if (bdCreate(command)) {
+    for (const key of beadsFiledIn(text)) {
+      say($, id, { kind: 'attached', attachment: { kind: 'issue', target: key, detail: {} } })
     }
   }
   if (act?.act === 'merge' || act?.act === 'close') {
