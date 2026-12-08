@@ -166,7 +166,14 @@ fn the_three_classes_still_ask() {
     assert_eq!(bash("gh issue create"), Some(Because::WritesOffMachine));
     assert_eq!(bash("gh issue edit 12 --body-file b.md"), Some(Because::WritesOffMachine));
     assert_eq!(bash("gh pr edit 12 --title t"), Some(Because::WritesOffMachine));
-    assert_eq!(bash("gh issue close 12"), Some(Because::Destructive));
+    // A close keeps the pull request or issue in the forge, and a reopen brings it back.
+    assert_eq!(bash("gh issue close 12"), Some(Because::WritesOffMachine));
+    assert_eq!(
+        bash("gh pr close 4541 --repo Mele-Labs/armada --comment \"Superseded\""),
+        Some(Because::WritesOffMachine)
+    );
+    assert_eq!(bash("gh issue reopen 12"), Some(Because::WritesOffMachine));
+    assert_eq!(bash("gh issue delete 12 --yes"), Some(Because::Destructive));
     assert_eq!(bash("eval \"$X\""), Some(Because::Unreadable));
 }
 
