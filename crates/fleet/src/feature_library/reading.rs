@@ -49,7 +49,12 @@ impl Fleet {
             Some(oldest) => owned(&loaded.map, store.feature_merges_after("", oldest).map_err(|why| self.feature_library().feature_fault(why))?),
             None => Vec::new(),
         };
+        // A project that picks folders of a repository lists only the features with code in them.
+        let picked = self.picked_folders(&chosen);
         for (feature, sections) in loaded.map.features().iter().zip(sections) {
+            if super::belonging::outside_picked(&feature.manifest_id, &super::belonging::looked_for(&feature.paths, &feature.entry_points), &picked) {
+                continue;
+            }
             let marked = marked(feature, sections, &merges);
             let stale = marked.iter().filter_map(|(_, since)| *since).min();
             let jobs = on.get(&feature.id).cloned().unwrap_or_default();
@@ -80,6 +85,9 @@ impl Fleet {
         let store = self.store().lock().await;
         let projects = self.feature_library().projects_asked(&store, project.as_deref(), &self.projects_held(), || caller.and_then(|caller| self.session_holding(&caller)))?;
         let (loaded, feature) = self.feature_library().feature_in(&store, &projects, &slug)?;
+        if self.outside_its_folders(&feature) {
+            return Err(self.feature_unknown(&slug));
+        }
         let on = self.feature_library().jobs_on_features(&store, &loaded.project)?;
         let marked = sections_marked(&store, &loaded, &feature).map_err(|why| self.feature_library().feature_fault(why))?;
         let stale = marked.iter().filter_map(|(_, since)| *since).min();
@@ -145,6 +153,9 @@ impl Fleet {
         let store = self.store().lock().await;
         let projects = self.feature_library().projects_asked(&store, project.as_deref(), &self.projects_held(), || caller.and_then(|caller| self.session_holding(&caller)))?;
         let (loaded, feature) = self.feature_library().feature_in(&store, &projects, &slug)?;
+        if self.outside_its_folders(&feature) {
+            return Err(self.feature_unknown(&slug));
+        }
         self.feature_library().feature_brief_of(&store, &loaded, &feature, &mine)
     }
 }

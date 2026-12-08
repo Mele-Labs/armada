@@ -20,7 +20,12 @@ impl Fleet {
         self.feature_writes_filed().await;
         let store = self.store().lock().await;
         let projects = self.feature_library().projects_asked(&store, project.as_deref(), &self.projects_held(), || caller.and_then(|caller| self.session_holding(&caller)))?;
-        self.feature_library().features_of_path(&store, projects, manifest_id.as_deref(), path)
+        let mut read = self.feature_library().features_of_path(&store, projects, manifest_id.as_deref(), path)?;
+        read.features.retain(|one| {
+            let kept = super::reading::Loaded::read(&store, &one.project).ok().and_then(|loaded| loaded.feature(&one.slug).cloned());
+            !kept.is_some_and(|feature| self.outside_its_folders(&feature))
+        });
+        Ok(read)
     }
 }
 
