@@ -50,6 +50,7 @@ impl Process for Kept {
     fn end(&self) {
         let _ = std::fs::remove_file(&self.socket);
         let _ = std::fs::remove_file(&self.spool);
+        let _ = std::fs::remove_file(super::keeper::acked_beside(&self.spool));
         let _ = self.out.send(String::from("END"));
     }
 

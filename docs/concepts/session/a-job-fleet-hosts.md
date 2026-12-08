@@ -368,6 +368,8 @@ attached for 30 minutes, which also ends the agent: a keeper no Fleet will
 return to must not run one for ever.
 It also ends on `SIGTERM`, and it ends the agent when it cannot pass on what the agent says, such as when the spool cannot be written on a full disk.
 An agent nobody can hear is never left running.
+A keeper that ends alone with lines no Fleet acknowledged keeps its spool and writes the last acknowledged offset beside it, `<id>.acked`.
+The next Fleet plays those lines into the thread once, as if it had attached, then hears the agent as gone (`armada-tt08`).
 
 **The keeper owns itself across a restart, and its lock says so.**
 No Fleet owns a keeper: each one holds an `flock` on `<id>.lock`, beside its socket, for its whole life, with its pid inside.
