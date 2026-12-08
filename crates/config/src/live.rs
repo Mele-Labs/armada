@@ -210,7 +210,7 @@ pub enum Frozen {
     WhenBaseMoves,
     /// Read for `Setup`'s reason: what it names was resolved against the Commands at start.
     CheckBay,
-    /// Read for `Tracker`'s reason: Fleet builds a walk by what it read at start.
+    /// Read for `Tracker`'s reason: Fleet builds a walk by what it read at start, `walk_targets:` too.
     Walks,
 }
 
@@ -329,6 +329,7 @@ struct AtStart {
     when_base_moves: Vec<String>,
     check_bay: Vec<String>,
     walks: Option<crate::manifest::Walks>,
+    walk_targets: std::collections::BTreeMap<String, crate::manifest::Walks>,
 }
 
 impl AtStart {
@@ -367,6 +368,7 @@ impl AtStart {
                 .map(|step| step.name().to_string())
                 .collect(),
             walks: manifest.walks().cloned(),
+            walk_targets: manifest.walk_targets().clone(),
         }
     }
 
@@ -416,7 +418,7 @@ impl AtStart {
         if self.check_bay != other.check_bay {
             changed.push(Frozen::CheckBay);
         }
-        if self.walks != other.walks {
+        if self.walks != other.walks || self.walk_targets != other.walk_targets {
             changed.push(Frozen::Walks);
         }
         changed

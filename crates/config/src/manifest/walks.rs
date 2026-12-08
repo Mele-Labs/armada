@@ -208,6 +208,11 @@ impl Manifest {
         self.walks.as_ref()
     }
 
+    /// Each `walk_targets:` entry by its name, read at start as `walks:` is.
+    pub(crate) fn walk_targets(&self) -> &BTreeMap<String, Walks> {
+        &self.walk_targets
+    }
+
     /// A declared prefix selects its own app. Other names use the repository's default recipe.
     pub fn walk_recipe(&self, name: &str) -> Option<(Option<&str>, &Walks)> {
         if let Some((prefix, _)) = name.split_once('-') {

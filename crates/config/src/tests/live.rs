@@ -564,6 +564,29 @@ fn a_changed_walks_declaration_is_reported_and_not_adopted() {
     assert_eq!(adopted.at_restart(), [Frozen::Walks]);
 }
 
+/// A walk named for a target is built by that target's recipe, picked at start like `walks:`, so a
+/// save that adds one waits for a restart and says so (armada-xr1i: a Mac walk was built by the
+/// default recipe after `walk_targets` landed, and the reread reported nothing).
+#[test]
+fn a_changed_walk_targets_declaration_is_reported_and_not_adopted() {
+    let walks = "walks:\n  build: make app\n  binary: out/app\n  list: ${binary} --list\n  \
+                 open: ${binary} ${walk} ${job} ${url} ${fleet_port}\n  \
+                 shots: ${binary} ${walk} ${shots}\n  \
+                 against: ${binary} ${walk} ${shots} ${against} ${out}\n";
+    let target = "walk_targets:\n  mac:\n    build: make mac\n    binary: out/mac\n    list: ${binary} --list\n    \
+                  open: ${binary} ${walk} ${job} ${url} ${fleet_port}\n    \
+                  shots: ${binary} ${walk} ${shots}\n    \
+                  against: ${binary} ${walk} ${shots} ${against} ${out}\n";
+    let repository = Repository::holding(&format!("{PATIENT}{walks}"));
+    let (manifest, reloads) = reloadable(&repository.manifest());
+
+    repository.save(&format!("{PATIENT}{walks}{target}"));
+    let adopted = reloads.reread().expect("it reads");
+
+    assert_eq!(manifest.walk_recipe("mac-home").map(|(target, _)| target), Some(None));
+    assert_eq!(adopted.at_restart(), [Frozen::Walks]);
+}
+
 /// An edit sent as a pull request is not in the file yet, so the text it holds
 /// is read in place of the file until it is cleared, and the file after that.
 #[test]
