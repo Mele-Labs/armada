@@ -262,6 +262,27 @@ async fn a_job_another_job_started_is_an_instance_linked_to_the_starter_and_land
 }
 
 #[tokio::test]
+async fn a_started_job_on_its_start_card_or_queued_is_not_running_until_it_begins() {
+    let rig = rig_placing(None);
+    let parent = rig.start().await;
+    let child = rig.start().await;
+    holds(&rig, &child, "started_by", parent.as_str(), AttachmentState::Spent, &[]).await;
+
+    let mut row = record(&rig, &child).await;
+    let begun = row.clone();
+    row.hosted.as_mut().expect("hosted").start = Some(ipc::StartHeld { asks_delivery: false, picked: None, message: None, queued: false });
+    rig.fleet.lifecycles_moved(row).await;
+    assert_eq!(moves(&rig, &parent, "job").await, [], "a Job on its start card is not read as running");
+    let mut queued = begun.clone();
+    queued.queued_for_place = true;
+    rig.fleet.lifecycles_moved(queued).await;
+    assert_eq!(moves(&rig, &parent, "job").await, [], "nor one queued for a place");
+
+    rig.fleet.lifecycles_moved(begun).await;
+    assert_eq!(moves(&rig, &parent, "job").await, [move_of(child.as_str(), "unread", "in:running")]);
+}
+
+#[tokio::test]
 async fn a_job_whose_pull_request_landed_with_plan_work_open_still_holds_its_starter() {
     let rig = rig_placing(None);
     let parent = rig.start().await;

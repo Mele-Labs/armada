@@ -109,6 +109,7 @@ Its `all_done` is taken, and each Job below it that has not ended is a row of th
 That holds for a Job that is running, one on its start card, one waiting on other Jobs, one queued for a place and one paused.
 One Job below it holds nothing: a Job that waits on the parent's own end, since that comes only after the parent finishes.
 It is listed at End, and ending the parent neither ends it nor stops it starting.
+End reads a child as Running only once it has begun, so a rule on `job: running` fires then and not when the child is created.
 
 Fleet tells the parent, once each, when a child leaves its start card, ends or has a pull request merged, with a message that wakes it and a `linked` row in its thread.
 

@@ -29,6 +29,17 @@ struct Fingerprint {
     rows: Vec<Row>,
     ended: bool,
     step: Option<u32>,
+    waiting_to_begin: bool,
+}
+
+/// A Job that waits on other Jobs, is queued for a place or sits on its start card, or whose process
+/// would not start before any turn ran.
+fn waiting_to_begin(record: &SessionRecord) -> bool {
+    record.waits.is_some()
+        || record.queued_for_place
+        || record.hosted.as_ref().is_some_and(|hosted| {
+            hosted.start.is_some() || (hosted.start_failed.is_some() && record.last_turn_at.is_none())
+        })
 }
 
 fn fingerprint(record: &SessionRecord) -> Fingerprint {
@@ -42,6 +53,7 @@ fn fingerprint(record: &SessionRecord) -> Fingerprint {
             .collect(),
         ended: record.state == SessionState::Ended,
         step: record.workflow_step,
+        waiting_to_begin: waiting_to_begin(record),
     }
 }
 
@@ -156,6 +168,7 @@ impl Fleet {
             opened_pull_request: opened_pull_request(&child.attachments),
             landed: landed(&child.attachments) && !plan_open,
             ended: child.state == SessionState::Ended,
+            waiting_to_begin: waiting_to_begin(child),
         };
         let lifecycles = self.lifecycles_of_job(&*self.store().lock().await, parent, &manifest);
         let Some(job) = lifecycles.iter().find(|one| one.id().as_str() == JOB) else { return };

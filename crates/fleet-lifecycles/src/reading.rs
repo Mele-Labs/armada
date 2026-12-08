@@ -63,10 +63,13 @@ pub struct JobSeen {
     pub opened_pull_request: bool,
     pub landed: bool,
     pub ended: bool,
+    /// It sits on its start card, or its process never started: it is not running yet, so
+    /// started is not offered.
+    pub waiting_to_begin: bool,
 }
 
 /// The fact that stands for the Job among those `lifecycle` has a state for: landed, else ended,
-/// else a pull request opened, else the step it is in, else started.
+/// else a pull request opened, else the step it is in, else started once it has begun.
 ///
 /// **A fact the lifecycle has no state for is not offered**, where a lifecycle that read the Job's
 /// steps would otherwise be handed `ended` and find it unmapped. **A landed Job that closes
@@ -83,7 +86,9 @@ pub fn fleet_fact(lifecycle: &Lifecycle, seen: &JobSeen) -> Option<FleetFact> {
         }
     }
     holding.extend(seen.step.clone().map(FleetFact::StepEntered));
-    holding.push(FleetFact::Started);
+    if !seen.waiting_to_begin {
+        holding.push(FleetFact::Started);
+    }
     holding
         .into_iter()
         .find(|fact| lifecycle.states().iter().any(|state| state.read().claims(&Observed::Fleet(fact.clone()))))

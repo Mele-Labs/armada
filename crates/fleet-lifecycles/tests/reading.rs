@@ -98,11 +98,19 @@ fn a_comment_is_a_look_only_when_somebody_but_the_author_left_it() {
 #[test]
 fn the_fact_that_stands_for_a_job_is_the_furthest_one_its_lifecycle_has_a_state_for() {
     let job = Lifecycle::job();
-    let seen = |landed, ended, opened| JobSeen { step: Some(StepId::new("plan")), opened_pull_request: opened, landed, ended };
+    let seen = |landed, ended, opened| JobSeen { step: Some(StepId::new("plan")), opened_pull_request: opened, landed, ended, waiting_to_begin: false };
     assert_eq!(fleet_fact(&job, &seen(false, false, false)), Some(FleetFact::Started));
     assert_eq!(fleet_fact(&job, &seen(false, false, true)), Some(FleetFact::Started), "the Job lifecycle has no state for a step or a pull request");
     assert_eq!(fleet_fact(&job, &seen(false, true, true)), Some(FleetFact::Ended));
     assert_eq!(fleet_fact(&job, &seen(true, true, true)), Some(FleetFact::Landed), "landing outranks the Job closing after it");
+}
+
+#[test]
+fn a_job_waiting_to_begin_is_not_offered_as_started_and_its_end_still_is() {
+    let job = Lifecycle::job();
+    let waiting = JobSeen { waiting_to_begin: true, ..JobSeen::default() };
+    assert_eq!(fleet_fact(&job, &waiting), None, "a Job on its start card is not running");
+    assert_eq!(fleet_fact(&job, &JobSeen { ended: true, ..waiting }), Some(FleetFact::Ended), "one closed before it began has ended");
 }
 
 fn kept(lifecycle: &str, key: &str, links: &[(&str, &str)], seen: Option<(&str, &str)>) -> KeptInstance {
