@@ -99,8 +99,8 @@ impl TitleBar {
     fn app_preview(&self, app: PreviewApp, offers: &PreviewOffers, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let (title, action) = match app {
             PreviewApp::Classic => ("Armada Classic preview", "Refresh Armada Classic preview"),
-            PreviewApp::Mac => ("Armada Mac preview", "Refresh Armada Mac preview"),
-            PreviewApp::Fleet | PreviewApp::Pocket => return None,
+            // Classic refreshes Classic and Fleet only; the Mac app's Refresh is its own.
+            PreviewApp::Mac | PreviewApp::Fleet | PreviewApp::Pocket => return None,
         };
         let branches = offers.app_branches.get(app.word())?;
         let installed = offers.app_installed.get(app.word());
@@ -137,8 +137,7 @@ impl TitleBar {
         let report = &held.report;
         let offers = self.face.offers.as_ref();
         let app_rows: Vec<_> = offers.into_iter().flat_map(|offers| {
-            [PreviewApp::Classic, PreviewApp::Mac].into_iter()
-                .filter_map(|app| self.app_preview(app, offers, look, cx))
+            self.app_preview(PreviewApp::Classic, offers, look, cx)
         }).collect();
         let shown = if app_rows.is_empty() { offers.and_then(lines) } else { None };
         let left_out: &[ipc::LeftOutBranch] = if report.on == BuildSource::Preview && !super::face::restarting(report) { &report.left_out } else { &[] };

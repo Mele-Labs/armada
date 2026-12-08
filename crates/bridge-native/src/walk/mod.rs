@@ -2894,14 +2894,13 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "native-scoped-preview-offers",
-        title: "Armada Classic and Armada Mac each refresh with Fleet",
+        title: "Armada Classic refreshes with Fleet",
         screen: Screen::Jobs,
         scenario: "jobs-many",
         steps: &[
             scene("Fleet has offers for Classic, Mac and Pocket", "scoped-preview-offers", "button", "Fleet — Running"),
             press_on("Open Fleet to see the Classic preview", "button", "Fleet — Running", "group", "Armada Classic preview"),
-            step("Classic's Refresh rebuilds Classic and Fleet", Verb::Look, "button", "Refresh Armada Classic preview"),
-            step("Mac's Refresh rebuilds the new Mac app and Fleet", Verb::Look, "button", "Refresh Armada Mac preview"),
+            step("Classic's Refresh rebuilds Classic and Fleet, and leaves the new Mac app alone", Verb::Look, "button", "Refresh Armada Classic preview"),
         ],
     },
     Walk {

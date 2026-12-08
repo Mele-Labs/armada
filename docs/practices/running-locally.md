@@ -428,9 +428,9 @@ offer goes in the Classic, Mac and Fleet previews. An offer that touches Fleet
 and an app goes in all three app previews. A scoped refresh starts from the
 checked offers for that app and carries the Fleet changes already running.
 
-In the Fleet panel, Armada Classic and Armada Mac each have a Refresh button.
-Classic's rebuilds Classic and restarts Fleet; Mac's rebuilds the new Mac app
-and restarts Fleet. Pocket refreshes from Ready to try, and restarts Fleet only
+In the Fleet panel, Armada Classic's Refresh rebuilds Classic and restarts
+Fleet, and leaves the new Mac app alone. The Mac app has no Refresh button yet;
+`scripts/preview --app mac --restart` rebuilds it and restarts Fleet. Pocket refreshes from Ready to try, and restarts Fleet only
 if it needs a Fleet offer that is missing from the running build. The unscoped
 preview commands still operate on a combined build.
 
