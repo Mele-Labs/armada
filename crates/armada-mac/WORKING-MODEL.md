@@ -100,6 +100,12 @@ Sources: [Crew](armada://artifact/651ff4a5b6ec3880131be6cd7fd75aa3), [Voyages](a
 
 In the connected Mac fixture, Crew and Voyage use the same Post rows and assignment state. A Post links to its source Voyage. When the simulated crew finishes, Pull requests shows the failing check and a link to its log, also searchable in Artifacts. Retry appends a passing attempt to the log. The fixture opens the Sitting and sends an Inbox alert after that required check passes. The reviewed Sitting remains accessible as a receipt. Mark it read or unread, open the source Sitting, and use history to return to the same Inbox state. These values are held in the fixture session.
 
+## Right-click inspector
+
+The December 8 `right_click_element_inspector.html` export (SHA-256 `0e6f35186a28f676f7317a3cf1a1ef782388f8431d13fac30ed1ffd18020a137`) defines the toolbar. Home blocks show Text, Tokens, Size, Place, Visible, and Report, with the label, theme, size and slot controls grouped below. The gold selection carries the block ID and size. Changes preview in the fixture, Apply saves them, and an outside click or Escape dismisses the inspector and restores the previous layout and text. The Full action uses the full-width Home row. Split into columns moves the block into or between the existing columns.
+
+Other reportable controls, such as Add existing in onboarding, use the same toolbar and selection outline with Report as their available action. The native test opens both variants, exercises dismissal, and verifies Home placement, text preview, Apply, and report targeting. Visual review compared the actual Home and Repositories states at 1440 × 1024 and checked an aligned inspector crop against the export. Report submission stays on fixtures.
+
 ## Fleet architecture ruling
 
 Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, Bridge revisions 14–16.

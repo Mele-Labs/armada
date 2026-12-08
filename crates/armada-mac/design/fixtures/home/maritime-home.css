@@ -72,6 +72,14 @@
   --setup-decision-gap: 6px;
   --setup-bar-height: 53px;
   --setup-heading-line: 34px;
+  --inspector-width: 493px;
+  --inspector-action-height: 32px;
+  --inspector-token-min-width: 70px;
+  --inspector-token-wide-width: 85px;
+  --inspector-token-short-width: 56px;
+  --inspector-outline: #64748b;
+  --error: #ff7b72;
+  --error-container: #3a1718;
   --rail-width: 232px;
   --rail-splitter-width: 6px;
   --rail-grip-height: 32px;

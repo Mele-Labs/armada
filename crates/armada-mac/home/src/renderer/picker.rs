@@ -13,7 +13,7 @@ pub(super) struct Picker {
 
 impl HomeFixture {
     pub(super) fn open_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.inspector = None;
+        self.cancel_inspector();
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         self.picker = Some(Picker { focus });

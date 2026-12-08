@@ -35,6 +35,8 @@ struct BlockEdit {
     #[serde(default)]
     muted_surface: bool,
     #[serde(default)]
+    surface: Option<String>,
+    #[serde(default)]
     hidden: bool,
 }
 
@@ -138,6 +140,20 @@ impl Layout {
 
     pub fn set_rail_width(&mut self, width: f32) {
         self.rail = width.is_finite().then_some(width);
+    }
+
+    pub fn surface(&self, id: &str) -> Option<&str> {
+        let edit = self.edits.get(id)?;
+        edit.surface.as_deref().filter(|token| matches!(*token, "surface-container" | "primary" | "secondary" | "warning" | "error"))
+            .or_else(|| edit.muted_surface.then_some("surface-container-low"))
+    }
+
+    pub fn set_surface(&mut self, id: &str, token: &str) {
+        if self.order.iter().any(|block| block == id) {
+            let edit = self.edits.entry(id.to_owned()).or_default();
+            edit.muted_surface = false;
+            edit.surface = Some(token.to_owned());
+        }
     }
 
     pub fn muted_surface(&self, id: &str) -> bool {

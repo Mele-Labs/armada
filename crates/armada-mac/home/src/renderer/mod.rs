@@ -188,6 +188,7 @@ impl HomeFixture {
 
     pub fn set_workspace_destination(&mut self, destination: Destination, cx: &mut Context<Self>) {
         if self.workspace_destination != Some(destination) {
+            self.cancel_inspector();
             self.workspace_destination = Some(destination);
             cx.notify();
         }
@@ -234,7 +235,7 @@ impl HomeFixture {
 
     fn route_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.picker = None;
-        self.inspector = None;
+        self.cancel_inspector();
         self.action.focus(window, cx);
         cx.notify();
     }
@@ -274,9 +275,7 @@ impl HomeFixture {
         }
         if self.inspector.is_some() {
             if key.key == "escape" {
-                self.inspector = None;
-                self.focus.focus(window, cx);
-                cx.notify();
+                self.close_inspector(window, cx);
                 cx.stop_propagation();
             }
             return;

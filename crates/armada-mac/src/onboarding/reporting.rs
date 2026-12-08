@@ -38,6 +38,13 @@ pub(super) struct ReportReceipt {
     voyage: Option<String>,
 }
 
+#[cfg(test)]
+impl ReportDraft {
+    pub(super) fn target_part(&self) -> &str {
+        &self.target.part
+    }
+}
+
 impl Onboarding {
     pub(super) fn show_report_menu(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.show_part_report_menu(event.position, None, window, cx);
@@ -52,17 +59,45 @@ impl Onboarding {
                 position.x.min(viewport.width - self.look.length("report-menu-width")),
                 position.y.min(viewport.height - self.look.length("report-menu-height")),
             ), target, window.focused(cx)));
+            self.report_menu_focus.focus(window, cx);
             cx.notify();
         }
     }
 
-    pub(super) fn report_menu(&self, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn report_menu(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let (Point { x, y }, target, _) = self.report_menu.as_ref()?;
         let target = target.clone();
-        Some(self.card().absolute().left(*x).top(*y)
-            .child(self.action("report.open", true, false, cx, move |this, window, cx| {
-                this.open_report(target.clone(), window, cx);
-            })))
+        let label = words::get("inspector.report");
+        let button = gpui_component::button::Button::new("part.report")
+            .ghost().h(self.look.length("inspector-action-height")).accessibility_label(label)
+            .text_color(self.look.color("error"))
+            .child(div().flex().items_center().gap(self.look.length("nav-row-vertical"))
+                .text_size(self.look.length("label-text"))
+                .child(gpui::svg().path(crate::assets::icon_path("flag"))
+                    .size(self.look.length("glyph-size")).text_color(self.look.color("error")))
+                .child(label))
+            .on_click(cx.listener(move |this, _, window, cx| this.open_report(target.clone(), window, cx)));
+        Some(crate::chartroom::inspector_toolbar(&self.look).id("part.report-menu").absolute().left(*x).top(*y)
+            .track_focus(&self.report_menu_focus)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    this.close_report_menu(window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .on_mouse_down_out(cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                if event.button == gpui::MouseButton::Left {
+                    this.close_report_menu(window, cx);
+                }
+            }))
+            .child(crate::labels::labelled(div().id("part.report-label").child(button), gpui::Role::Button, label)))
+    }
+
+    fn close_report_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((_, _, focus)) = self.report_menu.take() {
+            focus.unwrap_or_else(|| self.focus.clone()).focus(window, cx);
+            cx.notify();
+        }
     }
 
     pub(super) fn open_report(&mut self, target: Option<Target>, window: &mut Window, cx: &mut Context<Self>) {

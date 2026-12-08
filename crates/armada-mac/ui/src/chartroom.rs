@@ -95,3 +95,10 @@ pub fn ready_update_card(
             .child(div().flex_1().min_w_0().child(update))
             .child(div().flex_1().min_w_0().child(details))))
 }
+
+
+pub fn inspector_toolbar(look: &Tokens) -> Div {
+    div().flex().flex_wrap().items_center().gap(look.length("caption-gap")).p(look.length("nav-row-vertical"))
+        .bg(look.color("surface-container-high")).border(look.length("hairline"))
+        .border_color(look.color("inspector-outline")).rounded(look.length("item-radius"))
+}

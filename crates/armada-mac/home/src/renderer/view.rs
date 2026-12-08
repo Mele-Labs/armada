@@ -414,14 +414,25 @@ impl HomeFixture {
             Role::Button, drag_label,
         );
         let block_id = id.to_owned();
-        let selected = self.inspector.as_ref().is_some_and(|inspector| inspector.id == id);
+        let selection = self.inspector.as_ref().filter(|inspector| inspector.id == id);
         let height = self.layout.height(id).map(gpui::px);
         let editor = self.block_resize_handle(id, group.clone(), cx);
         Some(self.label(div().id(id.to_owned()).group(group).relative().min_w_0()
             .child(div().id("body").when_some(height, |body, height| body.h(height).overflow_y_scroll())
                 .child(content.when_some(height, |content, height| content.min_h(height))
-                    .when(self.layout.muted_surface(id), |content| content.bg(self.color("surface-container-low")))))
-            .when(selected, |block| block.border(self.length("focus-width")).border_color(self.color("primary")))
+                    .when_some(self.layout.surface(id), |content, token| content.bg(self.color(match token {
+                        "primary" => "primary-container", "secondary" => "secondary-container",
+                        "warning" => "warning-container", "error" => "error-container", token => token,
+                    })))))
+            .when_some(selection, |block, selection| block
+                .rounded(self.length("item-radius"))
+                .border(self.length("focus-width")).border_color(self.color("primary"))
+                .child(div().absolute().top_0().left(self.length("rail-padding"))
+                    .mt(-self.length("nav-row-vertical")).px(self.length("caption-gap"))
+                    .rounded(self.length("caption-gap")).bg(self.color("primary"))
+                    .text_color(self.color("on-primary")).font_family("Fragment Mono")
+                    .text_size(self.length("label-text"))
+                    .child(format!("{id} · {}", self.word(selection.size)))))
             .on_mouse_down(MouseButton::Right, cx.listener(move |this, _, window, cx| {
                 this.inspect(block_id.clone(), window, cx);
                 cx.stop_propagation();
@@ -545,7 +556,7 @@ impl Render for HomeFixture {
             }))
             .children(self.inspector_panel(cx).filter(|_| self.place() == Place::Home && !self.rail_only()).map(|panel| {
                 div().absolute().top(self.length("header-padding")).right(self.length("shell-padding"))
-                    .w(self.length("rail-max-width")).child(panel)
+                    .w(self.length("inspector-width").min(window.viewport_size().width - self.length("shell-padding") * 2.)).child(panel)
             })).into_any_element();
         if self.workspace { root } else { (self.host.root)(root) }
     }

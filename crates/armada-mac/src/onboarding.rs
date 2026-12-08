@@ -122,6 +122,7 @@ pub(crate) struct Onboarding {
     update_channel: preview_update::Channel,
     events: smol::channel::Sender<events::Event>,
     toast: events::Toast,
+    report_menu_focus: FocusHandle,
     report_menu: Option<(gpui::Point<gpui::Pixels>, Option<reporting::Target>, Option<FocusHandle>)>,
     report: Option<reporting::ReportDraft>,
     reports: Vec<reporting::ReportReceipt>,
@@ -173,7 +174,7 @@ impl Onboarding {
             furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, crew_run: None, fixture_check: None,
             boot_frame: None, boot_art: boot::Art::load(&look), crew, look,
             install, update_channel, events, toast: events::Toast::default(),
-            report_menu: None, report: None, reports: Vec::new(),
+            report_menu_focus: cx.focus_handle(), report_menu: None, report: None, reports: Vec::new(),
             update_status: preview_update::Status::default(), update_error: None,
         };
         view.receive_events(receiver, cx);
@@ -267,7 +268,13 @@ impl Onboarding {
             }
         }
         let button = button.on_click(cx.listener(move |this, _, window, cx| press(this, window, cx)));
-        labelled(div().id(id).self_start().child(armada_mac_ui::interaction::hover_feedback(&self.look, id, enabled, button))
+        let inspecting = self.report_menu.as_ref().and_then(|(_, target, _)| target.as_ref())
+            .is_some_and(|target| target.part == id);
+        labelled(div().id(id).self_start().relative()
+            .child(armada_mac_ui::interaction::hover_feedback(&self.look, id, enabled, button))
+            .when(inspecting, |part| part.child(div().absolute().inset_0()
+                .border(self.look.length("focus-width")).rounded(self.look.length("item-radius"))
+                .border_color(self.look.color("primary"))))
             .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
                 this.show_part_report_menu(event.position, Some(reporting::Target {
                     part: id.to_owned(), label: label.to_owned(),
@@ -865,6 +872,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
     let size = gpui::size(look.length("setup-reference-width"), look.length("setup-reference-height"));
     let stage = std::env::var("ARMADA_ONBOARDING_STAGE").unwrap_or_default();
     let route = match stage.as_str() {
+        "inspector" => Route::Home,
         "discovery" => Route::Discovery,
         "sitting" => Route::SetupSitting,
         "updates" | "rail-menu" | "rail-status" => Route::Updates,
@@ -882,6 +890,9 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
                 view.update_status = preview_update::Status::fixture();
                 view.setup_rail_width = Some(view.look.length("rail-width"));
             }
+            if route == Route::Home {
+                view.open_home(window, cx);
+            }
             if route == Route::Updates {
                 view.open_home(window, cx);
                 view.update_status = preview_update::Status::fixture();
@@ -897,6 +908,26 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
     cx.run_until_parked();
     cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
         .map_err(|why| why.to_string())?;
+    if matches!(stage.as_str(), "inspector" | "report-toolbar") {
+        cx.update_window(window.into(), |_, window, cx| {
+            let (role, name) = if stage == "inspector" {
+                (Role::Group, "Next sitting")
+            } else {
+                (Role::Button, "Add existing")
+            };
+            let position = cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), role, name)
+                .map(|element| element.bounds.center())
+                .ok_or_else(|| format!("Missing inspector target {name}"))?;
+            window.dispatch_event(gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
+                position, button: MouseButton::Right, modifiers: gpui::Modifiers::none(), click_count: 1, first_mouse: false,
+            }), cx);
+            Ok::<_, String>(())
+        }).map_err(|why| why.to_string())??;
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .map_err(|why| why.to_string())?;
+    }
     if stage == "report" {
         cx.update_window(window.into(), |view, window, cx| {
             if let Ok(view) = view.downcast::<Onboarding>() {
@@ -1044,6 +1075,72 @@ mod tests {
     }
 
     #[gpui::test]
+    fn home_inspector_keeps_inside_clicks_and_dismisses_outside(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| this.open_home(window, cx)));
+        cx.run_until_parked();
+        let find = |cx: &mut gpui::VisualTestContext, role, name| cx.update(|window, cx|
+            cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name)
+                .map(|element| element.bounds.center()));
+        let click = |cx: &mut gpui::VisualTestContext, name| {
+            let position = find(cx, Role::Button, name).unwrap_or_else(|| panic!("Missing {name}"));
+            cx.simulate_click(position, gpui::Modifiers::none());
+            cx.run_until_parked();
+        };
+        let open = |cx: &mut gpui::VisualTestContext, name| {
+            let target = find(cx, Role::Group, name).expect("Home block");
+            cx.simulate_mouse_down(target, MouseButton::Right, gpui::Modifiers::none());
+            cx.simulate_mouse_up(target, MouseButton::Right, gpui::Modifiers::none());
+            cx.run_until_parked();
+        };
+
+        open(cx, "Next sitting");
+        for control in ["Text", "Tokens", "Size", "Place", "Visible", "Report", "surface", "primary", "secondary",
+            "warning", "error", "S", "M", "L", "Full", "Move up", "Move down", "Split into columns",
+            "Report issue on this element", "Apply"] {
+            assert!(find(cx, Role::Button, control).is_some(), "missing {control}");
+        }
+        click(cx, "Text");
+        assert!(find(cx, Role::Button, "Apply").is_some());
+        cx.simulate_keystrokes("cmd-a");
+        cx.simulate_input("Review queue");
+        cx.run_until_parked();
+        assert!(find(cx, Role::Group, "Review queue").is_some());
+        cx.simulate_click(gpui::point(gpui::px(10.), gpui::px(250.)), gpui::Modifiers::none());
+        cx.run_until_parked();
+        assert!(find(cx, Role::Button, "Apply").is_none());
+        assert!(find(cx, Role::Group, "Next sitting").is_some());
+        open(cx, "Next sitting");
+        let original = find(cx, Role::Group, "Next sitting").unwrap();
+        click(cx, "Full");
+        let full = find(cx, Role::Group, "Next sitting").unwrap();
+        assert!(full.y < original.y, "Full moves the block to the full-width row");
+        click(cx, "Split into columns");
+        let column = find(cx, Role::Group, "Next sitting").unwrap();
+        assert!(column.y > full.y, "Split moves the block to the column row");
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(find(cx, Role::Button, "Apply").is_none());
+        assert!((f32::from(find(cx, Role::Group, "Next sitting").unwrap().y - original.y)).abs() < 3.);
+        open(cx, "Next sitting");
+        click(cx, "Text");
+        cx.simulate_keystrokes("cmd-a");
+        cx.simulate_input("Review queue");
+        cx.run_until_parked();
+        click(cx, "Apply");
+        assert!(find(cx, Role::Button, "Apply").is_none());
+        assert!(find(cx, Role::Group, "Review queue").is_some());
+        open(cx, "Review queue");
+        click(cx, "Report issue on this element");
+        cx.update(|_, cx| assert_eq!(view.read(cx).report.as_ref().unwrap().target_part(), "fixture.home.sitting"));
+    }
+
+    #[gpui::test]
     fn right_click_opens_and_saves_an_armada_fixture_report(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
             gpui_component::init(cx);
@@ -1064,7 +1161,14 @@ mod tests {
         cx.simulate_mouse_down(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
         cx.simulate_mouse_up(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
         cx.run_until_parked();
-        click(cx, "Report issue");
+        assert!(cx.update(|_, cx| view.read(cx).report_menu.is_some()));
+        cx.simulate_click(gpui::point(gpui::px(5.), gpui::px(5.)), gpui::Modifiers::none());
+        cx.run_until_parked();
+        assert!(cx.update(|_, cx| view.read(cx).report_menu.is_none()));
+        cx.simulate_mouse_down(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
+        cx.simulate_mouse_up(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
+        cx.run_until_parked();
+        click(cx, "Report");
         cx.simulate_keystrokes("shift-tab tab tab tab tab");
         cx.update(|window, cx| assert!(view.read(cx).report.as_ref().unwrap().contains_focus(window, cx)));
         cx.simulate_keystrokes("escape");
@@ -1073,7 +1177,7 @@ mod tests {
         cx.simulate_mouse_down(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
         cx.simulate_mouse_up(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
         cx.run_until_parked();
-        click(cx, "Report issue");
+        click(cx, "Report");
         cx.simulate_input("The repository row clips.");
         click(cx, "Save fixture report");
         cx.update(|_, cx| {
