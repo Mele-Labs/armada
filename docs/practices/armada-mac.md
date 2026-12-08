@@ -94,6 +94,21 @@ Ask when Maritime Command and that revision leave a visible choice open.
 Record decisions, screenshots, verified interactions and simulated outcomes with the screen.
 The prototype helps select and describe screens for the new app.
 
+## Routes and motion
+
+Keep one route history per window.
+An entry carries the destination and the context it needs to restore, such as the selected project, repository or item.
+Back and Forward share that history with the controls in the page.
+Use ⌘[ and ⌘] for the keyboard actions.
+Opening a different destination after Back discards the forward entries.
+Popovers, transient sheets and field edits stay local to the current route.
+
+A route commits its destination and focus independently of any animation.
+A new route replaces a transition in progress.
+Use the named state change, surface enter and surface exit timing from Maritime Command when a design calls for motion.
+When Reduce Motion is on, reach the same final layout, focus and feedback without animating.
+Keep the route responsive while an animation runs and replay the settled state for screenshot comparisons.
+
 ## Rust and the look
 
 **[Rust practices](rust.md) binds here as everywhere.**

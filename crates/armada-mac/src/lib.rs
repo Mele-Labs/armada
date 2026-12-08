@@ -25,6 +25,7 @@ mod log;
 #[allow(dead_code)]
 mod look;
 mod modules;
+mod navigation;
 #[cfg(test)]
 mod no_literals;
 mod prefs;

@@ -39,4 +39,10 @@ fn mac_home_accepts_direct_pointer_and_keyboard_input(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     action(cx, "Open sitting");
+    cx.simulate_keystrokes("cmd-]");
+    cx.run_until_parked();
+    action(cx, "Back to Home");
+    cx.simulate_keystrokes("cmd-[");
+    cx.run_until_parked();
+    action(cx, "Open sitting");
 }

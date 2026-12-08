@@ -2,6 +2,7 @@ use gpui::{div, img, prelude::*, relative, svg, Context, Div, Role, Window};
 
 use super::{model::Item, HomeFixture, Place, BACK, OPEN};
 use crate::labels::{label_root, labelled};
+use crate::navigation;
 
 impl HomeFixture {
     fn title(&self, text: impl Into<gpui::SharedString>) -> Div {
@@ -42,7 +43,7 @@ impl HomeFixture {
             .child(div().flex().flex_col().gap(self.length("caption-gap"))
                 .child(div().flex().justify_between().child(self.quiet("PLACES")).child(self.quiet("Edit")))
                 .children(data.places.iter().zip(glyphs).map(|(place, glyph)| {
-                    let active = place == "Home" && self.place == Place::Home;
+                    let active = place == "Home" && self.place() == Place::Home;
                     div().flex().items_center().px(self.length("item-gap")).py(self.length("nav-row-vertical")).gap(self.length("item-gap"))
                         .rounded(self.length("item-radius"))
                         .when(active, |row| row.bg(self.color("panel")))
@@ -81,7 +82,7 @@ impl HomeFixture {
                     .text_size(self.length("date-text")).line_height(self.length("date-line")))
                 .child(labelled(self.title(self.heading(name)).id("home-fixture-heading")
                     .text_size(self.length("display-text")).line_height(self.length("display-line")), Role::Heading, self.heading(name)))
-                .child(self.quiet(data.summary.clone())))
+                .child(self.quiet(data.summary.clone()).text_size(self.length("body-text")).line_height(self.length("body-line"))))
             .child(div().flex().gap(self.length("item-gap")).items_center().p(self.length("item-gap"))
                 .bg(self.color("panel")).rounded(self.length("item-radius")).child(self.quiet("Weekly budget"))
                 .child(div().w(self.length("compact-meter-width")).h(self.length("compact-meter-height"))
@@ -94,7 +95,9 @@ impl HomeFixture {
         let data = &self.spec.fields;
         self.card("panel")
             .child(div().flex().items_center().justify_between()
-                .child(labelled(self.title(self.heading("home.posts")).id("home.posts"), Role::Heading, self.heading("home.posts")))
+                .child(div().flex().items_center().gap(self.length("item-gap"))
+                    .child(self.icon("anchor", "secondary"))
+                    .child(labelled(self.title(self.heading("home.posts")).id("home.posts"), Role::Heading, self.heading("home.posts"))))
                 .child(self.quiet(data.posts_summary.clone())))
             .child(div().flex().gap(self.length("item-gap"))
                 .children(data.posts.iter().map(|post| {
@@ -145,7 +148,7 @@ impl HomeFixture {
                 .bg(self.color("action")).text_color(self.color("on-primary"))
                 .border(self.length("focus-width"))
                 .border_color(if self.action.is_focused(window) { self.color("on-primary") } else { gpui::Hsla::default() })
-                .px(self.length("panel-gap")).py(self.length("item-gap")).rounded(self.length("item-radius"))
+                .px(self.length("action-padding")).py(self.length("item-gap")).rounded(self.length("item-radius"))
                 .child(caption.clone()).on_click(cx.listener(|this, _, window, cx| this.activate(window, cx))),
             Role::Button, caption,
         )
@@ -153,7 +156,7 @@ impl HomeFixture {
 
     fn next_sitting(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let sitting = &self.spec.fields.next_sitting;
-        self.card("sitting-tint").border_color(self.color("sitting-border"))
+        self.card("sitting-tint").p(self.length("sitting-padding")).border_color(self.color("sitting-border"))
             .child(div().flex().items_center().justify_between()
                 .child(div().flex().items_center().gap(self.length("item-gap"))
                     .child(self.icon("clock", "primary"))
@@ -162,7 +165,7 @@ impl HomeFixture {
                     .child(self.quiet(sitting.time.clone()).text_color(self.color("primary"))))
                 .child(self.status(&sitting.status, "warning", "primary-container")))
             .child(div().children(sitting.items.iter().map(|item| self.item(item))))
-            .child(div().flex().items_center().justify_between()
+            .child(div().flex().items_center().justify_between().pt(self.length("caption-gap"))
                 .child(self.action(OPEN, window, cx)).child(self.quiet(sitting.waiting.clone())))
     }
 
@@ -214,7 +217,7 @@ impl HomeFixture {
 
 impl Render for HomeFixture {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let content = match self.place {
+        let content = match self.place() {
             Place::Home => div().child(self.header("home.title")).child(self.overview(window, cx)),
             Place::Sitting => div().child(self.header("sitting.title"))
                 .child(div().p(self.length("shell-padding")).child(self.card("panel")
@@ -225,6 +228,9 @@ impl Render for HomeFixture {
         label_root(div().id("home-fixture").size_full().flex().track_focus(&self.focus)
             .font_family("Maritime Body").text_size(self.length("body-text")).line_height(self.length("body-line"))
             .bg(self.color("background")).text_color(self.color("on-surface"))
+            .key_context(navigation::CONTEXT)
+            .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
+            .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
             .on_key_down(cx.listener(Self::keyboard))
             .child(self.rail())
             .child(div().id("home-workspace").flex_1().min_w_0().overflow_y_scroll().child(content)))

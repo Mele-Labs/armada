@@ -10,6 +10,8 @@ use std::{borrow::Cow, collections::BTreeMap, sync::Arc};
 use gpui::{prelude::*, App, Context, FocusHandle, Hsla, Image, ImageFormat, Pixels, Window};
 use model::Home;
 
+use crate::navigation::{self, History};
+
 const FIXTURE: &str = include_str!("../../design/fixtures/home/home.json");
 const OPEN: &str = "home.open-sitting";
 const BACK: &str = "sitting.back";
@@ -25,7 +27,7 @@ pub struct HomeFixture {
     look: tokens::Tokens,
     avatars: BTreeMap<&'static str, Arc<Image>>,
     flagship: Arc<Image>,
-    place: Place,
+    routes: History<Place>,
     pub focus: FocusHandle,
     action: FocusHandle,
 }
@@ -64,25 +66,49 @@ impl HomeFixture {
         let flagship = Arc::new(Image::from_bytes(
             ImageFormat::Png, include_bytes!("../../design/flagship-formation.jpeg").to_vec(),
         ));
+        navigation::bind(cx);
         let focus = cx.focus_handle();
         Ok(cx.new(|cx| Self {
-            spec, look: tokens::Tokens::load(), avatars, flagship, place: Place::Home, focus, action: cx.focus_handle(),
+            spec, look: tokens::Tokens::load(), avatars, flagship, routes: History::new(Place::Home), focus, action: cx.focus_handle(),
         }))
     }
 
     pub(crate) fn shows_sitting(&self) -> bool {
-        self.place == Place::Sitting
+        self.place() == Place::Sitting
     }
 
     fn heading(&self, id: &str) -> String {
         self.spec.parts.get(id).map_or_else(String::new, |part| part.label.clone())
     }
 
+    fn place(&self) -> Place {
+        *self.routes.current()
+    }
+
     fn activate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.place = match self.place {
-            Place::Home => Place::Sitting,
-            Place::Sitting => Place::Home,
-        };
+        match self.place() {
+            Place::Home => {
+                if self.routes.open(Place::Sitting) {
+                    self.route_changed(window, cx);
+                }
+            }
+            Place::Sitting => self.back(window, cx),
+        }
+    }
+
+    fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.routes.back() {
+            self.route_changed(window, cx);
+        }
+    }
+
+    fn forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.routes.forward() {
+            self.route_changed(window, cx);
+        }
+    }
+
+    fn route_changed(&self, window: &mut Window, cx: &mut Context<Self>) {
         self.action.focus(window, cx);
         cx.notify();
     }
@@ -100,7 +126,7 @@ impl HomeFixture {
             }
             cx.notify();
         } else if self.action.is_focused(window) {
-            let id = if self.place == Place::Home { OPEN } else { BACK };
+            let id = if self.place() == Place::Home { OPEN } else { BACK };
             let enabled = self.spec.parts.get(id).and_then(|part| part.keys.as_ref())
                 .is_some_and(|keys| keys.iter().any(|bound| bound.eq_ignore_ascii_case(&key.key)));
             if enabled {
