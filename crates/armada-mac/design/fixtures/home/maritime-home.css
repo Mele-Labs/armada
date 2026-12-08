@@ -34,6 +34,14 @@
   --boot-wave-height: 24px;
   --review-width: 1440px;
   --review-height: 1024px;
+  --warning-container: #332611;
+  --on-warning-container: #fcd34d;
+  --setup-reference-width: 1440px;
+  --setup-reference-height: 1024px;
+  --setup-content-width: 1024px;
+  --setup-heading-weight: 700;
+  --setup-bar-height: 53px;
+  --setup-heading-line: 34px;
   --rail-width: 232px;
   --rail-min-width: 184px;
   --rail-max-width: 360px;

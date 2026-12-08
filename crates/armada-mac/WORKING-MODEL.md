@@ -39,6 +39,10 @@ Use the settings and decision records to determine actual defaults.
 
 Sources: [How Jobs work](armada://artifact/47a02ca79c085d9ba2618976ee9ad596), [Setup](armada://artifact/3aec5b63d6eb0fdacc79fd376fe479c9), [Rules in project Settings](armada://artifact/f0174e01ccb7065d42b27ed72614ab66).
 
+For screenshot comparisons, use `onboarding_first_run_interactive_prototype/code.html` from the December 8 Stitch export and capture its setup views at 1440 × 1024 CSS pixels. Set `ARMADA_ONBOARDING_PNG` to an output path when running the Mac executable to capture its Create Project view. Set `ARMADA_ONBOARDING_STAGE` to `discovery` or `sitting` to capture those views. Normalize the Retina output to the same dimensions before running [the pixel comparator](design/fixtures/home/compare.py). Use separate regions for the header, setup rail, and main stage.
+
+The native fixture finishes the Setup Sitting on Home, where the user can open the Voyage composer. Credentials and repository checks in this fixture are simulated.
+
 ## Voyages, crew, and Sittings
 
 The First mate keeps Voyages in order and the Navigator breaks work into items with dependencies.
