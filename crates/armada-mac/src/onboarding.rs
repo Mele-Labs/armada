@@ -97,6 +97,9 @@ pub(crate) struct Onboarding {
     repo: usize,
     repositories: Vec<repositories::Repository>,
     repository_editor: Option<repositories::RepositoryEditor>,
+    repository_add_open: bool,
+    repository_remove: Option<usize>,
+    repository_undo: Option<repositories::RemovedRepository>,
     furthest_setup_step: usize,
     setup_rail_width: Option<gpui::Pixels>,
     setup_footer: armada_mac_home::rail_footer::State,
@@ -133,6 +136,7 @@ struct Voyage {
     request: String,
     repo: String,
     completed_steps: usize,
+    stopped: bool,
     decision: Option<&'static str>,
     inbox_read: bool,
     review_check_passed: bool,
@@ -145,7 +149,7 @@ impl Voyage {
     }
 
     fn sitting_ready(&self) -> bool {
-        self.crew_finished() && self.review_check_passed
+        !self.stopped && self.crew_finished() && self.review_check_passed
     }
 }
 
@@ -171,6 +175,7 @@ impl Onboarding {
         let mut view = Self {
             route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, request, artifact_query, file_query, focus, repo: 0,
             repositories: repositories::Repository::fixtures(), repository_editor: None,
+            repository_add_open: false, repository_remove: None, repository_undo: None,
             furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, crew_run: None, fixture_check: None,
             boot_frame: None, boot_art: boot::Art::load(&look), crew, look,
             install, update_channel, events, toast: events::Toast::default(),
@@ -540,6 +545,7 @@ impl Onboarding {
         let ready = voyage.crew_finished();
         let (status, tone) = self.review_status(voyage);
         self.card().child(voyage.request.clone()).child(voyage.repo.clone())
+            .when(voyage.stopped, |card| card.child(words::get("repos.work_stopped")))
             .child(crate::chartroom::list_row(&self.look)
                 .child(div().flex_1().child(words::get("pull_requests.check")))
                 .child(div().text_color(self.look.color(tone)).child(words::get(status))))
@@ -675,7 +681,7 @@ impl Onboarding {
         self.skiffs.remove(&SkiffKind::CheckInvestigation);
         self.fixture_check = None;
         self.dismiss_toast(cx);
-        self.voyage = Some(Voyage { request, repo, completed_steps: 0, decision: None, inbox_read: false, review_check_passed: false, skiff_shared: false });
+        self.voyage = Some(Voyage { request, repo, completed_steps: 0, stopped: false, decision: None, inbox_read: false, review_check_passed: false, skiff_shared: false });
         self.go(Route::Voyage, window, cx);
         self.run_crew(cx);
     }
@@ -686,7 +692,7 @@ impl Onboarding {
                 cx.background_executor().timer(Duration::from_millis(1200)).await;
                 if !this.update(cx, |this, cx| {
                     let Some(voyage) = this.voyage.as_mut() else { return false };
-                    if voyage.completed_steps != step {
+                    if voyage.stopped || voyage.completed_steps != step {
                         return false;
                     }
                     voyage.completed_steps += 1;
@@ -702,6 +708,7 @@ impl Onboarding {
     fn crew_state(&self, post: Post) -> (&'static str, &'static str) {
         match &self.voyage {
             None => ("crew.available", "on-surface-variant"),
+            Some(voyage) if voyage.stopped => ("repos.work_stopped", "on-surface-variant"),
             Some(voyage) if post.index() < voyage.completed_steps => ("onboarding.done", "success"),
             Some(voyage) if post.index() == voyage.completed_steps => ("onboarding.working", "secondary"),
             Some(_) => ("onboarding.queued", "on-surface-variant"),
@@ -801,7 +808,8 @@ impl Render for Onboarding {
                 .child(words::get("setup.rollout"))
                 .child(words::get(if self.rollout { "setup.enabled" } else { "setup.disabled" }))
                 .child(words::get("onboarding.effective_policy"))
-                .child(words::get("setup.docs_checks"))),
+                .child(words::get("setup.docs_checks"))
+                .child(self.repository_cards(cx))),
             Route::Home => ("onboarding.home", div()),
             Route::Voyages => ("onboarding.voyages", self.voyages(cx)),
             Route::Inbox => ("inbox.title", self.inbox(cx)),
@@ -913,7 +921,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
             let (role, name) = if stage == "inspector" {
                 (Role::Group, "Next sitting")
             } else {
-                (Role::Button, "Add existing")
+                (Role::Button, "Add repository")
             };
             let position = cx.global::<crate::labels::LabelBook>()
                 .find(window.window_handle().window_id(), role, name)
@@ -921,6 +929,51 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
                 .ok_or_else(|| format!("Missing inspector target {name}"))?;
             window.dispatch_event(gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
                 position, button: MouseButton::Right, modifiers: gpui::Modifiers::none(), click_count: 1, first_mouse: false,
+            }), cx);
+            Ok::<_, String>(())
+        }).map_err(|why| why.to_string())??;
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .map_err(|why| why.to_string())?;
+    }
+    let repo_actions: &[(&str, usize)] = match stage.as_str() {
+        "repo-add" => &[("Add repository", 0)],
+        "repo-scope" => &[("Edit scope", 1)],
+        "repo-remove" | "repo-remove-in-use" => &[("Remove", 0)],
+        "repo-undo" => &[("Remove", 1), ("Remove repository", 0)],
+        _ => &[],
+    };
+    if stage == "repo-remove-in-use" {
+        cx.update_window(window.into(), |view, window, cx| {
+            if let Ok(view) = view.downcast::<Onboarding>() {
+                view.update(cx, |this, cx| {
+                    this.voyage = Some(Voyage {
+                        request: "Review order filters".to_owned(), repo: "shop-web".to_owned(),
+                        completed_steps: 0, stopped: false, decision: None, inbox_read: false,
+                        review_check_passed: false, skiff_shared: false,
+                    });
+                    let draft = cx.new(|cx| InputState::new(window, cx));
+                    this.skiffs.insert(SkiffKind::CheckInvestigation, Skiff {
+                        draft, requests: Vec::new(), ended: false,
+                    });
+                    cx.notify();
+                });
+            }
+        }).map_err(|why| why.to_string())?;
+    }
+    for &(label, index) in repo_actions {
+        cx.update_window(window.into(), |_, window, cx| {
+            let position = cx.global::<crate::labels::LabelBook>()
+                .drawn(window.window_handle().window_id()).iter()
+                .filter(|element| element.role == Role::Button && element.name == label)
+                .nth(index).map(|element| element.bounds.center())
+                .ok_or_else(|| format!("Missing repository action {label}"))?;
+            let modifiers = gpui::Modifiers::none();
+            window.dispatch_event(gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
+                position, button: MouseButton::Left, modifiers, click_count: 1, first_mouse: false,
+            }), cx);
+            window.dispatch_event(gpui::PlatformInput::MouseUp(gpui::MouseUpEvent {
+                position, button: MouseButton::Left, modifiers, click_count: 1,
             }), cx);
             Ok::<_, String>(())
         }).map_err(|why| why.to_string())??;
@@ -1026,22 +1079,21 @@ mod tests {
             cx.simulate_click(point, gpui::Modifiers::none());
             cx.run_until_parked();
         };
+        click(cx, "Add repository");
         click(cx, "Add existing");
         cx.update(|window, cx| {
             let editor = view.read(cx).repository_editor.as_ref().unwrap();
             let name = editor.name.clone();
             let location = editor.location.clone();
-            let folders = editor.folders.clone();
             name.update(cx, |input, cx| input.set_value("shop-admin", window, cx));
             location.update(cx, |input, cx| input.set_value("~/Code/shop-admin", window, cx));
-            folders.update(cx, |input, cx| input.set_value("src, tests", window, cx));
         });
         cx.run_until_parked();
         click(cx, "Save repository");
         cx.update(|_, cx| {
             let state = view.read(cx);
             assert_eq!(state.repositories.len(), 4);
-            assert_eq!(state.repositories[3].folders, ["src", "tests"]);
+            assert!(state.repositories[3].folders.is_empty());
         });
     }
 
@@ -1059,7 +1111,7 @@ mod tests {
             cx.simulate_click(point, gpui::Modifiers::none());
             cx.run_until_parked();
         };
-        click(cx, "Edit");
+        click(cx, "Edit scope");
         cx.update(|window, cx| {
             let folders = view.read(cx).repository_editor.as_ref().unwrap().folders.clone();
             folders.update(cx, |input, cx| input.set_value("src/orders", window, cx));
@@ -1076,12 +1128,76 @@ mod tests {
             cx.set_reduce_motion(true);
         });
         let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|_, cx| view.update(cx, |this, cx| {
+            this.repositories[0].folders = vec!["src/orders".to_owned()];
+            cx.notify();
+        }));
         cx.run_until_parked();
-        let remove = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
-            .find(window.window_handle().window_id(), Role::Button, "Remove").unwrap().bounds.center());
-        cx.simulate_click(remove, gpui::Modifiers::none());
-        cx.run_until_parked();
+        let click = |cx: &mut gpui::VisualTestContext, name| {
+            let position = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, name).unwrap_or_else(|| panic!("Missing {name}")).bounds.center());
+            cx.simulate_click(position, gpui::Modifiers::none());
+            cx.run_until_parked();
+        };
+        click(cx, "Remove");
+        cx.update(|_, cx| assert_eq!(view.read(cx).repositories.len(), 3));
+        click(cx, "Cancel");
+        cx.update(|_, cx| assert_eq!(view.read(cx).repositories.len(), 3));
+        click(cx, "Remove");
+        click(cx, "Remove repository");
         cx.update(|_, cx| assert_eq!(view.read(cx).repositories.len(), 2));
+        click(cx, "Undo");
+        cx.update(|_, cx| {
+            let repositories = &view.read(cx).repositories;
+            assert_eq!(repositories.len(), 3);
+            assert_eq!(repositories[0].name, "shop-web");
+            assert_eq!(repositories[0].location, "~/Code/shop-web");
+            assert_eq!(repositories[0].folders, ["src/orders"]);
+        });
+    }
+
+    #[gpui::test]
+    fn repository_removal_stops_linked_fixture_work_only_after_confirmation(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            this.voyage = Some(Voyage {
+                request: "Review order filters".to_owned(), repo: "shop-web".to_owned(),
+                completed_steps: 0, stopped: false, decision: None, inbox_read: false,
+                review_check_passed: false, skiff_shared: false,
+            });
+            let draft = cx.new(|cx| InputState::new(window, cx));
+            this.skiffs.insert(SkiffKind::CheckInvestigation, Skiff {
+                draft, requests: Vec::new(), ended: false,
+            });
+            cx.notify();
+        }));
+        cx.run_until_parked();
+        let click = |cx: &mut gpui::VisualTestContext, name| {
+            let position = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, name).unwrap_or_else(|| panic!("Missing {name}")).bounds.center());
+            cx.simulate_click(position, gpui::Modifiers::none());
+            cx.run_until_parked();
+        };
+        click(cx, "Remove");
+        click(cx, "Cancel");
+        cx.update(|_, cx| {
+            let view = view.read(cx);
+            assert!(!view.voyage.as_ref().unwrap().stopped);
+            assert!(!view.skiffs[&SkiffKind::CheckInvestigation].ended);
+        });
+        click(cx, "Remove");
+        click(cx, "Stop linked work and remove");
+        cx.update(|_, cx| {
+            let view = view.read(cx);
+            assert_eq!(view.repositories.len(), 2);
+            assert!(view.voyage.as_ref().unwrap().stopped);
+            assert!(view.skiffs[&SkiffKind::CheckInvestigation].ended);
+            assert!(view.repository_undo.is_none());
+        });
     }
 
     #[gpui::test]
@@ -1167,7 +1283,7 @@ mod tests {
             cx.simulate_click(point, gpui::Modifiers::none());
             cx.run_until_parked();
         };
-        let add_repo = target(cx, Role::Button, "Add existing");
+        let add_repo = target(cx, Role::Button, "Add repository");
         cx.simulate_mouse_down(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
         cx.simulate_mouse_up(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
         cx.run_until_parked();
@@ -1194,7 +1310,7 @@ mod tests {
             let state = view.read(cx);
             assert!(*state.route.current() == Route::AppCleanup);
             assert_eq!(state.reports.len(), 1);
-            assert_eq!(state.reports[0].target.part, "repos.add");
+            assert_eq!(state.reports[0].target.part, "repos.add_repository");
             assert!(state.reports[0].project.is_none());
         });
     }
