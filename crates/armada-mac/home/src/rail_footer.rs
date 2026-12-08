@@ -81,6 +81,9 @@ pub fn render<T: 'static>(
             .focus(move |style| style.bg(status_focus))
             .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
                 let state = state_of(this);
+                if state.menu_open {
+                    return;
+                }
                 match event.keystroke.key.as_str() {
                     "enter" | "space" => state.status_open = !state.status_open,
                     "escape" if state.status_open => state.status_open = false,
@@ -96,19 +99,23 @@ pub fn render<T: 'static>(
                     cx.notify();
                 }
             })))
-        .hover(move |style| style.bg(status_hover))
-        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-            state_of(this).status_hovered = *hovered;
-            cx.notify();
-        }))
+        .when(!state.menu_open, |row| row
+            .hover(move |style| style.bg(status_hover))
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                let state = state_of(this);
+                if !state.menu_open && state.status_hovered != *hovered {
+                    state.status_hovered = *hovered;
+                    cx.notify();
+                }
+            })))
         .child(div().w(length("card-padding")).flex().justify_center()
             .child(div().size(length("status-dot")).rounded(length("pill-radius")).bg(color("success"))))
         .child(quiet(word("home_blocks.healthy")).flex_1().text_size(length("label-text"))
             .text_color(color("success")))
         .when(show_menu, |row| row.child(quiet(word("rail.main_revision"))
             .font_family("Fragment Mono").text_size(length("label-text"))))
-        .when(show_menu && (state.status_hovered || state.status_open), |row| row.child(
-            gpui::deferred(div().absolute().bottom_full().left_0().w(length("rail-status-tooltip"))
+        .when(show_menu && !state.menu_open && (state.status_hovered || state.status_open), |row| row.child(
+            gpui::deferred(label(div().id("rail.main-status-detail").absolute().bottom_full().left_0().w(length("rail-status-tooltip"))
                 .p(length("rail-padding")).flex().flex_col().gap(length("nav-row-vertical"))
                 .bg(color("surface-container-high")).border(length("hairline"))
                 .border_color(color("outline-variant")).rounded(length("item-radius"))
@@ -116,7 +123,8 @@ pub fn render<T: 'static>(
                     .child(div().text_color(color("success")).child(word("rail.main_last_merged")))
                     .child(quiet(word("rail.main_when")).font_family("Fragment Mono").text_size(length("label-text"))))
                 .child(div().font_weight(look.weight("title-weight")).child(word("rail.main_change")))
-                .child(quiet(word("rail.main_checks"))))));
+                .child(quiet(word("rail.main_checks"))),
+                Role::Tooltip, word("rail.main_last_merged")))));
     let status = label(status, Role::Status, word("home_blocks.healthy"));
     let menu = label(div().id("rail.menu")
         .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
@@ -137,11 +145,16 @@ pub fn render<T: 'static>(
         .on_click(cx.listener(move |this, _, _, cx| {
             let state = state_of(this);
             state.menu_open = !state.menu_open;
+            if state.menu_open {
+                state.status_hovered = false;
+                state.status_open = false;
+            }
             cx.notify();
         }))), Role::Button, word("rail.menu"));
     footer.children(banner).child(status)
         .when(show_menu, |footer| footer.child(div().id("rail.menu-area").relative()
-            .when(state.menu_open, |row| row.child(div().absolute().bottom_full().mb(length("caption-gap")).w_full()
+            .when(state.menu_open, |row| row.child(div().id("rail.menu-popup").occlude()
+                .absolute().bottom_full().mb(length("caption-gap")).w_full()
                 .p(length("caption-gap")).text_size(length("small-text"))
                 .text_color(color("on-surface-variant")).bg(color("surface-container-high"))
                 .border(length("hairline")).border_color(color("outline-variant"))

@@ -129,6 +129,8 @@ If there is no approved screen design, record that fact. Review against Chartroo
 
 Use Chartroom hover feedback for actionable rows and buttons. Ease the surface emphasis in and out using the design's state-change duration. Keep the hit area, layout, and keyboard focus treatment stable throughout. Disabled controls stay quiet. Reduce Motion keeps the hover state visible and applies it immediately.
 
+An interactive overlay must own pointer input within its painted bounds. Occlude the background hitboxes as well as drawing above them, and clear any covered hover state when opening the overlay. Mutually exclusive overlays, such as the rail Menu and main status detail, must never open together from hover or keyboard input. Replay pointer movement over an overlay item that overlaps an underlying control, then dismiss the overlay and verify the underlying control responds again.
+
 ## Notifications
 
 A producer sends a typed event to the Mac app's asynchronous state boundary. Update the destination state and show a transient toast from the same event. A toast offers a route back to the source and can expire or be dismissed without clearing the Inbox item.

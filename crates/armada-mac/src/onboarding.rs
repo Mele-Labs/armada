@@ -883,7 +883,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         "inspector" | "splitter-home" => Route::Home,
         "discovery" => Route::Discovery,
         "sitting" => Route::SetupSitting,
-        "updates" | "rail-menu" | "rail-status" => Route::Updates,
+        "updates" | "rail-menu" | "rail-menu-over-status" | "rail-status" => Route::Updates,
         _ => Route::Repositories,
     };
     let boot_frame = std::env::var("ARMADA_BOOT_FRAME").ok()
@@ -894,7 +894,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         cx.new(|cx| {
             let mut view = Onboarding::new(window, cx);
             view.boot_frame = boot_frame;
-            if matches!(stage.as_str(), "setup-update" | "setup-menu" | "setup-status") {
+            if matches!(stage.as_str(), "setup-update" | "setup-menu" | "setup-menu-over-status" | "setup-status") {
                 view.update_status = preview_update::Status::fixture();
                 view.setup_rail_width = Some(view.look.length("rail-width"));
             }
@@ -1001,7 +1001,8 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
             .map_err(|why| why.to_string())?;
     }
-    let open_menu = matches!(stage.as_str(), "rail-menu" | "setup-menu");
+    let hover_covered_status = stage.ends_with("menu-over-status");
+    let open_menu = hover_covered_status || matches!(stage.as_str(), "rail-menu" | "setup-menu");
     if open_menu || matches!(stage.as_str(), "rail-status" | "setup-status") {
         cx.update_window(window.into(), |_, window, cx| {
             let (role, label) = if open_menu { (Role::Button, "rail.menu") }
@@ -1023,6 +1024,20 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
                 }
             }
         }).map_err(|why| why.to_string())?;
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .map_err(|why| why.to_string())?;
+    }
+    if hover_covered_status {
+        cx.update_window(window.into(), |_, window, cx| {
+            let status = cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Status, words::get("home_blocks.healthy"))
+                .map(|item| item.bounds.center()).ok_or("Missing main status row")?;
+            window.dispatch_event(gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
+                position: status, modifiers: gpui::Modifiers::none(), pressed_button: None,
+            }), cx);
+            Ok::<_, &str>(())
+        }).map_err(|why| why.to_string())??;
         cx.run_until_parked();
         cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
             .map_err(|why| why.to_string())?;
@@ -1364,6 +1379,47 @@ mod tests {
         cx.update(|_, cx| view.read(cx).events.try_send(events::Event::UpdateStatus(preview_update::Status::default())).unwrap());
         cx.run_until_parked();
         assert!(find(cx, "Details").is_none());
+    }
+
+    #[gpui::test]
+    fn rail_menu_blocks_hover_from_reaching_main_status(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.run_until_parked();
+        let find = |cx: &mut gpui::VisualTestContext, role, name| cx.update(|window, cx| {
+            cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), role, name).map(|item| item.bounds.center())
+        });
+        let tooltip = words::get("rail.main_last_merged");
+        for workspace in [false, true] {
+            if workspace {
+                cx.update(|window, cx| view.update(cx, |this, cx| this.open_home(window, cx)));
+                cx.run_until_parked();
+            }
+            let status = find(cx, Role::Status, "Main is healthy").unwrap();
+            let menu = find(cx, Role::Button, "Menu").unwrap();
+            cx.simulate_mouse_move(status, None, gpui::Modifiers::none());
+            cx.run_until_parked();
+            assert!(find(cx, Role::Tooltip, tooltip).is_some(), "direct status hover");
+            cx.simulate_click(menu, gpui::Modifiers::none());
+            cx.run_until_parked();
+            let update = find(cx, Role::Button, "Update").unwrap();
+            for point in [update, status] {
+                cx.simulate_mouse_move(point, None, gpui::Modifiers::none());
+                cx.run_until_parked();
+                assert!(find(cx, Role::Button, "Update").is_some(), "menu remains open");
+                assert!(find(cx, Role::Tooltip, tooltip).is_none(), "menu covers the status");
+            }
+            cx.simulate_click(menu, gpui::Modifiers::none());
+            cx.run_until_parked();
+            cx.simulate_mouse_move(status, None, gpui::Modifiers::none());
+            cx.run_until_parked();
+            assert!(find(cx, Role::Tooltip, tooltip).is_some(), "hover works after closing the menu");
+        }
     }
 
     #[gpui::test]
