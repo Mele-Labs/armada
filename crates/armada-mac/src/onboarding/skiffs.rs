@@ -38,7 +38,9 @@ impl Onboarding {
         self.card()
             .when_some(voyage, |card, voyage| card.child(voyage.request.clone())
                 .child(words::get("skiffs.check_question"))
-                .child(self.action("pull_requests.open", true, false, cx, |this, window, cx| this.go(Route::PullRequest, window, cx))))
+                .child(div().flex().gap(self.look.length("item-gap"))
+                    .child(self.action("pull_requests.open", true, false, cx, |this, window, cx| this.go(Route::PullRequest, window, cx)))
+                    .child(self.action("artifacts.open_log", true, false, cx, |this, window, cx| this.go(Route::CheckLog, window, cx)))))
             .children(skiff.requests.iter().map(|request| crate::chartroom::list_row(&self.look)
                 .child(div().flex().flex_col().child(request.clone()).child(words::get(finding)))))
             .when_some(voyage, |card, voyage| card

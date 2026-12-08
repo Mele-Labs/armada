@@ -56,15 +56,15 @@ The owner signs off on UAT before landing under the project’s rules.
 
 Before drafting, the owner and First mate agree what each step covers. The First mate proposes the plan checklist from the Voyage brief, using project defaults and recording Voyage-specific choices. Draft, check, and revise up to the project limit, with a Voyage override set before drafting. If the limit is reached with a required check still failing, show the latest draft, the blocker, and what would clear it.
 
-The First mate proposes the full plan. Approval binds to that plan revision and starts eligible work once, in dependency order. Group related plan changes into one proposal. Affected work waits during review and independent work continues. Each ready proposal creates an Inbox alert linked to the Voyage diff. The same revision appears on the Voyage and in the next Sitting if it remains open. Returning the proposal keeps affected work held while the First mate revises it.
+The First mate proposes the full plan. Approval binds to that plan revision and starts eligible work once, in dependency order. If a required project rule changes after proposal, recheck the revision against the current rules before kickoff. If a required check fails, show what changed and present the rechecked proposal for approval once it passes. Group related plan changes into one proposal. Affected work waits during review and independent work continues. Each ready proposal creates an Inbox alert linked to the Voyage diff. The same revision appears on the Voyage and in the next Sitting if it remains open. Returning the proposal keeps affected work held while the First mate revises it.
 
 The First mate handles crew substitutions allowed by project rules. The owner decides changes to a project rule or a named commitment in the approved plan. Keep the assignment history visible.
 
-Claude, Codex, and other harnesses use the same bounded execution loop through harness-specific adapters. When work changes harnesses, give the receiving harness the approved objective and plan revision, latest checkpoint, stop limits, and links to the work and evidence. Keep each attempt visible on the same assignment.
+Claude, Codex, and other harnesses use the same bounded execution loop through harness-specific adapters. When work changes harnesses, give the receiving harness the approved objective and plan revision, latest checkpoint, stop limits, and links to the work and evidence. Keep each attempt visible on the same assignment. When an assignment reaches its limit and needs an owner decision, show the same decision in Inbox, on the Voyage, and in the next Sitting while it remains open. Resolving it from any surface updates the other two.
 
-The fixture should show the checklist and effective limit, a draft that exhausts the limit, the kickoff receipt, and a grouped proposal available from all three surfaces. Show the affected work on hold beside the independent work that continues. Exercise returning the proposal and switching harnesses with a failed check still visible in the handoff record. The current fixture starts its simulated crew directly from the composer.
+The fixture should show the checklist and effective limit, a draft that exhausts the limit, the kickoff receipt, and a grouped proposal available from all three surfaces. Show the affected work on hold beside the independent work that continues. Exercise returning the proposal and switching harnesses with a failed check still visible in the handoff record. When a harness ends its turn with authorized work still runnable, resume once from the saved checkpoint within the same execution limit. Exercise a replayed turn-end event, an owner decision stop, and a limit stop. The current fixture starts its simulated crew directly from the composer.
 
-Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 5.
+Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 9.
 
 A Sitting collects one project’s items in Voyage order.
 The saved design starts with three built items, or one built item waiting an hour, subject to quiet hours.
@@ -80,11 +80,11 @@ In the connected Mac fixture, Crew and Voyage use the same Post rows and assignm
 
 ## Skiffs
 
-A Skiff is an agent session. The First mate operates at Voyage level. A Skiff can stand alone or link to a Voyage and the item or question that prompted it. A linked Skiff shows one link to the Voyage with the source item named. The link treatment needs a design. The owner can explicitly share a finding or artifact from the Skiff conversation or a result action. That evidence remains accessible after the session ends. Work outside the approved Voyage scope goes through a separate First mate plan proposal.
+A Skiff is an agent session. The First mate operates at Voyage level. A Skiff can stand alone or link to a Voyage and the item or question that prompted it. A linked Skiff starts with the originating item and its linked evidence. It shows one link to the Voyage with the source item named. The link treatment needs a design. The owner can explicitly share a finding or artifact from the Skiff conversation or a result action. That evidence remains accessible after the session ends. Work outside the approved Voyage scope goes through a separate First mate plan proposal.
 
 In the connected fixture, open a standalone Skiff from the rail or open a linked investigation from the failed pull request check. Send a message, share the simulated finding, then end the session. The Voyage shows the shared finding with links to the session and check log. This fixture holds one active Voyage and one session of each kind in the window.
 
-Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 8.
+Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 9.
 
 ## Documents, design, and plugins
 

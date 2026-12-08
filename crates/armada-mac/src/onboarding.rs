@@ -983,6 +983,10 @@ mod tests {
         cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::CheckLog));
         press(cx, "Open pull request");
         press(cx, "Investigate in a Skiff");
+        press(cx, "Open check log");
+        cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::CheckLog));
+        cx.simulate_keystrokes("cmd-[");
+        cx.run_until_parked();
         let message = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
             .find(window.window_handle().window_id(), Role::TextInput, "Message the Skiff").unwrap().bounds.center());
         cx.simulate_click(message, gpui::Modifiers::none());
