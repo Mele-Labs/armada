@@ -56,11 +56,13 @@ The owner signs off on UAT before landing under the project’s rules.
 
 Before drafting, the owner and First mate agree what each step covers. The First mate proposes the plan checklist from the Voyage brief, using project defaults and recording Voyage-specific choices. Draft, check, and revise up to the project limit, with a Voyage override set before drafting. If the limit is reached with a required check still failing, show the latest draft, the blocker, and what would clear it.
 
-The First mate proposes the full plan. Approval binds to that plan revision and starts eligible work once, in dependency order. Group related plan changes into one proposal. Affected work waits during review and independent work continues. The Voyage, Inbox, and Sitting surface the same revision and its decision. The Inbox alert trigger and return-for-changes behavior are open.
+The First mate proposes the full plan. Approval binds to that plan revision and starts eligible work once, in dependency order. Group related plan changes into one proposal. Affected work waits during review and independent work continues. Each ready proposal creates an Inbox alert linked to the Voyage diff. The same revision appears on the Voyage and in the next Sitting if it remains open. Returning the proposal keeps affected work held while the First mate revises it.
 
-The fixture should show the checklist and effective limit, a draft that exhausts the limit, the kickoff receipt, and a grouped proposal available from all three surfaces. Show the affected work on hold beside the independent work that continues. The current fixture starts its simulated crew directly from the composer.
+When work changes harnesses, give the receiving harness a handoff record linking the work and its evidence. For Codex, explore a persistent goal with bounded Ralph-style continuation. Whether other harnesses use the same execution loop is open. Project rules, First mate assignment, and owner approval all have a role in crew assignment. The approval boundary for departures from project defaults is open.
 
-Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 3.
+The fixture should show the checklist and effective limit, a draft that exhausts the limit, the kickoff receipt, and a grouped proposal available from all three surfaces. Show the affected work on hold beside the independent work that continues. Exercise returning the proposal and switching harnesses with a failed check still visible in the handoff record. The current fixture starts its simulated crew directly from the composer.
+
+Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 4.
 
 A Sitting collects one project’s items in Voyage order.
 The saved design starts with three built items, or one built item waiting an hour, subject to quiet hours.
