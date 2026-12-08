@@ -117,6 +117,7 @@ export type Route =
       origin: string;
       id: string;
       path: string;
+      source: "shown" | "repository";
     }
   | {
       screen: "sketch";
@@ -173,8 +174,8 @@ export const jobPath = (origin: string, id: string) =>
   `/jobs/${encodeURIComponent(origin)}/${encodeURIComponent(id)}`;
 export const draftPath = (origin: string, id: string) =>
   `/drafts/${encodeURIComponent(origin)}/${encodeURIComponent(id)}`;
-export const filePath = (origin: string, id: string, path: string) =>
-  `${jobPath(origin, id)}/file?path=${encodeURIComponent(path)}`;
+export const filePath = (origin: string, id: string, path: string, source = "shown") =>
+  `${jobPath(origin, id)}/file?path=${encodeURIComponent(path)}${source === "repository" ? "&source=repository" : ""}`;
 export const sketchPath = (origin: string, id: string, sketch: string) =>
   `${jobPath(origin, id)}/sketch?id=${encodeURIComponent(sketch)}`;
 export const documentPath = (origin: string, id: string, page: string) =>
@@ -264,6 +265,7 @@ export function routeOf(whole: string): Route {
         origin: mac,
         id,
         path: query.get("path") ?? "",
+        source: query.get("source") === "repository" ? "repository" : "shown",
       };
     if (job[3] === "sketch" && mac !== "_")
       return {
