@@ -16,7 +16,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, oneshot, watch};
 
-use crate::booting::serve_while_booting;
+use crate::booting::{serve_reconciling, serve_while_booting};
 
 /// What a test waits for before calling the server wedged. Far over what a
 /// shutdown takes, so only a shutdown that never comes reaches it.
@@ -111,6 +111,46 @@ async fn a_boot_that_fails_stops_the_server_and_is_the_error_returned() {
     })
     .await
     .expect("a failed boot stops the server and answers what it held");
+
+    let error = served.expect_err("the failure is what serve returns");
+    assert_eq!(error.to_string(), "the store would not open");
+    assert_eq!(status, "HTTP/1.1 503 Service Unavailable");
+}
+
+/// serve()'s own wiring: the router waits on the real `api::Reconciliation` and the boot is handed
+/// it. Nothing outside the boot may keep a holder, or the held command waits until Fleet is killed.
+#[tokio::test]
+async fn a_command_held_by_the_reconciliation_is_refused_when_the_boot_fails() {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a port to bind");
+    let port = listener.local_addr().expect("a bound address").port();
+    let (arrived_tx, mut arrived) = mpsc::unbounded_channel();
+    let app = move |reconciliation: &api::Reconciliation| {
+        Router::new()
+            .route("/held", post(held))
+            .with_state((reconciliation.watched(), arrived_tx))
+    };
+    let (fail, failing) = oneshot::channel::<()>();
+    let boot = move |reconciliation: api::Reconciliation| async move {
+        let _holding = reconciliation;
+        let _ = failing.await;
+        Err::<(), _>("the store would not open".to_string())
+    };
+    let failing_once_held = async {
+        arrived.recv().await.expect("the command to be held");
+        fail.send(()).expect("the boot to be waiting");
+    };
+
+    let (served, status, ()) = tokio::time::timeout(PATIENCE, async {
+        tokio::join!(
+            serve_reconciling(listener, api::Reconciliation::begun(), app, pending(), boot),
+            command(port),
+            failing_once_held,
+        )
+    })
+    .await
+    .expect("a failed boot answers the command its reconciliation held");
 
     let error = served.expect_err("the failure is what serve returns");
     assert_eq!(error.to_string(), "the store would not open");

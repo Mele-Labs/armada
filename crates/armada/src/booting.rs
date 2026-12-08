@@ -11,6 +11,26 @@ use std::future::Future;
 use axum::Router;
 use tokio::net::TcpListener;
 
+/// Serve the router `app` makes while `boot` runs, with the `Reconciliation` its commands wait on
+/// handed to `boot` as the only holder left.
+///
+/// **Taken by value, so no holder outlives a failed boot.** One kept here would hold every waiting
+/// command past the failure, and graceful shutdown would wait on them until Fleet is killed (#1873).
+pub(crate) async fn serve_reconciling<T, B>(
+    listener: TcpListener,
+    reconciliation: api::Reconciliation,
+    app: impl FnOnce(&api::Reconciliation) -> Router,
+    stop: impl Future<Output = ()> + Send + 'static,
+    boot: impl FnOnce(api::Reconciliation) -> B,
+) -> Result<Option<T>, Box<dyn Error>>
+where
+    T: Send + 'static,
+    B: Future<Output = Result<T, String>> + Send + 'static,
+{
+    let app = app(&reconciliation);
+    serve_while_booting(listener, app, stop, boot(reconciliation)).await
+}
+
 /// Serve `app` while `boot` runs in a task, until `stop` resolves or `boot` fails.
 ///
 /// - **`boot` fails**: the server stops and this returns that error.

@@ -367,8 +367,7 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     let boot = {
         let fleet = Arc::clone(&fleet);
         let events = events.clone();
-        let reconciliation = reconciliation.clone();
-        async move {
+        move |reconciliation: api::Reconciliation| async move {
             // An app's own copy of the mod, before any Job reads it: filled on a fresh install and
             // replaced when an update brings another version.
             fleet.mod_filled_at_start().await;
@@ -519,14 +518,11 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     // inside a Fleet method the way a Job's own release is, because there is
     // no Job whose transition would carry it. See `fleet::ports`.
     let fleet_for_shutdown = Arc::clone(&fleet);
-    let app = api::router(
-        api::Served::sharing(fleet, run_id, events)
-            .reconciling(&reconciliation),
-    );
-    // The boot's clone is the only one left, so a boot that fails or is ended
-    // answers every command waiting on it. Kept here, a held command would
-    // block the graceful shutdown that the failure asks for.
-    drop(reconciliation);
+    // The boot is handed the only holder, so a boot that fails or is ended answers every command
+    // waiting on it. `booting::serve_reconciling`.
+    let app = move |reconciliation: &api::Reconciliation| {
+        api::router(api::Served::sharing(fleet, run_id, events).reconciling(reconciliation))
+    };
     println!("serving {} on {bound}", api::SERVED.len());
 
     // **With connect info**, because a Session's call is attributed by the process on the other
@@ -541,7 +537,7 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
         stop_requested().await;
         asking.asks_ended_for_stop();
     };
-    crate::booting::serve_while_booting(listener, app, stop, boot).await?;
+    crate::booting::serve_reconciling(listener, reconciliation, app, stop, boot).await?;
 
     // After teardown, never before it: the turn in flight has finished. **No server is stopped
     // here**: a Job's or the main checkout's leads a session of its own and the next Fleet
