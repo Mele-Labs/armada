@@ -342,6 +342,16 @@ pub fn spans_between(opens: &[i64], closes: &[i64], ended: i64) -> Vec<Span> {
         .collect()
 }
 
+/// The closes that name the wait they end: his answer to an item ends that item's wait, and a plan
+/// recorded again ends the wait on the version it replaced. `answers` are `(at, item)`; `plans` are
+/// `(at, version)`, one for each time a plan was recorded.
+pub fn named_closes(answers: &[(i64, String)], plans: &[(i64, u32)]) -> Vec<(i64, Option<String>)> {
+    let mut plans = plans.to_vec();
+    plans.sort_unstable();
+    let replaced = plans.windows(2).map(|pair| (pair[1].0, Some(format!("plan:{}", pair[0].1))));
+    answers.iter().map(|(at, item)| (*at, Some(item.clone()))).chain(replaced).collect()
+}
+
 /// [`spans_between`] for opens and closes that may name the wait they are about. **A named open
 /// ends at the first close after it that names it or names none**, so a wait resolved while
 /// another stood open does not end that one too. An unnamed open ends at the first close of any.

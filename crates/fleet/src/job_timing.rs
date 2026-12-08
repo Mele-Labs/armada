@@ -117,15 +117,22 @@ impl Fleet {
         let unnamed = |stamp: Option<i64>| stamp.map(|stamp| (stamp, None));
 
         // The owner: what opens a wait, and what closes the first after it. A waiting_for item is
-        // closed by its own resolve; a walk and a plan close themselves; the owner's next message
-        // closes whatever is left.
+        // closed by its own resolve or his answer to it; a walk and a plan close themselves, and each
+        // version of a plan its own wait; the owner's next message closes whatever is left.
         let named = |stamps: Vec<(String, Option<String>)>| -> Vec<(i64, Option<String>)> {
             stamps.into_iter().filter_map(|(stamp, wait)| Some((millis(&stamp)?, wait))).collect()
         };
         let mut opens = named(asked);
         let mut closes = named(answered);
+        let answers: Vec<(i64, String)> = versions
+            .iter()
+            .filter(|one| one.kind == crate::session_host::answers_kept::ANSWER)
+            .filter_map(|one| Some((millis(&one.at)?, one.detail.get(crate::session_host::answers_kept::ITEM)?.clone())))
+            .collect();
+        let mut plans: Vec<(i64, u32)> = Vec::new();
         for row in rows {
             match row {
+                SessionRow::Plan { at: when, version, .. } => plans.extend(millis(when.as_str()).map(|when| (when, *version))),
                 SessionRow::Message { at: when, from: ipc::SessionVoice::You, .. } => closes.extend(unnamed(millis(when.as_str()))),
                 SessionRow::Window { at: when, ended_at: over, .. } => {
                     opens.extend(unnamed(millis(when.as_str())));
@@ -137,6 +144,7 @@ impl Fleet {
                 _ => {}
             }
         }
+        closes.extend(job_time::named_closes(&answers, &plans));
         if let Some(plan) = &plan {
             opens.extend(unnamed(millis(&plan.recorded_at)));
             closes.extend(plan.approved_at.iter().chain(&plan.set_aside_at).filter_map(|stamp| unnamed(at(stamp))));
