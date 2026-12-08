@@ -39,15 +39,15 @@
     "pages": [{
       "name": "File viewer Voyage",
       "children": [
-        {"name": "File viewer notes", "icon": "file-text"},
-        {"name": "Offline recovery", "icon": "history"}
+        {"route": "file-viewer-notes", "name": "File viewer notes", "icon": "file-text"},
+        {"route": "offline-recovery", "name": "Offline recovery", "icon": "history"}
       ]
     }, {
       "name": "Window tree polish",
-      "children": [{"name": "Sequoia focus spec", "icon": "file-text"}]
+      "children": [{"route": "sequoia-focus-spec", "name": "Sequoia focus spec", "icon": "file-text"}]
     }, {
       "name": "Release v1.4 notes",
-      "children": [{"name": "Changelog draft", "icon": "file-text"}]
+      "children": [{"route": "changelog-draft", "name": "Changelog draft", "icon": "file-text"}]
     }],
     "posts": [
       {"name":"First mate","state":"Working","trust":"Trusted hand","rank":4,"avatar":"first-mate"},

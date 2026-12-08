@@ -2,23 +2,27 @@
 
 mod boot;
 
-use std::{sync::Arc, time::Duration};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use gpui::{div, img, prelude::*, AnyElement, App, Context, Div, Entity, Focusable, FocusHandle, Image,
-    ImageFormat, Role, Task, TitlebarOptions, Window, WindowOptions};
+    ImageFormat, Role, ScrollHandle, Task, TitlebarOptions, Window, WindowOptions};
 use gpui_component::{button::{Button, ButtonCustomVariant, ButtonVariants}, input::{Input, InputState}, Disableable, Selectable};
 
 use crate::{labels::{label_root, labelled}, look::home_fixture_tokens as tokens, navigation::{self, History}, preview_update, words};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Route {
     Repositories,
     Discovery,
     SetupSitting,
+    Home,
+    Voyages,
+    Sittings,
     Compose,
     Voyage,
     Review,
     Updates,
+    Page(armada_mac_home::PageId),
 }
 
 const REPOSITORIES: [&str; 3] = ["shop-web", "shop-api", "shop-docs"];
@@ -31,11 +35,14 @@ const CREW_STEPS: [(&str, &str); 3] = [
 
 pub(crate) struct Onboarding {
     route: History<Route>,
+    scrolls: BTreeMap<Route, ScrollHandle>,
     project: Entity<InputState>,
     request: Entity<InputState>,
     repo: usize,
     credential_ready: bool,
     policy_confirmed: bool,
+    home: Option<Entity<armada_mac_home::HomeFixture>>,
+    _home_routes: Option<gpui::Subscription>,
     voyage: Option<Voyage>,
     crew_run: Option<Task<()>>,
     boot_frame: Option<usize>,
@@ -67,8 +74,8 @@ impl Onboarding {
             include_bytes!("../design/fixtures/home/surveyor.png").as_slice(),
         ].map(|bytes| Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec())));
         Self {
-            route: History::new(Route::Repositories), project, request, focus, repo: 0,
-            credential_ready: false, policy_confirmed: false, voyage: None, crew_run: None,
+            route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, request, focus, repo: 0,
+            credential_ready: false, policy_confirmed: false, home: None, _home_routes: None, voyage: None, crew_run: None,
             boot_frame: None, boot_art: boot::Art::load(), crew, look: tokens::Tokens::load(),
             install: preview_update::Install::current(), update_status: preview_update::Status::default(), update_error: None,
         }
@@ -127,23 +134,75 @@ impl Onboarding {
             Role::Button, label).into_any_element()
     }
 
+    fn open_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.home.is_none() {
+            let layout = self.install.as_ref().and_then(|_| crate::fleet::support_dir())
+                .map(|dir| dir.join("armada-mac/home-layout.json"));
+            let home = match crate::home_fixture::with_layout(cx, layout) {
+                Ok(home) => home,
+                Err(why) => {
+                    crate::log::warn("the workspace Home did not open", [("why", why.into())]);
+                    return;
+                }
+            };
+            self._home_routes = Some(cx.subscribe_in(&home, window, |this, _, destination: &armada_mac_home::Destination, window, cx| {
+                let route = match destination {
+                    armada_mac_home::Destination::Home => Route::Home,
+                    armada_mac_home::Destination::Voyages => Route::Voyages,
+                    armada_mac_home::Destination::Sitting => Route::Sittings,
+                    armada_mac_home::Destination::Updates => Route::Updates,
+                    armada_mac_home::Destination::Page(page) => Route::Page(*page),
+                };
+                this.go(route, window, cx);
+            }));
+            self.home = Some(home);
+        }
+        if let Some(home) = &self.home {
+            let name = self.project.read(cx).value().trim().to_owned();
+            home.update(cx, |view, cx| view.attach_workspace(&name, cx));
+        }
+        self.go(Route::Home, window, cx);
+    }
+
+    fn focus_route(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(home) = &self.home {
+            use armada_mac_home::Destination;
+            let destination = match *self.route.current() {
+                Route::Home => Some(Destination::Home),
+                Route::Voyages | Route::Compose | Route::Voyage => Some(Destination::Voyages),
+                Route::Sittings | Route::Review => Some(Destination::Sitting),
+                Route::Updates => Some(Destination::Updates),
+                Route::Page(page) => Some(Destination::Page(page)),
+                _ => None,
+            };
+            if let Some(destination) = destination {
+                home.update(cx, |view, cx| view.set_workspace_destination(destination, cx));
+                if destination == Destination::Home {
+                    home.read(cx).focus.clone().focus(window, cx);
+                    return;
+                }
+            }
+        }
+        self.focus.focus(window, cx);
+    }
+
     fn go(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
         if self.route.open(route) {
-            self.focus.focus(window, cx);
+            self.focus_route(window, cx);
             cx.notify();
         }
     }
 
     fn forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.route.forward() {
-            self.focus.focus(window, cx);
+            self.focus_route(window, cx);
             cx.notify();
         }
     }
 
     fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.route.back() {
-            self.focus.focus(window, cx);
+            self.focus_route(window, cx);
             cx.notify();
         }
     }
@@ -205,7 +264,34 @@ impl Onboarding {
                     cx.notify();
                 })))
             .child(self.action("onboarding.finish_setup", self.credential_ready && self.policy_confirmed, true, cx,
-                |this, window, cx| this.go(Route::Compose, window, cx)))
+                Self::open_home))
+    }
+
+    fn voyages(&self, cx: &mut Context<Self>) -> Div {
+        self.card().child(self.action("onboarding.new_voyage", true, true, cx,
+            |this, window, cx| this.go(Route::Compose, window, cx)))
+            .when_some(self.voyage.as_ref(), |card, voyage| card.child(
+                labelled(div().id("workspace.voyage").cursor_pointer().child(voyage.request.clone())
+                    .on_click(cx.listener(|this, _, window, cx| this.go(Route::Voyage, window, cx))),
+                    Role::Button, voyage.request.clone())))
+    }
+
+    fn sittings(&self, cx: &mut Context<Self>) -> Div {
+        let ready = self.voyage.as_ref().is_some_and(|voyage| voyage.completed_steps == CREW_STEPS.len());
+        self.card().when(ready, |card| card.child(self.action("onboarding.review_sitting", true, true, cx,
+            |this, window, cx| this.go(Route::Review, window, cx))))
+            .when(!ready, |card| card.child(words::get("onboarding.no_sitting")))
+    }
+
+    fn project_page(&self, page: armada_mac_home::PageId) -> (&'static str, Div) {
+        use armada_mac_home::PageId;
+        let (title, content) = match page {
+            PageId::FileViewerNotes => ("workspace_pages.file_viewer", "workspace_pages.file_viewer_note"),
+            PageId::OfflineRecovery => ("workspace_pages.offline_recovery", "workspace_pages.offline_recovery_note"),
+            PageId::SequoiaFocusSpec => ("workspace_pages.sequoia", "workspace_pages.sequoia_note"),
+            PageId::ChangelogDraft => ("workspace_pages.changelog", "workspace_pages.changelog_note"),
+        };
+        (title, self.card().child(words::get(content)))
     }
 
     fn compose(&self, cx: &mut Context<Self>) -> Div {
@@ -272,7 +358,7 @@ impl Onboarding {
     }
 
     fn review(&self, cx: &mut Context<Self>) -> Div {
-        let Some(voyage) = &self.voyage else { return div() };
+        let Some(voyage) = &self.voyage else { return self.card().child(words::get("onboarding.no_sitting")) };
         self.card().child(voyage.request.clone()).child(voyage.repo)
             .child(words::get("onboarding.review_evidence"))
             .child(words::get("onboarding.review_decision"))
@@ -300,36 +386,49 @@ impl Render for Onboarding {
         if let Some(frame) = self.boot_frame {
             return self.boot_art.draw(frame, &self.look).into_any_element();
         }
+        if *self.route.current() == Route::Home {
+            return label_root(div().id("workspace").size_full().track_focus(&self.focus).key_context(navigation::CONTEXT)
+                .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
+                .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
+                .children(self.home.clone())).into_any_element();
+        }
         let (title, content) = match self.route.current() {
             Route::Repositories => ("onboarding.title", self.repositories(cx)),
             Route::Discovery => ("onboarding.discovery", self.discovery(cx)),
             Route::SetupSitting => ("onboarding.setup_sitting", self.setup_sitting(cx)),
+            Route::Home => ("onboarding.home", div()),
+            Route::Voyages => ("onboarding.voyages", self.voyages(cx)),
+            Route::Sittings => ("onboarding.sittings", self.sittings(cx)),
             Route::Compose => ("onboarding.compose", self.compose(cx)),
             Route::Voyage => ("onboarding.voyage", self.voyage(cx)),
             Route::Review => ("onboarding.review", self.review(cx)),
+            Route::Page(page) => self.project_page(*page),
             Route::Updates => ("preview_update.title", self.install.clone().map_or_else(div, |install| {
                 preview_update::render(&install, &self.update_status, &self.look, cx)
                     .children(self.update_error.clone())
             })),
         };
-        label_root(div().id("onboarding").track_focus(&self.focus).key_context(navigation::CONTEXT)
-            .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
-            .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
-            .size_full().overflow_y_scroll().bg(self.look.color("surface")).text_color(self.look.color("on-surface"))
+        let route = *self.route.current();
+        let scroll = self.scrolls.entry(route).or_default().clone();
+        let in_workspace = self.home.is_some() && !matches!(route, Route::Repositories | Route::Discovery | Route::SetupSitting);
+        let main = div().id("workspace-content").flex_1().min_w_0().h_full()
+            .overflow_y_scroll().track_scroll(&scroll).bg(self.look.color("surface")).text_color(self.look.color("on-surface"))
             .p(self.look.length("shell-padding")).flex().flex_col().gap(self.look.length("grid-gap"))
             .child(div().flex().items_center().justify_between()
                 .child(div().text_size(self.look.length("display-text")).child(words::get(title)))
                 .child(div().flex().gap(self.look.length("item-gap"))
                     .when(self.install.is_some(), |row| row.child(self.action(
-                        "preview_update.home", true, false, cx,
-                        |_, _, cx| crate::home_fixture::open(cx))).child(self.action(
                         self.update_status.entry_word(), true, false, cx,
                         |this, window, cx| this.go(Route::Updates, window, cx))))
                     .child(Button::new("onboarding.back").label(words::get("onboarding.back"))
                         .disabled(!self.route.can_back()).on_click(cx.listener(|this, _, window, cx| this.back(window, cx))))
                     .child(Button::new("onboarding.forward").label(words::get("onboarding.forward"))
                         .disabled(!self.route.can_forward()).on_click(cx.listener(|this, _, window, cx| this.forward(window, cx))))))
-            .child(content)).into_any_element()
+            .child(content);
+        label_root(div().id("workspace").size_full().flex().track_focus(&self.focus).key_context(navigation::CONTEXT)
+            .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
+            .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
+            .children(self.home.clone().filter(|_| in_workspace)).child(main)).into_any_element()
     }
 }
 
@@ -416,7 +515,7 @@ mod tests {
             cx.run_until_parked();
         }
 
-        for name in ["Start setup", "Open setup sitting", "Use sample credential", "Confirm review and landing", "Finish setup", "Start Voyage"] {
+        for name in ["Start setup", "Open setup sitting", "Use sample credential", "Confirm review and landing", "Finish setup", "Voyages", "New Voyage", "Start Voyage"] {
             press(cx, name);
         }
         cx.update(|_, cx| {
@@ -436,6 +535,36 @@ mod tests {
             let voyage = view.voyage.as_ref().expect("the reviewed Voyage");
             assert_eq!(voyage.decision, Some("onboarding.approved"));
         });
+    }
+
+
+    #[gpui::test]
+    fn workspace_keeps_the_rail_and_history_when_opening_project_pages(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |view, cx| view.open_home(window, cx)));
+        cx.run_until_parked();
+
+        let link = |cx: &mut gpui::VisualTestContext, name| cx.update(|window, cx| {
+            cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), Role::Button, name)
+                .unwrap_or_else(|| panic!("Missing rail link {name}")).bounds.center()
+        });
+        let notes = link(cx, "File viewer notes");
+        cx.simulate_click(notes, gpui::Modifiers::none());
+        cx.run_until_parked();
+        assert!(cx.update(|_, cx| *view.read(cx).route.current() == Route::Page(armada_mac_home::PageId::FileViewerNotes)));
+
+        // The same rail is present on the document.
+        link(cx, "Voyages");
+        cx.simulate_keystrokes("cmd-[");
+        cx.run_until_parked();
+        assert!(cx.update(|_, cx| *view.read(cx).route.current() == Route::Home));
+        cx.simulate_keystrokes("cmd-]");
+        cx.run_until_parked();
+        assert!(cx.update(|_, cx| *view.read(cx).route.current() == Route::Page(armada_mac_home::PageId::FileViewerNotes)));
     }
 
 }

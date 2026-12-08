@@ -48,8 +48,18 @@ pub struct PageFolder {
     pub children: Vec<PageLink>,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "kebab-case")]
+pub enum PageId {
+    FileViewerNotes,
+    OfflineRecovery,
+    SequoiaFocusSpec,
+    ChangelogDraft,
+}
+
 #[derive(Deserialize)]
 pub struct PageLink {
+    pub route: PageId,
     pub name: String,
     pub icon: String,
 }

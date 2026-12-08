@@ -3,7 +3,7 @@
 mod spec;
 mod renderer;
 
-pub use renderer::{review_size, HomeFixture, Host};
+pub use renderer::{review_size, Destination, HomeFixture, Host};
 
 pub use spec::*;
 

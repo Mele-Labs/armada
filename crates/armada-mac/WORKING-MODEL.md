@@ -6,6 +6,23 @@ The original artifacts hold the detailed decisions and examples.
 Chartroom and the current approved Stitch revision govern appearance.
 Older mocks and implementation proposals are reference material for the behavior they describe.
 
+## Mac page map
+
+Use the latest accepted export for each screen, beginning with the references below.
+The Home handoff records the exact Home and drag revisions.
+Files in the earlier Stitch handoff are visual references for their named destinations.
+Exploration screens are references for patterns used by a destination.
+
+| Area | Reference files | Fixture states to exercise |
+| --- | --- | --- |
+| Boot, Setup, and Project Settings | Onboarding handoff exports for loading, first run, and effective settings | Boot, Reduce Motion, repo review, discovery, missing credentials, Unchecked, and a repository override |
+| Home | Later Home and drag-gap exports, pinned in the [Home handoff](design/home-handoff.html) | Resting layout, insertion gaps, saved edits, and a route into a Voyage or Sitting |
+| Voyages and Pull requests | `voyages.html`, `voyage_detail_offline_recovery.html`, `voyage_plan_designing_armada.html`, `voyage_thread_sketches_variations_quiz.html`, `pull_requests.html` | New and running Voyage, plan changes, thread evidence, and a failing check |
+| Sittings, Inbox, and Crew | `sitting_review_decisions.html`, `inbox.html`, `crew.html`, `crew_post_first_mate.html` | Empty and ready Sittings, receipt and return, triage, active and paused assignments |
+| Projects, Pages, Files, and Artifacts | `project-tree.html`, `page.html`, `files.html`, `artifacts.html` | A nested document, empty search, preview, and an artifact linked from closed work |
+| Skiffs, Design, and Plugins | `skiffs.html`, `design.html`, `plugins_plugin_manager.html`, `plugins_configure_github_pull_requests.html` | A Skiff linked to its Voyage, component variants, and a plugin tool and its result block |
+| Pacing, Debug, and reporting | `pacing.html`, `notification_system_aligned_with_inbox.html`, `debug.html`, `right_click_element_inspector.html` | Notifications with source routes, session and report views, capture preview and project context attachment |
+
 ## Project setup and Settings
 
 The project starts with its own repositories, crew, and rules.

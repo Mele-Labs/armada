@@ -6,7 +6,7 @@ mod view;
 
 use std::{borrow::Cow, collections::BTreeMap, path::PathBuf, sync::Arc};
 
-use gpui::{prelude::*, AnyElement, App, Bounds, Context, Div, FocusHandle, Hsla, Image, ImageFormat, Pixels, Role, SharedString, Stateful, Window};
+use gpui::{prelude::*, AnyElement, App, Bounds, Context, Div, FocusHandle, Hsla, Image, ImageFormat, Pixels, Role, ScrollHandle, SharedString, Stateful, Window};
 use crate::{Home, Layout};
 use armada_mac_ui::{navigation::{self, History}, tokens};
 
@@ -31,8 +31,22 @@ enum Place {
     Sitting,
 }
 
+/// Destinations the workspace host can open from Home.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Destination {
+    Home,
+    Voyages,
+    Sitting,
+    Updates,
+    Page(crate::PageId),
+}
+
 pub struct HomeFixture {
     spec: Home,
+    workspace: bool,
+    workspace_destination: Option<Destination>,
+    home_scroll: ScrollHandle,
+    destination_focus: BTreeMap<Destination, FocusHandle>,
     host: Host,
     look: tokens::Tokens,
     avatars: BTreeMap<&'static str, Arc<Image>>,
@@ -59,6 +73,8 @@ pub fn review_size() -> (Pixels, Pixels) {
     let tokens = tokens::Tokens::load();
     (tokens.length("review-width"), tokens.length("review-height"))
 }
+
+impl gpui::EventEmitter<Destination> for HomeFixture {}
 
 impl HomeFixture {
     pub fn create(cx: &mut App, host: Host, layout_path: Option<PathBuf>) -> Result<gpui::Entity<Self>, String> {
@@ -102,7 +118,12 @@ impl HomeFixture {
         let rail_width = layout.rail_width().map(gpui::px).unwrap_or_else(|| look.length("rail-width"))
             .clamp(look.length("rail-min-width"), look.length("rail-max-width"));
         Ok(cx.new(|cx| Self {
-            spec, host, look, avatars, flagship, routes: History::new(Place::Home), focus, action: cx.focus_handle(),
+            spec, host, look, workspace: false, workspace_destination: None, home_scroll: ScrollHandle::new(),
+            destination_focus: [Destination::Home, Destination::Voyages, Destination::Sitting, Destination::Updates,
+                Destination::Page(crate::PageId::FileViewerNotes), Destination::Page(crate::PageId::OfflineRecovery),
+                Destination::Page(crate::PageId::SequoiaFocusSpec), Destination::Page(crate::PageId::ChangelogDraft)]
+                .into_iter().map(|destination| (destination, cx.focus_handle())).collect(),
+            avatars, flagship, routes: History::new(Place::Home), focus, action: cx.focus_handle(),
             rail_width, rail_drag: None, dragged_block: None, more_places: false, update_notice: true,
             closed_folders: ["Window tree polish".to_owned(), "Release v1.4 notes".to_owned()].into(), pages_filter: None,
             layout, defaults, layout_path, block_resize: None, inspector: None, picker: None,
@@ -129,7 +150,34 @@ impl HomeFixture {
         *self.routes.current()
     }
 
+    pub fn attach_workspace(&mut self, project: &str, cx: &mut Context<Self>) {
+        self.workspace = true;
+        self.spec.fields.project = project.to_owned();
+        cx.notify();
+    }
+
+    pub fn set_workspace_destination(&mut self, destination: Destination, cx: &mut Context<Self>) {
+        if self.workspace_destination != Some(destination) {
+            self.workspace_destination = Some(destination);
+            cx.notify();
+        }
+    }
+
+    fn rail_only(&self) -> bool {
+        self.workspace && self.workspace_destination.is_some_and(|destination| destination != Destination::Home)
+    }
+
+    fn navigate(&self, destination: Destination, cx: &mut Context<Self>) {
+        if self.workspace {
+            cx.emit(destination);
+        }
+    }
+
     fn activate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.workspace {
+            self.navigate(Destination::Sitting, cx);
+            return;
+        }
         match self.place() {
             Place::Home => {
                 if self.routes.open(Place::Sitting) {
@@ -195,7 +243,14 @@ impl HomeFixture {
             }
             return;
         }
-        if key.key == "tab" {
+        if key.key == "tab" && self.workspace {
+            if key.modifiers.shift {
+                window.focus_prev(cx);
+            } else {
+                window.focus_next(cx);
+            }
+            cx.notify();
+        } else if key.key == "tab" {
             if self.action.is_focused(window) && key.modifiers.shift {
                 self.focus.focus(window, cx);
             } else {

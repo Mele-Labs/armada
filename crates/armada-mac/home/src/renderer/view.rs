@@ -4,7 +4,7 @@ use gpui::{div, img, prelude::*, relative, svg, Context, Div, Hsla, MouseButton,
 
 use crate::{Item, PageFolder};
 
-use super::{HomeFixture, Place, BACK, OPEN};
+use super::{Destination, HomeFixture, Place, BACK, OPEN};
 use armada_mac_ui::{chartroom, navigation};
 
 #[derive(Clone)]
@@ -59,7 +59,7 @@ impl HomeFixture {
                 .child(self.quiet("⌘K")))
             .child(div().flex().flex_col().gap(self.length("caption-gap"))
                 .child(div().flex().justify_between().child(self.quiet("PLACES")).child(self.quiet("Edit")))
-                .children(places.clone().take(6).map(|(place, glyph)| self.place_row(place, glyph)))
+                .children(places.clone().take(6).map(|(place, glyph)| self.place_row(place, glyph, cx)))
                 .child(self.label(div().id("home.rail.more").flex().items_center().justify_between()
                     .px(self.length("item-gap")).py(self.length("nav-row-vertical")).cursor_pointer()
                     .child(div().flex().gap(self.length("item-gap")).items_center()
@@ -70,7 +70,7 @@ impl HomeFixture {
                         cx.notify();
                     })), Role::Button, "More places"))
                 .when(self.more_places, |rail| rail.child(div().pl(self.length("item-gap"))
-                    .children(places.skip(6).map(|(place, glyph)| self.place_row(place, glyph))))))
+                    .children(places.skip(6).map(|(place, glyph)| self.place_row(place, glyph, cx))))))
             .child(self.pages(&data.pages, cx))
             .child(div().flex_1())
             .child(self.rail_footer(cx))
@@ -87,7 +87,9 @@ impl HomeFixture {
         div().flex().flex_col().gap(self.length("nav-row-vertical"))
             .border_t(self.length("hairline")).border_color(self.color("outline-variant")).pt(self.length("rail-padding"))
             .child(status)
-            .when(self.update_notice, |footer| footer.child(
+            .when(self.workspace, |footer| footer.child(self.inspector_button(
+                "preview_update.title", cx, |this, _, cx| this.navigate(Destination::Updates, cx))))
+            .when(self.update_notice && !self.workspace, |footer| footer.child(
                 div().flex().items_start().gap(self.length("item-gap")).p(self.length("item-radius"))
                     .bg(self.color("sitting-tint")).rounded(self.length("item-radius"))
                     .border(self.length("hairline")).border_color(self.color("sitting-border"))
@@ -117,9 +119,34 @@ impl HomeFixture {
         self.label(handle, Role::Splitter, self.word("module.resize"))
     }
 
-    fn place_row(&self, place: &str, glyph: &str) -> Div {
-        let active = place == "Home" && self.place() == Place::Home;
-        div().flex().items_center().gap(self.length("item-gap")).px(self.length("item-gap"))
+    fn destination_link(
+        &self, row: Div, destination: Destination, label: &str, cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let focus = self.destination_focus.get(&destination).cloned();
+        let ring = self.color("primary");
+        self.label(row.id(format!("workspace.rail.{destination:?}")).cursor_pointer()
+            .when_some(focus, |row, focus| row.track_focus(&focus).tab_stop(true)
+                .focus(|style| style.border(self.length("hairline")).border_color(ring))
+                .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
+                    if focus.is_focused(window) && matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                        this.navigate(destination, cx);
+                        cx.stop_propagation();
+                    }
+                })))
+            .on_click(cx.listener(move |this, _, _, cx| this.navigate(destination, cx))),
+            Role::Button, label.to_owned())
+    }
+
+    fn place_row(&self, place: &str, glyph: &str, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let destination = match place {
+            "Home" => Some(Destination::Home),
+            "Voyages" => Some(Destination::Voyages),
+            "Sittings" => Some(Destination::Sitting),
+            _ => None,
+        };
+        let active = if self.workspace { destination.is_some() && destination == self.workspace_destination }
+            else { place == "Home" && self.place() == Place::Home };
+        let row = div().flex().items_center().gap(self.length("item-gap")).px(self.length("item-gap"))
             .py(self.length("nav-row-vertical")).rounded(self.length("item-radius"))
             .when(active, |row| row.bg(self.color("panel")))
             .child(self.icon(glyph, if active { "primary" } else { "on-surface-variant" }))
@@ -127,7 +154,12 @@ impl HomeFixture {
             .when_some(match place { "Pull requests" => Some("8"), "Inbox" => Some("3"), _ => None }, |row, count| {
                 row.child(div().flex_1()).child(self.quiet(count).px(self.length("caption-gap"))
                     .rounded(self.length("pill-radius")).bg(self.color("primary-container")).text_color(self.color("primary")))
-            })
+            });
+        if let Some(destination) = destination.filter(|_| self.workspace) {
+            self.destination_link(row, destination, place, cx)
+        } else {
+            row.into_any_element()
+        }
     }
 
     fn pages(&self, folders: &[PageFolder], cx: &mut Context<Self>) -> Div {
@@ -174,10 +206,17 @@ impl HomeFixture {
             list = list.child(row);
             if expanded {
                 list = list.children(children.map(|page| {
-                    div().flex().items_center().gap(self.length("item-gap"))
+                    let destination = Destination::Page(page.route);
+                    let row = div().flex().items_center().gap(self.length("item-gap"))
                         .pl(self.length("page-indent")).py(self.length("caption-gap"))
+                        .when(self.workspace_destination == Some(destination), |row| row.bg(self.color("panel")))
                         .child(self.icon(&page.icon, tone).size(self.length("page-glyph-size")))
-                        .child(self.quiet(page.name.clone()))
+                        .child(self.quiet(page.name.clone()));
+                    if self.workspace {
+                        self.destination_link(row, destination, &page.name, cx)
+                    } else {
+                        row.into_any_element()
+                    }
                 }));
             }
         }
@@ -439,20 +478,24 @@ impl HomeFixture {
 
 impl Render for HomeFixture {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let content = match self.place() {
+        let content = if self.rail_only() { None } else { Some(match self.place() {
             Place::Home => div().child(self.header("home.title")).child(self.overview(window, cx)),
             Place::Sitting => div().child(self.header("sitting.title"))
                 .child(div().p(self.length("shell-padding")).child(self.card("panel")
                     .child(self.title("Voyages for this Sitting"))
                     .children(self.spec.fields.next_sitting.items.iter().map(|item| self.item(item)))
                     .child(div().flex().child(self.action(BACK, window, cx))))),
-        };
-        (self.host.root)(div().id("home-fixture").size_full().flex().track_focus(&self.focus)
+        }) };
+        let root = div().id("home-fixture").h_full().flex()
+            .when(self.rail_only(), |root| root.w(self.rail_width).flex_none())
+            .when(!self.rail_only(), |root| root.size_full())
+            .track_focus(&self.focus)
             .font_family("Maritime Body").text_size(self.length("body-text")).line_height(self.length("body-line"))
             .bg(self.color("background")).text_color(self.color("on-surface"))
             .key_context(navigation::CONTEXT)
-            .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
-            .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
+            .when(!self.workspace, |scope| scope
+                .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
+                .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx))))
             .on_key_down(cx.listener(Self::keyboard))
             .relative()
             .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, window, cx| {
@@ -468,15 +511,17 @@ impl Render for HomeFixture {
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| this.finish_resize(cx)))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| this.finish_resize(cx)))
             .child(self.rail(cx))
-            .child(div().id("home-workspace").flex_1().min_w_0().overflow_y_scroll().child(content))
+            .children(content.map(|content| div().id("home-workspace").flex_1().min_w_0().overflow_y_scroll()
+                .track_scroll(&self.home_scroll).child(content)))
             .child(self.rail_splitter(cx))
-            .children(self.block_picker(cx).map(|panel| {
+            .children(self.block_picker(cx).filter(|_| !self.rail_only()).map(|panel| {
                 div().absolute().bottom(self.length("header-padding")).right(self.length("shell-padding"))
                     .w(self.length("rail-max-width")).child(panel)
             }))
-            .children(self.inspector_panel(cx).filter(|_| self.place() == Place::Home).map(|panel| {
+            .children(self.inspector_panel(cx).filter(|_| self.place() == Place::Home && !self.rail_only()).map(|panel| {
                 div().absolute().top(self.length("header-padding")).right(self.length("shell-padding"))
                     .w(self.length("rail-max-width")).child(panel)
-            })).into_any_element())
+            })).into_any_element();
+        if self.workspace { root } else { (self.host.root)(root) }
     }
 }
