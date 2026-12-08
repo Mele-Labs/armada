@@ -342,6 +342,24 @@ pub fn spans_between(opens: &[i64], closes: &[i64], ended: i64) -> Vec<Span> {
         .collect()
 }
 
+/// [`spans_between`] for opens and closes that may name the wait they are about. **A named open
+/// ends at the first close after it that names it or names none**, so a wait resolved while
+/// another stood open does not end that one too. An unnamed open ends at the first close of any.
+pub fn spans_of_waits(opens: &[(i64, Option<String>)], closes: &[(i64, Option<String>)], ended: i64) -> Vec<Span> {
+    let mut closes = closes.to_vec();
+    closes.sort_unstable();
+    opens
+        .iter()
+        .map(|(open, named)| {
+            let to = closes
+                .iter()
+                .find(|(close, closing)| close > open && (named.is_none() || closing.is_none() || closing == named))
+                .map_or(ended, |(close, _)| *close);
+            Span { from: *open, to }
+        })
+        .collect()
+}
+
 /// The stretches an attachment stood: a version that stands begins one unless it is already in
 /// one, any other ends it, and one still standing runs to `ended`. `versions` are `(at, standing)`,
 /// oldest first.

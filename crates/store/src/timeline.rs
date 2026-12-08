@@ -40,6 +40,8 @@ pub struct TimelineEntry {
     pub service_name: Option<String>,
     /// The Session a `session.messaged` entry's message was delivered to; the subject sent it.
     pub to_id: Option<String>,
+    /// The waiting_for item a `session.waiting`, `session.asked` or `session.resolved` entry is about.
+    pub wait_id: Option<String>,
     pub live: bool,
     pub over: bool,
 }
@@ -67,8 +69,8 @@ impl Store {
         let kept = self.conn.transaction().map_err(failed)?;
         kept.execute(
             "INSERT INTO timeline_events (at, kind, subject_kind, subject_id, subject_url, title,
-                 repo, tone, says, detail, items, live, over, service, service_name, to_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                 repo, tone, says, detail, items, live, over, service, service_name, to_id, wait_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             rusqlite::params![
                 entry.at,
                 entry.kind,
@@ -86,6 +88,7 @@ impl Store {
                 entry.service,
                 entry.service_name,
                 entry.to_id,
+                entry.wait_id,
             ],
         )
         .map_err(failed)?;
@@ -114,7 +117,7 @@ impl Store {
             .conn
             .prepare(
                 "SELECT seq, at, kind, subject_kind, subject_id, subject_url, title, repo, tone, says,
-                        detail, items, live, over, service, service_name, to_id
+                        detail, items, live, over, service, service_name, to_id, wait_id
                  FROM timeline_events
                  WHERE (?1 IS NULL OR at >= ?1) AND (?2 IS NULL OR at < ?2)
                  ORDER BY at DESC, seq DESC
@@ -140,7 +143,7 @@ impl Store {
             .conn
             .prepare(&format!(
                 "SELECT seq, at, kind, subject_kind, subject_id, subject_url, title, repo, tone, says,
-                        detail, items, live, over, service, service_name, to_id
+                        detail, items, live, over, service, service_name, to_id, wait_id
                  FROM timeline_events
                  WHERE subject_kind = 'session' AND subject_id = ? AND kind IN ({marks})
                  ORDER BY at, seq"
@@ -171,6 +174,7 @@ fn kept(row: &Row<'_>) -> rusqlite::Result<KeptTimeline> {
             service: row.get(14)?,
             service_name: row.get(15)?,
             to_id: row.get(16)?,
+            wait_id: row.get(17)?,
             live: row.get(12)?,
             over: row.get(13)?,
         },

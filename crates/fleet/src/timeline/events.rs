@@ -87,7 +87,8 @@ impl Hearing {
                     fact(&item.since, K::SessionWaiting, T::Ask, bare(&format!("Waiting: {}", item.text), SAYS))
                 }
                 _ => fact(&item.since, K::SessionAsked, T::Ask, bare(&format!("Asked: {}", item.text), SAYS)),
-            });
+            }
+            .about_wait(item.id.clone()));
         }
         before.items = record.waiting_for.iter().map(|item| item.id.clone()).collect();
         let listed: BTreeMap<String, String> = record
@@ -98,9 +99,9 @@ impl Hearing {
             .collect();
         // An ended Session's list is cleared with it, which resolves nothing.
         if record.state == SessionState::Live {
-            for (_, text) in before.listed.iter().filter(|(id, _)| !listed.contains_key(*id)) {
+            for (id, text) in before.listed.iter().filter(|(id, _)| !listed.contains_key(*id)) {
                 let says = bare(&format!("Resolved: {text}"), SAYS);
-                facts.push(fact(&record.last_seen_at, K::SessionResolved, T::Ok, says));
+                facts.push(fact(&record.last_seen_at, K::SessionResolved, T::Ok, says).about_wait(id.clone()));
             }
         }
         before.listed = listed;
