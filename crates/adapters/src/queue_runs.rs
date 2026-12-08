@@ -16,8 +16,9 @@ const RUNS: &str = "\
 
 const FAILED: &str = "\
     .check_runs[]? | select(.conclusion == \"failure\" or .conclusion == \"timed_out\" \
-    or .conclusion == \"startup_failure\") | \
-    [(.id | tostring), (.name // \"\"), (.html_url // .details_url // \"\")] | @tsv";
+    or .conclusion == \"startup_failure\" or .conclusion == \"cancelled\") | \
+    [(.id | tostring), (.name // \"\"), (.conclusion // \"\"), (.started_at // \"\"), \
+    (.completed_at // \"\"), (.html_url // .details_url // \"\")] | @tsv";
 
 const MESSAGES: &str = "[.[]? | (.message // \"\"), (.title // \"\")] | join(\" \")";
 
@@ -65,12 +66,38 @@ pub(crate) fn failures(in_repo: &str, commit: &str) -> Option<Vec<InfraFailure>>
     let mut out = Vec::new();
     for line in listed.lines().take(MOST_READ) {
         let mut field = line.split('\t');
-        let (id, name, url) = (field.next()?, field.next()?, field.next().unwrap_or_default());
+        let (id, name, conclusion) = (field.next()?, field.next()?, field.next()?);
+        let (started_at, completed_at, url) = (field.next()?, field.next()?, field.next().unwrap_or_default());
         let notes = format!("repos/{{owner}}/{{repo}}/check-runs/{id}/annotations?per_page=100");
         let text = asked(in_repo, &["api", &notes, "--jq", MESSAGES])?;
-        out.push(failure_of(name, url, &text));
+        out.push(Ended { cancelled: conclusion == "cancelled", started_at: started_at.to_string(), completed_at: completed_at.to_string(), failure: failure_of(name, url, &text) });
     }
-    Some(out)
+    Some(what_failed(out))
+}
+
+/// One job of a queue commit that did not pass, with when it ran and its annotations read.
+pub(crate) struct Ended {
+    pub cancelled: bool,
+    pub started_at: String,
+    pub completed_at: String,
+    pub failure: InfraFailure,
+}
+
+/// The jobs that failed `commit`, of those that did not pass. **A cancelled job counts only where the
+/// forge says no runner came or the time ran out**: a cancel by hand or by a newer run says nothing
+/// of the code. **A failure that started only once a runner or time failure had ended waited on it**,
+/// as the gate job that reads every other does, so it is set aside: what failed it is that job.
+pub(crate) fn what_failed(ended: Vec<Ended>) -> Vec<InfraFailure> {
+    let ended: Vec<Ended> = ended.into_iter().filter(|one| !one.cancelled || one.failure.cause != InfraCause::Other).collect();
+    let last_infra = ended.iter().filter(|one| one.failure.cause != InfraCause::Other).map(|one| one.completed_at.clone()).max();
+    ended
+        .into_iter()
+        .filter(|one| match last_infra.as_deref() {
+            Some(last) if !last.is_empty() && one.failure.cause == InfraCause::Other => one.started_at.is_empty() || one.started_at.as_str() < last,
+            _ => true,
+        })
+        .map(|one| one.failure)
+        .collect()
 }
 
 /// One failed job with the text of its annotations.
@@ -145,6 +172,30 @@ mod tests {
         assert_eq!((live.id, live.number, live.head.map(|it| it.as_str().to_string())), (77, Some(9), Some(sha.clone())));
         assert!(run_of_row("main", "78", "gh-readonly-queue/main/pr-9-bb", &sha, "completed").is_none());
         assert_eq!(run_of_line("main", &format!("79\tgh-readonly-queue/main/pr-3-cc\t{sha}\tqueued")).map(|it| it.id), Some(79));
+    }
+
+    fn ended(name: &str, cancelled: bool, started_at: &str, completed_at: &str, annotations: &str) -> Ended {
+        Ended { cancelled, started_at: started_at.to_string(), completed_at: completed_at.to_string(), failure: failure_of(name, "", annotations) }
+    }
+
+    fn names(failed: &[InfraFailure]) -> Vec<&str> {
+        failed.iter().map(|one| one.job.as_written()).collect()
+    }
+
+    #[test]
+    fn a_failure_that_ran_beside_a_runner_drop_is_still_the_codes() {
+        let failed = what_failed(vec![
+            ended("test 4/4", false, "2026-12-07T20:49:24Z", "2026-12-07T20:52:16Z", "Process completed with exit code 100."),
+            ended("native", true, "2026-12-07T20:49:22Z", "2026-12-07T21:04:23Z", NO_RUNNER),
+            ended("ci", false, "2026-12-07T21:04:26Z", "2026-12-07T21:04:30Z", "Process completed with exit code 1."),
+        ]);
+        assert_eq!(names(&failed), ["test 4/4", "native"], "test 4/4 ran beside native, so its failure is its own");
+    }
+
+    #[test]
+    fn a_cancel_that_names_no_runner_or_time_is_not_a_failure() {
+        let failed = what_failed(vec![ended("native", true, "2026-12-04T18:11:39Z", "2026-12-04T18:12:00Z", "The operation was canceled.")]);
+        assert!(failed.is_empty(), "{:?}", names(&failed));
     }
 
     #[test]
