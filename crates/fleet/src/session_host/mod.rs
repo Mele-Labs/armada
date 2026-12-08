@@ -593,6 +593,9 @@ pub struct State {
     /// The slot the session was leased, waiting for its turn to end and its agents to finish so
     /// the process can be resumed there.
     pub moving: Option<Move>,
+    /// The directory the session worked in before its lease moved it, so the turn's end reads the
+    /// pages it changed there too (armada-yof). In memory, taken when a turn ends.
+    pub left: Option<String>,
     /// The Mac the person moved the Job to, while its turn finishes and it is handed over. In memory: a
     /// Fleet that stops mid-wait leaves the Job where it is. `to_other_mac`.
     pub to_mac: Option<String>,
@@ -791,6 +794,7 @@ impl State {
             reattached_busy: false,
             turn_began: None,
             pages_since: std::time::SystemTime::now(),
+            left: None,
             interrupted: None,
             said: None,
             carded: false,

@@ -524,7 +524,9 @@ impl Fleet {
                 );
             }
             let mut row = session;
-            row.cwd = directory.clone();
+            if row.cwd != directory {
+                runtime.state().left = Some(std::mem::replace(&mut row.cwd, directory.clone()));
+            }
             row.last_seen_at = now;
             let _ = store.keep_session(&row);
         }
