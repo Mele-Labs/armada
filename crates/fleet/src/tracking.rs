@@ -123,13 +123,58 @@ fn fields_of(fields: &[adapter_traits::IssueField]) -> Vec<IssueField> {
         .collect()
 }
 
-/// The Jobs holding each issue of one repository, by the ledger's target for it. Ids, ascending.
-pub type Holders = BTreeMap<String, Vec<String>>;
+/// The Jobs holding each issue of one repository and their open pull requests, by the ledger's target for it.
+#[derive(Clone, Debug, Default)]
+pub struct Holders {
+    /// The Jobs holding each issue, by its reference.
+    pub jobs: BTreeMap<String, Vec<String>>,
+    /// The open pull requests of those Jobs, by the issue's reference. **Fleet's own record of who works
+    /// what**, so a tracker that keeps no pull requests, as beads, still shows the one working an issue.
+    pub pulls: BTreeMap<String, Vec<LinkedPullRequest>>,
+}
+
+impl Holders {
+    /// `other`'s holders and pull requests added to these, each list sorted and without repeats.
+    pub fn joined(&mut self, other: Holders) {
+        for (issue, jobs) in other.jobs {
+            let held = self.jobs.entry(issue).or_default();
+            held.extend(jobs);
+            held.sort_unstable();
+            held.dedup();
+        }
+        for (issue, pulls) in other.pulls {
+            let held = self.pulls.entry(issue).or_default();
+            held.extend(pulls);
+            held.sort_by_key(|one| one.number);
+            held.dedup_by_key(|one| one.number);
+        }
+    }
+}
 
 fn holders_at(holders: &Holders, reference: &str) -> Vec<String> {
     IssueReference::read(reference)
-        .and_then(|issue| holders.get(issue.as_str()).cloned())
+        .and_then(|issue| holders.jobs.get(issue.as_str()).cloned())
         .unwrap_or_default()
+}
+
+fn pulls_at(holders: &Holders, reference: &str) -> Vec<LinkedPullRequest> {
+    IssueReference::read(reference)
+        .and_then(|issue| holders.pulls.get(issue.as_str()).cloned())
+        .unwrap_or_default()
+}
+
+/// A Job's `pr` row as a linked pull request, where the forge said it is still open.
+fn held_pull(row: &store::KeptAttachment) -> Option<LinkedPullRequest> {
+    let detail = |key: &str| row.detail.get(key).cloned().unwrap_or_default();
+    if !matches!(row.detail.get("state").map(String::as_str), Some("open" | "draft")) {
+        return None;
+    }
+    Some(LinkedPullRequest {
+        number: row.target.parse().ok()?,
+        title: detail("title"),
+        url: detail("address"),
+        state: ipc::LinkedPullRequestState::Open,
+    })
 }
 
 /// One issue on the wire.
@@ -148,7 +193,7 @@ pub fn tracked(issue: &OpenIssue, holders: &Holders) -> TrackedIssue {
             .collect(),
         updated_at: Instant::carried(issue.updated_at.clone()),
         excerpt: issue.excerpt.as_written().to_string(),
-        linked_pull_request: issue.linked_pull_request,
+        linked_pull_request: issue.linked_pull_request || !pulls_at(holders, &issue.reference).is_empty(),
         author: (!author.is_empty()).then(|| author.to_string()),
         state: if issue.closed { IssueState::Closed } else { IssueState::Open },
         fields: fields_of(&issue.fields),
@@ -159,6 +204,7 @@ pub fn tracked(issue: &OpenIssue, holders: &Holders) -> TrackedIssue {
 /// One issue read whole, on the wire.
 fn read_whole(issue: ReadIssue, holders: &Holders) -> IssueRead {
     let written = |one: &adapter_traits::FromOutside| one.as_written().to_string();
+    let held_pulls = pulls_at(holders, &issue.reference);
     let holders = holders_at(holders, &issue.reference);
     IssueRead {
         reference: issue.reference,
@@ -195,6 +241,7 @@ fn read_whole(issue: ReadIssue, holders: &Holders) -> IssueRead {
                     LinkedPullRequestState::Closed => ipc::LinkedPullRequestState::Closed,
                 },
             })
+            .chain(held_pulls.into_iter().filter(|held| !issue.linked_pull_requests.iter().any(|one| one.number == held.number)))
             .collect(),
         fields: fields_of(&issue.fields),
         holders,
@@ -235,23 +282,28 @@ impl Fleet {
         })
     }
 
-    /// The Jobs holding each issue of the repository, read off the ledger once, whichever tracker the
-    /// issues are on. **Standing rows only**: a Job that gave an issue back no longer works it.
+    /// The Jobs holding each issue of the repository, and their open pull requests, read off the ledger
+    /// once, whichever tracker the issues are on. **Standing rows only**: a Job that gave an issue back no
+    /// longer works it, and a pull request that merged or closed no longer works one.
     pub async fn issue_holders(&self, manifest_id: &ManifestId) -> Result<Holders, Refusal> {
-        let rows = self
-            .store()
-            .lock()
-            .await
-            .standing_of_kind(crate::session_issues::ISSUE, manifest_id.as_str())
-            .map_err(|why| self.ledger_fault(why))?;
-        let mut holders = Holders::new();
-        for row in rows.into_iter().filter(|row| row.holder.kind == HolderKind::Session) {
-            holders.entry(row.target).or_default().push(row.holder.id);
+        let (issues, pulls) = {
+            let store = self.store().lock().await;
+            let rows = |kind| store.standing_of_kind(kind, manifest_id.as_str()).map_err(|why| self.ledger_fault(why));
+            (rows(crate::session_issues::ISSUE)?, rows(crate::pull_requesting::PR)?)
+        };
+        let of_jobs = |row: &store::KeptAttachment| row.holder.kind == HolderKind::Session;
+        let mut pulls_of_job: BTreeMap<String, Vec<LinkedPullRequest>> = BTreeMap::new();
+        for row in pulls.iter().filter(|row| of_jobs(row)) {
+            pulls_of_job.entry(row.holder.id.clone()).or_default().extend(held_pull(row));
         }
-        holders.values_mut().for_each(|ids| {
-            ids.sort_unstable();
-            ids.dedup();
-        });
+        let mut found = Holders::default();
+        for row in issues.into_iter().filter(of_jobs) {
+            found.pulls.entry(row.target.clone()).or_default().extend(pulls_of_job.get(&row.holder.id).cloned().unwrap_or_default());
+            found.jobs.entry(row.target).or_default().push(row.holder.id);
+        }
+        let mut holders = Holders::default();
+        holders.joined(found);
+        holders.pulls.retain(|_, pulls| !pulls.is_empty());
         Ok(holders)
     }
 }

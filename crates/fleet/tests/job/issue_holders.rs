@@ -125,3 +125,52 @@ async fn a_held_issue_carries_the_priority_the_tracker_ranks_it_at() {
     assert_eq!(priority("8").as_deref(), Some("P2"), "a bare digit reads as its P");
     assert_eq!(priority("9"), None, "a word is no rank Bridge can tag");
 }
+
+async fn pull_of(fleet: &Hosted, job: &str, number: &str, state: &str) {
+    let held = store::KeptAttachment {
+        holder: Holder::session(job),
+        kind: "pr".into(),
+        manifest_id: manifest(fleet).as_str().into(),
+        target: number.into(),
+        state: store::AttachmentState::Standing,
+        detail: BTreeMap::from([
+            ("state".to_string(), state.to_string()),
+            ("title".to_string(), format!("Pull {number}")),
+            ("address".to_string(), format!("https://forge/pull/{number}")),
+        ]),
+        since: AT.into(),
+        changed_at: AT.into(),
+    };
+    fleet.store().lock().await.attach(&held, false).expect("kept");
+}
+
+/// armada-m87.2: beads keeps no pull requests, so the one working an issue comes off Fleet's own record of
+/// which Job holds the issue and which pull request.
+#[tokio::test]
+async fn an_issue_held_by_a_job_with_an_open_pull_request_is_linked_to_it_until_it_merges() {
+    let home = TempDir::new();
+    let tracker = Arc::new(FakeTracker::listing(vec![
+        FakeTracker::issue(7, "Worked by an open pull"),
+        FakeTracker::issue(8, "Worked by a merged pull"),
+        FakeTracker::issue(9, "Held, no pull"),
+    ]));
+    let fleet = a_fleet(&home, Arc::clone(&tracker));
+    held_by(&fleet, "job-a", "7").await;
+    pull_of(&fleet, "job-a", "42", "open").await;
+    held_by(&fleet, "job-b", "8").await;
+    pull_of(&fleet, "job-b", "43", "merged").await;
+    held_by(&fleet, "job-c", "9").await;
+
+    let list = fleet.list_issues(manifest(&fleet), true).await.expect("listed");
+    let linked: Vec<(&str, bool)> = list.issues.iter().map(|one| (one.reference.as_str(), one.linked_pull_request)).collect();
+    assert_eq!(linked, [("#7", true), ("#8", false), ("#9", false)]);
+
+    let read = fleet.get_issue(manifest(&fleet), "7".to_string()).await.expect("read");
+    let pulls: Vec<(u64, &str, &str)> =
+        read.linked_pull_requests.iter().map(|one| (one.number, one.title.as_str(), one.url.as_str())).collect();
+    assert_eq!(pulls, [(42, "Pull 42", "https://forge/pull/42")]);
+
+    pull_of(&fleet, "job-a", "42", "merged").await;
+    let list = fleet.list_issues(manifest(&fleet), true).await.expect("listed");
+    assert!(!list.issues[0].linked_pull_request, "a merged pull request no longer works the issue");
+}

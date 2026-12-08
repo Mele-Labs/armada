@@ -204,7 +204,7 @@ async fn the_issue_a_pull_request_names_by_key_names_its_session_as_a_holder() {
     fleet.get_pull_request(id.clone(), 12).await.expect("read");
 
     let holders = fleet.issue_holders(&id).await.expect("read");
-    assert_eq!(holders.get("ABC-12").map(Vec::as_slice), Some(&["s1".to_string()][..]));
+    assert_eq!(holders.jobs.get("ABC-12").map(Vec::as_slice), Some(&["s1".to_string()][..]));
 }
 
 /// The pull reading reads each issue a Session holds once a pass, as it reads each pull request: a
