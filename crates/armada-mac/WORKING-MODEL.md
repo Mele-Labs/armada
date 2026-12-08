@@ -55,6 +55,13 @@ Use this artifact to inform the plugin interface before choosing a runtime or co
 
 Sources: [A better way of working in Armada](armada://artifact/3acfef378e28f230c77ba1ab514a1dad), [Sample living document](armada://artifact/f99b3059cdb5d963b90a6cd8d0cce165).
 
+## Finding prior work
+
+A Voyage can ask what happened to a document or decision made elsewhere in the project.
+The new Fleet search tools should find the original artifact by topic, return its stable link, and let the agent read enough revision history to explain where the work landed.
+The search contract is in [Armada Mac foundations](FOUNDATIONS.md#project-search-for-people-and-agents).
+Verify it with a page from closed work, such as the Setup handoff linked above.
+
 ## Customization and key decisions
 
 Customizations apply across the app by default and a project may override them.

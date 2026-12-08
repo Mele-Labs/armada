@@ -67,6 +67,27 @@ Route contributions through the same operation registry, component contracts, pe
 Keep plugin IDs stable and qualified so contributions from different plugins can coexist.
 When a plugin is unavailable, preserve its saved block data and let the user see what is missing.
 
+## Project search for people and agents
+
+Keep project pages and artifacts discoverable across Voyages and after their originating work ends.
+Give agents a project-scoped search operation that defaults to the project they are working in.
+Use the same search index for agents and the app's search so both can find the same material.
+Read results and their history through stable project links, independent of who wrote them or where they now sit in the page tree.
+
+Index page titles and block text, artifact and file-set names, decisions and notes, and the project work that links to them.
+Include repository and Voyage references when they help explain how a result relates to the project.
+Keep the index current through edits, renames, moves, archive and restore.
+Scope results to what the caller can read in the project.
+Keep archived material discoverable when explicitly requested and respect deletions and access changes.
+
+Return small ranked result pages with matching excerpts, artifact type, source, last update, and a stable link.
+Let an agent narrow by type, Voyage, or date, include archived results, and fetch a matching page, block, revision history, or file-set member on demand.
+A search should work from a remembered phrase or topic, with no need to know an artifact ID or the name of the agent who wrote it.
+
+The acceptance case is a person on a Voyage asking what happened to a document about a topic.
+An agent can find a relevant page written on an earlier, closed Voyage, read the current version and relevant history, and answer with its status and a link.
+Prove this after the page is renamed and moved, and verify that an unrelated project cannot see the result.
+
 ## Fast iteration
 
 Keep a runnable Mac-only fixture for each workflow with controlled sample data and outcomes.
