@@ -113,6 +113,17 @@ Track the current app's cold build and warm one-file rebuild separately when cha
 
 [Edit rebuild time at Classic’s size](armada://artifact/ebe6f8c18efa66a1d11420e281c74883) and [Voyage sample measurements](armada://artifact/05fbabfce97757e78db19d4093fc4a1e).
 
+## Required UX review
+
+Every new or changed Mac UI must pass screenshot comparison and independent UX review before it is called complete, offered for preview, or staged as ready.
+
+1. Read the [Chartroom design contract](../../docs/contracts/design-system/maritime-command.md), the shared component spec, and the screen handoff. Pin the exact owner-approved design revision and applicable decisions. Record which states are affected and which behavior uses fixture data.
+2. Capture the running native fixture and its approved design at matching viewport dimensions, scale, state, and content. Use the [shared screenshot comparator](design/fixtures/home/compare.py) or the applicable component comparator, and keep the reference, native capture, diff, and per-region results. Check layout, typography, spacing, tokens, icons, and clipping. Cover the states the change affects, including hover, focus, menus, and resizing where relevant. Exercise pointer and keyboard paths in the native app.
+3. Dispatch independent `mac-ux-reviewer` passes for visual fidelity and interaction. Give each reviewer the design contract, the exact design and rulings when available, the native fixture or replay instructions, screenshots, and comparator output. The visual reviewer inspects the actual frames and regional diff. The interaction reviewer exercises the changed controls and checks focus, accessibility, and motion. A passing build or an aggregate pixel score cannot substitute for either pass.
+4. Fix unexplained discrepancies and rerun the affected comparisons and reviewer passes on the corrected build. Record the revision, coverage, findings, and any owner-approved deviations in the screen handoff. Ask the owner when a visible choice remains open.
+
+If there is no approved screen design, record that fact. Review against Chartroom and use existing approved native components or states as the comparator reference where they apply. If there is no comparable reference, capture the new states for review and record that visual parity could not be measured. Independent UX review still applies. If a required comparison or reviewer pass cannot run, record the blocker and leave the UI review open.
+
 ## Interactive feedback
 
 Use Chartroom hover feedback for actionable rows and buttons. Ease the surface emphasis in and out using the design's state-change duration. Keep the hit area, layout, and keyboard focus treatment stable throughout. Disabled controls stay quiet. Reduce Motion keeps the hover state visible and applies it immediately.

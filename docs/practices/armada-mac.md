@@ -91,6 +91,7 @@ Why nextest, and why a test that hangs is ended, are in [Rust practices](rust.md
 The owner chose it on 7 Dec 2026 and dropped every earlier design ruling for this app, so the older pages under `contracts/design-system/` bind Classic, not this crate.
 The screen handoff names the exact approved Stitch revision.
 Ask when Chartroom and that revision leave a visible choice open.
+Run the [required UX review](../../crates/armada-mac/FOUNDATIONS.md#required-ux-review) for every new or changed UI before offering or staging it.
 Record decisions, screenshots, verified interactions and simulated outcomes with the screen.
 The prototype helps select and describe screens for the new app.
 Before implementing a component, check whether another page already uses it.

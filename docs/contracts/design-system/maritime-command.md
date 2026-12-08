@@ -28,6 +28,8 @@ setting, keys by place, the block playground, and every act is an operation.
 Tokens go into `packages/tokens`, not a Tailwind config. Chartroom is
 the default dark theme in the catalogue; the other themes stay.
 
+For every new or changed Mac UI, follow the [required UX review](../../../crates/armada-mac/FOUNDATIONS.md#required-ux-review) with matched captures, the screenshot comparator, and independent UX reviewers.
+
 ## Rounded media surfaces on Mac
 
 GPUI's `rounded(radius)` shapes an element's own paint. Its `overflow_hidden()` clips descendants to a rectangle. Images, video, and animated layers that reach the edge of a rounded surface must use corner treatment for the visible content as well as for the parent.

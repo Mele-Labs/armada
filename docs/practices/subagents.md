@@ -80,7 +80,8 @@ on an older harness, such as 2.1.42, would miss the mod's skill altogether.
 | `rust-engineer` | `sonnet` | `crates/`, `xtask/` |
 | `bridge-engineer` | `sonnet` | `apps/`, `packages/`: Pocket, the store and the shared packages |
 | `protocol-engineer` | `sonnet` | Anything that changes the wire |
-| `gpui-engineer` | `sonnet` | `crates/bridge-native/`, the native Bridge |
+| `gpui-engineer` | `sonnet` | Native Bridge and Armada Mac engineering |
+| `mac-ux-reviewer` | `opus` | Independent visual and interaction passes for the new Armada Mac app |
 | `docs-writer` | `sonnet` | `docs/`, `.claude/skills/`, issue bodies |
 | `fixture-author` | `sonnet` | One testkit NDJSON fixture |
 | `judge` | `sonnet` | Fleet's, never a plan group's |

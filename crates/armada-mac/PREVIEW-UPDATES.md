@@ -29,7 +29,7 @@ test ! -e "$HOME/Applications/Armada Preview.app" &&
    Record the Voyage or Skiff, source revision, relevant test results, and any behavior that runs on fixture data.
 2. Build from the source you intend to stage.
    Run the relevant named tests through `armada check crates/armada-mac:test`.
-   Exercise the native behavior and compare the screen with the approved design where it changed.
+   Complete the [required UX review](FOUNDATIONS.md#required-ux-review) for UI changes before staging.
    If you change the source after checking it, rebuild and verify the candidate again.
 3. Confirm this is a Mac-only update compatible with the currently running Fleet.
    Save the tested binary under your own worktree before further edits or builds can replace it.

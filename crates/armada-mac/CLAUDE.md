@@ -6,6 +6,7 @@ holds the reasons behind each rule below. `docs/practices/rust.md` binds here to
 Read [Armada Mac foundations](FOUNDATIONS.md) before building a screen, interaction, or extension.
 
 Before drawing anything, read Chartroom in `docs/contracts/design-system/maritime-command.md` first and the shared component spec second. Use the exact approved Stitch revision named in the screen handoff. Ask when both leave a visible choice open.
+Run the [required UX review](FOUNDATIONS.md#required-ux-review) on every new or changed UI before completing it or offering a build.
 Use one shared Chartroom implementation for any component used by multiple pages. When adding a second caller, move a page-local component into the shared library and update both callers.
 Follow Classic walk mechanics only when using Classic as the review host.
 Use the [preview update runbook](PREVIEW-UPDATES.md) when offering a tested Armada Preview build.
