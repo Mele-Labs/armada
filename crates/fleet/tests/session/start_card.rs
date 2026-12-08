@@ -697,8 +697,11 @@ async fn another_jobs_message_to_a_held_job_survives_a_fleet_restart() {
     let rig = rig.restarted(fitted);
 
     begin(&rig, &held, Some(DeliveryChoice::OpenPr)).await.expect("begun");
-    eventually(|| async { rig.stand_in.starts().len() == 1 && lines_of(&rig, 0).len() == 2 }).await;
-    let lines = lines_of(&rig, 0);
+    // Read by the held Job's own process: telling `a` its child began wakes `a` too, in whichever order the two start.
+    let sent = || rig.stand_in.process_of(held.as_str()).map(|one| one.sent.lock().unwrap().clone()).unwrap_or_default();
+    eventually(|| async { sent().len() == 2 }).await;
+    assert_eq!(rig.stand_in.starts().iter().filter(|one| one.session == held.as_str()).count(), 1, "the held Job starts once");
+    let lines = sent();
     assert!(lines[0].contains(FIRST) && lines[1].contains("please review"), "in the order the rows were written: {lines:?}");
     assert_eq!(lines.iter().filter(|line| line.contains("please review")).count(), 1, "once");
 }
