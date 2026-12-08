@@ -128,8 +128,9 @@ fn fields_of(fields: &[adapter_traits::IssueField]) -> Vec<IssueField> {
 pub struct Holders {
     /// The Jobs holding each issue, by its reference.
     pub jobs: BTreeMap<String, Vec<String>>,
-    /// The open pull requests of those Jobs, by the issue's reference. **Fleet's own record of who works
-    /// what**, so a tracker that keeps no pull requests, as beads, still shows the one working an issue.
+    /// The open pull requests working each issue, by its reference: those its row names, and the holding
+    /// Job's own where it claimed the issue. **Fleet's own record of who works what**, so a tracker that
+    /// keeps no pull requests, as beads, still shows the one working an issue.
     pub pulls: BTreeMap<String, Vec<LinkedPullRequest>>,
 }
 
@@ -282,9 +283,9 @@ impl Fleet {
         })
     }
 
-    /// The Jobs holding each issue of the repository, and their open pull requests, read off the ledger
-    /// once, whichever tracker the issues are on. **Standing rows only**: a Job that gave an issue back no
-    /// longer works it, and a pull request that merged or closed no longer works one.
+    /// The Jobs holding each issue of the repository, and the open pull requests working it, read off the
+    /// ledger once, whichever tracker the issues are on. **Standing rows only**: a Job that gave an issue
+    /// back no longer works it, and a pull request that merged or closed no longer works one.
     pub async fn issue_holders(&self, manifest_id: &ManifestId) -> Result<Holders, Refusal> {
         let (issues, pulls) = {
             let store = self.store().lock().await;
@@ -292,14 +293,20 @@ impl Fleet {
             (rows(crate::session_issues::ISSUE)?, rows(crate::pull_requesting::PR)?)
         };
         let of_jobs = |row: &store::KeptAttachment| row.holder.kind == HolderKind::Session;
-        let mut pulls_of_job: BTreeMap<String, Vec<LinkedPullRequest>> = BTreeMap::new();
-        for row in pulls.iter().filter(|row| of_jobs(row)) {
-            pulls_of_job.entry(row.holder.id.clone()).or_default().extend(held_pull(row));
-        }
+        let open: Vec<(&str, LinkedPullRequest)> =
+            pulls.iter().filter(|row| of_jobs(row)).filter_map(|row| Some((row.holder.id.as_str(), held_pull(row)?))).collect();
         let mut found = Holders::default();
-        for row in issues.into_iter().filter(of_jobs) {
-            found.pulls.entry(row.target.clone()).or_default().extend(pulls_of_job.get(&row.holder.id).cloned().unwrap_or_default());
-            found.jobs.entry(row.target).or_default().push(row.holder.id);
+        for row in issues.iter().filter(|row| of_jobs(row)) {
+            // The pull requests its row names, and the Job's own where it claimed the issue: one it only
+            // filed is not what its pull requests work.
+            let named = crate::session_issues::pull_requests_named(row.detail.get(crate::session_issues::PULL_REQUESTS));
+            let claimed = row.detail.contains_key(crate::session_issues::CLAIMED);
+            let working = open
+                .iter()
+                .filter(|(job, pull)| named.contains(&pull.number) || (claimed && *job == row.holder.id))
+                .map(|(_, pull)| pull.clone());
+            found.pulls.entry(row.target.clone()).or_default().extend(working);
+            found.jobs.entry(row.target.clone()).or_default().push(row.holder.id.clone());
         }
         let mut holders = Holders::default();
         holders.joined(found);

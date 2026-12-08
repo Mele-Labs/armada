@@ -144,26 +144,38 @@ async fn pull_of(fleet: &Hosted, job: &str, number: &str, state: &str) {
     fleet.store().lock().await.attach(&held, false).expect("kept");
 }
 
-/// armada-m87.2: beads keeps no pull requests, so the one working an issue comes off Fleet's own record of
-/// which Job holds the issue and which pull request.
+async fn held_as(fleet: &Hosted, job: &str, issue: &str, known: &[(&str, &str)]) {
+    let mut store = fleet.store().lock().await;
+    let issue = IssueReference::read(issue).expect("an issue");
+    let known = known.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect();
+    issue_held(&mut store, &Holder::session(job), manifest(fleet).as_str(), &issue, &known, AT).expect("held");
+}
+
+/// armada-m87.2: beads keeps no pull requests, so the one working an issue comes off Fleet's own record:
+/// the pull requests an issue's row names, and the holding Job's own where it claimed the issue.
 #[tokio::test]
-async fn an_issue_held_by_a_job_with_an_open_pull_request_is_linked_to_it_until_it_merges() {
+async fn an_issue_is_linked_to_the_open_pull_requests_working_it_and_not_to_its_filer_s() {
     let home = TempDir::new();
-    let tracker = Arc::new(FakeTracker::listing(vec![
-        FakeTracker::issue(7, "Worked by an open pull"),
-        FakeTracker::issue(8, "Worked by a merged pull"),
-        FakeTracker::issue(9, "Held, no pull"),
-    ]));
-    let fleet = a_fleet(&home, Arc::clone(&tracker));
-    held_by(&fleet, "job-a", "7").await;
+    let tracker = Arc::new(FakeTracker::listing(
+        (7..=10).map(|number| FakeTracker::issue(number, "Worked")).collect(),
+    ));
+    let fleet = a_fleet(&home, tracker);
+    held_as(&fleet, "job-a", "7", &[("claimed", "true")]).await;
     pull_of(&fleet, "job-a", "42", "open").await;
-    held_by(&fleet, "job-b", "8").await;
+    held_as(&fleet, "job-b", "8", &[("claimed", "true"), ("pull_requests", "43")]).await;
     pull_of(&fleet, "job-b", "43", "merged").await;
     held_by(&fleet, "job-c", "9").await;
+    pull_of(&fleet, "job-c", "44", "open").await;
+    held_as(&fleet, "job-d", "10", &[("pull_requests", "45")]).await;
+    pull_of(&fleet, "job-d", "45", "open").await;
 
     let list = fleet.list_issues(manifest(&fleet), true).await.expect("listed");
     let linked: Vec<(&str, bool)> = list.issues.iter().map(|one| (one.reference.as_str(), one.linked_pull_request)).collect();
-    assert_eq!(linked, [("#7", true), ("#8", false), ("#9", false)]);
+    assert_eq!(
+        linked,
+        [("#7", true), ("#8", false), ("#9", false), ("#10", true)],
+        "claimed with an open pull, its named pull merged, only filed by a Job with an open pull, named by an open pull"
+    );
 
     let read = fleet.get_issue(manifest(&fleet), "7".to_string()).await.expect("read");
     let pulls: Vec<(u64, &str, &str)> =
