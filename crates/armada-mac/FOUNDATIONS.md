@@ -62,6 +62,8 @@ Apply the same operation rules and permissions when a macro runs.
 ## Plugins
 
 Support plugins that add features and tools through a versioned contribution interface.
+Prove the first plugin with a crew tool and its associated block together.
+The crew runs the tool and the app renders the result through the shared block contract.
 Define how plugins register commands and tools, block kinds, page or navigation entries, and the slots they can contribute to.
 Route contributions through the same operation registry, component contracts, permissions, and accessibility rules as built-in features.
 Keep plugin IDs stable and qualified so contributions from different plugins can coexist.
@@ -95,5 +97,8 @@ Compare native captures to the exact approved design revision at the same dimens
 Exercise the real pointer and keyboard paths on that fixture, including an edit or move for a configurable screen.
 Record what was verified and which behavior uses sample data.
 Keep the rebuild and preview loop independent of Classic.
+Build preview updates in the background and surface a ready update in the app.
+Keep the current build running until the user presses Update in the app.
+If a build fails, keep the current preview available.
 Make supported text, token, and layout changes visible while the app runs.
 Measure the rebuild and refresh cycle when changing the way screens are assembled.
