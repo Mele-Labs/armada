@@ -50,7 +50,6 @@ impl HomeFixture {
         div().w(self.rail_width).flex_none().flex().flex_col()
             .p(self.length("rail-padding")).pb(self.length("rail-padding") - self.length("caption-gap"))
             .gap(self.length("card-padding")).bg(self.color("surface-dim"))
-            .border_r(self.length("hairline")).border_color(self.color("outline-variant"))
             .child(div().flex().items_center().gap(self.length("item-gap"))
                 .child(img(self.flagship.clone()).size(self.length("header-padding")).rounded(self.length("item-radius")))
                 .child(div().child(self.title(data.project.clone())).child(self.quiet(data.context.clone()))))
@@ -97,8 +96,8 @@ impl HomeFixture {
         )
     }
 
-    fn rail_splitter(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let handle = armada_mac_ui::rail::splitter(&self.look, "home.rail.resize", &self.rail_focus, self.rail_drag.is_some(),
+    fn rail_splitter(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let handle = armada_mac_ui::rail::splitter(&self.look, "home.rail.resize", &self.rail_focus, window, self.rail_drag.is_some(),
             cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
                 this.rail_focus.focus(window, cx);
                 this.rail_drag = Some(armada_mac_ui::rail::Resize::new(event.position.x, this.rail_width));
@@ -527,7 +526,7 @@ impl Render for HomeFixture {
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| this.finish_resize(cx)))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| this.finish_resize(cx)))
-            .child(self.rail(cx)).child(self.rail_splitter(cx))
+            .child(self.rail(cx)).child(self.rail_splitter(window, cx))
             .child(armada_mac_ui::rail::track(self.rail_drag.is_some(),
                 cx.listener(|this, event: &gpui::MouseMoveEvent, window, cx| {
                     if let Some(drag) = this.rail_drag {

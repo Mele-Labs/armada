@@ -61,7 +61,7 @@ impl Onboarding {
             .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
             .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))
-            .child(header).child(div().flex().flex_1().min_h_0().child(rail).child(self.setup_splitter(cx)).child(self.setup_resize_tracker(cx)).child(body)).children(self.toast(cx))
+            .child(header).child(div().flex().flex_1().min_h_0().child(rail).child(self.setup_splitter(window, cx)).child(self.setup_resize_tracker(cx)).child(body)).children(self.toast(cx))
             .children(self.report_menu(cx)).children(self.report_preview(cx)))
     }
 
@@ -70,8 +70,8 @@ impl Onboarding {
         armada_mac_ui::rail::clamp(self.setup_rail_width.unwrap_or(viewport / 4.), viewport, &self.look)
     }
 
-    pub(super) fn setup_splitter(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        labelled(armada_mac_ui::rail::splitter(&self.look, "setup.rail.resize", &self.setup_rail_focus, self.setup_rail_drag.is_some(),
+    pub(super) fn setup_splitter(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        labelled(armada_mac_ui::rail::splitter(&self.look, "setup.rail.resize", &self.setup_rail_focus, window, self.setup_rail_drag.is_some(),
             cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
                 this.setup_rail_focus.focus(window, cx);
                 this.setup_rail_drag = Some(armada_mac_ui::rail::Resize::new(event.position.x, this.setup_width(window)));
@@ -196,7 +196,7 @@ impl Onboarding {
             cx,
         );
         div().id("setup.rail").w(self.setup_width(window)).flex_shrink_0().h_full()
-            .overflow_y_scroll().bg(look.color("surface-dim")).border_r(hairline).border_color(border)
+            .overflow_y_scroll().bg(look.color("surface-dim"))
             .p(look.length("rail-padding")).pb(look.length("rail-padding") - look.length("caption-gap"))
             .flex().flex_col().justify_between().gap(look.length("card-padding"))
             .child(div().p(look.length("card-padding") - look.length("rail-padding"))

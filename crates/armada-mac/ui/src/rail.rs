@@ -39,18 +39,18 @@ pub enum Adjustment {
 }
 
 pub fn splitter(
-    look: &Tokens, id: &'static str, focus: &FocusHandle, active: bool,
+    look: &Tokens, id: &'static str, focus: &FocusHandle, window: &Window, active: bool,
     begin: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
     adjust: impl Fn(Adjustment, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let tint = look.color("primary");
     let hairline = look.length("hairline");
     let step = look.length("item-gap");
+    let grip_highlighted = active || focus.is_focused(window);
     let focus = focus.clone();
     div().id(id).group(id).w(look.length("rail-splitter-width")).h_full().flex_none()
         .flex().items_center().justify_center().cursor_col_resize()
         .track_focus(&focus).tab_stop(true)
-        .focus(move |style| style.border_color(tint))
         .on_key_down(move |event: &KeyDownEvent, window, cx| {
             if !focus.is_focused(window) {
                 return;
@@ -66,12 +66,10 @@ pub fn splitter(
             cx.stop_propagation();
         })
         .bg(look.color("surface-dim")).border_r(hairline).border_color(look.color("outline-variant"))
-        .hover(move |style| style.bg(tint.opacity(0.10)).border_color(tint.opacity(0.7)))
-        .when(active, |handle| handle.bg(tint.opacity(0.14)).border_color(tint))
         .child(div().h(look.length("rail-grip-height")).w(hairline * 2.)
-            .rounded(look.length("pill-radius")).bg(look.color("outline-variant"))
+            .rounded(look.length("pill-radius")).bg(look.color("rail-grip"))
             .group_hover(id, move |style| style.bg(tint))
-            .when(active, |grip| grip.bg(tint)))
+            .when(grip_highlighted, |grip| grip.bg(tint)))
         .on_mouse_down(MouseButton::Left, begin)
 }
 

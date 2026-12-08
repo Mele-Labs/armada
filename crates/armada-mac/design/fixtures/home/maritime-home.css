@@ -82,7 +82,8 @@
   --error-container: #3a1718;
   --rail-width: 232px;
   --rail-splitter-width: 6px;
-  --rail-grip-height: 32px;
+  --rail-grip-height: 20px;
+  --rail-grip: #465263;
   --rail-min-width: 184px;
   --rail-max-width: 360px;
   --shell-padding: 32px;

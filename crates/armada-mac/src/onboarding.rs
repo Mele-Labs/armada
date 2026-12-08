@@ -850,7 +850,7 @@ impl Render for Onboarding {
             .children(self.home.clone().filter(|_| in_workspace))
             .when(!in_workspace, |shell| shell
                 .child(self.setup_rail(self.furthest_setup_step, window, cx))
-                .child(self.setup_splitter(cx)).child(self.setup_resize_tracker(cx)))
+                .child(self.setup_splitter(window, cx)).child(self.setup_resize_tracker(cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))
             .child(main).children(self.toast(cx)).children(self.report_menu(cx)).children(self.report_preview(cx))).into_any_element()
     }
@@ -872,7 +872,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
     let size = gpui::size(look.length("setup-reference-width"), look.length("setup-reference-height"));
     let stage = std::env::var("ARMADA_ONBOARDING_STAGE").unwrap_or_default();
     let route = match stage.as_str() {
-        "inspector" => Route::Home,
+        "inspector" | "splitter-home" => Route::Home,
         "discovery" => Route::Discovery,
         "sitting" => Route::SetupSitting,
         "updates" | "rail-menu" | "rail-status" => Route::Updates,
@@ -932,6 +932,16 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         cx.update_window(window.into(), |view, window, cx| {
             if let Ok(view) = view.downcast::<Onboarding>() {
                 view.update(cx, |view, cx| view.open_report(None, window, cx));
+            }
+        }).map_err(|why| why.to_string())?;
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .map_err(|why| why.to_string())?;
+    }
+    if stage == "splitter-focus" {
+        cx.update_window(window.into(), |view, window, cx| {
+            if let Ok(view) = view.downcast::<Onboarding>() {
+                view.read(cx).setup_rail_focus.clone().focus(window, cx);
             }
         }).map_err(|why| why.to_string())?;
         cx.run_until_parked();
