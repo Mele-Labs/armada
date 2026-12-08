@@ -12,7 +12,8 @@ use crate::daemon::Fleet;
 /// The ledger kind of a kept answer.
 pub const ANSWER: &str = "answer";
 
-const ITEM: &str = "item";
+/// The detail key of the item an answer settled.
+pub const ITEM: &str = "item";
 const QUESTION: &str = "question";
 const HOW: &str = "how";
 const WORDS: &str = "words";
