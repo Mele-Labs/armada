@@ -9,6 +9,7 @@ mod fixture;
 
 pub(super) static STEPS: &[Step] = &[
     step("Look across the workspace, Posts and Next sitting.", Verb::Widen(1440), "heading", "Home"),
+    step("Hover over Open sitting to see the action highlight.", Verb::Hover, "button", "Open sitting"),
     press_on("Open the Sitting from Home.", "button", "Open sitting", "heading", "Sitting"),
     press_on("Return to the same Home.", "button", "Back to Home", "heading", "Home"),
     step("Tab to Open sitting.", Verb::Key("tab"), "button", "Open sitting"),

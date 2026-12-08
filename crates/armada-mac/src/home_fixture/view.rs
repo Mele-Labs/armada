@@ -137,8 +137,11 @@ impl HomeFixture {
 
     fn action(&self, id: &'static str, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let label = self.heading(id);
+        let hover = self.color("primary-hover");
+        let pressed = self.color("primary-pressed");
         labelled(
             div().id(id).track_focus(&self.action).tab_stop(true)
+                .cursor_pointer().hover(move |style| style.bg(hover)).active(move |style| style.bg(pressed))
                 .bg(self.color("action")).text_color(self.color("on-primary"))
                 .border(self.length("focus-width"))
                 .border_color(if self.action.is_focused(window) { self.color("on-primary") } else { gpui::Hsla::default() })

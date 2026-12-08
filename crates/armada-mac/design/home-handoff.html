@@ -15,7 +15,7 @@
 <h2>Fixture</h2>
 <p><a href="fixtures/home/home.json">The Home fixture</a> maps Home, Posts, the Next sitting summary and Open sitting to stable part IDs, slots, labels and actions. Open sitting shows the fixture's three Voyages. Back to Home returns to the same fixture. Neither transition writes to Fleet. Other destinations and workspace controls are shown for orientation. Their interactions require separate scope.</p>
 <h2>Verification</h2>
-<p>The five-step native walk passed headless. It opens the Sitting by pointer, returns to Home, then opens it again with Tab and Enter. The Sitting transition and return use fixture data.</p>
+<p>The native walk covers hover and opens the Sitting by pointer, returns to Home, then opens it again with Tab and Enter. The Sitting transition and return use fixture data.</p>
 <p><a href="fixtures/home/prepare_reference.py">Prepare the pinned HTML</a> for a static browser capture. It freezes crew portraits and excludes the prototype's Reshape control to match the live-page decision. Capture at 1440 × 1024, scale 2. Run the <a href="fixtures/home/compare.py">comparison script</a> with Pillow against the full-size native walk PNG. Exclude the 176-pixel walk bar using <code>--native-top 176</code>.</p>
 <p>The compared working area contains 5,898,240 pixels. Of those, 444,836 differ by more than 16 levels in at least one color channel. The mean maximum channel difference is 7.2 out of 255. Remaining visible differences include portrait badges, text metrics and icon glyphs. The native walk is the acceptance review for those differences.</p>
 <h2>New Fleet capabilities</h2>

@@ -1066,6 +1066,33 @@ mod tests {
     use super::*;
     use gpui::{size, Modifiers, TestAppContext, VisualTestContext};
 
+    #[gpui::test]
+    fn mac_home_walk_accepts_direct_pointer_and_keyboard_input(cx: &mut TestAppContext) {
+        cx.update(crate::init_app);
+        let walk = crate::walk::named("mac-home-fixture").expect("the native Home walk");
+        let (_, cx) = cx.add_window_view(|window, cx| WalkWindow::new(walk, None, Vec::new(), window, cx));
+        settle(cx);
+
+        let open = drawn(cx, Role::Button, "Open sitting").expect("Home shows its fixture action");
+        cx.simulate_mouse_move(open.center(), None, Modifiers::none());
+        settle(cx);
+        cx.simulate_click(open.center(), Modifiers::none());
+        settle(cx);
+        assert!(drawn(cx, Role::Heading, "Sitting").is_some());
+
+        let back = drawn(cx, Role::Button, "Back to Home").expect("the Sitting offers a return");
+        cx.simulate_click(back.center(), Modifiers::none());
+        settle(cx);
+        assert!(drawn(cx, Role::Heading, "Home").is_some());
+
+        cx.simulate_keystrokes("tab enter");
+        settle(cx);
+        assert!(drawn(cx, Role::Heading, "Sitting").is_some());
+        cx.simulate_keystrokes("enter");
+        settle(cx);
+        assert!(drawn(cx, Role::Heading, "Home").is_some());
+    }
+
     const SENT: &str = "Notes sent to the Job. Keep marking steps, or end the walk.";
 
     fn drawn(cx: &mut VisualTestContext, role: Role, name: &str) -> Option<Bounds<Pixels>> {
