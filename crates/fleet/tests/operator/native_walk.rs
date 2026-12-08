@@ -25,7 +25,7 @@ async fn show_window_takes_a_native_walk_address_and_refuses_what_only_a_web_pag
 
     let step: Vec<WalkStep> = ipc::decode("a step", br#"[{"say":"Look","look":{"role":"button","name":"Add"}}]"#).expect("a step");
     let steps = said(rig.fleet.show_window(None, ShowWindow { steps: step, ..shown(&id, OTHER) }).await);
-    assert!(steps.contains("a native walk's steps live in its walk file in crates/bridge-native"), "{steps}");
+    assert!(steps.contains("a native walk's steps live in the app that runs it"), "{steps}");
     let page = ipc::WindowTake { name: "A".into(), url: "http://localhost:5173/x".into() };
     let web = said(rig.fleet.show_window(None, ShowWindow { variations: vec![page], ..shown(&id, OTHER) }).await);
     assert!(web.contains("a native walk's address on every variation of a native walk"), "{web}");
@@ -62,6 +62,53 @@ async fn a_repository_declaring_its_own_walk_is_built_readied_and_opened_through
     let kept = kept_at(&rig, &commit);
     assert_eq!(kept.file_name().and_then(|name| name.to_str()), Some("app.sh"), "kept under the name the declaration gives");
     assert!(kept.is_file());
+}
+
+#[tokio::test]
+async fn mac_walks_keep_separate_builds_and_open_their_own_program() {
+    const MAC: &str = "armada://walk/mac-home";
+    let (rig, id) = in_its_slot_fitted(&Placing::nothing(), |fittings| {
+        let home = &fittings.host.home;
+        let text = format!(r#"version: 1
+id: 01FIXTUREMANIFEST
+walks:
+  build: sh {home}/walk-build.sh
+  binary: crates/bridge-native/target/release/bridge-native
+  list: ${{binary}} --list-walks
+  open: ${{binary}} --walk ${{walk}} --job ${{job}} --url ${{url}} --fleet-port ${{fleet_port}}
+walk_targets:
+  mac:
+    build: sh {home}/mac-walk-build.sh
+    binary: crates/armada-mac/target/debug/armada-mac
+    list: ${{binary}} --list-walks
+    open: ${{binary}} --walk ${{walk}} --job ${{job}} --url ${{url}} --fleet-port ${{fleet_port}}
+"#);
+        fittings.starting_in.as_mut().expect("a served repository").manifest =
+            config::Manifest::parse(Path::new("armada.yml"), &text).expect("the walk manifest");
+    }).await;
+    leased(&rig, &id).await;
+    builds_with(&rig, script(&["sidebar"]));
+    let mac = script(&["mac-home"]).replace(
+        "crates/bridge-native/target/release/bridge-native", "crates/armada-mac/target/debug/armada-mac",
+    ).replace("crates/bridge-native/target/release", "crates/armada-mac/target/debug");
+    std::fs::write(Path::new(&rig.fleet.host().home).join("mac-walk-build.sh"), mac).expect("the Mac build");
+    rig.fleet.show_window(None, shown(&id, MAC)).await.expect("Mac walk shown");
+    built_all(&rig).await;
+    let held = build_of(&rig, &id, MAC).await.expect("Mac build");
+    assert_eq!(held.state, WalkBuildState::Ready);
+    let (key, selected) = rig.fleet.walks_declared(rig.manifest.as_str(), "mac-home").expect("Mac recipe");
+    let mac = fleet::walk_builds::binary_of(&rig.fleet.host().home, &key, &held.commit, &selected);
+    assert!(mac.is_file());
+    assert!(!kept_at(&rig, &held.commit).exists(), "the Mac build never builds Classic");
+    rig.fleet.open_native_walk(press(&id, MAC)).await.expect("Mac walk opened");
+    let started = mac.parent().expect("cache directory").join("starts.txt");
+    until(|| async { started.is_file() }).await;
+    let args = std::fs::read_to_string(started).expect("Mac launch arguments");
+    assert!(args.contains(" --walk mac-home "), "{args}");
+    rig.fleet.show_window(None, shown(&id, URL)).await.expect("Classic walk shown");
+    built_all(&rig).await;
+    assert_eq!(state_of(&rig, &id, URL).await, Some(WalkBuildState::Ready));
+    assert!(kept_at(&rig, &held.commit).is_file());
 }
 
 #[tokio::test]

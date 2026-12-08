@@ -84,6 +84,15 @@ fn main() {
     }
     table.push_str("];\n");
 
+    let home = manifest.join("../armada-mac/design/fixtures/home");
+    for (name, target) in [("mona-sans", "home-title"), ("commissioner", "home-body")] {
+        let source = home.join(format!("{name}.woff2"));
+        println!("cargo:rerun-if-changed={}", source.display());
+        let compressed = fs::read(source).expect("the Home fixture font is readable");
+        let font = wuff::decompress_woff2(&compressed).expect("the Home fixture font is valid");
+        fs::write(out.join(format!("{target}.ttf")), font).expect("the Home fixture font is unpacked");
+    }
+
     fs::write(out.join("look_sources.rs"), table).expect("the source table is written");
 }
 

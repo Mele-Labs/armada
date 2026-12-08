@@ -905,8 +905,11 @@ Added 28 November 2026, with `walks`.
 A command is a `run` line with `${name}` in it: `list` is given `${binary}`; `open` `${binary}`, `${walk}`, `${job}`, `${url}` and `${fleet_port}`; `take` `${name}` and `${walk}`; `shots` `${binary}`, `${walk}` and `${shots}`; `against` those and `${against}` and `${out}`; `build` none.
 A command that names a `${...}` it is not given, or never names one it is given, is refused, and so is an unknown key and a `binary` or `seed` that is absolute, climbs out of the tree or holds `*` or `?`.
 `shots` and `against` are written together or neither, and one without the other is refused at the key left out; neither is an app with no headless play, whose walks are not played after a build.
-Absent `walks` means the repository has no native walk, and `show_window` on `armada://walk/<name>` is refused.
-The root's to say: a workspace's file that names `walks` is refused.
+`walks` is the default recipe.
+A root `walk_targets` entry has the same fields and selects its app when the walk name begins with that entry's lowercase alphanumeric key and a hyphen.
+Each target has its own build cache, and all takes in one request must select the same recipe.
+If neither the selected target nor a default recipe is declared, Fleet refuses the native walk.
+A workspace's file that names `walks` or `walk_targets` is refused.
 It is not `Live`: it is read from the Manifest Fleet started with, and a save that changes it is reported as frozen.
 
 ```yaml

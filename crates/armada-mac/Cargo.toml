@@ -26,6 +26,8 @@ unsafe_code = "forbid"
 workspace = true
 
 [dependencies]
+# Reads the approved PNGs to compare them with a headless Mac walk.
+image = { version = "0.25", default-features = false, features = ["png"] }
 gpui = { package = "gpui-pre", version = "=0.3.11", features = ["test-support"] }
 # The macOS platform for `application()`, with Classic's features: shaders compiled at start (no `metal` compiler
 # with only the Command Line Tools), and `font-kit`, without which gpui draws no text.

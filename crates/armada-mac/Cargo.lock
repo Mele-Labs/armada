@@ -221,6 +221,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "image",
  "ipc",
  "notify",
  "serde",

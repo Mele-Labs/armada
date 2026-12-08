@@ -129,8 +129,8 @@ pub fn builds_with(rig: &Rig, script: String) {
 /// Where the build of `commit` is kept in the rig's repository.
 pub fn kept_at(rig: &Rig, commit: &str) -> PathBuf {
     let id = rig.manifest.as_str();
-    let walks = rig.fleet.walks_declared(id).expect("declared");
-    fleet::walk_builds::binary_of(&rig.fleet.host().home, &fleet::walk_builds::key_of(id), commit, &walks)
+    let (key, walks) = rig.fleet.walks_declared(id, "sidebar").expect("declared");
+    fleet::walk_builds::binary_of(&rig.fleet.host().home, &key, commit, &walks)
 }
 
 /// The walk's build on the newest open row of `url`.

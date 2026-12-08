@@ -15,6 +15,7 @@ mod button_row;
 mod capture;
 mod cards;
 mod customise;
+mod home_fixture;
 mod feed;
 mod fleet;
 #[cfg(test)]
@@ -37,6 +38,7 @@ mod thread;
 mod voyage_row_fixture;
 mod web;
 pub mod words;
+pub mod walk;
 
 use gpui::{prelude::*, TitlebarOptions, WindowOptions};
 
@@ -55,6 +57,10 @@ pub fn run() {
     gpui_platform::application().with_assets(assets::Assets).run(|cx| {
         gpui_component::init(cx);
         look::init(cx);
+        if std::env::args_os().any(|arg| arg == "--home-fixture") {
+            home_fixture::open(cx);
+            return;
+        }
         shell::bind(cx);
         button_row::bind(cx);
         customise::toolbar::bind(cx);

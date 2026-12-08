@@ -14,6 +14,8 @@
 //! **Read from the root only**, as `connectors` is: the tree Fleet builds is the repository's, and
 //! a workspace's own value would be read by nothing.
 
+use std::collections::BTreeMap;
+
 use super::Manifest;
 use crate::error::{Fault, Refusal};
 use crate::yaml::{self, Table};
@@ -155,7 +157,30 @@ pub(super) fn read(top: &mut Table<'_>, in_a_workspace: bool, out: &mut Vec<Refu
         out.push(Refusal::new("walks", Fault::RootOnly));
         return None;
     }
-    let mut table = Table::open("walks", value, out)?;
+    recipe(Table::open("walks", value, out)?, out)
+}
+
+pub(super) fn targets(top: &mut Table<'_>, in_a_workspace: bool, out: &mut Vec<Refusal>) -> BTreeMap<String, Walks> {
+    let Some(value) = top.optional("walk_targets") else { return BTreeMap::new() };
+    if in_a_workspace {
+        out.push(Refusal::new("walk_targets", Fault::RootOnly));
+        return BTreeMap::new();
+    }
+    let Some(targets) = Table::open("walk_targets", value, out) else { return BTreeMap::new() };
+    targets.into_entries().into_iter().filter_map(|(name, value)| {
+        let key = format!("walk_targets.{name}");
+        if name.is_empty() || !name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit()) {
+            out.push(Refusal::new(key, Fault::WrongType {
+                wanted: "a target name made of lowercase letters and digits",
+                found: "a name with other characters",
+            }));
+            return None;
+        }
+        recipe(Table::open(&key, value, out)?, out).map(|walks| (name, walks))
+    }).collect()
+}
+
+fn recipe(mut table: Table<'_>, out: &mut Vec<Refusal>) -> Option<Walks> {
     let build = command(&mut table, "build", &BUILD, true, out);
     let list = command(&mut table, "list", &LIST, true, out);
     let open = command(&mut table, "open", &OPEN, true, out);
@@ -181,5 +206,15 @@ impl Manifest {
     /// the Manifest Fleet started with, not live.
     pub fn walks(&self) -> Option<&Walks> {
         self.walks.as_ref()
+    }
+
+    /// A declared prefix selects its own app. Other names use the repository's default recipe.
+    pub fn walk_recipe(&self, name: &str) -> Option<(Option<&str>, &Walks)> {
+        if let Some((prefix, _)) = name.split_once('-') {
+            if let Some((target, walks)) = self.walk_targets.get_key_value(prefix) {
+                return Some((Some(target), walks));
+            }
+        }
+        self.walks().map(|walks| (None, walks))
     }
 }

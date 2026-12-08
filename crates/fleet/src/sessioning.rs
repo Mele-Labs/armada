@@ -750,7 +750,7 @@ impl Sessions for Fleet {
             .filter(|id| !id.is_empty())
             .ok_or_else(|| self.ledger_unnamed("a job to show it for"))?;
         if native {
-            if let Some(why) = self.walks_refused(&id, !variations.is_empty()).await {
+            if let Some(why) = self.walks_refused(&id, &crate::walk_builds::walk_names(&url, &variations), !variations.is_empty()).await {
                 return Err(self.hosted_refusal(NATIVE_WALK_REFUSED, why));
             }
         }
