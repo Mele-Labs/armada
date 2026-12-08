@@ -40,9 +40,11 @@ impl HomeFixture {
             .text_color(self.color(tone)).flex_none()
     }
 
-    fn rail(&self) -> impl IntoElement {
+    fn rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let data = &self.spec.fields;
-        let glyphs = ["house", "sailboat", "inbox", "files", "ship", "layers", "plug", "bug", "users", "calendar"];
+        let glyphs = ["house", "sailboat", "git-pull-request", "inbox", "users", "calendar",
+            "files", "ship", "layers", "plug", "bug"];
+        let places = data.places.iter().zip(glyphs);
         div().w(self.rail_width).flex_none().flex().flex_col()
             .p(self.length("rail-padding")).gap(self.length("card-padding")).bg(self.color("surface-dim"))
             .border_r(self.length("hairline")).border_color(self.color("outline-variant"))
@@ -56,18 +58,19 @@ impl HomeFixture {
                 .child(self.quiet("⌘K")))
             .child(div().flex().flex_col().gap(self.length("caption-gap"))
                 .child(div().flex().justify_between().child(self.quiet("PLACES")).child(self.quiet("Edit")))
-                .children(data.places.iter().zip(glyphs).map(|(place, glyph)| {
-                    let active = place == "Home" && self.place() == Place::Home;
-                    div().flex().items_center().px(self.length("item-gap")).py(self.length("nav-row-vertical")).gap(self.length("item-gap"))
-                        .rounded(self.length("item-radius"))
-                        .when(active, |row| row.bg(self.color("panel")))
-                        .child(self.icon(glyph, if active { "primary" } else { "on-surface-variant" }))
-                        .child(place.clone())
-                        .when(place == "Inbox", |row| row.child(div().flex_1())
-                            .child(self.quiet("3").px(self.length("caption-gap")).rounded(self.length("pill-radius"))
-                                .bg(self.color("primary-container")).text_color(self.color("primary"))))
-                })))
-            .child(self.pages(&data.pages))
+                .children(places.clone().take(6).map(|(place, glyph)| self.place_row(place, glyph)))
+                .child(labelled(div().id("home.rail.more").flex().items_center().justify_between()
+                    .px(self.length("item-gap")).py(self.length("nav-row-vertical")).cursor_pointer()
+                    .child(div().flex().gap(self.length("item-gap")).items_center()
+                        .child(self.icon("ellipsis", "on-surface-variant")).child(format!("More ({})", places.len().saturating_sub(6))))
+                    .child(self.icon(if self.more_places { "chevron-up" } else { "chevron-down" }, "on-surface-variant"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.more_places = !this.more_places;
+                        cx.notify();
+                    })), Role::Button, "More places"))
+                .when(self.more_places, |rail| rail.child(div().pl(self.length("item-gap"))
+                    .children(places.skip(6).map(|(place, glyph)| self.place_row(place, glyph))))))
+            .child(self.pages(&data.pages, cx))
             .child(div().flex_1())
             .child(div().flex().flex_col().gap(self.length("item-gap"))
                 .border_t(self.length("hairline")).border_color(self.color("outline-variant")).pt(self.length("panel-gap"))
@@ -97,23 +100,74 @@ impl HomeFixture {
         labelled(handle, Role::Splitter, crate::words::get("module.resize"))
     }
 
-    fn pages(&self, folder: &PageFolder) -> Div {
+    fn place_row(&self, place: &str, glyph: &str) -> Div {
+        let active = place == "Home" && self.place() == Place::Home;
+        div().flex().items_center().gap(self.length("item-gap")).px(self.length("item-gap"))
+            .py(self.length("nav-row-vertical")).rounded(self.length("item-radius"))
+            .when(active, |row| row.bg(self.color("panel")))
+            .child(self.icon(glyph, if active { "primary" } else { "on-surface-variant" }))
+            .child(self.quiet(place.to_owned()))
+            .when_some(match place { "Pull requests" => Some("8"), "Inbox" => Some("3"), _ => None }, |row, count| {
+                row.child(div().flex_1()).child(self.quiet(count).px(self.length("caption-gap"))
+                    .rounded(self.length("pill-radius")).bg(self.color("primary-container")).text_color(self.color("primary")))
+            })
+    }
+
+    fn pages(&self, folders: &[PageFolder], cx: &mut Context<Self>) -> Div {
+        use gpui_component::input::{Input, InputEvent, InputState};
         let tone = "on-surface-variant";
-        div().flex().flex_col().gap(self.length("caption-gap"))
-            .child(self.quiet("PAGES").px(self.length("item-gap")).pb(self.length("caption-gap"))
-                .text_size(self.length("label-text")).line_height(self.length("panel-gap")))
-            .child(div().flex().items_center().justify_between()
-                .px(self.length("item-radius")).py(self.length("nav-row-vertical"))
+        let query = self.pages_filter.as_ref().map_or_else(String::new, |input| input.read(cx).value().to_lowercase());
+        let filter = labelled(div().id("home.pages.filter").cursor_pointer()
+            .child(self.icon("search", tone))
+            .on_click(cx.listener(|this, _, window, cx| {
+                if this.pages_filter.take().is_none() {
+                    let input = cx.new(|cx| InputState::new(window, cx).placeholder("Filter pages"));
+                    cx.subscribe(&input, |_, _, event: &InputEvent, cx| {
+                        if matches!(event, InputEvent::Change) {
+                            cx.notify();
+                        }
+                    }).detach();
+                    gpui::Focusable::focus_handle(input.read(cx), cx).focus(window, cx);
+                    this.pages_filter = Some(input);
+                }
+                cx.notify();
+            })), Role::Button, "Filter pages");
+        let mut list = div().id("home.pages.tree").flex().flex_col().gap(self.length("caption-gap"))
+            .max_h(self.length("pages-max-height")).overflow_y_scroll();
+        for folder in folders {
+            let matches = folder.name.to_lowercase().contains(&query);
+            let children = folder.children.iter().filter(|page| matches || page.name.to_lowercase().contains(&query));
+            if !matches && children.clone().next().is_none() {
+                continue;
+            }
+            let expanded = !query.is_empty() || !self.closed_folders.contains(&folder.name);
+            let name = folder.name.clone();
+            let row = labelled(div().id(name.clone()).flex().items_center().justify_between()
+                .px(self.length("item-radius")).py(self.length("nav-row-vertical")).cursor_pointer()
                 .child(div().flex().items_center().gap(self.length("item-gap"))
-                    .child(self.icon("folder-open", tone))
-                    .child(self.quiet(folder.name.clone())))
-                .child(self.icon("chevron-down", tone).size(self.length("panel-gap"))))
-            .children(folder.children.iter().map(|page| {
-                div().flex().items_center().gap(self.length("item-gap"))
-                    .pl(self.length("header-padding")).pr(self.length("item-radius")).py(self.length("caption-gap"))
-                    .child(self.icon(&page.icon, tone).size(self.length("page-glyph-size")))
-                    .child(self.quiet(page.name.clone()))
-            }))
+                    .child(self.icon(if expanded { "folder-open" } else { "folder" }, tone))
+                    .child(self.quiet(name.clone())))
+                .child(self.icon(if expanded { "chevron-down" } else { "chevron-right" }, tone))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if !this.closed_folders.remove(&name) {
+                        this.closed_folders.insert(name.clone());
+                    }
+                    cx.notify();
+                })), Role::Button, folder.name.clone());
+            list = list.child(row);
+            if expanded {
+                list = list.children(children.map(|page| {
+                    div().flex().items_center().gap(self.length("item-gap"))
+                        .pl(self.length("page-indent")).py(self.length("caption-gap"))
+                        .child(self.icon(&page.icon, tone).size(self.length("page-glyph-size")))
+                        .child(self.quiet(page.name.clone()))
+                }));
+            }
+        }
+        div().flex().flex_col().gap(self.length("caption-gap"))
+            .child(div().flex().items_center().justify_between().px(self.length("item-gap"))
+                .child(self.quiet("PAGES").text_size(self.length("label-text"))).child(filter))
+            .children(self.pages_filter.as_ref().map(Input::new)).child(list)
     }
 
     fn header(&self, name: &str) -> impl IntoElement {
@@ -207,17 +261,22 @@ impl HomeFixture {
 
     fn next_sitting(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let sitting = &self.spec.fields.next_sitting;
-        self.card("sitting-tint").p(self.length("sitting-padding")).border_color(self.color("sitting-border"))
+        let waiting = sitting.items.iter().map(|item| item.title.as_str()).collect::<Vec<_>>().join(", ");
+        self.card("panel")
             .child(div().flex().items_center().justify_between()
-                .child(div().flex().items_center().gap(self.length("item-gap"))
-                    .child(self.icon("clock", "primary"))
-                    .child(labelled(self.title(self.heading("home.next-sitting")).id("home.next-sitting"),
-                        Role::Heading, self.heading("home.next-sitting")))
-                    .child(self.quiet(sitting.time.clone()).text_color(self.color("primary"))))
-                .child(self.status(&sitting.status, "warning", "primary-container")))
-            .child(div().children(sitting.items.iter().map(|item| self.item(item))))
-            .child(div().flex().items_center().justify_between().pt(self.length("caption-gap"))
-                .child(self.action(OPEN, window, cx)).child(self.quiet(sitting.waiting.clone())))
+                .child(labelled(self.title(self.heading("home.next-sitting")).id("home.next-sitting"),
+                    Role::Heading, self.heading("home.next-sitting")))
+                .child(self.quiet(sitting.waiting.clone()).text_color(self.color("primary"))))
+            .child(self.summary_card()
+                .child(self.title(crate::words::get("home_blocks.decisions")))
+                .child(self.quiet(waiting)))
+            .child(div().flex().justify_end().pt(self.length("item-gap"))
+                .border_t(self.length("hairline")).border_color(self.color("outline-variant"))
+                .child(self.action(OPEN, window, cx)))
+    }
+
+    fn summary_card(&self) -> Div {
+        self.card("surface-container-low").p(self.length("action-padding")).gap(self.length("caption-gap"))
     }
 
     fn status(&self, label: &str, tone: &str, fill: &str) -> Div {
@@ -228,9 +287,16 @@ impl HomeFixture {
     }
 
     fn progress(&self) -> Div {
-        self.card("panel").child(div().flex().justify_between()
-                        .child(self.title(crate::words::get("home_blocks.progress"))).child(self.status("Building", "secondary", "secondary-container")))
-            .child(self.item(&self.spec.fields.progress))
+        self.card("panel")
+            .child(self.title(crate::words::get("home_blocks.progress")))
+            .child(self.voyage_summary("Offline recovery", "First mate · Alignment ready", "Needs decision", "warning", "primary-container"))
+            .child(self.voyage_summary(&self.spec.fields.progress.title, &self.spec.fields.progress.detail, "Building", "success", "success-container"))
+    }
+
+    fn voyage_summary(&self, title: &str, detail: &str, status: &str, tone: &str, fill: &str) -> Div {
+        self.summary_card().flex_row().items_center().justify_between()
+            .child(div().child(self.title(title.to_owned())).child(self.quiet(detail.to_owned())))
+            .child(self.status(status, tone, fill))
     }
 
     fn budget(&self) -> Div {
@@ -261,39 +327,65 @@ impl HomeFixture {
         };
         let drag_label = format!("{} {label}", crate::words::get("home_blocks.move"));
         let background = self.color("surface-container-high");
-        let target = id.to_owned();
         let group = id.to_owned();
+        let view = cx.entity().downgrade();
         let handle = labelled(
             div().id("move").absolute().left(-self.length("grid-gap")).top_0()
                 .w(self.length("grid-gap")).h(self.length("grid-gap")).flex().items_center().justify_center()
                 .cursor_grab().opacity(0.).hover(|style| style.opacity(1.)).group_hover(group.clone(), |style| style.opacity(1.))
                 .child(self.icon("grip-vertical", "on-surface-variant"))
-                .on_drag(BlockDrag(id.to_owned()), move |_, _, _, cx| {
+                .on_drag(BlockDrag(id.to_owned()), move |drag, _, _, cx| {
                     cx.stop_propagation();
+                    let _ = view.update(cx, |this, cx| {
+                        this.dragged_block = Some(drag.0.clone());
+                        cx.notify();
+                    });
                     cx.new(|_| BlockDragPreview { label: label.clone(), background })
                 }),
             Role::Button, drag_label,
         );
-        Some(div().id(id.to_owned()).group(group).relative().min_w_0().child(content).child(handle)
-            .drag_over(move |style, _: &BlockDrag, _, _| style.bg(background))
+        Some(div().id(id.to_owned()).group(group).relative().min_w_0().child(content).child(handle))
+    }
+
+    fn drop_gap(&self, index: usize, vertical: bool, dragging: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let tint = self.color("sitting-tint");
+        let amber = self.color("primary");
+        let text = self.color("on-primary");
+        let subdued = self.color("sitting-border");
+        let gap = div().id(("home.drop-gap", index)).flex_none().flex().items_center().justify_center()
+            .rounded(self.length("post-radius"))
+            .when(vertical, |line| line.w(self.length("grid-gap")).h_full())
+            .when(!vertical, |line| line.h(self.length("grid-gap")).w_full())
+            .when(dragging, |line| line.bg(tint).border(self.length("hairline")).border_color(subdued)
+                .when(!vertical, |line| line.child(div().px(self.length("item-gap")).bg(amber)
+                    .rounded(self.length("pill-radius")).text_color(text).child(crate::words::get("home_blocks.drop")))))
+            .when(dragging, |gap| gap.drag_over(move |style, _: &BlockDrag, _, _| style.bg(tint).border_color(amber)))
             .on_drop(cx.listener(move |this, drag: &BlockDrag, _, cx| {
-                if this.swap_blocks(&drag.0, &target) {
+                if this.move_block(&drag.0, index) {
                     cx.notify();
                 }
-            })))
+            }));
+        labelled(gap, Role::Group, format!("{} {}", crate::words::get("home_blocks.drop"), index + 1))
     }
 
     fn overview(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let children = self.spec.slots.get("overview").map(|slot| slot.children.as_slice()).unwrap_or(&[]);
+        let source = self.dragged_block.as_ref().and_then(|id| children.iter().position(|child| child == id));
+        let valid = |gap| cx.has_active_drag() && source.is_some_and(|source| gap != source && gap != source + 1);
+        let (top_gap, row_gap, column_gap, end_gap) = (valid(0), valid(1), valid(2), valid(children.len()));
         let mut blocks = children.iter().filter_map(|id| self.block(id, window, cx));
         let top = blocks.next();
         let left = blocks.next();
         let right = blocks.collect::<Vec<_>>();
-        div().flex().flex_col().gap(self.length("grid-gap")).p(self.length("shell-padding"))
+        div().flex().flex_col().px(self.length("shell-padding")).pb(self.length("shell-padding"))
+            .child(self.drop_gap(0, false, top_gap, cx))
             .children(top)
-            .child(div().flex().items_start().gap(self.length("grid-gap"))
+            .child(self.drop_gap(1, false, row_gap, cx))
+            .child(div().flex().items_stretch()
                 .child(div().w(relative(0.58)).min_w_0().children(left))
+                .child(self.drop_gap(2, true, column_gap, cx))
                 .child(div().flex_1().min_w_0().flex().flex_col().gap(self.length("card-padding")).children(right)))
+            .child(self.drop_gap(children.len(), false, end_gap, cx))
     }
 
 }
@@ -335,7 +427,7 @@ impl Render for HomeFixture {
                     cx.notify();
                 }
             }))
-            .child(self.rail())
+            .child(self.rail(cx))
             .child(div().id("home-workspace").flex_1().min_w_0().overflow_y_scroll().child(content))
             .child(self.rail_splitter(cx)))
     }

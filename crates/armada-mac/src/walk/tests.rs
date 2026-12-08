@@ -69,16 +69,18 @@ fn mac_home_splitter_moves_the_rail_and_stops_on_release(cx: &mut TestAppContext
 }
 
 #[gpui::test]
-fn mac_home_drag_handle_swaps_blocks(cx: &mut TestAppContext) {
+fn mac_home_drag_handle_inserts_at_a_gap(cx: &mut TestAppContext) {
     let home = cx.update(|cx| HomeFixture::create(cx).expect("the Home fixture"));
     let (_, cx) = cx.add_window_view(move |_, _| Root(home));
     cx.run_until_parked();
     let posts = action(cx, "Move Posts");
     let sitting = action(cx, "Move Next sitting");
-    let target = action(cx, "Open sitting");
+    let target = cx.update(|window, cx| cx.global::<LabelBook>()
+        .find(window.window_handle().window_id(), Role::Group, "Drop block here 1")
+        .expect("the gap above Posts").bounds.center());
     assert!(posts.y < sitting.y);
-    cx.simulate_mouse_move(posts, None, Modifiers::none());
-    cx.simulate_mouse_down(posts, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(sitting, None, Modifiers::none());
+    cx.simulate_mouse_down(sitting, gpui::MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(target, gpui::MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
     cx.simulate_mouse_move(target, gpui::MouseButton::Left, Modifiers::none());

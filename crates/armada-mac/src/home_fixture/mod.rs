@@ -30,7 +30,11 @@ pub struct HomeFixture {
     pub focus: FocusHandle,
     action: FocusHandle,
     rail_width: Pixels,
+    more_places: bool,
+    closed_folders: std::collections::BTreeSet<String>,
+    pages_filter: Option<gpui::Entity<gpui_component::input::InputState>>,
     rail_drag: Option<(Pixels, Pixels)>,
+    dragged_block: Option<String>,
 }
 
 pub fn review_size() -> (Pixels, Pixels) {
@@ -73,18 +77,19 @@ impl HomeFixture {
         let rail_width = look.length("rail-width");
         Ok(cx.new(|cx| Self {
             spec, look, avatars, flagship, routes: History::new(Place::Home), focus, action: cx.focus_handle(),
-            rail_width, rail_drag: None,
+            rail_width, rail_drag: None, dragged_block: None, more_places: false,
+            closed_folders: ["Window tree polish".to_owned(), "Release v1.4 notes".to_owned()].into(), pages_filter: None,
         }))
     }
 
-    fn swap_blocks(&mut self, source: &str, target: &str) -> bool {
-        if source == target {
+    fn move_block(&mut self, id: &str, gap: usize) -> bool {
+        let Some(slot) = self.spec.slots.get_mut("overview") else { return false };
+        let Some(source) = slot.children.iter().position(|child| child == id) else { return false };
+        if gap > slot.children.len() || gap == source || gap == source + 1 {
             return false;
         }
-        let Some(slot) = self.spec.slots.get_mut("overview") else { return false };
-        let Some(source) = slot.children.iter().position(|id| id == source) else { return false };
-        let Some(target) = slot.children.iter().position(|id| id == target) else { return false };
-        slot.children.swap(source, target);
+        let block = slot.children.remove(source);
+        slot.children.insert(gap - usize::from(source < gap), block);
         true
     }
 

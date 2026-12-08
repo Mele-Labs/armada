@@ -16,7 +16,7 @@
   },
   "slots": {
     "rail": {"accepts": ["destination"], "children": ["fixture.home.rail"]},
-    "overview": {"accepts": ["post-strip", "sitting-summary", "voyage-summary", "budget"], "children": ["fixture.home.posts", "fixture.home.sitting", "fixture.home.progress", "fixture.home.budget"]}
+    "overview": {"accepts": ["post-strip", "sitting-summary", "voyage-summary", "budget"], "children": ["fixture.home.posts", "fixture.home.progress", "fixture.home.sitting"]}
   },
   "focus": ["home.open-sitting"],
   "tokens": {
@@ -29,14 +29,20 @@
     "context": "Local project",
     "day": "Sunday, 6 December",
     "summary": "The Files pane is ready for your sitting.",
-    "places": ["Home", "Voyages", "Inbox", "Artifacts", "Skiffs", "Design", "Plugins", "Debug", "Crew", "Sittings"],
-    "pages": {
+    "places": ["Home", "Voyages", "Pull requests", "Inbox", "Crew", "Sittings", "Artifacts", "Skiffs", "Design", "Plugins", "Debug"],
+    "pages": [{
       "name": "File viewer Voyage",
       "children": [
         {"name": "File viewer notes", "icon": "file-text"},
         {"name": "Offline recovery", "icon": "history"}
       ]
-    },
+    }, {
+      "name": "Window tree polish",
+      "children": [{"name": "Sequoia focus spec", "icon": "file-text"}]
+    }, {
+      "name": "Release v1.4 notes",
+      "children": [{"name": "Changelog draft", "icon": "file-text"}]
+    }],
     "posts": [
       {"name":"First mate","state":"Working","trust":"Trusted hand","rank":4,"avatar":"first-mate"},
       {"name":"Navigator","state":"Working","trust":"Proven hand","rank":4,"avatar":"navigator"},
@@ -48,8 +54,6 @@
     "posts_summary": "3 active · 1 reviewing · 1 open post",
     "next_sitting": {
       "id": "fixture.sitting",
-      "time": "Today · 14:10",
-      "status": "Ready",
       "waiting": "3 decisions waiting",
       "items": [
         {"id":"fixture.voyage.files","title":"File viewer","detail":"Walk and staging review"},
@@ -57,7 +61,7 @@
         {"id":"fixture.voyage.pacing","title":"Pacing","detail":"First plan to review"}
       ]
     },
-    "progress": {"title": "File viewer", "detail": "Opening files from tool tabs"},
+    "progress": {"title": "File viewer Voyage", "detail": "Carpenter · 4 PRs stacked"},
     "budget": {"used": "62%", "reset": "62% used · Resets Mon", "shares": [["Offline recovery",30],["File viewer",20],["Pacing",12]]}
   },
   "fixtures": {"workspace-overview": {"start": "home", "route": "fixture.sitting"}},

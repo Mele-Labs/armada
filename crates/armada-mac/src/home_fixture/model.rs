@@ -32,7 +32,7 @@ pub(super) struct Workspace {
     pub day: String,
     pub summary: String,
     pub places: Vec<String>,
-    pub pages: PageFolder,
+    pub pages: Vec<PageFolder>,
     pub posts: Vec<Post>,
     pub posts_summary: String,
     pub next_sitting: Sitting,
@@ -63,8 +63,6 @@ pub(super) struct Post {
 
 #[derive(Deserialize)]
 pub(super) struct Sitting {
-    pub time: String,
-    pub status: String,
     pub waiting: String,
     pub items: Vec<Item>,
 }

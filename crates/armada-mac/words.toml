@@ -322,6 +322,8 @@ back = "Back"
 forward = "Forward"
 
 [home_blocks]
+drop = "Drop block here"
+decisions = "Decisions waiting"
 move = "Move"
-progress = "In progress"
+progress = "Active voyages"
 budget = "Weekly budget"

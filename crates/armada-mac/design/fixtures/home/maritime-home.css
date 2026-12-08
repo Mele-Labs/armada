@@ -23,6 +23,7 @@
   --tertiary: #a89bff;
   --warning: #f59e0b;
   --success: #4ade80;
+  --success-container: #122b20;
   --review-width: 1440px;
   --review-height: 1024px;
   --rail-width: 232px;
@@ -55,6 +56,8 @@
   --post-height: 164px;
   --glyph-size: 17px;
   --page-glyph-size: 15px;
+  --page-indent: 36px;
+  --pages-max-height: 220px;
   --display-text: 36px;
   --title-text: 16px;
   --body-text: 14px;
