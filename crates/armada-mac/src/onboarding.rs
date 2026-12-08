@@ -1,6 +1,7 @@
 //! Native first-run fixture. Draft fields belong to the window, across route changes.
 
 mod boot;
+mod events;
 mod setup_layout;
 mod skiffs;
 
@@ -101,6 +102,7 @@ pub(crate) struct Onboarding {
     _home_routes: Option<gpui::Subscription>,
     voyage: Option<Voyage>,
     crew_run: Option<Task<()>>,
+    fixture_check: Option<Task<()>>,
     boot_frame: Option<usize>,
     boot_art: boot::Art,
     crew: [Arc<Image>; 3],
@@ -108,6 +110,9 @@ pub(crate) struct Onboarding {
     look: tokens::Tokens,
     install: Option<preview_update::Install>,
     update_status: preview_update::Status,
+    update_channel: preview_update::Channel,
+    events: smol::channel::Sender<events::Event>,
+    toast: events::Toast,
     update_error: Option<String>,
 }
 
@@ -146,17 +151,23 @@ impl Onboarding {
             include_bytes!("../design/fixtures/home/carpenter.png").as_slice(),
             include_bytes!("../design/fixtures/home/surveyor.png").as_slice(),
         ].map(|bytes| Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec())));
-        Self {
+        let (events, receiver) = smol::channel::unbounded();
+        let install = preview_update::Install::current();
+        let update_channel = install.as_ref().map(preview_update::Install::channel).unwrap_or_default();
+        let mut view = Self {
             route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, request, artifact_query, file_query, focus, repo: 0,
-            furthest_setup_step: 0, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, crew_run: None,
+            furthest_setup_step: 0, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, crew_run: None, fixture_check: None,
             boot_frame: None, boot_art: boot::Art::load(), crew, look: tokens::Tokens::load(),
-            install: preview_update::Install::current(), update_status: preview_update::Status::default(), update_error: None,
-        }
+            install, update_channel, events, toast: events::Toast::default(),
+            update_status: preview_update::Status::default(), update_error: None,
+        };
+        view.receive_events(receiver, cx);
+        view
     }
 
     fn watch_updates(&mut self, cx: &mut Context<Self>) {
         let Some(install) = self.install.clone() else { return };
-        self.update_status = install.status();
+        let _ = self.events.try_send(events::Event::UpdateStatus(install.status()));
         cx.spawn(async move |view, cx| {
             cx.background_executor().spawn({
                 let install = install.clone();
@@ -165,16 +176,44 @@ impl Onboarding {
             loop {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
                 let status = install.status();
-                if view.update(cx, |this, cx| {
+                if view.update(cx, |this, _| {
                     if this.update_status != status {
-                        this.update_status = status;
-                        cx.notify();
+                        let _ = this.events.try_send(events::Event::UpdateStatus(status));
                     }
                 }).is_err() {
                     break;
                 }
             }
         }).detach();
+    }
+
+    pub(crate) fn check_updates(&mut self, cx: &mut Context<Self>) {
+        let Some(install) = self.install.clone() else { return };
+        let updates = self.events.clone();
+        cx.background_executor().spawn(async move {
+            let _ = updates.send(events::Event::UpdateStatus(install.status())).await;
+        }).detach();
+    }
+
+    pub(crate) fn select_update_channel(&mut self, channel: preview_update::Channel, cx: &mut Context<Self>) {
+        self.update_error = None;
+        if let Some(install) = &self.install {
+            if let Err(error) = install.store_channel(channel) {
+                self.update_error = Some(error.to_string());
+                cx.notify();
+                return;
+            }
+        }
+        self.update_channel = channel;
+        self.refresh_update_entry(cx);
+        cx.notify();
+    }
+
+    fn refresh_update_entry(&self, cx: &mut Context<Self>) {
+        let available = self.update_status.available(self.update_channel);
+        if let Some(home) = &self.home {
+            home.update(cx, |home, cx| home.set_update_entry(Some(available), cx));
+        }
     }
 
     pub(crate) fn apply_preview_update(&mut self, requested: std::io::Result<()>, cx: &mut Context<Self>) {
@@ -243,6 +282,7 @@ impl Onboarding {
             let name = self.project.read(cx).value().trim().to_owned();
             home.update(cx, |view, cx| view.attach_workspace(&name, cx));
         }
+        self.refresh_update_entry(cx);
         self.go(Route::Home, window, cx);
     }
 
@@ -438,12 +478,9 @@ impl Onboarding {
                 .child(self.action("skiffs.investigate", true, false, cx, |this, window, cx| {
                     this.open_skiff(SkiffKind::CheckInvestigation, window, cx);
                 }))
-                .child(self.action("pull_requests.retry", !voyage.review_check_passed, true, cx, |this, _, cx| {
-                    if let Some(voyage) = &mut this.voyage {
-                        voyage.review_check_passed = true;
-                        cx.notify();
-                    }
-                })))
+                .child(self.action(if self.fixture_check.is_some() { "pull_requests.retrying" } else { "pull_requests.retry" },
+                    !voyage.review_check_passed && self.fixture_check.is_none(), true, cx,
+                    |this, _, cx| this.retry_fixture_check(cx))))
             .child(self.action("pull_requests.source", true, false, cx, |this, window, cx| this.go(Route::Voyage, window, cx)))
     }
 
@@ -565,6 +602,8 @@ impl Onboarding {
             return;
         }
         self.skiffs.remove(&SkiffKind::CheckInvestigation);
+        self.fixture_check = None;
+        self.dismiss_toast(cx);
         self.voyage = Some(Voyage { request, repo: REPOSITORIES[self.repo], completed_steps: 0, decision: None, inbox_read: false, review_check_passed: false, skiff_shared: false });
         self.go(Route::Voyage, window, cx);
         self.run_crew(cx);
@@ -677,10 +716,10 @@ impl Render for Onboarding {
             return self.boot_art.draw(frame, &self.look).into_any_element();
         }
         if *self.route.current() == Route::Home {
-            return label_root(div().id("workspace").size_full().track_focus(&self.focus).key_context(navigation::CONTEXT)
+            return label_root(div().id("workspace").relative().size_full().track_focus(&self.focus).key_context(navigation::CONTEXT)
                 .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
                 .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
-                .children(self.home.clone())).into_any_element();
+                .children(self.home.clone()).children(self.toast(cx))).into_any_element();
         }
         let (title, content) = match self.route.current() {
             Route::Repositories => ("onboarding.title", self.repositories(cx)),
@@ -708,10 +747,9 @@ impl Render for Onboarding {
             Route::Voyage => ("onboarding.voyage", self.voyage(cx)),
             Route::Review => ("onboarding.review", self.review(cx)),
             Route::Page(page) => self.project_page(*page),
-            Route::Updates => ("preview_update.title", self.install.clone().map_or_else(div, |install| {
-                preview_update::render(&install, &self.update_status, &self.look, cx)
-                    .children(self.update_error.clone())
-            })),
+            Route::Updates => ("preview_update.title", preview_update::render(
+                self.install.clone(), &self.update_status, self.update_channel, &self.look, cx,
+            ).children(self.update_error.clone())),
         };
         let route = *self.route.current();
         let scroll = self.scrolls.entry(route).or_default().clone();
@@ -722,21 +760,20 @@ impl Render for Onboarding {
         let main = div().id("workspace-content").flex_1().min_w_0().h_full()
             .overflow_y_scroll().track_scroll(&scroll).bg(self.look.color("surface")).text_color(self.look.color("on-surface"))
             .p(self.look.length("shell-padding")).flex().flex_col().gap(self.look.length("grid-gap"))
-            .child(div().flex().items_center().justify_between()
+            .when(route != Route::Updates, |main| main.child(div().flex().items_center().justify_between()
                 .child(div().text_size(self.look.length("display-text")).child(words::get(title)))
                 .child(div().flex().gap(self.look.length("item-gap"))
-                    .when(self.install.is_some(), |row| row.child(self.action(
-                        self.update_status.entry_word(), true, false, cx,
-                        |this, window, cx| this.go(Route::Updates, window, cx))))
                     .child(Button::new("onboarding.back").label(words::get("onboarding.back"))
                         .disabled(!self.route.can_back()).on_click(cx.listener(|this, _, window, cx| this.back(window, cx))))
                     .child(Button::new("onboarding.forward").label(words::get("onboarding.forward"))
-                        .disabled(!self.route.can_forward()).on_click(cx.listener(|this, _, window, cx| this.forward(window, cx))))))
+                        .disabled(!self.route.can_forward()).on_click(cx.listener(|this, _, window, cx| this.forward(window, cx)))))))
             .child(content);
-        label_root(div().id("workspace").size_full().flex().track_focus(&self.focus).key_context(navigation::CONTEXT)
+        label_root(div().id("workspace").relative().size_full().flex().track_focus(&self.focus).key_context(navigation::CONTEXT)
             .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
             .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
-            .children(self.home.clone().filter(|_| in_workspace)).child(main)).into_any_element()
+            .children(self.home.clone().filter(|_| in_workspace))
+            .when(!in_workspace, |shell| shell.child(self.setup_rail(self.furthest_setup_step, cx)))
+            .child(main).children(self.toast(cx))).into_any_element()
     }
 }
 
@@ -757,6 +794,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
     let route = match std::env::var("ARMADA_ONBOARDING_STAGE").as_deref() {
         Ok("discovery") => Route::Discovery,
         Ok("sitting") => Route::SetupSitting,
+        Ok("updates") => Route::Updates,
         _ => Route::Repositories,
     };
     let boot_frame = std::env::var("ARMADA_BOOT_FRAME").ok()
@@ -767,7 +805,12 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         cx.new(|cx| {
             let mut view = Onboarding::new(window, cx);
             view.boot_frame = boot_frame;
-            view.route.open(route);
+            if route == Route::Updates {
+                view.open_home(window, cx);
+                view.update_status = preview_update::Status::fixture();
+                view.refresh_update_entry(cx);
+            }
+            view.go(route, window, cx);
             view.furthest_setup_step = view.setup_step().unwrap_or_default();
             view.focus.focus(window, cx);
             view
@@ -810,6 +853,41 @@ pub(crate) fn open(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn preview_updates_only_show_in_the_rail_for_the_selected_channel(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        let find = |cx: &mut gpui::VisualTestContext, name| cx.update(|window, cx| {
+            cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), Role::Button, name)
+                .map(|button| button.bounds.center())
+        });
+        cx.run_until_parked();
+        assert!(find(cx, "Update available").is_none());
+        cx.update(|_, cx| view.read(cx).events.try_send(events::Event::UpdateStatus(preview_update::Status::fixture())).unwrap());
+        cx.run_until_parked();
+        let setup_banner = find(cx, "Update available").expect("setup rail banner");
+        let width = cx.update(|window, _| window.viewport_size().width);
+        assert!(setup_banner.x < width / 4.);
+        cx.simulate_click(setup_banner, gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::Updates));
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            this.select_update_channel(preview_update::Channel::Beta, cx);
+            this.open_home(window, cx);
+        }));
+        cx.run_until_parked();
+        assert!(find(cx, "Update available").is_none());
+        cx.update(|_, cx| view.update(cx, |this, cx| this.select_update_channel(preview_update::Channel::Preview, cx)));
+        cx.run_until_parked();
+        assert!(find(cx, "Update available").is_some());
+        cx.update(|_, cx| view.read(cx).events.try_send(events::Event::UpdateStatus(preview_update::Status::default())).unwrap());
+        cx.run_until_parked();
+        assert!(find(cx, "Update available").is_none());
+    }
 
     #[gpui::test]
     fn onboarding_history_preserves_the_edited_project_name(cx: &mut gpui::TestAppContext) {
@@ -928,7 +1006,19 @@ mod tests {
         press(cx, "Open check log");
         press(cx, "Open pull request");
         press(cx, "Retry fixture check");
-        cx.update(|_, cx| assert!(view.read(cx).voyage.as_ref().unwrap().review_check_passed));
+        cx.update(|_, cx| assert!(!view.read(cx).voyage.as_ref().unwrap().review_check_passed));
+        clock.advance_clock(Duration::from_millis(400));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let view = view.read(cx);
+            assert!(view.voyage.as_ref().unwrap().review_check_passed);
+            assert!(*view.route.current() == Route::PullRequest);
+            assert!(cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, "Dismiss").is_some());
+        });
+        press(cx, "Dismiss");
+        cx.update(|window, cx| assert!(cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::Button, "Dismiss").is_none()));
         press(cx, "More places");
         press(cx, "Artifacts");
         let search = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()

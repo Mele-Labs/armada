@@ -62,7 +62,7 @@ pub struct HomeFixture {
     action: FocusHandle,
     rail_width: Pixels,
     more_places: bool,
-    update_notice: bool,
+    update_entry: Option<bool>,
     closed_folders: std::collections::BTreeSet<String>,
     pages_filter: Option<gpui::Entity<gpui_component::input::InputState>>,
     rail_drag: Option<(Pixels, Pixels)>,
@@ -130,7 +130,7 @@ impl HomeFixture {
                 Destination::Page(crate::PageId::SequoiaFocusSpec), Destination::Page(crate::PageId::ChangelogDraft)]
                 .into_iter().map(|destination| (destination, cx.focus_handle())).collect(),
             avatars, flagship, routes: History::new(Place::Home), focus, action: cx.focus_handle(),
-            rail_width, rail_drag: None, dragged_block: None, more_places: false, update_notice: true,
+            rail_width, rail_drag: None, dragged_block: None, more_places: false, update_entry: None,
             closed_folders: ["Window tree polish".to_owned(), "Release v1.4 notes".to_owned()].into(), pages_filter: None,
             layout, defaults, layout_path, block_resize: None, inspector: None, picker: None,
         }))
@@ -154,6 +154,11 @@ impl HomeFixture {
 
     fn place(&self) -> Place {
         *self.routes.current()
+    }
+
+    pub fn set_update_entry(&mut self, available: Option<bool>, cx: &mut Context<Self>) {
+        self.update_entry = available;
+        cx.notify();
     }
 
     pub fn attach_workspace(&mut self, project: &str, cx: &mut Context<Self>) {

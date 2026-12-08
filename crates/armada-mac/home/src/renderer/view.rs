@@ -88,23 +88,17 @@ impl HomeFixture {
         div().flex().flex_col().gap(self.length("nav-row-vertical"))
             .border_t(self.length("hairline")).border_color(self.color("outline-variant")).pt(self.length("rail-padding"))
             .child(status)
-            .when(self.workspace, |footer| footer.child(self.inspector_button(
-                "preview_update.title", cx, |this, _, cx| this.navigate(Destination::Updates, cx))))
-            .when(self.update_notice && !self.workspace, |footer| footer.child(
-                div().flex().items_start().gap(self.length("item-gap")).p(self.length("item-radius"))
-                    .bg(self.color("sitting-tint")).rounded(self.length("item-radius"))
-                    .border(self.length("hairline")).border_color(self.color("sitting-border"))
-                    .child(leading().child(self.icon("refresh-cw", "primary")))
-                    .child(div().flex_1().min_w_0()
-                        .child(self.quiet(self.word("home_blocks.restart")).text_size(self.length("label-text"))
-                            .text_color(self.color("primary")))
-                        .child(self.quiet(self.word("home_blocks.restart_detail")).text_size(self.length("label-text"))))
-                    .child(self.label(div().id("home.rail.dismiss-update").cursor_pointer().flex_none()
-                        .child(self.icon("x", "on-surface-variant").size(self.length("page-glyph-size")))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.update_notice = false;
-                            cx.notify();
-                        })), Role::Button, self.word("home_blocks.dismiss_update")))))
+            .when_some(self.update_entry, |footer, available| {
+                let label = self.word(if available { "preview_update.available" } else { "preview_update.title" });
+                let row = if available {
+                    armada_mac_ui::chartroom::update_rail_content(&self.look,
+                        self.word("home_blocks.restart"), self.word("preview_update.rail_detail"))
+                } else {
+                    div().p(self.length("item-gap")).child(label)
+                };
+                footer.child(armada_mac_ui::chartroom::update_rail_entry(&self.look, available,
+                    self.destination_link(row, Destination::Updates, label, cx)))
+            })
     }
 
     fn rail_splitter(&self, cx: &mut Context<Self>) -> impl IntoElement {

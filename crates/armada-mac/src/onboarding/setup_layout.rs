@@ -34,9 +34,6 @@ impl Onboarding {
                     .disabled(!self.route.can_forward()).on_click(cx.listener(|this, _, window, cx| this.forward(window, cx))))
                 .child(div().text_size(look.length("label-text")).text_color(quiet).child(words::get(label))))
             .child(div().flex().items_center().gap(look.length("item-gap"))
-                .when(self.install.is_some(), |row| row.child(self.action(
-                    self.update_status.entry_word(), true, false, cx,
-                    |this, window, cx| this.go(Route::Updates, window, cx))))
                 .child(Button::new("setup.motion")
                     .label(words::get(if reduced_motion { "setup.motion_on" } else { "setup.motion_off" }))
                     .on_click(cx.listener(move |_, _, _, cx| {
@@ -57,16 +54,16 @@ impl Onboarding {
                     .child(format!("{} · {}", step + 1, words::get(label))))
                 .child(title))
             .child(content);
-        label_root(div().id("onboarding").size_full().flex().flex_col()
+        label_root(div().id("onboarding").relative().size_full().flex().flex_col()
             .font_family("Maritime Body").text_size(look.length("body-text"))
             .line_height(look.length("body-line")).bg(look.color("surface")).text_color(look.color("on-surface"))
             .track_focus(&self.focus).key_context(navigation::CONTEXT)
             .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
             .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
-            .child(header).child(div().flex().flex_1().min_h_0().child(rail).child(body)))
+            .child(header).child(div().flex().flex_1().min_h_0().child(rail).child(body)).children(self.toast(cx)))
     }
 
-    fn setup_rail(&self, step: usize, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn setup_rail(&self, step: usize, cx: &mut Context<Self>) -> impl IntoElement {
         let look = &self.look;
         let quiet = look.color("on-surface-variant");
         let border = look.color("outline-variant");
@@ -138,6 +135,19 @@ impl Onboarding {
             .child(div().flex().flex_col().gap(look.length("caption-gap")).children(
                 ["setup.decision_rollout", "setup.decision_words", "setup.decision_landing"].into_iter().map(body),
             ));
+        let available = self.update_status.available(self.update_channel);
+        let label = words::get(if available { "preview_update.available" } else { "preview_update.title" });
+        let update = if available {
+            Button::new("setup.update").ghost().w_full().h(look.length("update-rail-height")).p_0()
+                .accessibility_label(label)
+                .child(crate::chartroom::update_rail_content(look, words::get("home_blocks.restart"),
+                    words::get("preview_update.rail_detail")))
+        } else {
+            Button::new("setup.update").ghost().w_full().label(label)
+        };
+        let update = labelled(div().id("setup.update-label").w_full()
+            .child(update.on_click(cx.listener(|this, _, window, cx| this.go(Route::Updates, window, cx)))),
+            Role::Button, label);
         div().id("setup.rail").w(relative(0.25)).flex_shrink_0().h_full()
             .overflow_y_scroll().bg(look.color("surface-dim")).border_r(hairline).border_color(border)
             .p(look.length("card-padding")).flex().flex_col().justify_between().gap(look.length("card-padding"))
@@ -147,7 +157,9 @@ impl Onboarding {
                     .child(div().text_size(look.length("small-text")).line_height(look.length("setup-rail-body-line"))
                         .text_color(quiet).child(format!("{} {project}.", words::get("setup.flow_summary")))))
                 .child(navigation).child(settings))
-            .child(decisions)
+            .child(div().flex().flex_col().gap(look.length("item-gap"))
+                .child(decisions)
+                .child(crate::chartroom::update_rail_entry(look, available, update)))
     }
 
     pub(super) fn setup_context(&self, messages: [&'static str; 3]) -> Div {

@@ -113,6 +113,12 @@ Track the current app's cold build and warm one-file rebuild separately when cha
 
 [Edit rebuild time at Classic’s size](armada://artifact/ebe6f8c18efa66a1d11420e281c74883) and [Voyage sample measurements](armada://artifact/05fbabfce97757e78db19d4093fc4a1e).
 
+## Notifications
+
+A producer sends a typed event to the Mac app's asynchronous state boundary. Update the destination state and show a transient toast from the same event. A toast offers a route back to the source and can expire or be dismissed without clearing the Inbox item.
+
+The first producer is a fixture check that completes asynchronously and makes a Sitting ready. The Fleet adapter is future work. Evaluate the existing `/events` socket and `get_events_since` cursor before adding a transport. Preserve scoped source IDs and use the cursor to resume delivery and avoid replaying toasts after reconnect.
+
 ## Fast iteration
 
 Keep a runnable Mac-only fixture for each workflow with controlled sample data and outcomes.
@@ -123,7 +129,8 @@ Keep the rebuild and preview loop independent of Classic.
 Install the development app as Armada Preview in Finder and the Dock, alongside Classic.
 Build preview candidates in the background.
 Offer an update in Armada Preview when an agent has tested the candidate and marked it ready.
-Keep the current build running until the user presses Update in the app.
+Show the availability banner in the lower-left rail only when the selected channel has a staged candidate. Keep the Update App page accessible from the rail.
+Keep the current build running until the user presses Restart to update.
 When an update also needs Fleet, use the same Update button and show that Fleet will update alongside it.
 Only offer the pair when their versions work together.
 Keep a Revert button that restores the last working compatible build.

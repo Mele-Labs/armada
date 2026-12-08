@@ -52,3 +52,23 @@ pub fn rounded_media_frame(look: &Tokens, backdrop: Hsla, content: Div) -> Div {
         }).absolute().inset_0(),
     )
 }
+
+/// The same lower-left update entry is used before and after project setup.
+pub fn update_rail_entry(look: &Tokens, available: bool, button: impl IntoElement) -> Div {
+    div().w_full().child(button).when(available, |entry| entry
+        .bg(look.color("sitting-tint")).text_color(look.color("primary"))
+        .border(look.length("hairline")).border_color(look.color("sitting-border"))
+        .rounded(look.length("item-radius")))
+}
+
+pub fn update_rail_content(look: &Tokens, title: &'static str, detail: &'static str) -> Div {
+    let glyph = |path| gpui::svg().path(path).size(look.length("page-glyph-size"))
+        .text_color(look.color("primary")).flex_shrink_0();
+    div().w_full().flex().items_start().gap(look.length("item-gap")).p(look.length("item-radius"))
+        .child(glyph("icons/refresh-cw.svg"))
+        .child(div().flex_1().min_w_0().flex().flex_col()
+            .text_size(look.length("label-text")).line_height(look.length("date-line"))
+            .child(div().font_weight(look.weight("title-weight")).text_color(look.color("primary")).child(title))
+            .child(div().text_color(look.color("on-surface-variant")).child(detail)))
+        .child(glyph("icons/chevron-right.svg"))
+}

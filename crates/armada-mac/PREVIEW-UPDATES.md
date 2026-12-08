@@ -51,8 +51,9 @@ There is no merge prerequisite for a local Mac-only candidate.
 
 ## What the person sees
 
-**Update available** opens the Updates screen and shows the release note.
-The **Update** button switches to the staged app and checks that it opens.
+The lower-left rail opens **Update App** during setup and from the project workspace. It highlights the entry when the selected release channel has a staged candidate. The staging command publishes to Preview. Stable and Beta can be selected, but this local install has no release feed for them.
+
+**Restart to update** switches to the staged app and checks that it opens.
 If the candidate fails at startup, the updater restores the previous bundle.
 A successful switch keeps the previous bundle so the person can choose **Revert**.
 An application restart currently starts the preview session over.

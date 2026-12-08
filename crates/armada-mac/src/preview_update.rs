@@ -13,8 +13,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use gpui::{div, prelude::*, Context, Div};
-use gpui_component::button::{Button, ButtonVariants};
+use gpui::{div, prelude::*, svg, Context, Div};
+use gpui_component::{button::{Button, ButtonVariants}, Disableable, Selectable};
 
 use crate::{look::home_fixture_tokens::Tokens, onboarding::Onboarding, words};
 
@@ -51,6 +51,24 @@ pub(crate) struct Install {
     updates: PathBuf,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Channel {
+    Stable,
+    Beta,
+    #[default]
+    Preview,
+}
+
+impl Channel {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Stable => "preview_update.stable",
+            Self::Beta => "preview_update.beta",
+            Self::Preview => "preview_update.preview",
+        }
+    }
+}
+
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) struct Status {
     note: Option<String>,
@@ -61,8 +79,12 @@ pub(crate) struct Status {
 }
 
 impl Status {
-    pub(crate) fn entry_word(&self) -> &'static str {
-        if self.note.is_some() { "preview_update.available" } else { "preview_update.title" }
+    pub(crate) fn available(&self, channel: Channel) -> bool {
+        channel == Channel::Preview && self.note.is_some()
+    }
+
+    pub(crate) fn fixture() -> Self {
+        Self { note: Some(words::get("preview_update.fixture_note").to_owned()), ..Default::default() }
     }
 }
 
@@ -74,6 +96,24 @@ impl Install {
             return None;
         }
         Some(Self { bundle: bundle.to_owned(), updates: bundle.parent()?.join(".armada-preview-updates") })
+    }
+
+    pub(crate) fn channel(&self) -> Channel {
+        match fs::read_to_string(self.updates.join("channel")).as_deref() {
+            Ok("stable") => Channel::Stable,
+            Ok("beta") => Channel::Beta,
+            _ => Channel::Preview,
+        }
+    }
+
+    pub(crate) fn store_channel(&self, channel: Channel) -> io::Result<()> {
+        fs::create_dir_all(&self.updates)?;
+        let value = match channel {
+            Channel::Stable => "stable",
+            Channel::Beta => "beta",
+            Channel::Preview => "preview",
+        };
+        fs::write(self.updates.join("channel"), value)
     }
 
     pub(crate) fn record_pair_support(&self) {
@@ -288,20 +328,100 @@ pub(crate) fn check_in() {
     }
 }
 
-pub(crate) fn render(install: &Install, status: &Status, look: &Tokens, cx: &mut Context<Onboarding>) -> Div {
-    let update = install.clone();
-    let revert = install.clone();
-    crate::chartroom::card(look, look.color("surface-container"))
-        .child(words::get("preview_update.intro"))
-        .child(div().child(status.note.clone().unwrap_or_else(|| words::get("preview_update.current").to_owned())))
-        .when(status.note.is_some() && status.update_fleet, |card| card.child(words::get("preview_update.with_fleet")))
+pub(crate) fn render(
+    install: Option<Install>, status: &Status, channel: Channel, look: &Tokens, cx: &mut Context<Onboarding>,
+) -> Div {
+    let available = status.available(channel);
+    let card = || crate::chartroom::card(look, look.color("surface-container"));
+    let title = |key| div().text_size(look.length("title-text")).font_weight(look.weight("title-weight")).child(words::get(key));
+    let eyebrow = |key| div().text_size(look.length("label-text")).text_color(look.color("secondary")).child(words::get(key));
+    let quiet = |key| div().text_size(look.length("small-text")).text_color(look.color("on-surface-variant"))
+        .child(words::get(key));
+    let glyph = |name| svg().path(crate::assets::icon_path(name)).size(look.length("glyph-size"))
+        .text_color(look.color("secondary")).flex_shrink_0();
+    let apply = install.clone().filter(|_| available);
+    let actions = div().flex().items_center().gap(look.length("rail-padding"))
+        .child(Button::new("preview_update.check").label(words::get("preview_update.check"))
+            .disabled(install.is_none()).on_click(cx.listener(|this, _, _, cx| this.check_updates(cx))))
+        .child(Button::new("preview_update.apply").primary().label(words::get("preview_update.apply"))
+            .when(available, |button| button.bg(look.color("primary")).text_color(look.color("on-primary")))
+            .disabled(apply.is_none())
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(update) = &apply {
+                    this.apply_preview_update(update.request(Action::Update), cx);
+                }
+            })));
+    let target = |icon, name, detail| crate::chartroom::list_row(look).flex_1().min_w_0()
+        .child(glyph(icon)).child(div().flex().flex_col().gap(look.length("caption-gap"))
+            .child(div().font_weight(look.weight("title-weight")).text_size(look.length("small-text"))
+                .child(words::get(name)))
+            .child(quiet(detail)));
+    let banner = card().p(look.length("sitting-padding"))
+        .border_color(if available { look.color("primary").opacity(0.4) } else { look.color("outline-variant") })
+        .child(div().flex().items_start().gap(look.length("panel-gap"))
+            .child(svg().path(crate::assets::MARK).size(look.length("display-line")).text_color(look.color("primary")))
+            .child(div().flex_1().min_w_0().flex().flex_col().gap(look.length("caption-gap"))
+                .child(div().flex().items_center().gap(look.length("item-gap"))
+                    .child(title(if available { "preview_update.ready" } else { "preview_update.current" }))
+                    .child(eyebrow(channel.key())))
+                .child(quiet(if available { "preview_update.staged_summary" } else { "preview_update.manual" }))))
+        .when(available, |banner| banner.child(div().self_start().px(look.length("item-gap"))
+            .py(look.length("caption-gap")).rounded(look.length("item-radius"))
+            .bg(look.color("surface-container-low")).child(eyebrow("preview_update.ready_badge"))))
+        .child(div().flex().gap(look.length("rail-padding"))
+            .child(target("refresh-cw", "preview_update.source", if channel == Channel::Preview {
+                "preview_update.source_preview"
+            } else { "preview_update.no_channel_source" }))
+            .child(target("monitor", "preview_update.mac_target", if available { "preview_update.signed" } else { "preview_update.current" }))
+            .child(target("terminal", "preview_update.fleet_target", if available && status.update_fleet {
+                "preview_update.with_fleet"
+            } else { "preview_update.fleet_unchanged" })));
+    let notes = card().flex_grow(7.).flex_basis(gpui::relative(0.)).min_w_0()
+        .child(title(if channel == Channel::Preview { "preview_update.proposed" } else { "preview_update.notes" }))
+        .child(if available {
+            status.note.as_deref().unwrap_or_default().trim().to_owned()
+        } else {
+            words::get(if channel == Channel::Preview { "preview_update.current" } else { "preview_update.no_channel_source" }).to_owned()
+        });
+    let preferences = card().p(look.length("sitting-padding")).child(title("preview_update.preferences"))
+        .child(quiet("preview_update.channel"))
+        .child(div().flex().gap(look.length("item-gap")).children(
+            [Channel::Stable, Channel::Beta, Channel::Preview].into_iter().map(|choice| {
+                Button::new(choice.key()).flex_1().label(words::get(choice.key())).selected(choice == channel)
+                    .when(choice == channel, |button| button.border_color(look.color("primary")))
+                    .on_click(cx.listener(move |this, _, _, cx| this.select_update_channel(choice, cx)))
+            }),
+        ))
+        .child(quiet("preview_update.manual"))
+        .child(crate::chartroom::list_row(look)
+            .child(div().flex_1().child(words::get("preview_update.download")))
+            .child(quiet("preview_update.staged_locally")))
+        .child(crate::chartroom::list_row(look)
+            .child(div().flex_1().child(words::get("preview_update.auto_restart")))
+            .child(quiet("preview_update.off")))
+        .child(crate::chartroom::list_row(look)
+            .child(div().flex_1().child(words::get("preview_update.fleet_cli")))
+            .child(quiet("preview_update.paired_builds")));
+    let history = card().p(look.length("sitting-padding")).child(title("preview_update.history"))
+        .child(crate::chartroom::list_row(look).child(words::get("preview_update.installed")))
         .when(status.can_revert && status.revert_fleet, |card| card.child(words::get("preview_update.revert_fleet")))
+        .when_some(install.filter(|_| status.can_revert), |card, revert| card.child(
+            Button::new("preview_update.revert").label(words::get("preview_update.revert"))
+                .on_click(cx.listener(move |this, _, _, cx| this.apply_preview_update(revert.request(Action::Revert), cx)))));
+    div().flex().flex_col().gap(look.length("card-padding"))
+        .child(div().flex().flex_wrap().items_end().justify_between().gap(look.length("item-gap"))
+            .pb(look.length("sitting-padding")).border_b(look.length("hairline"))
+            .border_color(look.color("outline-variant"))
+            .child(div().flex().flex_col().gap(look.length("caption-gap"))
+                .child(eyebrow("preview_update.eyebrow"))
+                .child(div().font_family("Voyage Label").font_weight(look.weight("update-display-weight"))
+                    .text_size(look.length("display-text")).line_height(look.length("display-line"))
+                    .child(words::get("preview_update.title")))
+                .child(quiet("preview_update.intro")))
+            .child(actions))
+        .child(banner)
         .children(status.error.clone().map(|error| div().text_color(look.color("warning")).child(error)))
-        .child(div().flex().gap(look.length("item-gap"))
-            .when(status.note.is_some(), |row| row.child(
-                Button::new("preview_update.apply").primary().label(words::get("preview_update.apply"))
-                    .on_click(cx.listener(move |this, _, _, cx| this.apply_preview_update(update.request(Action::Update), cx)))))
-            .when(status.can_revert, |row| row.child(
-                Button::new("preview_update.revert").label(words::get("preview_update.revert"))
-                    .on_click(cx.listener(move |this, _, _, cx| this.apply_preview_update(revert.request(Action::Revert), cx))))))
+        .child(div().flex().items_start().gap(look.length("panel-gap")).child(notes)
+            .child(div().flex_grow(5.).flex_basis(gpui::relative(0.)).min_w_0().flex().flex_col().gap(look.length("panel-gap"))
+                .child(preferences).child(history)))
 }
