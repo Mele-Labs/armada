@@ -10,7 +10,7 @@ use store::{PortClaim, PortClaimant};
 
 use fleet::ports::{
     armada_port_env_name, env_names, env_vars, pick_span, port_map, resolve_ports, rounded_width,
-    PortProbe, PortRange, PortsRefused,
+    BindConnectProbe, PortProbe, PortRange, PortsRefused,
 };
 
 fn manifest(text: &str) -> Manifest {
@@ -180,4 +180,16 @@ fn a_claims_span_maps_back_to_the_manifests_declared_names() {
     // the lower port in the span is whichever name sorts first.
     assert_eq!(map.get("admin"), Some(&41_000));
     assert_eq!(map.get("api"), Some(&41_001));
+}
+
+/// **A port something listens on at `[::1]` alone is not free** (bug armada-pyev): a mock vite
+/// server held 40008 on `[::1]` on 5 Nov 2026, the probe asked `127.0.0.1` only, and a client
+/// dialling `localhost` would have reached it.
+#[test]
+fn a_port_held_on_the_ipv6_loopback_alone_is_not_free() {
+    let Ok(held) = std::net::TcpListener::bind((std::net::Ipv6Addr::LOCALHOST, 0)) else {
+        return; // A machine with no IPv6 loopback has nothing there to miss.
+    };
+    let port = held.local_addr().expect("the listener's port").port();
+    assert!(!BindConnectProbe.free(port), "port {port} is held on [::1]");
 }
