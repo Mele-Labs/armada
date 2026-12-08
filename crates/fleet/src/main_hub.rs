@@ -258,7 +258,8 @@ impl Fleet {
                 visit.quiet_since.get_or_insert(now.clone());
                 visit.quiet_reason = reason;
                 let line = began.then(|| went_quiet(root, failed.as_ref(), &now))?;
-                eprintln!("{line}");
+                let envelope = core_model::Envelope::new(now, core_model::Level::Warn, core_model::Component::Fleet, self.run().clone(), line.as_str());
+                crate::transcript::note_aloud(&envelope);
                 Some(line)
             }
         }
