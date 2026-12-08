@@ -64,7 +64,10 @@ impl Onboarding {
                 .child(div().font_family("Fragment Mono").text_size(look.length("label-text")).text_color(look.color("secondary"))
                     .child(format!("{} {} {} {} · {}", words::get("kickoff.step"), step + 1,
                         words::get("setup.of"), STEPS.len(), words::get(label)).to_uppercase()))
-                .child(title)
+                .child(div().flex().flex_wrap().items_center().justify_between().gap(look.length("item-gap"))
+                    .child(title)
+                    .when(step == 2, |row| row.child(div().font_family("Fragment Mono")
+                        .text_size(look.length("label-text")).text_color(quiet).child(words::get("setup.answered_items")))))
                 .when(step == 0, |heading| heading.child(div().text_color(quiet).child(words::get("setup.repo_intro"))))))
             .child(content);
         label_root(div().id("onboarding").relative().size_full().flex().flex_col()

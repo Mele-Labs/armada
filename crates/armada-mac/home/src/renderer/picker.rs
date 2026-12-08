@@ -29,7 +29,10 @@ impl HomeFixture {
     pub(super) fn block_picker_prompt(&self, cx: &mut Context<Self>) -> Div {
         armada_mac_ui::chartroom::card(&self.look, self.color("surface-container-low"))
             .flex_row().items_center().justify_between()
-            .child(self.word("home_blocks.add_hint"))
+            .child(div().flex().items_center().gap(self.length("item-gap"))
+                .child(div().font_family("Fragment Mono").px(self.length("item-gap"))
+                    .rounded(self.length("item-radius")).bg(self.color("surface-container-high")).child("/"))
+                .child(self.word("home_blocks.add_hint")))
             .child(self.inspector_button("home_blocks.add", cx, Self::open_picker))
     }
 

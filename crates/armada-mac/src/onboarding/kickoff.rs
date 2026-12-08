@@ -190,7 +190,8 @@ impl Onboarding {
     pub(super) fn first_voyage_setup(&self, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
         div().flex().flex_col().gap(look.length("panel-gap"))
-            .child(self.card().child(words::get("setup.describe_first_voyage"))
+            .child(self.card().child(div().flex().flex_wrap().items_center().justify_between().gap(look.length("item-gap"))
+                .child(div().font_family("Voyage Label").font_weight(look.weight("title-weight")).child(words::get("setup.describe_first_voyage")))
                 .child(div().flex().flex_wrap().gap(look.length("item-gap")).items_center()
                     .child(div().text_size(look.length("label-text")).font_family("Fragment Mono")
                         .text_color(look.color("on-surface-variant")).child(words::get("kickoff.target_repo")))
@@ -203,10 +204,11 @@ impl Onboarding {
                                 this.repo = index;
                                 cx.notify();
                             }))
-                    })))
-                .child(Textarea::new(&self.kickoff_request).h(look.length("kickoff-prompt-height")))
+                    }))))
+                .child(Textarea::new(&self.kickoff_request).h(look.length("setup-voyage-prompt-height")))
                 .child(crate::chartroom::list_row(look).flex_wrap().justify_between()
-                    .child(div().min_w_0().child(words::get("kickoff.applied_rules")))
+                    .child(div().min_w_0().font_family("Fragment Mono").text_size(look.length("label-text"))
+                        .child(words::get("kickoff.applied_rules")))
                     .child(self.action("setup.project_settings", true, false, cx, |this, window, cx| {
                         this.go(Route::ProjectSettings, window, cx)
                     })))

@@ -473,7 +473,7 @@ impl Onboarding {
                     let mono = || div().font_family("Fragment Mono").text_size(gpui::px(11.)).line_height(gpui::px(16.));
                     let id = format!("repo.{}", repo.name);
                     let card = crate::chartroom::card(look, look.color("surface-container-low"))
-                        .id(format!("setup.repo:{}", repo.name)).relative()
+                        .id(format!("setup.repo:{}", repo.name)).relative().rounded(look.length("item-radius"))
                         .flex_1().min_w_0().p(gpui::px(14.)).gap(gpui::px(10.))
                         .when(matches!(repo.name.as_str(), "shop-web" | "shop-api"), |card| {
                             card.border_color(look.color("primary").opacity(0.4))
@@ -483,7 +483,7 @@ impl Onboarding {
                             card.style().corner_radii.bottom_right = Some(gpui::px(0.).into());
                             card
                         });
-                    let title = div().relative().truncate().font_weight(look.weight("title-weight"))
+                    let title = div().relative().truncate().font_family("Voyage Label").font_weight(look.weight("title-weight"))
                         .when(visual_probe::fault(cx, Fault::Weight), |title| title.font_weight(gpui::FontWeight::NORMAL))
                         .child(repo.name.clone());
                     let title = visual_probe::part(title, cx, format!("{id}.title"), Some(id.clone()));

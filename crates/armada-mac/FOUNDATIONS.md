@@ -142,6 +142,9 @@ python3 crates/armada-mac/design/fixtures/visual-check/check.py \
 
 Use a new output directory each time. The normal comparison exits 1 when it finds a difference. `--prove` runs the same comparison and four headless fault captures, and exits 1 if any expected defect goes undetected. Read the cross-renderer findings separately from the fault results in `report.json`. The pilot has no automatic preview hook. Full visual and interaction review still follows the required UX review above.
 
+
+For a release-wide survey, [the screen audit runner](design/fixtures/visual-check/audit.py) captures a JSON suite of named states using the same pixel comparator. Supply a built Mac binary and a new output directory. A suite entry has `state`, and optionally `stage`, `boot_frame`, or `motion_ms` for the native fixture. Pair it with a `reference` PNG, its `sha256`, and `source`, or give a `note` for a capture without a comparable reference. Paths in the suite are relative to the suite file. Keep the approved references pinned with the review. A regional pixel score indicates where to look, and a capture without a comparable reference is coverage of the native state only.
+
 ## Interactive feedback
 
 Use Chartroom hover feedback for actionable rows and buttons. Ease the surface emphasis in and out using the design's state-change duration. Keep the hit area, layout, and keyboard focus treatment stable throughout. Disabled controls stay quiet. Reduce Motion keeps the hover state visible and applies it immediately.

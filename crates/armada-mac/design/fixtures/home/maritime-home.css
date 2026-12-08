@@ -58,6 +58,7 @@
   --kickoff-entry-width: 672px;
   --kickoff-entry-reserve: 448px;
   --kickoff-prompt-height: 116px;
+  --setup-voyage-prompt-height: 64px;
   --kickoff-avatar: 48px;
   --kickoff-thread-height: 340px;
   --kickoff-drawer-width: 448px;
@@ -69,6 +70,7 @@
   --report-narrow-reference-width: 620px;
   --repo-scope-list-height: 208px;
   --repo-choice-height: 105px;
+  --voyage-gallery-preview-height: 204px;
   --repo-card-min: 174px;
   --setup-check-glyph: 11px;
   --rail-workspace-inset: 10px;

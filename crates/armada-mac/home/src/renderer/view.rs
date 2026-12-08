@@ -265,7 +265,7 @@ impl HomeFixture {
             .children(self.pages_filter.as_ref().map(Input::new)).child(list)
     }
 
-    fn header(&self, name: &str) -> impl IntoElement {
+    fn header(&self, name: &str, cx: &mut Context<Self>) -> impl IntoElement {
         let data = &self.spec.fields;
         div().flex().items_end().justify_between()
             .px(self.length("shell-padding")).pt(self.length("header-padding")).pb(self.length("header-bottom"))
@@ -276,12 +276,19 @@ impl HomeFixture {
                 .child(self.label(self.title(self.heading(name)).id("home-fixture-heading")
                     .text_size(self.length("display-text")).line_height(self.length("display-line")), Role::Heading, self.heading(name)))
                 .child(self.quiet(data.summary.clone()).text_size(self.length("body-text")).line_height(self.length("body-line"))))
-            .child(div().flex().gap(self.length("item-gap")).items_center().p(self.length("item-gap"))
+            .child(div().flex().items_center().gap(self.length("item-gap"))
+                .child(div().flex().gap(self.length("item-gap")).items_center().p(self.length("item-gap"))
                 .bg(self.color("panel")).rounded(self.length("item-radius")).child(self.quiet("Weekly budget"))
                 .child(div().w(self.length("compact-meter-width")).h(self.length("compact-meter-height"))
                     .rounded(self.length("pill-radius")).overflow_hidden().bg(self.color("surface-container-highest"))
                     .child(div().w(relative(data.budget.fraction())).h_full().bg(self.color("primary"))))
                 .child(self.quiet(data.budget.used.clone())))
+                .when(name == "home.title" && !self.layout.hidden("fixture.home.sitting"), |bar| {
+                    let button = gpui_component::button::Button::new("home.header-sitting")
+                        .label(self.heading(OPEN)).bg(self.color("action")).text_color(self.color("on-primary"))
+                        .on_click(cx.listener(|this, _, window, cx| this.activate(window, cx)));
+                    bar.child(armada_mac_ui::interaction::hover_feedback(&self.look, "home.header-sitting", true, button))
+                }))
     }
 
     fn posts(&self) -> Div {
@@ -300,35 +307,21 @@ impl HomeFixture {
                         "Available" => "success",
                         _ => "on-surface-variant",
                     };
-                    div().flex_1().min_w_0().h(self.length("post-height")).flex().flex_col().items_center().justify_center()
-                        .rounded(self.length("post-radius"))
+                    div().flex_1().min_w_0().flex().items_center().gap(self.length("item-gap"))
+                        .p(self.length("item-gap")).rounded(self.length("post-radius"))
                         .border(self.length("hairline")).border_color(self.color("post-outline"))
                         .bg(self.color("surface-container-low"))
                         .children(self.avatars.get(post.avatar.as_str()).cloned().map(|avatar| {
-                            div().size(self.length("avatar")).rounded(self.length("pill-radius"))
-                                .border(self.length("focus-width")).border_color(self.color(tone))
-                                .bg(self.color("surface-container")).overflow_hidden().mb(self.length("item-radius"))
+                            div().size(self.length("header-padding")).flex_shrink_0().rounded(self.length("pill-radius"))
+                                .border(self.length("hairline")).border_color(self.color(tone))
+                                .bg(self.color("surface-container")).overflow_hidden()
                                 .child(img(avatar).size_full())
                         }))
-                        .child(self.title(post.name.clone()).text_size(self.length("body-text")).line_height(self.length("body-line")))
-                        .child(self.quiet(post.state.clone()).text_size(self.length("label-text")).line_height(self.length("panel-gap"))
-                            .mt(self.length("focus-width")).text_color(self.color(tone)))
-                        .child(div().flex().mt(self.length("item-gap")).gap(self.length("focus-width")).children((0..5).map(|rank| {
-                            div().w(self.length("rank-mark")).h(self.length("rank-height")).rounded(self.length("post-radius"))
-                                .bg(self.color(if rank < post.rank { tone } else { "surface-container-highest" }))
-                        })))
-                        .child(self.quiet(post.trust.clone()).mt(self.length("caption-gap"))
-                            .text_size(self.length("label-text")).line_height(self.length("panel-gap")))
-                }))
-                .child(div().flex_1().min_w_0().h(self.length("post-height")).flex().flex_col().items_center()
-                    .justify_center().bg(self.color("post-empty-surface"))
-                    .rounded(self.length("post-radius"))
-                    .child(div().size(self.length("avatar")).rounded(self.length("pill-radius"))
-                        .bg(self.color("panel")).mb(self.length("item-radius")).flex().items_center().justify_center()
-                        .child(self.icon("plus", "on-surface-variant")))
-                    .child(self.title("New post").text_size(self.length("body-text")).line_height(self.length("body-line")))
-                    .child(self.quiet("Open").mt(self.length("focus-width"))
-                        .text_size(self.length("label-text")).line_height(self.length("panel-gap")))))
+                        .child(div().min_w_0().flex().flex_col()
+                            .child(self.title(post.name.clone()).truncate().text_size(self.length("body-text")).line_height(self.length("body-line")))
+                            .child(self.quiet(post.state.clone()).text_size(self.length("label-text")).line_height(self.length("date-line"))
+                                .text_color(self.color(tone))))
+                })))
     }
 
     fn item(&self, item: &Item) -> Div {
@@ -345,9 +338,10 @@ impl HomeFixture {
         let target = self.label(
             div().id(id).track_focus(&self.action).tab_stop(true)
                 .cursor_pointer().hover(move |style| style.bg(hover)).active(move |style| style.bg(pressed))
-                .bg(self.color("action")).text_color(self.color("on-primary"))
+                .when(id == OPEN, |target| target.text_color(self.color("primary")))
+                .when(id != OPEN, |target| target.bg(self.color("action")).text_color(self.color("on-primary")))
                 .border(self.length("focus-width"))
-                .border_color(if self.action.is_focused(window) { self.color("on-primary") } else { gpui::Hsla::default() })
+                .border_color(if self.action.is_focused(window) { self.color(if id == OPEN { "primary" } else { "on-primary" }) } else { gpui::Hsla::default() })
                 .px(self.length("action-padding")).py(self.length("item-gap")).rounded(self.length("item-radius"))
                 .child(caption.clone()).on_click(cx.listener(|this, _, window, cx| this.activate(window, cx))),
             Role::Button, caption,
@@ -382,9 +376,13 @@ impl HomeFixture {
             .child(self.quiet(label.to_owned()).text_color(self.color(tone)))
     }
 
-    fn progress(&self) -> Div {
+    fn progress(&self, cx: &mut Context<Self>) -> Div {
         self.card("panel")
-            .child(self.title(self.block_title("fixture.home.progress")))
+            .child(div().flex().items_center().justify_between()
+                .child(self.title(self.block_title("fixture.home.progress")))
+                .when(self.workspace, |row| row.child(gpui_component::button::Button::new("home.view-voyages")
+                    .label(self.word("home_blocks.view_voyages"))
+                    .on_click(cx.listener(|this, _, _, cx| this.navigate(Destination::Voyages, cx))))))
             .child(self.voyage_summary("Offline recovery", "First mate · Alignment ready", "Needs decision", "warning", "primary-container"))
             .child(self.voyage_summary(&self.spec.fields.progress.title, &self.spec.fields.progress.detail, "Building", "success", "success-container"))
     }
@@ -417,7 +415,7 @@ impl HomeFixture {
         let (label, content) = match id {
             "fixture.home.posts" => (self.block_title("fixture.home.posts"), self.posts()),
             "fixture.home.sitting" => (self.block_title("fixture.home.sitting"), self.next_sitting(window, cx)),
-            "fixture.home.progress" => (self.block_title("fixture.home.progress"), self.progress()),
+            "fixture.home.progress" => (self.block_title("fixture.home.progress"), self.progress(cx)),
             "fixture.home.budget" => (self.block_title("fixture.home.budget"), self.budget()),
             _ => return None,
         };
@@ -530,8 +528,8 @@ impl HomeFixture {
 impl Render for HomeFixture {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = if self.rail_only() { None } else { Some(match self.place() {
-            Place::Home => div().child(self.header("home.title")).child(self.overview(window, cx)),
-            Place::Sitting => div().child(self.header("sitting.title"))
+            Place::Home => div().child(self.header("home.title", cx)).child(self.overview(window, cx)),
+            Place::Sitting => div().child(self.header("sitting.title", cx))
                 .child(div().p(self.length("shell-padding")).child(self.card("panel")
                     .child(self.title("Voyages for this Sitting"))
                     .children(self.spec.fields.next_sitting.items.iter().map(|item| self.item(item)))
