@@ -86,6 +86,7 @@ impl HomeFixture {
                 includes_fleet: self.update_includes_fleet, show_menu: self.workspace,
             },
             &self.rail_footer, |key| self.word(key), |element, role, name| self.label(element, role, name),
+            self.host.bounds,
             |this| &mut this.rail_footer,
             |this, action, _, cx| this.navigate(match action {
                 Action::ApplyUpdate => Destination::ApplyUpdate,

@@ -187,6 +187,8 @@ impl Onboarding {
                 show_menu: true,
             },
             &self.setup_footer, words::get, |element, role, name| labelled(element, role, name).into_any_element(),
+            |window, cx, role, name| cx.try_global::<crate::labels::LabelBook>()?
+                .find(window.window_handle().window_id(), role, name).map(|item| item.bounds),
             |this| &mut this.setup_footer,
             |this, action, window, cx| match action {
                 Action::ApplyUpdate => this.apply_rail_update(cx),

@@ -1,6 +1,6 @@
 //! Shared bottom rail for onboarding and the workspace.
 
-use gpui::{div, svg, prelude::*, AnyElement, App, Context, Div, FocusHandle, Pixels, Role, Stateful, Window};
+use gpui::{div, svg, prelude::*, AnyElement, App, Bounds, Context, Div, FocusHandle, MouseButton, Pixels, Role, Stateful, Window};
 use gpui_component::{button::{Button, ButtonVariants}, Disableable};
 
 use armada_mac_ui::tokens::Tokens;
@@ -38,6 +38,7 @@ pub fn render<T: 'static>(
     state: &State,
     word: impl Fn(&'static str) -> &'static str,
     label: impl Fn(Stateful<Div>, Role, &'static str) -> AnyElement,
+    bounds: fn(&Window, &App, Role, &str) -> Option<Bounds<Pixels>>,
     state_of: fn(&mut T) -> &mut State,
     navigate: fn(&mut T, Action, &mut Window, &mut Context<T>),
     cx: &mut Context<T>,
@@ -133,6 +134,7 @@ pub fn render<T: 'static>(
                 .child(label(card, Role::Tooltip, word("rail.main_last_merged")))))
         });
     let status = label(status, Role::Status, word("home_blocks.healthy"));
+    let menu_name = word("rail.menu");
     let menu = label(div().id("rail.menu")
         .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
             let state = state_of(this);
@@ -143,7 +145,7 @@ pub fn render<T: 'static>(
             }
         }))
         .child(Button::new("rail.menu-toggle").ghost().w_full()
-        .accessibility_label(word("rail.menu"))
+        .accessibility_label(menu_name)
         .child(div().w_full().flex().items_center().justify_between()
             .text_color(color("on-surface-variant"))
             .child(div().flex().items_center().gap(length("item-gap") + length("caption-gap"))
@@ -157,10 +159,19 @@ pub fn render<T: 'static>(
                 state.status_open = false;
             }
             cx.notify();
-        }))), Role::Button, word("rail.menu"));
+        }))), Role::Button, menu_name);
     footer.children(banner).child(status)
         .when(show_menu, |footer| footer.child(div().id("rail.menu-area").relative()
             .when(state.menu_open, |row| row.child(div().id("rail.menu-popup").occlude()
+                .on_mouse_down_out(cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                    // The trigger owns its own toggle even though it sits outside the popup.
+                    let on_trigger = bounds(window, cx, Role::Button, menu_name)
+                        .is_some_and(|trigger| trigger.contains(&event.position));
+                    if event.button == MouseButton::Left && !on_trigger {
+                        state_of(this).menu_open = false;
+                        cx.notify();
+                    }
+                }))
                 .absolute().bottom_full().mb(length("caption-gap")).w_full()
                 .p(length("caption-gap")).text_size(length("small-text"))
                 .text_color(color("on-surface-variant")).bg(color("surface-container-high"))

@@ -883,7 +883,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         "inspector" | "splitter-home" => Route::Home,
         "discovery" => Route::Discovery,
         "sitting" => Route::SetupSitting,
-        "updates" | "rail-menu" | "rail-menu-over-status" | "rail-menu-hover" | "rail-status" => Route::Updates,
+        "updates" | "rail-menu" | "rail-menu-over-status" | "rail-menu-hover" | "rail-menu-dismiss" | "rail-status" => Route::Updates,
         _ => Route::Repositories,
     };
     let boot_frame = std::env::var("ARMADA_BOOT_FRAME").ok()
@@ -894,7 +894,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         cx.new(|cx| {
             let mut view = Onboarding::new(window, cx);
             view.boot_frame = boot_frame;
-            if matches!(stage.as_str(), "setup-update" | "setup-menu" | "setup-menu-over-status" | "setup-menu-hover" | "setup-status") {
+            if matches!(stage.as_str(), "setup-update" | "setup-menu" | "setup-menu-over-status" | "setup-menu-hover" | "setup-menu-dismiss" | "setup-status") {
                 view.update_status = preview_update::Status::fixture();
                 view.setup_rail_width = Some(view.look.length("rail-width"));
             }
@@ -1008,7 +1008,8 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
     } else {
         None
     };
-    let open_menu = menu_hover.is_some() || matches!(stage.as_str(), "rail-menu" | "setup-menu");
+    let dismiss_menu = stage.ends_with("menu-dismiss");
+    let open_menu = dismiss_menu || menu_hover.is_some() || matches!(stage.as_str(), "rail-menu" | "setup-menu");
     if open_menu || matches!(stage.as_str(), "rail-status" | "setup-status") {
         cx.update_window(window.into(), |_, window, cx| {
             let (role, label) = if open_menu { (Role::Button, "rail.menu") }
@@ -1044,6 +1045,21 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
             }), cx);
             Ok::<_, &str>(())
         }).map_err(|why| why.to_string())??;
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .map_err(|why| why.to_string())?;
+    }
+    if dismiss_menu {
+        cx.update_window(window.into(), |_, window, cx| {
+            let position = gpui::point(window.viewport_size().width / 2., gpui::px(90.));
+            let modifiers = gpui::Modifiers::none();
+            window.dispatch_event(gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
+                position, button: MouseButton::Left, modifiers, click_count: 1, first_mouse: false,
+            }), cx);
+            window.dispatch_event(gpui::PlatformInput::MouseUp(gpui::MouseUpEvent {
+                position, button: MouseButton::Left, modifiers, click_count: 1,
+            }), cx);
+        }).map_err(|why| why.to_string())?;
         cx.run_until_parked();
         cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
             .map_err(|why| why.to_string())?;
@@ -1420,8 +1436,15 @@ mod tests {
                 assert!(find(cx, Role::Button, "Update").is_some(), "menu remains open");
                 assert!(find(cx, Role::Tooltip, tooltip).is_none(), "menu covers the status");
             }
+            cx.simulate_click(gpui::point(gpui::px(500.), gpui::px(90.)), gpui::Modifiers::none());
+            cx.run_until_parked();
+            assert!(find(cx, Role::Button, "Update").is_none(), "outside click closes Menu");
             cx.simulate_click(menu, gpui::Modifiers::none());
             cx.run_until_parked();
+            assert!(find(cx, Role::Button, "Update").is_some(), "trigger reopens Menu");
+            cx.simulate_click(menu, gpui::Modifiers::none());
+            cx.run_until_parked();
+            assert!(find(cx, Role::Button, "Update").is_none(), "trigger still toggles Menu");
             cx.simulate_mouse_move(status, None, gpui::Modifiers::none());
             cx.run_until_parked();
             assert!(find(cx, Role::Tooltip, tooltip).is_some(), "hover works after closing the menu");
