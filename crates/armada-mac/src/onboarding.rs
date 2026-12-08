@@ -43,6 +43,7 @@ enum Route {
     Voyage,
     PlanChange,
     PlanBaseline,
+    PlanEvidence,
     Review,
     Updates,
     Debug,
@@ -434,7 +435,7 @@ impl Onboarding {
             });
             let destination = match *self.route.current() {
                 Route::Home => Some(Destination::Home),
-                Route::Voyages | Route::Compose | Route::Voyage | Route::PlanChange | Route::PlanBaseline => Some(Destination::Voyages),
+                Route::Voyages | Route::Compose | Route::Voyage | Route::PlanChange | Route::PlanBaseline | Route::PlanEvidence => Some(Destination::Voyages),
                 Route::Sittings | Route::Review => Some(Destination::Sitting),
                 Route::Inbox => Some(Destination::Inbox),
                 Route::PullRequests | Route::PullRequest => Some(Destination::PullRequests),
@@ -947,6 +948,7 @@ impl Render for Onboarding {
             Route::Post(post) => (post.words().0, self.post(*post, cx)),
             Route::Sittings => ("onboarding.sittings", self.sittings(cx)),
             Route::Compose => ("onboarding.compose", self.kickoff(window, cx)),
+            Route::PlanEvidence => ("plan_change.open_evidence", self.plan_evidence(cx)),
             Route::PlanBaseline => ("plan_change.baseline", self.plan_baseline(cx)),
             Route::PlanChange => ("plan_change.title", self.plan_change(cx)),
             Route::Voyage => ("onboarding.voyage", self.voyage(cx)),
@@ -1079,7 +1081,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
                 if stage != "kickoff-scope" {
                     view.answer_kickoff("kickoff.first_two", cx);
                 }
-                let running = matches!(stage.as_str(), "kickoff-running" | "kickoff-change" | "kickoff-change-inbox" | "kickoff-change-sittings" | "kickoff-final-review");
+                let running = matches!(stage.as_str(), "kickoff-running" | "kickoff-change" | "kickoff-change-evidence" | "kickoff-change-inbox" | "kickoff-change-sittings" | "kickoff-final-review");
                 if running || matches!(stage.as_str(), "kickoff-environment" | "kickoff-checking" | "kickoff-approval") {
                     view.answer_kickoff("kickoff.three_rounds", cx);
                 }
@@ -1096,6 +1098,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
                         view.propose_plan_change(cx);
                         view.go(match stage.as_str() {
                             "kickoff-change-inbox" => Route::Inbox,
+                            "kickoff-change-evidence" => Route::PlanEvidence,
                             "kickoff-change-sittings" => Route::Sittings,
                             _ => Route::PlanChange,
                         }, window, cx);
@@ -2005,6 +2008,9 @@ mod tests {
             assert_eq!(voyage.approved_plan.as_ref().unwrap().revision, 3);
             assert!(!voyage.review_check_passed);
         });
+        press(cx, "Open revision evidence");
+        cx.update(|_, cx| assert_eq!(*view.read(cx).route.current(), Route::PlanEvidence));
+        press(cx, "Open plan change");
         press(cx, "Open previous approval");
         cx.update(|_, cx| {
             let view = view.read(cx);

@@ -93,7 +93,7 @@ impl Onboarding {
             .child(div().child(words::get("plan_change.evidence")))
             .child(div().flex().flex_wrap().gap(self.look.length("item-gap"))
                 .child(self.action("plan_change.baseline", true, false, cx, |this, window, cx| this.go(Route::PlanBaseline, window, cx)))
-                .child(self.action("onboarding.carpenter", true, false, cx, |this, window, cx| this.go(Route::Post(Post::Carpenter), window, cx)))
+                .child(self.action("plan_change.open_evidence", true, false, cx, |this, window, cx| this.go(Route::PlanEvidence, window, cx)))
                 .when(voyage.crew_finished(), |row| row.child(self.action("artifacts.open_log", true, false, cx,
                     |this, window, cx| this.go(Route::CheckLog, window, cx)))))
             .child(self.action("plan_change.source", true, false, cx, |this, window, cx| this.go(Route::Voyage, window, cx)))
@@ -131,6 +131,25 @@ impl Onboarding {
             }))
             .child(self.kickoff_steps(plan, None))
             .child(crate::chartroom::list_row(&self.look).child(words::get("plan_change.evidence")))
+            .child(self.action("plan_change.open", true, false, cx, |this, window, cx| this.go(Route::PlanChange, window, cx)))
+    }
+
+    pub(super) fn plan_evidence(&self, cx: &mut Context<Self>) -> Div {
+        let Some(voyage) = &self.voyage else { return div() };
+        let Some(change) = &voyage.change else { return div() };
+        let (state, tone) = self.crew_state(Post::Carpenter);
+        self.card()
+            .child(format!("{} {}", words::get("plan_change.from"), change.previous_id()))
+            .child(crate::chartroom::list_row(&self.look).flex_col().items_start()
+                .child(words::get("plan_change.independent"))
+                .child(words::get("kickoff.recovery_evidence"))
+                .child(div().text_color(self.look.color(tone)).child(words::get(state))))
+            .child(words::get("plan_change.evidence"))
+            .child(crate::chartroom::list_row(&self.look)
+                .child(div().flex_1().child(words::get("plan_change.diff")))
+                .child(words::get(if change.holds_uat() { "plan_change.held" }
+                    else if voyage.crew_finished() { "plan_change.fresh_uat_passed" }
+                    else { "plan_change.fresh_uat" })))
             .child(self.action("plan_change.open", true, false, cx, |this, window, cx| this.go(Route::PlanChange, window, cx)))
     }
 
