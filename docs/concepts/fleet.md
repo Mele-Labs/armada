@@ -328,6 +328,7 @@ When the merge queue throws a Job's pull request out, Fleet reads which tests fa
 
 | The test | Fleet | The Job |
 |---|---|---|
+| Is claimed by the Job itself, its pull request the fix | Keeps no wait and starts no Job | Is told the queue still fails its fix, and makes it pass in its branch |
 | Fails on main too | Keeps a wait on main's own fix | Waits, and its pull request is queued again once main is green |
 | Is claimed by another Job | Keeps a wait on that claim | Waits, told the holder's person, Mac and Job title |
 | Is not reached by the pull request's changed files, or failed the queue for another pull request in the last day | Calls it a flake, claims it and starts one Job titled "Fix the flaky test …" holding the claim | Waits on that Job |
