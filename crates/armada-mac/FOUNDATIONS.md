@@ -105,6 +105,9 @@ Install the development app as Armada Preview in Finder and the Dock, alongside 
 Build preview candidates in the background.
 Offer an update in Armada Preview when an agent has tested the candidate and marked it ready.
 Keep the current build running until the user presses Update in the app.
-If a build fails, keep the current preview available.
+When an update also needs Fleet, use the same Update button and show that Fleet will update alongside it.
+Only offer the pair when their versions work together.
+Keep a Revert button that restores the last working compatible build.
+If a candidate fails to build or start, keep the last working preview available.
 Make supported text, token, and layout changes visible while the app runs.
 Measure the rebuild and refresh cycle when changing the way screens are assembled.

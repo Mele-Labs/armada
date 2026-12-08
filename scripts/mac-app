@@ -3,7 +3,7 @@
 # Make Armada, the new Mac app's, `Armada.app` from its cargo binary (`crates/armada-mac`), signed by
 # `scripts/signing-identity` like the native Bridge's:
 #
-#   mac-app <binary> <out dir> [<AppIcon.icns>]
+#   mac-app [--preview] <binary> <out dir> [<AppIcon.icns>]
 #
 # Prints the app's path. A restart makes it into `Armada/armada-mac/` and opens it, so the Dock and the
 # app switcher show a name and the brand's icon, not the binary's file name and a generic one.
@@ -27,35 +27,44 @@ fail() {
   exit 1
 }
 
-[[ $# -eq 2 || $# -eq 3 ]] || fail "usage: mac-app <binary> <out dir> [<AppIcon.icns>]"
+name=Armada
+bundle_id=dev.armada.mac
+if [[ ${1:-} == --preview ]]; then
+  name="Armada Preview"
+  bundle_id=dev.armada.mac.preview
+  shift
+fi
+
+[[ $# -eq 2 || $# -eq 3 ]] || fail "usage: mac-app [--preview] <binary> <out dir> [<AppIcon.icns>]"
 binary="$1" out="$2" icon="${3:-$here/../packages/brand/macos/DawnIcon.icns}"
 [[ -f "$binary" ]] || fail "$binary is not a file"
 [[ -f "$icon" ]] || fail "$icon is missing"
 
-app="$out/Armada.app"
+app="$out/$name.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 # An APFS clone where the volume allows one, else a plain copy.
-cp -c "$binary" "$app/Contents/MacOS/Armada" 2>/dev/null || cp "$binary" "$app/Contents/MacOS/Armada"
-chmod 755 "$app/Contents/MacOS/Armada"
+cp -c "$binary" "$app/Contents/MacOS/$name" 2>/dev/null || cp "$binary" "$app/Contents/MacOS/$name"
+chmod 755 "$app/Contents/MacOS/$name"
 cp "$icon" "$app/Contents/Resources/AppIcon.icns"
-python3 - "$app/Contents/Info.plist" <<'PY'
+python3 - "$app/Contents/Info.plist" "$name" "$bundle_id" <<'PY'
 import plistlib, sys
 
+path, name, bundle_id = sys.argv[1:]
 plistlib.dump(
     {
-        "CFBundleName": "Armada",
-        "CFBundleDisplayName": "Armada",
-        "CFBundleExecutable": "Armada",
+        "CFBundleName": name,
+        "CFBundleDisplayName": name,
+        "CFBundleExecutable": name,
         # Not the native Bridge's `dev.armada.bridge.native`: both can be open, and a restart quits this one by it.
-        "CFBundleIdentifier": "dev.armada.mac",
+        "CFBundleIdentifier": bundle_id,
         "CFBundleIconFile": "AppIcon",
         "CFBundlePackageType": "APPL",
         "CFBundleInfoDictionaryVersion": "6.0",
         "LSMinimumSystemVersion": "12.0",
         "NSHighResolutionCapable": True,
     },
-    open(sys.argv[1], "wb"),
+    open(path, "wb"),
 )
 PY
 "$here/signing-identity" sign "$app" >/dev/null 2>&1 || fail "could not sign $app"

@@ -58,6 +58,20 @@ class MacApp(unittest.TestCase):
         # A restart quits this app by that id, and both Bridges and Electron's are open beside it.
         self.assertNotIn(info["CFBundleIdentifier"], ("dev.armada.bridge.native", "dev.armada.bridge", "dev.armada.fleet", "com.github.Electron"))
 
+    def test_preview_has_its_own_bundle_and_leaves_armada_in_place(self):
+        armada = self.make()
+        done = self.run_script("--preview", self.binary, self.out)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        preview = done.stdout.strip()
+        self.assertEqual(preview, os.path.join(self.out, "Armada Preview.app"))
+        self.assertEqual(self.info(armada)["CFBundleIdentifier"], "dev.armada.mac")
+        info = self.info(preview)
+        self.assertEqual(info["CFBundleIdentifier"], "dev.armada.mac.preview")
+        self.assertEqual(info["CFBundleDisplayName"], "Armada Preview")
+        self.assertEqual(info["CFBundleExecutable"], "Armada Preview")
+        verified = subprocess.run(["codesign", "--verify", "--deep", "--strict", preview], capture_output=True, text=True)
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+
     def test_it_is_never_named_armada_classic(self):
         # `scripts/retire-classic` and `scripts/install.sh` quit and remove an app by that name.
         app = self.make()
