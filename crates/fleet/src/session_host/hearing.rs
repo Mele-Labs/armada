@@ -476,7 +476,7 @@ impl Fleet {
         }
         // Ending the process for a move would take them with it, so the move waits and this turn ends as any other.
         let working = self.work_beyond_the_turn(id).await;
-        let (moving, restart, began, said, carded, pages_since) = {
+        let (moving, restart, began, said, carded, pages_since, left) = {
             let mut state = runtime.state();
             state.last_active = std::time::Instant::now();
             let moving = match state.moving.take() {
@@ -486,7 +486,15 @@ impl Fleet {
                 }
                 moving => moving,
             };
-            (moving, state.restart_after_turn, state.turn_began.take(), state.said.take(), std::mem::take(&mut state.carded), std::mem::replace(&mut state.pages_since, std::time::SystemTime::now()))
+            (
+                moving,
+                state.restart_after_turn,
+                state.turn_began.take(),
+                state.said.take(),
+                std::mem::take(&mut state.carded),
+                std::mem::replace(&mut state.pages_since, std::time::SystemTime::now()),
+                state.left.take(),
+            )
         };
         // What the Job ran this far is remembered, off the turn so the board is not held for a file.
         {
@@ -498,8 +506,9 @@ impl Fleet {
             let (fleet, id) = (Arc::clone(self), id.to_string());
             tokio::spawn(async move { fleet.codex_turn_read(&id).await });
         }
-        // A page changed by anything but Write or Edit is heard nowhere else, so it is read where the turn ends.
-        if let Some(cwd) = cwd {
+        // A page changed by anything but Write or Edit is heard nowhere else, so it is read where the turn ends,
+        // and where the Job worked before a lease this turn moved it.
+        for cwd in left.into_iter().chain(cwd) {
             let (fleet, id) = (Arc::clone(self), id.to_string());
             tokio::spawn(async move { fleet.pages_reread(&id, &cwd, pages_since).await });
         }
