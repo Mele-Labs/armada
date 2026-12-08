@@ -342,6 +342,16 @@ pub fn spans_between(opens: &[i64], closes: &[i64], ended: i64) -> Vec<Span> {
         .collect()
 }
 
+/// The span a Job sat on its start card: from its start to the Start press, or to its end where
+/// it ended still held. `None` for a Job never held.
+pub fn on_start_card(began: i64, ended: i64, held: bool, pressed: Option<i64>) -> Option<Span> {
+    match (held, pressed) {
+        (true, _) => Some(Span { from: began, to: ended }),
+        (false, Some(pressed)) => Some(Span { from: began, to: pressed.clamp(began, ended) }),
+        (false, None) => None,
+    }
+}
+
 /// [`spans_between`] for opens and closes that may name the wait they are about. **A named open
 /// ends at the first close after it that names it or names none**, so a wait resolved while
 /// another stood open does not end that one too. An unnamed open ends at the first close of any.

@@ -511,6 +511,7 @@ impl Fleet {
             let mut store = self.store().lock().await;
             let mut now = store.hosting(id).map_err(|why| self.ledger_fault(why))?.filter(|one| one.start_held).ok_or_else(|| self.settled_already())?;
             now.start_held = false;
+            now.start_pressed_at = Some(self.now().as_str().to_string());
             store.keep_hosting(&now).map_err(|why| self.ledger_fault(why))?;
             let first = store.take_held_first_turn(id).map_err(|why| self.ledger_fault(why))?;
             (first, store.take_held_later_turns(id).map_err(|why| self.ledger_fault(why))?)

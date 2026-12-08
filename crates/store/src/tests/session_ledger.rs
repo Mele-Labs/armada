@@ -396,6 +396,7 @@ fn only_an_ended_session_that_was_never_anything_is_forgotten_as_blank() {
 pub(super) fn hosting(session_id: &str, manifest: &str, on_your_words: bool) -> crate::KeptHosting {
     crate::KeptHosting {
         harness: None,
+        start_pressed_at: None,
         project: None,
         session_id: session_id.into(),
         manifest_id: manifest.into(),
@@ -672,4 +673,19 @@ fn the_sessions_that_ended_since_an_instant_come_latest_first_and_capped() {
     };
     assert_eq!(ids(30), ["noon", "morning"], "none from before the instant, none still live, the latest end first");
     assert_eq!(ids(1), ["noon"], "capped at the newest");
+}
+
+/// The Start press on a held Job is kept with its hosting, so the time on the card is still known
+/// once the hold is lifted (armada-ln8e).
+#[test]
+fn the_start_press_is_kept_with_the_hosting() {
+    let dir = TempDir::new();
+    let pressed = "2026-12-08T10:00:00Z";
+    {
+        let mut store = open(&dir);
+        store.keep_session(&session("pressed")).expect("kept");
+        store.keep_hosting(&crate::KeptHosting { start_pressed_at: Some(pressed.into()), ..hosting("pressed", "armada", false) }).expect("kept");
+    }
+    let store = open(&dir);
+    assert_eq!(store.hosting("pressed").expect("read").expect("hosted").start_pressed_at.as_deref(), Some(pressed));
 }
