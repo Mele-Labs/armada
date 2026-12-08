@@ -29,6 +29,12 @@ const NEXT_TURN_WITHIN: std::time::Duration = if cfg!(any(test, feature = "test-
     std::time::Duration::from_secs(10)
 };
 
+/// Whether `cwd` is `slot` or inside it, read through links, so `/var` and `/private/var` are one place.
+fn runs_under(cwd: &str, slot: &str) -> bool {
+    let real = |path: &str| std::fs::canonicalize(path).unwrap_or_else(|_| std::path::PathBuf::from(path));
+    real(cwd).starts_with(real(slot))
+}
+
 impl Fleet {
     /// One thing a process said. `generation` is the process's own: what a
     /// process let go says afterwards is not the session's.
@@ -266,6 +272,15 @@ impl Fleet {
         match event {
             DroneEvent::Started { model, harness, .. } => {
                 self.init_kept(id, &harness).await;
+                let arriving = runtime.state().arriving.take();
+                if let Some(slot) = arriving.filter(|slot| !harness.cwd.is_empty() && !runs_under(&harness.cwd, slot)) {
+                    let text = format!(
+                        "Your process runs in {}, not in your slot {slot}. Make every write in {slot} by its \
+                         absolute path, and start each command there.",
+                        harness.cwd
+                    );
+                    let _ = self.told_where_it_runs(id, &text).await;
+                }
                 // Before a mend reads them: what was written before the turn before this one is read by now.
                 runtime.state().unstarted.turn_began();
                 // A process mended on this line has not started the turn: it is sent again to the next.
@@ -609,6 +624,7 @@ impl Fleet {
         match (started, line) {
             (Ok(()), Ok(line)) => {
                 let mut state = runtime.state();
+                state.arriving = Some(moving.directory.clone());
                 state.turn = SessionTurn::Working { woken_by: None };
                 state.send_turn(line);
                 for line in unstarted {

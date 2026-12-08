@@ -180,7 +180,7 @@ pub struct Rig {
 
 /// An `init` that lacks nothing, so a stand-in process is not restarted for what it never launched with.
 pub fn whole() -> HarnessReading {
-    HarnessReading { name: String::from("stand-in"), update: String::from("stand-in"), version: String::from("stand-in"), mod_loaded: true, door_connected: true, task_tools: true, door: String::from("connected"), tools: Vec::new(), skills: Vec::new() }
+    HarnessReading { name: String::from("stand-in"), update: String::from("stand-in"), version: String::from("stand-in"), mod_loaded: true, door_connected: true, task_tools: true, door: String::from("connected"), tools: Vec::new(), skills: Vec::new(), cwd: String::new() }
 }
 
 pub fn rig() -> Rig {
