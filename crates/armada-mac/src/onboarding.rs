@@ -20,6 +20,10 @@ enum Route {
     Home,
     Voyages,
     Inbox,
+    PullRequests,
+    PullRequest,
+    Artifacts,
+    CheckLog,
     Crew,
     Post(Post),
     Sittings,
@@ -59,6 +63,7 @@ pub(crate) struct Onboarding {
     scrolls: BTreeMap<Route, ScrollHandle>,
     project: Entity<InputState>,
     request: Entity<InputState>,
+    artifact_query: Entity<InputState>,
     repo: usize,
     furthest_setup_step: usize,
     checklist: [bool; 5],
@@ -85,12 +90,25 @@ struct Voyage {
     completed_steps: usize,
     decision: Option<&'static str>,
     inbox_read: bool,
+    review_check_passed: bool,
+}
+
+impl Voyage {
+    fn crew_finished(&self) -> bool {
+        self.completed_steps == CREW_STEPS.len()
+    }
+
+    fn sitting_ready(&self) -> bool {
+        self.crew_finished() && self.review_check_passed
+    }
 }
 
 impl Onboarding {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let project = cx.new(|cx| InputState::new(window, cx).default_value("Shop"));
         let request = cx.new(|cx| InputState::new(window, cx).default_value(words::get("onboarding.request_example")));
+        let artifact_query = cx.new(|cx| InputState::new(window, cx));
+        cx.observe(&artifact_query, |_, _, cx| cx.notify()).detach();
         let focus = cx.focus_handle();
         project.read(cx).focus_handle(cx).focus(window, cx);
         let crew = [
@@ -99,7 +117,7 @@ impl Onboarding {
             include_bytes!("../design/fixtures/home/surveyor.png").as_slice(),
         ].map(|bytes| Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec())));
         Self {
-            route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, request, focus, repo: 0,
+            route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, request, artifact_query, focus, repo: 0,
             furthest_setup_step: 0, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, _home_routes: None, voyage: None, crew_run: None,
             boot_frame: None, boot_art: boot::Art::load(), crew, look: tokens::Tokens::load(),
             install: preview_update::Install::current(), update_status: preview_update::Status::default(), update_error: None,
@@ -178,6 +196,8 @@ impl Onboarding {
                     armada_mac_home::Destination::Home => Route::Home,
                     armada_mac_home::Destination::Voyages => Route::Voyages,
                     armada_mac_home::Destination::Inbox => Route::Inbox,
+                    armada_mac_home::Destination::PullRequests => Route::PullRequests,
+                    armada_mac_home::Destination::Artifacts => Route::Artifacts,
                     armada_mac_home::Destination::Crew => Route::Crew,
                     armada_mac_home::Destination::Sitting => Route::Sittings,
                     armada_mac_home::Destination::Updates => Route::Updates,
@@ -202,6 +222,8 @@ impl Onboarding {
                 Route::Voyages | Route::Compose | Route::Voyage => Some(Destination::Voyages),
                 Route::Sittings | Route::Review => Some(Destination::Sitting),
                 Route::Inbox => Some(Destination::Inbox),
+                Route::PullRequests | Route::PullRequest => Some(Destination::PullRequests),
+                Route::Artifacts | Route::CheckLog => Some(Destination::Artifacts),
                 Route::Crew | Route::Post(_) => Some(Destination::Crew),
                 Route::Updates => Some(Destination::Updates),
                 Route::Page(page) => Some(Destination::Page(page)),
@@ -309,7 +331,8 @@ impl Onboarding {
             .when_some(self.voyage.as_ref(), |card, voyage| {
                 let status = match voyage.decision {
                     Some(decision) => decision,
-                    None if voyage.completed_steps == CREW_STEPS.len() => "onboarding.sitting_ready",
+                    None if voyage.sitting_ready() => "onboarding.sitting_ready",
+                    None if voyage.crew_finished() => "pull_requests.failed",
                     None => "onboarding.working",
                 };
                 card.child(crate::chartroom::list_row(&self.look)
@@ -321,7 +344,7 @@ impl Onboarding {
     }
 
     fn inbox(&self, cx: &mut Context<Self>) -> Div {
-        let Some(voyage) = self.voyage.as_ref().filter(|voyage| voyage.completed_steps == CREW_STEPS.len()) else {
+        let Some(voyage) = self.voyage.as_ref().filter(|voyage| voyage.sitting_ready()) else {
             return self.card().child(words::get("inbox.empty"));
         };
         let state = if voyage.inbox_read { "inbox.read" } else { "inbox.unread" };
@@ -346,11 +369,90 @@ impl Onboarding {
             })))
     }
 
+    fn review_status(&self, voyage: &Voyage) -> (&'static str, &'static str) {
+        match (voyage.crew_finished(), voyage.review_check_passed) {
+            (false, _) => ("pull_requests.pending", "on-surface-variant"),
+            (true, false) => ("pull_requests.failed", "error"),
+            (true, true) => ("pull_requests.passed", "success"),
+        }
+    }
+
+    fn pull_requests(&self, cx: &mut Context<Self>) -> Div {
+        let Some(voyage) = &self.voyage else {
+            return self.card().child(words::get("pull_requests.empty"));
+        };
+        let (status, tone) = self.review_status(voyage);
+        self.card().child(crate::chartroom::list_row(&self.look)
+            .child(div().flex_1().min_w_0().flex().flex_col()
+                .child(voyage.request.clone()).child(voyage.repo))
+            .child(div().text_color(self.look.color(tone)).child(words::get(status)))
+            .child(self.action("pull_requests.open", true, true, cx, |this, window, cx| this.go(Route::PullRequest, window, cx))))
+    }
+
+    fn pull_request(&self, cx: &mut Context<Self>) -> Div {
+        let Some(voyage) = &self.voyage else {
+            return self.pull_requests(cx);
+        };
+        let ready = voyage.crew_finished();
+        let (status, tone) = self.review_status(voyage);
+        self.card().child(voyage.request.clone()).child(voyage.repo)
+            .child(crate::chartroom::list_row(&self.look)
+                .child(div().flex_1().child(words::get("pull_requests.check")))
+                .child(div().text_color(self.look.color(tone)).child(words::get(status))))
+            .when(ready, |card| card
+                .child(self.action("artifacts.open_log", true, false, cx, |this, window, cx| this.go(Route::CheckLog, window, cx)))
+                .child(self.action("pull_requests.retry", !voyage.review_check_passed, true, cx, |this, _, cx| {
+                    if let Some(voyage) = &mut this.voyage {
+                        voyage.review_check_passed = true;
+                        cx.notify();
+                    }
+                })))
+            .child(self.action("pull_requests.source", true, false, cx, |this, window, cx| this.go(Route::Voyage, window, cx)))
+    }
+
+    fn artifacts(&self, cx: &mut Context<Self>) -> Div {
+        let query = self.artifact_query.read(cx).value().trim().to_lowercase();
+        let title = words::get("artifacts.check_log");
+        let mut card = self.card().child(labelled(
+            div().id("artifacts.query").child(Input::new(&self.artifact_query)),
+            Role::TextInput, words::get("artifacts.search"),
+        ));
+        let Some(voyage) = self.voyage.as_ref().filter(|voyage| voyage.crew_finished()) else {
+            return card.child(words::get("artifacts.empty"));
+        };
+        let matches = title.to_lowercase().contains(&query)
+            || voyage.repo.to_lowercase().contains(&query)
+            || voyage.request.to_lowercase().contains(&query);
+        if matches {
+            card = card.child(crate::chartroom::list_row(&self.look)
+                .child(div().flex_1().min_w_0().flex().flex_col()
+                    .child(title)
+                    .child(div().text_color(self.look.color("on-surface-variant")).child(voyage.repo)))
+                .child(self.action("artifacts.open_log", true, true, cx, |this, window, cx| this.go(Route::CheckLog, window, cx))));
+        } else {
+            card = card.child(words::get("artifacts.no_results"));
+        }
+        card
+    }
+
+    fn check_log(&self, cx: &mut Context<Self>) -> Div {
+        let Some(voyage) = self.voyage.as_ref().filter(|voyage| voyage.crew_finished()) else {
+            return self.artifacts(cx);
+        };
+        self.card().child(voyage.repo).child(words::get("artifacts.failed_attempt"))
+            .when(voyage.review_check_passed, |card| card.child(words::get("artifacts.passed_attempt")))
+            .child(self.action("pull_requests.open", true, false, cx, |this, window, cx| this.go(Route::PullRequest, window, cx)))
+    }
+
     fn sittings(&self, cx: &mut Context<Self>) -> Div {
-        let ready = self.voyage.as_ref().is_some_and(|voyage| voyage.completed_steps == CREW_STEPS.len());
-        self.card().when(ready, |card| card.child(self.action("onboarding.review_sitting", true, true, cx,
-            |this, window, cx| this.go(Route::Review, window, cx))))
-            .when(!ready, |card| card.child(words::get("onboarding.no_sitting")))
+        let Some(voyage) = self.voyage.as_ref().filter(|voyage| voyage.sitting_ready()) else {
+            return self.card().child(words::get("onboarding.no_sitting"));
+        };
+        self.card().child(crate::chartroom::list_row(&self.look)
+            .child(div().flex_1().min_w_0().child(voyage.request.clone()))
+            .child(words::get(voyage.decision.unwrap_or("onboarding.sitting_ready")))
+            .child(self.action(if voyage.decision.is_some() { "onboarding.open_receipt" } else { "onboarding.review_sitting" },
+                true, true, cx, |this, window, cx| this.go(Route::Review, window, cx))))
     }
 
     fn project_page(&self, page: armada_mac_home::PageId) -> (&'static str, Div) {
@@ -385,7 +487,7 @@ impl Onboarding {
         if request.is_empty() {
             return;
         }
-        self.voyage = Some(Voyage { request, repo: REPOSITORIES[self.repo], completed_steps: 0, decision: None, inbox_read: false });
+        self.voyage = Some(Voyage { request, repo: REPOSITORIES[self.repo], completed_steps: 0, decision: None, inbox_read: false, review_check_passed: false });
         self.go(Route::Voyage, window, cx);
         self.run_crew(cx);
     }
@@ -450,17 +552,21 @@ impl Onboarding {
 
     fn voyage(&self, cx: &mut Context<Self>) -> Div {
         let Some(voyage) = &self.voyage else { return div() };
-        let ready = voyage.completed_steps == CREW_STEPS.len();
+        let ready = voyage.sitting_ready();
         self.card().child(voyage.request.clone()).child(voyage.repo)
             .children(CREW_STEPS.into_iter().map(|post| self.crew_row(post, cx)))
+            .child(self.action("pull_requests.open", true, false, cx, |this, window, cx| this.go(Route::PullRequest, window, cx)))
             .when(ready, |card| card.child(self.action("onboarding.review_sitting", true, true, cx,
                 |this, window, cx| this.go(Route::Review, window, cx))))
     }
 
     fn review(&self, cx: &mut Context<Self>) -> Div {
-        let Some(voyage) = &self.voyage else { return self.card().child(words::get("onboarding.no_sitting")) };
+        let Some(voyage) = self.voyage.as_ref().filter(|voyage| voyage.sitting_ready()) else {
+            return self.card().child(words::get("onboarding.no_sitting"));
+        };
         self.card().child(voyage.request.clone()).child(voyage.repo)
             .child(words::get("onboarding.review_evidence"))
+            .child(self.action("artifacts.open_log", true, false, cx, |this, window, cx| this.go(Route::CheckLog, window, cx)))
             .child(words::get("onboarding.review_decision"))
             .when_some(voyage.decision, |card, decision| card.child(words::get(decision)))
             .when(voyage.decision.is_none(), |card| card.child(div().flex().gap(self.look.length("item-gap"))
@@ -504,6 +610,10 @@ impl Render for Onboarding {
             Route::Home => ("onboarding.home", div()),
             Route::Voyages => ("onboarding.voyages", self.voyages(cx)),
             Route::Inbox => ("inbox.title", self.inbox(cx)),
+            Route::PullRequests => ("pull_requests.title", self.pull_requests(cx)),
+            Route::PullRequest => ("pull_requests.review", self.pull_request(cx)),
+            Route::Artifacts => ("artifacts.title", self.artifacts(cx)),
+            Route::CheckLog => ("artifacts.check_log", self.check_log(cx)),
             Route::Crew => ("crew.title", self.crew(cx)),
             Route::Post(post) => (post.words().0, self.post(*post, cx)),
             Route::Sittings => ("onboarding.sittings", self.sittings(cx)),
@@ -697,6 +807,34 @@ mod tests {
             clock.advance_clock(Duration::from_millis(1200));
             cx.run_until_parked();
         }
+        press(cx, "Sittings");
+        cx.update(|window, cx| {
+            assert!(cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, "Review sitting").is_none());
+        });
+        press(cx, "Pull requests");
+        press(cx, "Open pull request");
+        press(cx, "Open check log");
+        cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::CheckLog));
+        press(cx, "Open pull request");
+        press(cx, "Retry fixture check");
+        cx.update(|_, cx| assert!(view.read(cx).voyage.as_ref().unwrap().review_check_passed));
+        press(cx, "More places");
+        press(cx, "Artifacts");
+        let search = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::TextInput, "Search artifacts").unwrap().bounds.center());
+        cx.simulate_click(search, gpui::Modifiers::none());
+        cx.simulate_input("unrelated");
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            assert!(cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, "Open check log").is_none());
+        });
+        cx.simulate_keystrokes("cmd-a");
+        cx.simulate_input("shop-web");
+        cx.run_until_parked();
+        press(cx, "Open check log");
+        cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::CheckLog));
         press(cx, "Crew");
         press(cx, "Carpenter");
         cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::Post(Post::Carpenter)));
@@ -718,6 +856,8 @@ mod tests {
         cx.simulate_keystrokes("cmd-]");
         cx.run_until_parked();
         press(cx, "Approve");
+        press(cx, "Sittings");
+        press(cx, "Open receipt");
         cx.update(|_, cx| {
             let view = view.read(cx);
             assert!(*view.route.current() == Route::Review);
