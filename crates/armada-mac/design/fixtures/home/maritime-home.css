@@ -40,6 +40,13 @@
   --setup-reference-height: 1024px;
   --setup-content-width: 1024px;
   --setup-heading-weight: 700;
+  --setup-icon-size: 17px;
+  --setup-step-height: 61px;
+  --setup-settings-height: 36px;
+  --setup-label-line: 16px;
+  --setup-rail-body-line: 19px;
+  --setup-rail-inset: 10px;
+  --setup-decision-gap: 6px;
   --setup-bar-height: 53px;
   --setup-heading-line: 34px;
   --rail-width: 232px;

@@ -1,12 +1,12 @@
-use gpui::{div, relative, prelude::*, Context, Div, Role, ScrollHandle};
-use gpui_component::{button::Button, input::Input, checkbox::Checkbox, switch::Switch, Disableable, Selectable};
+use gpui::{div, relative, svg, prelude::*, Context, Div, Role, ScrollHandle};
+use gpui_component::{button::{Button, ButtonVariants}, input::Input, checkbox::Checkbox, switch::Switch, Disableable};
 
 use super::{label_root, labelled, navigation, words, Onboarding, Route, REPOSITORIES};
 
 const STEPS: [(Route, &str, &str, &str); 3] = [
     (Route::Repositories, "setup.create", "setup.create_subtitle", "setup.create_title"),
     (Route::Discovery, "setup.discover", "setup.discover_subtitle", "setup.discover_title"),
-    (Route::SetupSitting, "onboarding.setup_sitting", "setup.sitting_subtitle", "setup.sitting_title"),
+    (Route::SetupSitting, "setup.sitting", "setup.sitting_subtitle", "setup.sitting_title"),
 ];
 
 impl Onboarding {
@@ -20,23 +20,7 @@ impl Onboarding {
         let quiet = look.color("on-surface-variant");
         let border = look.color("outline-variant");
         let hairline = look.length("hairline");
-        let rail = div().w(relative(0.25)).flex_shrink_0().h_full()
-            .bg(look.color("surface-dim")).border_r(hairline).border_color(border)
-            .p(look.length("card-padding")).flex().flex_col().gap(look.length("item-gap"))
-            .child(div().mb(look.length("rail-padding")).flex().flex_col().gap(look.length("caption-gap"))
-                .child(div().text_size(look.length("label-text")).text_color(quiet).child(words::get("setup.flow")))
-                .child(div().text_size(look.length("small-text")).text_color(quiet).child(words::get("setup.flow_summary"))))
-            .children(STEPS.iter().enumerate().map(|(index, &(route, name, detail, _))| {
-                div().flex().flex_col().p(look.length("item-gap")).rounded(look.length("item-radius"))
-                    .bg(look.color(if step == index { "surface-container" } else { "surface-container-low" }))
-                    .border(hairline).border_color(look.color(if step == index { "primary" } else { "outline-variant" }))
-                    .child(Button::new(("setup.step", index)).label(words::get(name))
-                        .selected(step == index).disabled(index > self.furthest_setup_step)
-                        .on_click(cx.listener(move |this, _, window, cx| this.go(route, window, cx))))
-                    .child(div().px(look.length("item-gap")).text_size(look.length("label-text"))
-                        .text_color(quiet).child(words::get(detail)))
-            }))
-            .child(div().text_color(quiet).text_size(look.length("small-text")).child(words::get("setup.first_voyage")));
+        let rail = self.setup_rail(step, cx);
         let reduced_motion = cx.reduce_motion();
         let header = div().h(look.length("setup-bar-height")).flex_shrink_0().w_full().flex().items_center()
             .justify_between().px(look.length("sitting-padding"))
@@ -80,6 +64,90 @@ impl Onboarding {
             .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
             .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
             .child(header).child(div().flex().flex_1().min_h_0().child(rail).child(body)))
+    }
+
+    fn setup_rail(&self, step: usize, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = &self.look;
+        let quiet = look.color("on-surface-variant");
+        let border = look.color("outline-variant");
+        let hairline = look.length("hairline");
+        let caption = |key| div().text_size(look.length("label-text"))
+            .line_height(look.length("setup-label-line")).text_color(quiet)
+            .font_family("Voyage Label").font_weight(look.weight("title-weight")).child(words::get(key));
+        let body = |key| div().text_size(look.length("small-text"))
+            .line_height(look.length("setup-rail-body-line")).text_color(quiet).child(words::get(key));
+        let project = self.project.read(cx).value();
+        let steps = STEPS.iter().map(|&(route, name, detail, _)| (route, name, detail))
+            .chain([(Route::Compose, "setup.first_voyage", "onboarding.request_example")]);
+        let navigation = div().flex().flex_col().gap(look.length("item-gap"))
+            .children(steps.enumerate().map(|(index, (route, name, detail))| {
+                let active = step == index;
+                let available = index <= self.furthest_setup_step || (index == STEPS.len() && self.home.is_some());
+                let label = words::get(name);
+                let badge = div().size(look.length("card-padding")).flex_shrink_0()
+                    .flex().justify_center().items_center().rounded(look.length("pill-radius"))
+                    .bg(look.color(if active { "primary" } else { "surface-container-highest" }))
+                    .text_color(look.color(if active { "on-primary" } else { "on-surface" }))
+                    .font_family("Fragment Mono").text_size(look.length("label-text"))
+                    .child((index + 1).to_string());
+                let details = div().flex().flex_col().min_w_0().flex_1()
+                    .child(div().font_family("Voyage Label").font_weight(look.weight("title-weight"))
+                        .text_size(look.length("body-text")).line_height(look.length("body-line"))
+                        .text_color(look.color("on-surface")).child(label))
+                    .child(body(detail));
+                let row = div().w_full().flex().items_start().gap(look.length("setup-rail-inset"))
+                    .px(look.length("setup-rail-inset")).child(badge).child(details);
+                let fill = if active { "surface-container" } else { "surface-container-low" };
+                let edge = if active { look.color("primary").opacity(0.6) } else { border };
+                labelled(div().id(("setup.step-label", index)).w_full()
+                    .child(Button::new(("setup.step", index)).ghost().w_full()
+                        .h(look.length("setup-step-height")).p_0()
+                        .rounded(look.length("post-radius")).bg(look.color(fill))
+                        .border(hairline).border_color(edge).disabled(!available)
+                        .accessibility_label(label).child(row)
+                        .on_click(cx.listener(move |this, _, window, cx| this.go(route, window, cx)))),
+                    Role::Button, label)
+            }));
+        let settings_label = words::get("setup.project_settings");
+        let settings = div().flex().flex_col().gap(look.length("item-gap"))
+            .pt(look.length("rail-padding")).border_t(hairline).border_color(border.opacity(0.6))
+            .child(caption("setup.way_of_working"))
+            .child(labelled(div().id("setup.settings-label").w_full()
+                .child(Button::new("setup.project-settings").ghost().w_full().p_0()
+                    .h(look.length("setup-settings-height")).bg(look.color("surface-container-low"))
+                    .border(hairline).border_color(border).rounded(look.length("post-radius"))
+                    .accessibility_label(settings_label)
+                    .child(div().w_full().flex().items_center().justify_between().px(look.length("rail-padding"))
+                        .child(div().flex().items_center().gap(look.length("item-gap"))
+                            .child(svg().path(crate::assets::icon_path("sliders-horizontal"))
+                                .size(look.length("setup-icon-size")).text_color(look.color("secondary")))
+                            .child(div().font_family("Voyage Label").text_size(look.length("small-text"))
+                                .font_weight(look.weight("title-weight")).text_color(look.color("on-surface"))
+                                .child(settings_label)))
+                        .child(div().font_family("Fragment Mono").text_color(look.color("secondary"))
+                            .text_size(look.length("label-text")).child(words::get("setup.open_settings"))))
+                    .on_click(cx.listener(|this, _, window, cx| this.go(Route::ProjectSettings, window, cx)))),
+                Role::Button, settings_label));
+        let decisions = div().flex().flex_col().gap(look.length("setup-decision-gap"))
+            .p(look.length("rail-padding")).rounded(look.length("item-radius"))
+            .bg(look.color("warning-container").opacity(0.25))
+            .border(hairline).border_color(look.color("warning").opacity(0.4))
+            .child(div().font_family("Fragment Mono").text_color(look.color("warning"))
+                .text_size(look.length("label-text")).line_height(look.length("setup-label-line"))
+                .child(words::get("setup.decisions")))
+            .child(div().flex().flex_col().gap(look.length("caption-gap")).children(
+                ["setup.decision_rollout", "setup.decision_words", "setup.decision_landing"].into_iter().map(body),
+            ));
+        div().id("setup.rail").w(relative(0.25)).flex_shrink_0().h_full()
+            .overflow_y_scroll().bg(look.color("surface-dim")).border_r(hairline).border_color(border)
+            .p(look.length("card-padding")).flex().flex_col().justify_between().gap(look.length("card-padding"))
+            .child(div().flex().flex_col().gap(look.length("card-padding"))
+                .child(div().flex().flex_col().gap(look.length("caption-gap"))
+                    .child(caption("setup.flow"))
+                    .child(div().text_size(look.length("small-text")).line_height(look.length("setup-rail-body-line"))
+                        .text_color(quiet).child(format!("{} {project}.", words::get("setup.flow_summary")))))
+                .child(navigation).child(settings))
+            .child(decisions)
     }
 
     pub(super) fn setup_context(&self, messages: [&'static str; 3]) -> Div {

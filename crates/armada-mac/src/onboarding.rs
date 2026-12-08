@@ -16,6 +16,7 @@ enum Route {
     Repositories,
     Discovery,
     SetupSitting,
+    ProjectSettings,
     Home,
     Voyages,
     Sittings,
@@ -414,6 +415,11 @@ impl Render for Onboarding {
             Route::Repositories => ("onboarding.title", self.repositories(cx)),
             Route::Discovery => ("onboarding.discovery", self.discovery(cx)),
             Route::SetupSitting => ("onboarding.setup_sitting", self.setup_sitting(cx)),
+            Route::ProjectSettings => ("setup.project_settings", self.card()
+                .child(words::get("setup.rollout"))
+                .child(words::get(if self.rollout { "setup.enabled" } else { "setup.disabled" }))
+                .child(words::get("onboarding.effective_policy"))
+                .child(words::get("setup.docs_checks"))),
             Route::Home => ("onboarding.home", div()),
             Route::Voyages => ("onboarding.voyages", self.voyages(cx)),
             Route::Sittings => ("onboarding.sittings", self.sittings(cx)),
@@ -550,6 +556,16 @@ mod tests {
         });
 
         cx.simulate_keystrokes("cmd-]");
+        cx.run_until_parked();
+        cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::Discovery));
+
+        let settings = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::Button, "Project Settings")
+            .expect("onboarding settings link").bounds.center());
+        cx.simulate_click(settings, gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::ProjectSettings));
+        cx.simulate_keystrokes("cmd-[");
         cx.run_until_parked();
         cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::Discovery));
     }
