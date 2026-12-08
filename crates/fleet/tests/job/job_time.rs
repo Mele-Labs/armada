@@ -1,7 +1,7 @@
 //! The fold of a Job's time: values in, a split out, with no Fleet. A second goes to the first
 //! bucket in the order that claims it, and the buckets sum to the whole.
 
-use fleet::job_time::{by_build, cuts_inside, fold, named_closes, spans_between, spans_of_waits, stints, Span, Split, Times, Turn};
+use fleet::job_time::{by_build, cuts_inside, fold, named_closes, on_start_card, spans_between, spans_of_waits, stints, Span, Split, Times, Turn};
 use fleet::job_timing::turn_of;
 use store::KeptTurnTimed;
 
@@ -201,4 +201,12 @@ fn each_slice_is_named_for_the_build_running_in_it_and_the_stretch_before_any_is
     assert_eq!(running.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [7, 8, 9]);
     let before = by_build(&folded, 0, 1000, &[(250, 8), (500, 9)]);
     assert_eq!(before.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [0, 8, 9]);
+}
+
+#[test]
+fn the_time_on_the_start_card_is_his_until_start_is_pressed_or_throughout_where_it_never_was() {
+    // Started at 0 and ended at 100: pressed at 40, never pressed, and never held.
+    assert_eq!(on_start_card(0, 100, false, Some(40)), Some(span(0, 40)));
+    assert_eq!(on_start_card(0, 100, true, None), Some(span(0, 100)));
+    assert_eq!(on_start_card(0, 100, false, None), None);
 }

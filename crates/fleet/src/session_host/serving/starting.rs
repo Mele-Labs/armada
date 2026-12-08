@@ -129,6 +129,7 @@ impl Fleet {
             store
                 .keep_hosting(&KeptHosting {
                     harness: picked_harness,
+                    start_pressed_at: None,
                     session_id: id.clone(),
                     // Empty is Setup's session or a Mod Job in the mods folder, which have no
                     // Manifest to name.

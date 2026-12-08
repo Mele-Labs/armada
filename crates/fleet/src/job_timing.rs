@@ -150,8 +150,9 @@ impl Fleet {
             closes.extend(plan.approved_at.iter().chain(&plan.set_aside_at).filter_map(|stamp| unnamed(at(stamp))));
         }
         let mut owner = job_time::spans_of_waits(&opens, &closes, ended);
-        if hosting.as_ref().is_some_and(|hosting| hosting.start_held) {
-            owner.push(Span { from: began, to: ended });
+        if let Some(hosting) = &hosting {
+            let pressed = hosting.start_pressed_at.as_deref().and_then(millis);
+            owner.extend(job_time::on_start_card(began, ended, hosting.start_held, pressed));
         }
 
         // A subagent and a pull request each stand from the first standing version to the first
