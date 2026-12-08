@@ -247,6 +247,9 @@ struct Failure {
 enum Item {
     #[serde(rename = "agent_message")]
     Said { id: String, text: String },
+    /// The model's reasoning summary, written as an item of its own (bug armada-01ld).
+    #[serde(rename = "reasoning")]
+    Reasoned { text: String },
     #[serde(rename = "command_execution")]
     Ran {
         id: String,
@@ -335,6 +338,7 @@ struct Said {
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Block {
     Text { text: String },
+    Thinking { thinking: String },
     ToolUse { id: String, name: String, input: Input },
     ToolResult { tool_use_id: String, is_error: bool, content: String },
 }
@@ -460,6 +464,7 @@ impl Translator {
     fn completed(&mut self, item: Item, lines: &mut Vec<String>) {
         match item {
             Item::Said { text, .. } => lines.push(assistant(MODEL, vec![Block::Text { text }])),
+            Item::Reasoned { text } => lines.push(assistant(MODEL, vec![Block::Thinking { thinking: text }])),
             Item::Ran { id, command, aggregated_output, exit_code, status } => {
                 self.opened(id.clone(), "Bash".into(), Input { command: Some(command), ..Input::default() }, lines);
                 let failed = status == "failed" || exit_code.is_some_and(|code| code != 0);
@@ -689,6 +694,20 @@ mod tests {
         assert!(events.iter().any(|event| matches!(event, DroneEvent::Said { text, .. } if text == "Done.")));
         assert!(matches!(events.last(), Some(DroneEvent::Ended { turns: 1, refusals: 0, .. })));
         assert!(!events.iter().any(|event| matches!(event, DroneEvent::Unreadable { .. })));
+    }
+
+    /// Codex writes its reasoning summary as an item of its own (bug armada-01ld).
+    #[test]
+    fn a_codex_reasoning_summary_reads_as_the_turns_reasoning() {
+        let (events, _, _) = events_of(TURN);
+        let reasoned: Vec<&str> = events
+            .iter()
+            .filter_map(|event| match event {
+                DroneEvent::Reasoned { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(reasoned, ["Looking at the repo"]);
     }
 
     #[test]
