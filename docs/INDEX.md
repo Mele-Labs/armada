@@ -66,6 +66,8 @@ Each ends with the questions it found and did not answer.
 - [`practices/armada-mac.md`](practices/armada-mac.md) — the new Mac app's build,
   test and code rules: rebuild time as a budget, crates split by place without
   losing run-time speed, dependencies, and tests that are useful and fast.
+- [Armada Mac foundations](../crates/armada-mac/FOUNDATIONS.md) — accessibility,
+  customization, themes, pages, keybindings, macros, plugins, and iteration.
 
 ## Contracts
 

@@ -1,0 +1,76 @@
+# Armada Mac foundations
+
+Armada is a workspace people can arrange and extend for the way they work.
+These requirements apply to new Mac screens, shared components, and plugin contributions.
+[Chartroom](../../docs/contracts/design-system/maritime-command.md) governs design.
+The [Mac app practices](../../docs/practices/armada-mac.md) govern implementation and verification.
+
+## Accessibility
+
+Use native controls or give custom controls equivalent roles, accessible names, values, and state.
+Make every action available by keyboard, including actions revealed on hover or right-click.
+Give drag, reorder, and resize controls keyboard equivalents with visible focus and a way to cancel.
+Keep focus predictable through navigation, dialogs, and layout changes.
+Check VoiceOver, focus order, contrast, text scaling, and Reduce Motion as the screen is built.
+Pair state colors with words, icons, or another visible cue.
+
+## Customization and language
+
+Give each user-facing element a stable identity and let people customize it in place.
+Right-click opens the Chartroom inspector for the element under the pointer, with a keyboard path to the same actions.
+Expose the element's text, tokens, size, placement, visibility, and report action where they apply.
+Keep normal interactions, layout handles, and inspection available on the page without entering a separate edit mode.
+Make customization understandable through visible controls, with undo and reset to the shipped default.
+
+Put shipped interface strings in translation resources with stable keys, starting with the app's [words catalogue](words.toml).
+Let users override wording through the app, and use the same resolved wording for visible labels and their accessible names where appropriate.
+Keep language defaults and user overrides separate from the stable identities that bind operations, keybindings, and saved layouts.
+
+## Themes and shared components
+
+Resolve color, type, spacing, shape, and motion through semantic tokens.
+Keep Chartroom as the default dark theme in the catalogue and keep the other themes available.
+Let a person change the theme and override supported tokens through the app.
+Use one shared implementation for any component used on two pages, from small controls to whole panels.
+Put supported differences in variants or slots so fixes to interaction, typography, or accessibility reach every caller.
+Use the same part IDs in the design handoff, the native component, accessibility checks, and reports.
+
+## Pages, blocks, and navigation
+
+Compose pages from ordered blocks and nested, typed slots, with defaults supplied by the page.
+Give each block an identity that survives moving, resizing, and reordering.
+Use a block kind's schema to define editable fields, accepted child kinds, and supported layout bounds.
+Validate saved field values and slot contents before using them.
+Give people a block picker, including a slash command, and visible handles that let them arrange pages like Notion.
+Show legal destinations while dragging and show exactly where the item will land.
+Use the same layout operations for keyboard moves and pointer moves.
+Support reordering navigation entries, cards, and other ordered collections wherever the slot accepts the move.
+Keep user layout changes across restarts and provide a reset for an individual change or the whole layout.
+Keep back and forward history per window so layout edits and navigation can coexist without losing a draft.
+
+## Keybindings and macros
+
+Register every action as an operation with a stable ID.
+Buttons, menus, keybindings, macros, and plugins call that same operation.
+Let people discover, rebind, and reset shortcuts by place, with conflicts shown when editing.
+Keep the Mac Back and Forward defaults on ⌘[ and ⌘].
+Build macros as named sequences of registered operations with explicit inputs and visible outcomes.
+Apply the same operation rules and permissions when a macro runs.
+
+## Plugins
+
+Support plugins that add features and tools through a versioned contribution interface.
+Define how plugins register commands and tools, block kinds, page or navigation entries, and the slots they can contribute to.
+Route contributions through the same operation registry, component contracts, permissions, and accessibility rules as built-in features.
+Keep plugin IDs stable and qualified so contributions from different plugins can coexist.
+When a plugin is unavailable, preserve its saved block data and let the user see what is missing.
+
+## Fast iteration
+
+Keep a runnable Mac-only fixture for each workflow with controlled sample data and outcomes.
+Compare native captures to the exact approved design revision at the same dimensions.
+Exercise the real pointer and keyboard paths on that fixture, including an edit or move for a configurable screen.
+Record what was verified and which behavior uses sample data.
+Keep the rebuild and preview loop independent of Classic.
+Make supported text, token, and layout changes visible while the app runs.
+Measure the rebuild and refresh cycle when changing the way screens are assembled.
