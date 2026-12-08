@@ -40,7 +40,7 @@ fn peek(avatar: gpui::Stateful<Div>, time: f32) -> gpui::Stateful<Div> {
     let lift = oscillation(time);
     let frame = (lift * (PEEK_FRAMES - 1) as f32).round() as usize;
     avatar.top(px(-3. * lift)).child(gpui::canvas(|_, _, _| (), move |bounds, _, window, _| {
-        let _ = window.paint_image(bounds, bounds, gpui::Corners::all(px(24.)),
+        let _ = window.paint_image(bounds, bounds, gpui::Corners::all(px(22.)),
             PEEK[frame].clone(), 0, false);
     }).size_full())
 }
@@ -151,8 +151,10 @@ impl Onboarding {
     }
 
     fn discovery_avatar(&self, size: f32) -> Div {
-        div().flex_shrink_0().size(px(size))
+        div().relative().flex_shrink_0().size(px(size))
             .child(img(AVATAR.clone()).size_full().rounded_full())
+            .child(div().absolute().inset_0().rounded_full().border_2()
+                .border_color(self.look.color("primary")))
     }
 
     fn discovery_icon(&self, icon: &str, tone: &str, size: f32) -> gpui::Svg {
@@ -176,7 +178,8 @@ impl Onboarding {
         } else {
             ring.with_animation("radar", Animation::new(Duration::from_millis(1800)).repeat(), radar).into_any_element()
         };
-        let avatar = div().id("discovery-peek").relative().size(px(48.));
+        let avatar = div().id("discovery-peek").relative().size(px(48.))
+            .border_2().border_color(look.color("primary")).rounded_full();
         let avatar = if let Some(time) = sample(1600) {
             peek(avatar, time).into_any_element()
         } else if reduced_motion {
