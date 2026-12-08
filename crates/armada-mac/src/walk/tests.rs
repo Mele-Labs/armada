@@ -88,3 +88,41 @@ fn mac_home_drag_handle_inserts_at_a_gap(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(action(cx, "Move Next sitting").y < action(cx, "Move Posts").y);
 }
+
+#[gpui::test]
+fn mac_home_can_inspect_rename_and_resize_a_block(cx: &mut TestAppContext) {
+    let path = std::env::temp_dir().join(format!("armada-home-layout-{}.json", std::process::id()));
+    let home = cx.update(|cx| {
+        gpui_component::init(cx);
+        HomeFixture::with_layout(cx, Some(path.clone())).expect("the Home fixture")
+    });
+    let (_, cx) = cx.add_window_view(move |window, cx| {
+        home.read(cx).focus.clone().focus(window, cx);
+        Root(home)
+    });
+    cx.run_until_parked();
+    let bounds = |cx: &mut VisualTestContext, role, name| cx.update(|window, cx| {
+        cx.global::<LabelBook>().find(window.window_handle().window_id(), role, name)
+            .unwrap_or_else(|| panic!("Missing {name}")).bounds
+    });
+    let posts = bounds(cx, Role::Group, "Posts");
+    let grip = bounds(cx, Role::Splitter, "Resize Posts").center();
+    let end = gpui::point(grip.x, grip.y + gpui::px(40.));
+    cx.simulate_mouse_down(grip, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(end, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(end, gpui::MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    assert!(bounds(cx, Role::Group, "Posts").size.height > posts.size.height);
+    cx.simulate_mouse_down(posts.center(), gpui::MouseButton::Right, Modifiers::none());
+    cx.simulate_mouse_up(posts.center(), gpui::MouseButton::Right, Modifiers::none());
+    cx.run_until_parked();
+    cx.simulate_keystrokes("cmd-a");
+    cx.simulate_input("Crew posts");
+    let apply = action(cx, "Apply text");
+    cx.simulate_click(apply, Modifiers::none());
+    cx.run_until_parked();
+    bounds(cx, Role::Group, "Crew posts");
+    let reopened = cx.update(|_, cx| HomeFixture::with_layout(cx, Some(path.clone())).expect("reopened Home"));
+    assert_eq!(cx.update(|_, cx| reopened.read(cx).saved_title("fixture.home.posts")), Some("Crew posts".to_owned()));
+    std::fs::remove_file(path).expect("remove the fixture layout");
+}

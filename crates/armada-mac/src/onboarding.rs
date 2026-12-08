@@ -315,6 +315,8 @@ impl Render for Onboarding {
                 .child(div().text_size(self.look.length("display-text")).child(words::get(title)))
                 .child(div().flex().gap(self.look.length("item-gap"))
                     .when(self.install.is_some(), |row| row.child(self.action(
+                        "preview_update.home", true, false, cx,
+                        |_, _, cx| crate::home_fixture::open(cx))).child(self.action(
                         self.update_status.entry_word(), true, false, cx,
                         |this, window, cx| this.go(Route::Updates, window, cx))))
                     .child(Button::new("onboarding.back").label(words::get("onboarding.back"))

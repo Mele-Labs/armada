@@ -1,0 +1,117 @@
+//! Home's data, editing rules, and saved arrangement. The app supplies the renderer.
+
+mod spec;
+
+pub use spec::*;
+
+use std::{collections::BTreeMap, fs, io, path::Path};
+
+use serde::{Deserialize, Serialize};
+
+pub const MIN_BLOCK_HEIGHT: f32 = 120.;
+pub const MAX_BLOCK_HEIGHT: f32 = 720.;
+const VERSION: u32 = 1;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Layout {
+    version: u32,
+    order: Vec<String>,
+    #[serde(default)]
+    edits: BTreeMap<String, BlockEdit>,
+    #[serde(default)]
+    rail: Option<f32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct BlockEdit {
+    title: Option<String>,
+    height: Option<f32>,
+}
+
+impl Layout {
+    pub fn new(order: Vec<String>) -> Self {
+        Self { version: VERSION, order, edits: BTreeMap::new(), rail: None }
+    }
+
+    pub fn read(path: &Path, defaults: &Self) -> io::Result<Self> {
+        let mut saved: Self = serde_json::from_slice(&fs::read(path)?)?;
+        if saved.version != VERSION {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Unsupported Home layout version"));
+        }
+        let mut remaining = defaults.order.clone();
+        saved.order.retain(|id| {
+            let Some(index) = remaining.iter().position(|known| known == id) else { return false };
+            remaining.remove(index);
+            true
+        });
+        saved.order.extend(remaining);
+        saved.edits.retain(|id, edit| {
+            edit.height = edit.height.filter(|height| height.is_finite())
+                .map(|height| height.clamp(MIN_BLOCK_HEIGHT, MAX_BLOCK_HEIGHT));
+            edit.title = edit.title.as_deref().and_then(valid_title);
+            saved.order.contains(id)
+        });
+        saved.rail = saved.rail.filter(|width| width.is_finite());
+        Ok(saved)
+    }
+
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+        fs::write(&temporary, serde_json::to_vec_pretty(self)?)?;
+        fs::rename(temporary, path)
+    }
+
+    pub fn order(&self) -> &[String] {
+        &self.order
+    }
+
+    pub fn move_block(&mut self, id: &str, gap: usize) -> bool {
+        let Some(source) = self.order.iter().position(|child| child == id) else { return false };
+        if gap > self.order.len() || gap == source || gap == source + 1 {
+            return false;
+        }
+        let block = self.order.remove(source);
+        self.order.insert(gap - usize::from(source < gap), block);
+        true
+    }
+
+    pub fn rename(&mut self, id: &str, title: &str) {
+        if self.order.iter().any(|block| block == id) {
+            self.edits.entry(id.to_owned()).or_default().title = valid_title(title);
+        }
+    }
+
+    pub fn title(&self, id: &str) -> Option<&str> {
+        self.edits.get(id)?.title.as_deref()
+    }
+
+    pub fn resize(&mut self, id: &str, height: f32) {
+        if height.is_finite() && self.order.iter().any(|block| block == id) {
+            self.edits.entry(id.to_owned()).or_default().height = Some(height.clamp(MIN_BLOCK_HEIGHT, MAX_BLOCK_HEIGHT));
+        }
+    }
+
+    pub fn height(&self, id: &str) -> Option<f32> {
+        self.edits.get(id)?.height
+    }
+
+    pub fn rail_width(&self) -> Option<f32> {
+        self.rail
+    }
+
+    pub fn set_rail_width(&mut self, width: f32) {
+        self.rail = width.is_finite().then_some(width);
+    }
+
+    pub fn reset_block(&mut self, id: &str) {
+        self.edits.remove(id);
+    }
+}
+
+fn valid_title(title: &str) -> Option<String> {
+    let title = title.trim();
+    (!title.is_empty()).then(|| title.chars().take(120).collect())
+}

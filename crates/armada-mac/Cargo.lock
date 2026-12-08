@@ -209,6 +209,7 @@ dependencies = [
 name = "armada-mac"
 version = "0.0.0"
 dependencies = [
+ "armada-mac-home",
  "chrono",
  "config",
  "core-model",
@@ -231,6 +232,14 @@ dependencies = [
  "tokio",
  "toml 0.8.23",
  "wuff",
+]
+
+[[package]]
+name = "armada-mac-home"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

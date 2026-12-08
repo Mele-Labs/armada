@@ -1,6 +1,8 @@
 use gpui::{div, img, prelude::*, relative, svg, Context, Div, Hsla, MouseButton, Role, Window};
 
-use super::{model::{Item, PageFolder}, HomeFixture, Place, BACK, OPEN};
+use armada_mac_home::{Item, PageFolder};
+
+use super::{HomeFixture, Place, BACK, OPEN};
 use crate::labels::{label_root, labelled};
 use crate::navigation;
 
@@ -33,7 +35,7 @@ impl HomeFixture {
         crate::chartroom::card(&self.look, self.color(token))
     }
 
-    fn icon(&self, name: &str, tone: &str) -> gpui::Svg {
+    pub(super) fn icon(&self, name: &str, tone: &str) -> gpui::Svg {
         svg().path(format!("icons/{name}.svg")).size(self.length("glyph-size"))
             .text_color(self.color(tone)).flex_none()
     }
@@ -209,7 +211,7 @@ impl HomeFixture {
             .child(div().flex().items_center().justify_between()
                 .child(div().flex().items_center().gap(self.length("item-gap"))
                     .child(self.icon("anchor", "secondary"))
-                    .child(labelled(self.title(self.heading("home.posts")).id("home.posts"), Role::Heading, self.heading("home.posts"))))
+                    .child(labelled(self.title(self.block_title("fixture.home.posts")).id("home.posts"), Role::Heading, self.block_title("fixture.home.posts"))))
                 .child(self.quiet(data.posts_summary.clone())))
             .child(div().flex().gap(self.length("rail-padding"))
                 .children(data.posts.iter().map(|post| {
@@ -278,8 +280,8 @@ impl HomeFixture {
         let waiting = sitting.items.iter().map(|item| item.title.as_str()).collect::<Vec<_>>().join(", ");
         self.card("panel")
             .child(div().flex().items_center().justify_between()
-                .child(labelled(self.title(self.heading("home.next-sitting")).id("home.next-sitting"),
-                    Role::Heading, self.heading("home.next-sitting")))
+                .child(labelled(self.title(self.block_title("fixture.home.sitting")).id("home.next-sitting"),
+                    Role::Heading, self.block_title("fixture.home.sitting")))
                 .child(self.quiet(sitting.waiting.clone()).text_color(self.color("primary"))))
             .child(self.summary_card()
                 .child(self.title(crate::words::get("home_blocks.decisions")))
@@ -302,7 +304,7 @@ impl HomeFixture {
 
     fn progress(&self) -> Div {
         self.card("panel")
-            .child(self.title(crate::words::get("home_blocks.progress")))
+            .child(self.title(self.block_title("fixture.home.progress")))
             .child(self.voyage_summary("Offline recovery", "First mate · Alignment ready", "Needs decision", "warning", "primary-container"))
             .child(self.voyage_summary(&self.spec.fields.progress.title, &self.spec.fields.progress.detail, "Building", "success", "success-container"))
     }
@@ -317,7 +319,7 @@ impl HomeFixture {
         let budget = &self.spec.fields.budget;
         let tones = ["primary", "secondary", "tertiary"];
         self.card("panel")
-            .child(div().flex().justify_between().child(self.title(crate::words::get("home_blocks.budget"))).child(self.quiet(budget.reset.clone())))
+            .child(div().flex().justify_between().child(self.title(self.block_title("fixture.home.budget"))).child(self.quiet(budget.reset.clone())))
             .child(div().flex().h(self.length("budget-meter")).overflow_hidden().rounded(self.length("pill-radius"))
                 .bg(self.color("surface-container-low"))
                 .children(budget.shares.iter().zip(tones).map(|((_, share), tone)| {
@@ -333,10 +335,10 @@ impl HomeFixture {
 
     fn block(&self, id: &str, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let (label, content) = match id {
-            "fixture.home.posts" => (self.heading("home.posts"), self.posts()),
-            "fixture.home.sitting" => (self.heading("home.next-sitting"), self.next_sitting(window, cx)),
-            "fixture.home.progress" => (crate::words::get("home_blocks.progress").to_owned(), self.progress()),
-            "fixture.home.budget" => (crate::words::get("home_blocks.budget").to_owned(), self.budget()),
+            "fixture.home.posts" => (self.block_title("fixture.home.posts"), self.posts()),
+            "fixture.home.sitting" => (self.block_title("fixture.home.sitting"), self.next_sitting(window, cx)),
+            "fixture.home.progress" => (self.block_title("fixture.home.progress"), self.progress()),
+            "fixture.home.budget" => (self.block_title("fixture.home.budget"), self.budget()),
             _ => return None,
         };
         let drag_label = format!("{} {label}", crate::words::get("home_blocks.move"));
@@ -358,7 +360,19 @@ impl HomeFixture {
                 }),
             Role::Button, drag_label,
         );
-        Some(div().id(id.to_owned()).group(group).relative().min_w_0().child(content).child(handle))
+        let block_id = id.to_owned();
+        let selected = self.inspector.as_ref().is_some_and(|inspector| inspector.id == id);
+        let height = self.layout.height(id).map(gpui::px);
+        let editor = self.block_resize_handle(id, group.clone(), cx);
+        Some(labelled(div().id(id.to_owned()).group(group).relative().min_w_0()
+            .child(div().when_some(height, |body, height| body.h(height).overflow_hidden())
+                .child(content.when_some(height, |content, height| content.min_h(height))))
+            .when(selected, |block| block.border(self.length("focus-width")).border_color(self.color("primary")))
+            .on_mouse_down(MouseButton::Right, cx.listener(move |this, _, window, cx| {
+                this.inspect(block_id.clone(), window, cx);
+                cx.stop_propagation();
+            }))
+            .child(handle).child(editor), Role::Group, self.block_title(id)))
     }
 
     fn drop_gap(&self, index: usize, vertical: bool, dragging: bool, cx: &mut Context<Self>) -> impl IntoElement {
@@ -383,7 +397,7 @@ impl HomeFixture {
     }
 
     fn overview(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let children = self.spec.slots.get("overview").map(|slot| slot.children.as_slice()).unwrap_or(&[]);
+        let children = self.layout.order();
         let source = self.dragged_block.as_ref().and_then(|id| children.iter().position(|child| child == id));
         let valid = |gap| cx.has_active_drag() && source.is_some_and(|source| gap != source && gap != source + 1);
         let (top_gap, row_gap, column_gap, end_gap) = (valid(0), valid(1), valid(2), valid(children.len()));
@@ -400,6 +414,7 @@ impl HomeFixture {
                 .child(self.drop_gap(2, true, column_gap, cx))
                 .child(div().flex_1().min_w_0().flex().flex_col().gap(self.length("card-padding")).children(right)))
             .child(self.drop_gap(children.len(), false, end_gap, cx))
+
     }
 
 }
@@ -430,19 +445,16 @@ impl Render for HomeFixture {
                     this.rail_width = (width + event.position.x - start).clamp(min, max);
                     cx.notify();
                 }
+                this.drag_block_size(event.position.y, cx);
             }))
-            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                if this.rail_drag.take().is_some() {
-                    cx.notify();
-                }
-            }))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                if this.rail_drag.take().is_some() {
-                    cx.notify();
-                }
-            }))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| this.finish_resize(cx)))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| this.finish_resize(cx)))
             .child(self.rail(cx))
             .child(div().id("home-workspace").flex_1().min_w_0().overflow_y_scroll().child(content))
-            .child(self.rail_splitter(cx)))
+            .child(self.rail_splitter(cx))
+            .children(self.inspector_panel(cx).filter(|_| self.place() == Place::Home).map(|panel| {
+                div().absolute().top(self.length("header-padding")).right(self.length("shell-padding"))
+                    .w(self.length("rail-max-width")).child(panel)
+            })))
     }
 }

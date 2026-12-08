@@ -1,12 +1,12 @@
 //! A fixture-backed Home for visual review in Mac and in the native walk host.
 
-mod model;
+mod editing;
 mod view;
 
 use std::{borrow::Cow, collections::BTreeMap, sync::Arc};
 
 use gpui::{prelude::*, App, Context, FocusHandle, Hsla, Image, ImageFormat, Pixels, Window};
-use model::Home;
+use armada_mac_home::{Home, Layout};
 
 use crate::look::home_fixture_tokens as tokens;
 use crate::navigation::{self, History};
@@ -36,6 +36,11 @@ pub struct HomeFixture {
     pages_filter: Option<gpui::Entity<gpui_component::input::InputState>>,
     rail_drag: Option<(Pixels, Pixels)>,
     dragged_block: Option<String>,
+    layout: Layout,
+    defaults: Layout,
+    layout_path: Option<std::path::PathBuf>,
+    block_resize: Option<editing::Resize>,
+    inspector: Option<editing::Inspector>,
 }
 
 pub fn review_size() -> (Pixels, Pixels) {
@@ -45,6 +50,10 @@ pub fn review_size() -> (Pixels, Pixels) {
 
 impl HomeFixture {
     pub fn create(cx: &mut App) -> Result<gpui::Entity<Self>, String> {
+        Self::with_layout(cx, None)
+    }
+
+    pub(crate) fn with_layout(cx: &mut App, layout_path: Option<std::path::PathBuf>) -> Result<gpui::Entity<Self>, String> {
         let spec: Home = ipc::decode("Home fixture", FIXTURE.as_bytes()).map_err(|why| why.to_string())?;
         if spec.spec_version != 1 || spec.kind != "workspace-home" {
             return Err("The Home fixture needs workspace-home spec version 1.".into());
@@ -75,23 +84,29 @@ impl HomeFixture {
         navigation::bind(cx);
         let focus = cx.focus_handle();
         let look = tokens::Tokens::load();
-        let rail_width = look.length("rail-width");
+        let defaults = Layout::new(spec.slots.get("overview").map_or_else(Vec::new, |slot| slot.children.clone()));
+        let layout = layout_path.as_ref().and_then(|path| Layout::read(path, &defaults).ok()).unwrap_or_else(|| defaults.clone());
+        let rail_width = layout.rail_width().map(gpui::px).unwrap_or_else(|| look.length("rail-width"))
+            .clamp(look.length("rail-min-width"), look.length("rail-max-width"));
         Ok(cx.new(|cx| Self {
             spec, look, avatars, flagship, routes: History::new(Place::Home), focus, action: cx.focus_handle(),
             rail_width, rail_drag: None, dragged_block: None, more_places: false, update_notice: true,
             closed_folders: ["Window tree polish".to_owned(), "Release v1.4 notes".to_owned()].into(), pages_filter: None,
+            layout, defaults, layout_path, block_resize: None, inspector: None,
         }))
     }
 
     fn move_block(&mut self, id: &str, gap: usize) -> bool {
-        let Some(slot) = self.spec.slots.get_mut("overview") else { return false };
-        let Some(source) = slot.children.iter().position(|child| child == id) else { return false };
-        if gap > slot.children.len() || gap == source || gap == source + 1 {
-            return false;
+        if self.layout.move_block(id, gap) {
+            self.save_layout();
+            return true;
         }
-        let block = slot.children.remove(source);
-        slot.children.insert(gap - usize::from(source < gap), block);
-        true
+        false
+    }
+
+    #[cfg(test)]
+    pub(crate) fn saved_title(&self, id: &str) -> Option<String> {
+        self.layout.title(id).map(str::to_owned)
     }
 
     pub(crate) fn shows_sitting(&self) -> bool {
@@ -136,7 +151,23 @@ impl HomeFixture {
 
     fn keyboard(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = &event.keystroke;
+        if key.modifiers.platform && key.modifiers.shift && key.key.eq_ignore_ascii_case("i")
+            && self.place() == Place::Home
+        {
+            self.inspect_next(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if key.modifiers.platform || key.modifiers.control || key.modifiers.alt {
+            return;
+        }
+        if self.inspector.is_some() {
+            if key.key == "escape" {
+                self.inspector = None;
+                self.focus.focus(window, cx);
+                cx.notify();
+                cx.stop_propagation();
+            }
             return;
         }
         if key.key == "tab" {
@@ -180,7 +211,8 @@ pub fn open(cx: &mut App) {
         }),
         ..Default::default()
     };
-    let opened = HomeFixture::create(cx).and_then(|view| {
+    let layout = crate::fleet::support_dir().map(|dir| dir.join("armada-mac/home-layout.json"));
+    let opened = HomeFixture::with_layout(cx, layout).and_then(|view| {
         cx.open_window(options, |window, cx| {
             view.read(cx).focus.clone().focus(window, cx);
             view
@@ -188,7 +220,9 @@ pub fn open(cx: &mut App) {
     });
     if let Err(why) = opened {
         crate::log::warn("the Home fixture did not open", [("why", why.into())]);
-        cx.quit();
+        if cx.windows().is_empty() {
+            cx.quit();
+        }
         return;
     }
     cx.on_window_closed(|cx, _| {

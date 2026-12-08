@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
-pub(super) struct Home {
+pub struct Home {
     pub spec_version: u32,
     pub kind: String,
     pub parts: BTreeMap<String, Part>,
@@ -14,19 +14,19 @@ pub(super) struct Home {
 }
 
 #[derive(Deserialize)]
-pub(super) struct Part {
+pub struct Part {
     pub label: String,
     pub operation: Option<String>,
     pub keys: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
-pub(super) struct Slot {
+pub struct Slot {
     pub children: Vec<String>,
 }
 
 #[derive(Deserialize)]
-pub(super) struct Workspace {
+pub struct Workspace {
     pub project: String,
     pub context: String,
     pub day: String,
@@ -41,19 +41,19 @@ pub(super) struct Workspace {
 }
 
 #[derive(Deserialize)]
-pub(super) struct PageFolder {
+pub struct PageFolder {
     pub name: String,
     pub children: Vec<PageLink>,
 }
 
 #[derive(Deserialize)]
-pub(super) struct PageLink {
+pub struct PageLink {
     pub name: String,
     pub icon: String,
 }
 
 #[derive(Deserialize)]
-pub(super) struct Post {
+pub struct Post {
     pub name: String,
     pub state: String,
     pub trust: String,
@@ -62,19 +62,19 @@ pub(super) struct Post {
 }
 
 #[derive(Deserialize)]
-pub(super) struct Sitting {
+pub struct Sitting {
     pub waiting: String,
     pub items: Vec<Item>,
 }
 
 #[derive(Deserialize)]
-pub(super) struct Item {
+pub struct Item {
     pub title: String,
     pub detail: String,
 }
 
 #[derive(Deserialize)]
-pub(super) struct Budget {
+pub struct Budget {
     pub used: String,
     pub reset: String,
     pub shares: Vec<(String, u8)>,
