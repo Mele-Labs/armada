@@ -24,7 +24,7 @@ mod quiet_reason {
     }
 
     fn limited(retry_after: Option<u64>, spent_until: Option<u64>) -> Option<Failed> {
-        Some(Failed { rate_limited: true, retry_after, spent_until, at: "2026-11-16T17:53:02.000Z".into() })
+        Some(Failed { rate_limited: true, retry_after, spent_until, at: "2026-11-16T17:53:02.000Z".into(), ..Default::default() })
     }
 
     #[test]
@@ -51,4 +51,29 @@ mod quiet_reason {
         assert_eq!(quiet_reason(network, &now()), QuietReason::NotAnswering);
         assert_eq!(quiet_reason(None, &now()), QuietReason::NotAnswering);
     }
+
+    #[test]
+    fn the_log_line_names_the_repository_the_call_and_what_the_forge_said() {
+        let failed = Failed {
+            caller: "crates/fleet/src/main_hub.rs:123 > crates/adapters/src/github_api.rs:354".into(),
+            said: "HTTP 504: 504 Gateway Timeout".into(),
+            ..Default::default()
+        };
+        let line = fleet::main_hub::went_quiet("/repo", Some(&failed), &now());
+        assert!(line.contains("/repo"), "{line}");
+        assert!(line.contains("main_hub.rs:123"), "{line}");
+        assert!(line.contains("HTTP 504: 504 Gateway Timeout"), "{line}");
+    }
+}
+
+// -- a quiet forge, logged
+
+#[tokio::test]
+async fn a_quiet_spell_is_logged_once_when_it_begins_and_again_after_an_answer() {
+    let rig = fleet_support::pull_notices::a_rig();
+    let first = rig.fleet.forge_visited("/repo", false).await;
+    assert!(first.as_deref().is_some_and(|line| line.contains("/repo")), "{first:?}");
+    assert_eq!(rig.fleet.forge_visited("/repo", false).await, None, "the same spell logs nothing more");
+    assert_eq!(rig.fleet.forge_visited("/repo", true).await, None, "an answer logs nothing");
+    assert!(rig.fleet.forge_visited("/repo", false).await.is_some(), "a new spell is logged");
 }
