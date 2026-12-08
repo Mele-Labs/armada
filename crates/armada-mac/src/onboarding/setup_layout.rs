@@ -1,7 +1,7 @@
-use gpui::{div, relative, svg, prelude::*, Context, Div, Role, ScrollHandle};
-use gpui_component::{button::{Button, ButtonVariants}, input::Input, checkbox::Checkbox, switch::Switch, Disableable};
+use gpui::{div, relative, svg, prelude::*, Context, Div, MouseButton, Role, ScrollHandle};
+use gpui_component::{button::{Button, ButtonVariants}, input::Input, switch::Switch, Disableable};
 
-use super::{label_root, labelled, navigation, words, Onboarding, Route, REPOSITORIES};
+use super::{label_root, labelled, navigation, words, Onboarding, Route};
 
 const STEPS: [(Route, &str, &str, &str); 3] = [
     (Route::Repositories, "setup.create", "setup.create_subtitle", "setup.create_title"),
@@ -60,7 +60,9 @@ impl Onboarding {
             .track_focus(&self.focus).key_context(navigation::CONTEXT)
             .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
             .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
-            .child(header).child(div().flex().flex_1().min_h_0().child(rail).child(body)).children(self.toast(cx)))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))
+            .child(header).child(div().flex().flex_1().min_h_0().child(rail).child(body)).children(self.toast(cx))
+            .children(self.report_menu(cx)).children(self.report_preview(cx)))
     }
 
     pub(super) fn setup_rail(&self, step: usize, cx: &mut Context<Self>) -> impl IntoElement {
@@ -142,7 +144,11 @@ impl Onboarding {
             Button::new("setup.update").ghost().w_full().h(look.length("update-rail-height")).p_0()
                 .accessibility_label(label)
                 .child(crate::chartroom::update_rail_content(look, words::get("home_blocks.restart"),
-                    words::get("preview_update.rail_detail")))
+                    words::get(if self.update_status.includes_fleet(self.update_channel) {
+                        "home_blocks.restart_detail"
+                    } else {
+                        "preview_update.rail_detail"
+                    }), true))
         } else {
             Button::new("setup.update").ghost().w_full().label(label)
         };
@@ -179,7 +185,6 @@ impl Onboarding {
         let quiet = look.color("on-surface-variant");
         let row = || div().flex().gap(look.length("panel-gap"));
         let card = || self.card().flex_1().min_w_0();
-        let details = ["setup.repo_web", "setup.repo_api", "setup.repo_docs"];
         div().flex().flex_col().gap(look.length("card-padding"))
             .child(self.setup_context(["setup.you_can", "setup.armada_does", "setup.holds"]))
             .child(row()
@@ -196,17 +201,10 @@ impl Onboarding {
                             this.rollout = *checked;
                             cx.notify();
                         })))))
-            .child(self.card()
-                .child(div().font_weight(look.weight("title-weight")).child(words::get("onboarding.repositories")))
-                .child(row().children(REPOSITORIES.iter().zip(details).map(|(repo, detail)| {
-                    div().flex_1().min_w_0().flex().flex_col().gap(look.length("caption-gap"))
-                        .p(look.length("rail-padding")).bg(look.color("surface-container-low"))
-                        .rounded(look.length("item-radius")).child(div().font_weight(look.weight("title-weight")).child(*repo))
-                        .child(div().text_color(quiet).text_size(look.length("label-text"))
-                            .child(format!("~/Code/{repo}")).child(div().child(words::get(detail))))
-                })))
+            .child(self.card().child(self.repository_cards(cx))
                 .child(div().border_t(look.length("hairline")).border_color(look.color("outline-variant"))
-                    .pt(look.length("item-gap")).child(words::get("onboarding.quartermaster"))
+                    .pt(look.length("rail-padding")).flex().flex_col().gap(look.length("item-gap"))
+                    .child(div().font_weight(look.weight("title-weight")).child(words::get("onboarding.quartermaster")))
                     .child(row().children([
                         ["onboarding.manifests", "onboarding.landing", "setup.crew"],
                         ["onboarding.catalogs", "onboarding.signals", ""],
@@ -215,13 +213,22 @@ impl Onboarding {
                             .children(items.into_iter().enumerate().filter(|(_, item)| !item.is_empty())
                                 .map(|(row, item)| {
                                     let index = row * 2 + column;
-                                    Checkbox::new(("setup.check", index)).label(words::get(item))
-                                        .checked(self.checklist[index]).on_change(cx.listener(move |this, checked: &bool, _, cx| {
-                                            this.checklist[index] = *checked;
-                                            cx.notify();
-                                        }))
+                                    let checked = self.checklist[index];
+                                    let indicator = crate::chartroom::check_indicator(look, checked);
+                                    let change = cx.listener(move |this, state: &gpui_base::CheckboxState, _, cx| {
+                                        this.checklist[index] = *state == gpui_base::CheckboxState::Checked;
+                                        cx.notify();
+                                    });
+                                    labelled(div().id(("setup.check-label", index)).child(
+                                        gpui_base::Checkbox::new(("setup.check", index))
+                                            .checked(checked).accessibility_label(words::get(item))
+                                            .cursor_pointer().h(look.length("setup-check-row")).w_full()
+                                            .flex().items_center().gap(look.length("item-gap"))
+                                            .child(indicator).child(words::get(item))
+                                            .on_change(move |state, _, window, cx| change(&state, window, cx))),
+                                        Role::CheckBox, words::get(item))
                                 }))
                     })))))
-            .child(div().flex().justify_end().child(self.action("onboarding.start", true, true, cx, Self::start)))
+            .child(div().flex().justify_end().child(self.action("onboarding.start", !self.repositories.is_empty() && self.repository_editor.is_none(), true, cx, Self::start)))
     }
 }

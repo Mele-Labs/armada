@@ -47,6 +47,20 @@ The boot light follows the skiff and sweeps softly to its right. Review against 
 
 The native fixture finishes the Setup Sitting on Home, where the user can open the Voyage composer. Credentials and repository checks in this fixture are simulated.
 
+The setup fixture follows the December 8 `onboarding_first_run_interactive_prototype/code.html` export. Add existing, Clone, and New open fixture inputs. Edit and Remove operate on the project repository list. Folder scope can be edited one folder at a time, and discovery and the Voyage composer read the resulting list. Git and disk operations are simulated.
+
+The workspace rail uses the December 8 `update_app_1_.html` export (SHA-256 `f5df8aa31957f0f83a4bce524342a0221cb2f08f27f67f9a7e89eecd77fa9970`) for its lower rail. A ready candidate for the active channel shows Update now and Details above the status and Menu. The Menu keeps Update App reachable when no candidate is available. The setup wizard keeps its own progress rail.
+
+## Reporting Armada issues
+
+Right-click an actionable element or use Report issue in the Home block inspector. The report preview shows the Armada project as its destination and accepts notes. Project details, the active Voyage, and a screenshot from the current view require explicit attachment. The fixture saves an in-memory receipt in Debug → App cleanup.
+
+Live submission needs a Fleet change. The agent-scoped `report_bug` command takes a hosted session and log paths. The Mac needs a user-scoped report operation with the following sequence:
+
+1. Resolve the Armada project as destination under the signed-in user's access. Capture an app build, stable screen and part IDs, and resolve source coordinates against that build. Collect bounded Armada wire and log windows and show their scope in the preview.
+2. Validate the explicit project-context selections. Store allowed attachments and the report with an idempotency key. Return a stable receipt only after persistence succeeds. Retry should return the same receipt.
+3. Deliver receipts and status to App cleanup and keep the single Carpenter report queue. Use a project-scoped read and an event cursor to reconcile queued or completed receipts. Verify permitted access, excluded project data, and duplicate submission before connecting the native Send action.
+
 ## Voyages, crew, and Sittings
 
 The First mate keeps Voyages in order and the Navigator breaks work into items with dependencies.

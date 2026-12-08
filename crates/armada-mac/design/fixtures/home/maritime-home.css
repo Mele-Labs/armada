@@ -50,6 +50,17 @@
   --update-restart-width: 158px;
   --update-rail-height: 50px;
   --update-display-weight: 700;
+  --rail-update-action: 28px;
+  --report-menu-width: 200px;
+  --report-menu-height: 80px;
+  --report-width: 520px;
+  --report-shot-height: 160px;
+  --repo-card-min: 174px;
+  --setup-check-glyph: 11px;
+  --rail-workspace-inset: 10px;
+  --rail-workspace-row-pad: 5px;
+  --setup-check-size: 16px;
+  --setup-check-row: 23px;
   --setup-icon-size: 17px;
   --setup-step-height: 61px;
   --setup-settings-height: 36px;

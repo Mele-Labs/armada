@@ -83,8 +83,12 @@ impl Status {
         channel == Channel::Preview && self.note.is_some()
     }
 
+    pub(crate) fn includes_fleet(&self, channel: Channel) -> bool {
+        self.available(channel) && self.update_fleet
+    }
+
     pub(crate) fn fixture() -> Self {
-        Self { note: Some(words::get("preview_update.fixture_note").to_owned()), ..Default::default() }
+        Self { note: Some(words::get("preview_update.fixture_note").to_owned()), update_fleet: true, ..Default::default() }
     }
 }
 
@@ -147,6 +151,10 @@ impl Install {
             revert_fleet: self.pair_path(Action::Revert).is_file(),
             error: fs::read_to_string(self.updates.join("last-error.txt")).ok(),
         }
+    }
+
+    pub(crate) fn request_update(&self) -> io::Result<()> {
+        self.request(Action::Update)
     }
 
     fn request(&self, action: Action) -> io::Result<()> {

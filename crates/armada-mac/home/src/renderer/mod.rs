@@ -44,6 +44,10 @@ pub enum Destination {
     Crew,
     Sitting,
     Updates,
+    ApplyUpdate,
+    Debug,
+    Settings,
+    Report,
     Page(crate::PageId),
 }
 
@@ -63,6 +67,8 @@ pub struct HomeFixture {
     rail_width: Pixels,
     more_places: bool,
     update_entry: Option<bool>,
+    update_includes_fleet: bool,
+    footer_menu: bool,
     closed_folders: std::collections::BTreeSet<String>,
     pages_filter: Option<gpui::Entity<gpui_component::input::InputState>>,
     rail_drag: Option<(Pixels, Pixels)>,
@@ -125,12 +131,12 @@ impl HomeFixture {
             .clamp(look.length("rail-min-width"), look.length("rail-max-width"));
         Ok(cx.new(|cx| Self {
             spec, host, look, workspace: false, workspace_destination: None, home_scroll: ScrollHandle::new(),
-            destination_focus: [Destination::Home, Destination::Voyages, Destination::Inbox, Destination::PullRequests, Destination::Artifacts, Destination::Files, Destination::Skiffs, Destination::Crew, Destination::Sitting, Destination::Updates,
+            destination_focus: [Destination::Home, Destination::Voyages, Destination::Inbox, Destination::PullRequests, Destination::Artifacts, Destination::Files, Destination::Skiffs, Destination::Crew, Destination::Sitting, Destination::Updates, Destination::Debug, Destination::Settings,
                 Destination::Page(crate::PageId::FileViewerNotes), Destination::Page(crate::PageId::OfflineRecovery),
                 Destination::Page(crate::PageId::SequoiaFocusSpec), Destination::Page(crate::PageId::ChangelogDraft)]
                 .into_iter().map(|destination| (destination, cx.focus_handle())).collect(),
             avatars, flagship, routes: History::new(Place::Home), focus, action: cx.focus_handle(),
-            rail_width, rail_drag: None, dragged_block: None, more_places: false, update_entry: None,
+            rail_width, rail_drag: None, dragged_block: None, more_places: false, update_entry: None, update_includes_fleet: false, footer_menu: false,
             closed_folders: ["Window tree polish".to_owned(), "Release v1.4 notes".to_owned()].into(), pages_filter: None,
             layout, defaults, layout_path, block_resize: None, inspector: None, picker: None,
         }))
@@ -156,9 +162,14 @@ impl HomeFixture {
         *self.routes.current()
     }
 
-    pub fn set_update_entry(&mut self, available: Option<bool>, cx: &mut Context<Self>) {
+    pub fn set_update_entry(&mut self, available: Option<bool>, includes_fleet: bool, cx: &mut Context<Self>) {
         self.update_entry = available;
+        self.update_includes_fleet = includes_fleet;
         cx.notify();
+    }
+
+    pub fn report_target(&self) -> Option<(String, String)> {
+        self.inspector.as_ref().map(|inspector| (inspector.id.clone(), self.block_title(&inspector.id).to_string()))
     }
 
     pub fn attach_workspace(&mut self, project: &str, cx: &mut Context<Self>) {
@@ -178,9 +189,11 @@ impl HomeFixture {
         self.workspace && self.workspace_destination.is_some_and(|destination| destination != Destination::Home)
     }
 
-    fn navigate(&self, destination: Destination, cx: &mut Context<Self>) {
+    fn navigate(&mut self, destination: Destination, cx: &mut Context<Self>) {
         if self.workspace {
+            self.footer_menu = false;
             cx.emit(destination);
+            cx.notify();
         }
     }
 

@@ -79,27 +79,71 @@ impl HomeFixture {
     }
 
     fn rail_footer(&self, cx: &mut Context<Self>) -> Div {
-        let leading = || div().w(self.length("body-line")).flex_none().flex().justify_center();
-        let status = div().flex().items_center().gap(self.length("item-gap"))
+        use gpui_component::{button::{Button, ButtonVariants}, Disableable};
+        let available = self.update_entry == Some(true);
+        let footer = div().flex().flex_col().gap(self.length("nav-row-vertical"))
+            .border_t(self.length("hairline")).border_color(self.color("outline-variant"))
+            .pt(self.length("item-gap"));
+        let banner = || {
+            let update = Button::new("rail.update-now").primary().w_full()
+                .h(self.length("rail-update-action")).px(self.length("item-gap"))
+                .accessibility_label(self.word("preview_update.update_now"))
+                .child(div().text_size(self.length("label-text")).font_weight(self.look.weight("title-weight"))
+                    .child(self.word("preview_update.update_now")))
+                .bg(self.color("primary")).text_color(self.color("on-primary"))
+                .on_click(cx.listener(|this, _, _, cx| this.navigate(Destination::ApplyUpdate, cx)));
+            let details = Button::new("rail.update-details").w_full().h(self.length("rail-update-action"))
+                .px(self.length("item-gap")).accessibility_label(self.word("preview_update.details"))
+                .child(div().text_size(self.length("label-text")).font_weight(self.look.weight("title-weight"))
+                    .child(self.word("preview_update.details")))
+                .on_click(cx.listener(|this, _, _, cx| this.navigate(Destination::Updates, cx)));
+            armada_mac_ui::chartroom::update_rail_entry(&self.look, true, div().flex().flex_col()
+                .child(armada_mac_ui::chartroom::update_rail_content(&self.look,
+                    self.word("home_blocks.restart"), self.word(if self.update_includes_fleet {
+                        "home_blocks.restart_detail"
+                    } else {
+                        "preview_update.rail_detail"
+                    }), false))
+                .child(div().flex().gap(self.length("nav-row-vertical")).px(self.length("item-radius"))
+                    .pb(self.length("item-radius"))
+                    .child(div().flex_1().min_w_0().child(update))
+                    .child(div().flex_1().min_w_0().child(self.label(div().id("rail.details").child(details),
+                        Role::Button, self.word("preview_update.details"))))))
+        };
+        let status = div().flex().items_center().gap(self.length("item-radius"))
             .px(self.length("item-radius")).py(self.length("nav-row-vertical"))
-            .child(leading().child(div().size(self.length("status-dot"))
-                .rounded(self.length("pill-radius")).bg(self.color("success"))))
+            .child(div().w(self.length("card-padding")).flex().justify_center()
+                .child(div().size(self.length("status-dot")).rounded(self.length("pill-radius")).bg(self.color("success"))))
             .child(self.quiet(self.word("home_blocks.healthy")).text_size(self.length("label-text"))
                 .text_color(self.color("success")));
-        div().flex().flex_col().gap(self.length("nav-row-vertical"))
-            .border_t(self.length("hairline")).border_color(self.color("outline-variant")).pt(self.length("rail-padding"))
-            .child(status)
-            .when_some(self.update_entry, |footer, available| {
-                let label = self.word(if available { "preview_update.available" } else { "preview_update.title" });
-                let row = if available {
-                    armada_mac_ui::chartroom::update_rail_content(&self.look,
-                        self.word("home_blocks.restart"), self.word("preview_update.rail_detail"))
-                } else {
-                    div().p(self.length("item-gap")).child(label)
-                };
-                footer.child(armada_mac_ui::chartroom::update_rail_entry(&self.look, available,
-                    self.destination_link(row, Destination::Updates, label, cx)))
-            })
+        let menu = self.label(div().id("rail.menu").child(Button::new("rail.menu-toggle").ghost().w_full()
+            .accessibility_label(self.word("rail.menu"))
+            .child(div().w_full().flex().items_center().justify_between().px(self.length("item-gap"))
+                .child(div().flex().items_center().gap(self.length("item-gap"))
+                    .child(self.icon("menu", "on-surface-variant")).child(self.word("rail.menu")))
+                .child(self.icon("chevrons-up-down", "on-surface-variant")))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.footer_menu = !this.footer_menu;
+                cx.notify();
+            }))), Role::Button, self.word("rail.menu"));
+        footer.when(available, |footer| footer.child(banner())).child(status)
+            .when(self.workspace, |footer| footer.child(div().relative()
+                .when(self.footer_menu, |row| row.child(div().absolute().bottom_full().w_full()
+                    .p(self.length("caption-gap")).bg(self.color("surface-container-high"))
+                    .border(self.length("hairline")).border_color(self.color("outline-variant"))
+                    .rounded(self.length("item-radius"))
+                    .children([
+                        (Destination::Settings, "rail.settings", "settings"),
+                        (Destination::Updates, "preview_update.title", "download"),
+                    ].into_iter().map(|(destination, key, glyph)| self.destination_link(
+                        div().flex().items_center().gap(self.length("item-gap")).p(self.length("item-gap"))
+                            .child(self.icon(glyph, "on-surface-variant")).child(self.word(key)),
+                        destination, self.word(key), cx)))
+                    .child(div().flex().justify_between().p(self.length("item-gap"))
+                        .child(self.word("rail.theme")).child(self.word("rail.dark")))
+                    .child(Button::new("rail.sign-in").ghost().label(self.word("rail.sign_in"))
+                        .disabled(true))))
+                .child(armada_mac_ui::interaction::hover_feedback(&self.look, "rail.menu", true, menu))))
     }
 
     fn rail_splitter(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -144,14 +188,15 @@ impl HomeFixture {
             "Artifacts" => Some(Destination::Artifacts),
             "Files" => Some(Destination::Files),
             "Skiffs" => Some(Destination::Skiffs),
+            "Debug" => Some(Destination::Debug),
             "Crew" => Some(Destination::Crew),
             "Sittings" => Some(Destination::Sitting),
             _ => None,
         };
         let active = if self.workspace { destination.is_some() && destination == self.workspace_destination }
             else { place == "Home" && self.place() == Place::Home };
-        let row = div().flex().items_center().gap(self.length("item-gap")).px(self.length("item-gap"))
-            .py(self.length("nav-row-vertical")).rounded(self.length("item-radius"))
+        let row = div().flex().items_center().gap(self.length("rail-workspace-inset")).px(self.length("rail-workspace-inset"))
+            .py(self.length("rail-workspace-row-pad")).rounded(self.length("item-radius"))
             .when(active, |row| row.bg(self.color("panel")))
             .child(self.icon(glyph, if active { "primary" } else { "on-surface-variant" }))
             .child(self.quiet(place.to_owned()))

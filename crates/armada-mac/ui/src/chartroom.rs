@@ -61,7 +61,7 @@ pub fn update_rail_entry(look: &Tokens, available: bool, button: impl IntoElemen
         .rounded(look.length("item-radius")))
 }
 
-pub fn update_rail_content(look: &Tokens, title: &'static str, detail: &'static str) -> Div {
+pub fn update_rail_content(look: &Tokens, title: &'static str, detail: &'static str, chevron: bool) -> Div {
     let glyph = |path| gpui::svg().path(path).size(look.length("page-glyph-size"))
         .text_color(look.color("primary")).flex_shrink_0();
     div().w_full().flex().items_start().gap(look.length("item-radius")).p(look.length("item-radius"))
@@ -70,5 +70,15 @@ pub fn update_rail_content(look: &Tokens, title: &'static str, detail: &'static 
             .text_size(look.length("label-text")).line_height(look.length("setup-label-line"))
             .child(div().font_weight(look.weight("title-weight")).text_color(look.color("on-primary-container")).child(title))
             .child(div().text_color(look.color("on-surface-variant")).child(detail)))
-        .child(glyph("icons/chevron-right.svg"))
+        .when(chevron, |row| row.child(glyph("icons/chevron-right.svg")))
+}
+
+pub fn check_indicator(look: &Tokens, checked: bool) -> Div {
+    div().size(look.length("setup-check-size")).flex_shrink_0().flex().items_center().justify_center()
+        .rounded(look.length("pill-radius")).border(look.length("hairline"))
+        .border_color(look.color(if checked { "primary" } else { "outline-variant" }))
+        .when(checked, |mark| mark.bg(look.color("primary")).child(
+            gpui::svg().path("icons/check.svg").size(look.length("setup-check-glyph"))
+                .text_color(look.color("on-surface")),
+        ))
 }

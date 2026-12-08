@@ -163,6 +163,9 @@ impl HomeFixture {
                     this.focus.focus(window, cx);
                     cx.notify();
                 }))
+                .when(self.workspace, |actions| actions.child(self.inspector_button("report.open", cx, |this, _, cx| {
+                    this.navigate(super::Destination::Report, cx);
+                })))
                 .child(self.inspector_button("home_blocks.done", cx, |this, window, cx| {
                     this.inspector = None;
                     this.focus.focus(window, cx);

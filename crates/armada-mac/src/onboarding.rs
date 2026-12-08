@@ -3,17 +3,19 @@
 mod boot;
 mod events;
 mod setup_layout;
+mod repositories;
+mod reporting;
 mod skiffs;
 
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
-use gpui::{div, img, prelude::*, AnyElement, App, Context, Div, Entity, Focusable, FocusHandle, Image,
+use gpui::{div, img, MouseButton, prelude::*, AnyElement, App, Context, Div, Entity, Focusable, FocusHandle, Image,
     ImageFormat, Role, ScrollHandle, Task, TitlebarOptions, Window, WindowOptions};
 use gpui_component::{button::{Button, ButtonCustomVariant, ButtonVariants}, input::{Input, InputState}, Disableable, Selectable};
 
 use crate::{labels::{label_root, labelled}, look::home_fixture_tokens as tokens, navigation::{self, History}, preview_update, words};
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Route {
     Repositories,
     Discovery,
@@ -36,11 +38,12 @@ enum Route {
     Voyage,
     Review,
     Updates,
+    Debug,
+    AppCleanup,
     Page(armada_mac_home::PageId),
 }
 
-const REPOSITORIES: [&str; 3] = ["shop-web", "shop-api", "shop-docs"];
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Post {
     FirstMate,
     Carpenter,
@@ -63,7 +66,7 @@ impl Post {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum SkiffKind {
     Standalone,
     CheckInvestigation,
@@ -92,6 +95,8 @@ pub(crate) struct Onboarding {
     artifact_query: Entity<InputState>,
     file_query: Entity<InputState>,
     repo: usize,
+    repositories: Vec<repositories::Repository>,
+    repository_editor: Option<repositories::RepositoryEditor>,
     furthest_setup_step: usize,
     checklist: [bool; 5],
     rollout: bool,
@@ -113,12 +118,15 @@ pub(crate) struct Onboarding {
     update_channel: preview_update::Channel,
     events: smol::channel::Sender<events::Event>,
     toast: events::Toast,
+    report_menu: Option<(gpui::Point<gpui::Pixels>, Option<reporting::Target>)>,
+    report: Option<reporting::ReportDraft>,
+    reports: Vec<reporting::ReportReceipt>,
     update_error: Option<String>,
 }
 
 struct Voyage {
     request: String,
-    repo: &'static str,
+    repo: String,
     completed_steps: usize,
     decision: Option<&'static str>,
     inbox_read: bool,
@@ -157,9 +165,11 @@ impl Onboarding {
         let look = tokens::Tokens::load();
         let mut view = Self {
             route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, request, artifact_query, file_query, focus, repo: 0,
+            repositories: repositories::Repository::fixtures(), repository_editor: None,
             furthest_setup_step: 0, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, crew_run: None, fixture_check: None,
             boot_frame: None, boot_art: boot::Art::load(&look), crew, look,
             install, update_channel, events, toast: events::Toast::default(),
+            report_menu: None, report: None, reports: Vec::new(),
             update_status: preview_update::Status::default(), update_error: None,
         };
         view.receive_events(receiver, cx);
@@ -213,7 +223,13 @@ impl Onboarding {
     fn refresh_update_entry(&self, cx: &mut Context<Self>) {
         let available = self.update_status.available(self.update_channel);
         if let Some(home) = &self.home {
-            home.update(cx, |home, cx| home.set_update_entry(Some(available), cx));
+            home.update(cx, |home, cx| home.set_update_entry(Some(available), self.update_status.includes_fleet(self.update_channel), cx));
+        }
+    }
+
+    fn apply_rail_update(&mut self, cx: &mut Context<Self>) {
+        if let Some(install) = self.install.as_ref().filter(|_| self.update_status.available(self.update_channel)) {
+            self.apply_preview_update(install.request_update(), cx);
         }
     }
 
@@ -247,8 +263,13 @@ impl Onboarding {
             }
         }
         let button = button.on_click(cx.listener(move |this, _, window, cx| press(this, window, cx)));
-        labelled(div().id(id).self_start().child(armada_mac_ui::interaction::hover_feedback(&self.look, id, enabled, button)),
-            Role::Button, label).into_any_element()
+        labelled(div().id(id).self_start().child(armada_mac_ui::interaction::hover_feedback(&self.look, id, enabled, button))
+            .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                this.show_part_report_menu(event.position, Some(reporting::Target {
+                    part: id.to_owned(), label: label.to_owned(),
+                }), window, cx);
+                cx.stop_propagation();
+            })), Role::Button, label).into_any_element()
     }
 
     fn open_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -274,6 +295,18 @@ impl Onboarding {
                     armada_mac_home::Destination::Crew => Route::Crew,
                     armada_mac_home::Destination::Sitting => Route::Sittings,
                     armada_mac_home::Destination::Updates => Route::Updates,
+                    armada_mac_home::Destination::Settings => Route::ProjectSettings,
+                    armada_mac_home::Destination::Debug => Route::Debug,
+                    armada_mac_home::Destination::ApplyUpdate => {
+                        this.apply_rail_update(cx);
+                        return;
+                    }
+                    armada_mac_home::Destination::Report => {
+                        let target = this.home.as_ref().and_then(|home| home.read(cx).report_target())
+                            .map(|(part, label)| reporting::Target { part, label });
+                        this.open_report(target, window, cx);
+                        return;
+                    }
                     armada_mac_home::Destination::Page(page) => Route::Page(*page),
                 };
                 this.go(route, window, cx);
@@ -302,6 +335,8 @@ impl Onboarding {
                 Route::Skiffs | Route::Skiff(_) => Some(Destination::Skiffs),
                 Route::Crew | Route::Post(_) => Some(Destination::Crew),
                 Route::Updates => Some(Destination::Updates),
+                Route::Debug | Route::AppCleanup => Some(Destination::Debug),
+                Route::ProjectSettings => Some(Destination::Settings),
                 Route::Page(page) => Some(Destination::Page(page)),
                 _ => None,
             };
@@ -317,6 +352,7 @@ impl Onboarding {
     }
 
     fn go(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
+        self.report_menu = None;
         if self.route.open(route) {
             if let Some(step) = self.setup_step() {
                 self.furthest_setup_step = self.furthest_setup_step.max(step);
@@ -327,6 +363,9 @@ impl Onboarding {
     }
 
     fn forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.report.is_some() {
+            return;
+        }
         if self.route.forward() {
             self.focus_route(window, cx);
             cx.notify();
@@ -334,6 +373,9 @@ impl Onboarding {
     }
 
     fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.report.is_some() {
+            return;
+        }
         if self.route.back() {
             self.focus_route(window, cx);
             cx.notify();
@@ -341,7 +383,7 @@ impl Onboarding {
     }
 
     fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.project.read(cx).value().trim().is_empty() {
+        if self.project.read(cx).value().trim().is_empty() || self.repositories.is_empty() {
             return;
         }
         self.go(Route::Discovery, window, cx);
@@ -352,6 +394,7 @@ impl Onboarding {
     }
 
     fn discovery(&self, cx: &mut Context<Self>) -> Div {
+        let needs_credential = self.repositories.iter().any(|repo| repo.name == "shop-api") && !self.credential_ready;
         let details = [
             ("onboarding.checked", "success", "setup.web_checks", "setup.web_landing"),
             if self.credential_ready { ("onboarding.checked", "success", "setup.api_checks", "setup.api_landing") }
@@ -359,18 +402,27 @@ impl Onboarding {
             ("onboarding.unchecked", "on-surface-variant", "setup.docs_checks", "setup.docs_landing"),
         ];
         div().flex().flex_col().gap(self.look.length("card-padding"))
-            .child(self.setup_context(["setup.discovery_you", "setup.discovery_armada", if self.credential_ready {
-                "setup.discovery_ready"
-            } else {
+            .child(self.setup_context(["setup.discovery_you", "setup.discovery_armada", if needs_credential {
                 "setup.discovery_hold"
+            } else {
+                "setup.discovery_ready"
             }]))
             .child(div().flex().gap(self.look.length("rail-padding"))
-                .children(REPOSITORIES.into_iter().zip(details).map(|(repo, (status, tone, checks, landing))| {
+                .children(self.repositories.iter().map(|repo| {
+                    let (status, tone, checks, landing) = details[match repo.name.as_str() {
+                        "shop-web" => 0,
+                        "shop-api" => 1,
+                        _ => 2,
+                    }];
                     self.card().flex_1().min_w_0()
                         .child(div().flex().flex_wrap().justify_between().gap(self.look.length("caption-gap"))
-                            .child(div().font_weight(self.look.weight("title-weight")).child(repo))
+                            .child(div().font_weight(self.look.weight("title-weight")).child(repo.name.clone()))
                             .child(div().text_size(self.look.length("label-text"))
                                 .text_color(self.look.color(tone)).child(words::get(status))))
+                        .child(div().text_size(self.look.length("label-text")).child(repo.location.clone()))
+                        .child(div().text_size(self.look.length("label-text")).child(if repo.folders.is_empty() {
+                            words::get("repos.all").to_owned()
+                        } else { repo.folders.join(", ") }))
                         .child(div().text_size(self.look.length("small-text")).child(words::get(checks)))
                         .child(div().text_size(self.look.length("small-text"))
                             .text_color(self.look.color("on-surface-variant")).child(words::get(landing)))
@@ -381,14 +433,15 @@ impl Onboarding {
     }
 
     fn setup_sitting(&self, cx: &mut Context<Self>) -> Div {
+        let needs_credential = self.repositories.iter().any(|repo| repo.name == "shop-api");
         div().flex().flex_col().gap(self.look.length("panel-gap"))
             .child(div().flex().gap(self.look.length("panel-gap"))
-                .child(self.card().flex_1().min_w_0().child(words::get("onboarding.credential_needed"))
+                .when(needs_credential, |row| row.child(self.card().flex_1().min_w_0().child(words::get("onboarding.credential_needed"))
                 .child(words::get("onboarding.credential_fixture"))
                 .child(self.action("onboarding.use_credential", !self.credential_ready, false, cx, |this, _, cx| {
                     this.credential_ready = true;
                     cx.notify();
-                })))
+                }))))
             .child(self.card().flex_1().min_w_0().child(words::get("onboarding.policy"))
                 .child(words::get(if self.policy_confirmed { "onboarding.policy_confirmed" } else { "onboarding.policy_detail" }))
                 .child(self.action("onboarding.confirm_policy", !self.policy_confirmed, false, cx, |this, _, cx| {
@@ -396,7 +449,7 @@ impl Onboarding {
                     cx.notify();
                 }))))
             .child(self.setup_context(["setup.sitting_checks", "setup.sitting_signals", "setup.sitting_dependencies"]))
-            .child(self.action("onboarding.finish_setup", self.credential_ready && self.policy_confirmed, true, cx,
+            .child(self.action("onboarding.finish_setup", (!needs_credential || self.credential_ready) && self.policy_confirmed, true, cx,
                 Self::open_home))
     }
 
@@ -414,7 +467,7 @@ impl Onboarding {
                 card.child(crate::chartroom::list_row(&self.look)
                     .child(Button::new("workspace.voyage").label(voyage.request.clone())
                         .on_click(cx.listener(|this, _, window, cx| this.go(Route::Voyage, window, cx))))
-                    .child(div().flex_1().child(voyage.repo))
+                    .child(div().flex_1().child(voyage.repo.clone()))
                     .child(div().text_color(self.look.color("on-surface-variant")).child(words::get(status))))
             })
     }
@@ -460,7 +513,7 @@ impl Onboarding {
         let (status, tone) = self.review_status(voyage);
         self.card().child(crate::chartroom::list_row(&self.look)
             .child(div().flex_1().min_w_0().flex().flex_col()
-                .child(voyage.request.clone()).child(voyage.repo))
+                .child(voyage.request.clone()).child(voyage.repo.clone()))
             .child(div().text_color(self.look.color(tone)).child(words::get(status)))
             .child(self.action("pull_requests.open", true, true, cx, |this, window, cx| this.go(Route::PullRequest, window, cx))))
     }
@@ -471,7 +524,7 @@ impl Onboarding {
         };
         let ready = voyage.crew_finished();
         let (status, tone) = self.review_status(voyage);
-        self.card().child(voyage.request.clone()).child(voyage.repo)
+        self.card().child(voyage.request.clone()).child(voyage.repo.clone())
             .child(crate::chartroom::list_row(&self.look)
                 .child(div().flex_1().child(words::get("pull_requests.check")))
                 .child(div().text_color(self.look.color(tone)).child(words::get(status))))
@@ -507,7 +560,7 @@ impl Onboarding {
             card = card.child(crate::chartroom::list_row(&self.look)
                 .child(div().flex_1().min_w_0().flex().flex_col()
                     .child(title)
-                    .child(div().text_color(self.look.color("on-surface-variant")).child(voyage.repo)))
+                    .child(div().text_color(self.look.color("on-surface-variant")).child(voyage.repo.clone())))
                 .child(self.action("artifacts.open_log", true, true, cx, |this, window, cx| this.go(Route::CheckLog, window, cx))));
         } else {
             card = card.child(words::get("artifacts.no_results"));
@@ -519,7 +572,7 @@ impl Onboarding {
         let Some(voyage) = self.voyage.as_ref().filter(|voyage| voyage.crew_finished()) else {
             return self.artifacts(cx);
         };
-        self.card().child(voyage.repo).child(words::get("artifacts.failed_attempt"))
+        self.card().child(voyage.repo.clone()).child(words::get("artifacts.failed_attempt"))
             .when(voyage.review_check_passed, |card| card.child(words::get("artifacts.passed_attempt")))
             .child(self.action("pull_requests.open", true, false, cx, |this, window, cx| this.go(Route::PullRequest, window, cx)))
     }
@@ -583,8 +636,8 @@ impl Onboarding {
     }
 
     fn compose(&self, cx: &mut Context<Self>) -> Div {
-        let repo_buttons = REPOSITORIES.iter().enumerate().map(|(index, repo)| {
-            Button::new(("onboarding.repo", index)).label(*repo)
+        let repo_buttons = self.repositories.iter().enumerate().map(|(index, repo)| {
+            Button::new(("onboarding.repo", index)).label(repo.name.clone())
                 .selected(self.repo == index)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.repo = index;
@@ -603,10 +656,11 @@ impl Onboarding {
         if request.is_empty() {
             return;
         }
+        let Some(repo) = self.repositories.get(self.repo).map(|repo| repo.name.clone()) else { return };
         self.skiffs.remove(&SkiffKind::CheckInvestigation);
         self.fixture_check = None;
         self.dismiss_toast(cx);
-        self.voyage = Some(Voyage { request, repo: REPOSITORIES[self.repo], completed_steps: 0, decision: None, inbox_read: false, review_check_passed: false, skiff_shared: false });
+        self.voyage = Some(Voyage { request, repo, completed_steps: 0, decision: None, inbox_read: false, review_check_passed: false, skiff_shared: false });
         self.go(Route::Voyage, window, cx);
         self.run_crew(cx);
     }
@@ -672,7 +726,7 @@ impl Onboarding {
     fn voyage(&self, cx: &mut Context<Self>) -> Div {
         let Some(voyage) = &self.voyage else { return div() };
         let ready = voyage.sitting_ready();
-        self.card().child(voyage.request.clone()).child(voyage.repo)
+        self.card().child(voyage.request.clone()).child(voyage.repo.clone())
             .children(CREW_STEPS.into_iter().map(|post| self.crew_row(post, cx)))
             .child(self.action("pull_requests.open", true, false, cx, |this, window, cx| this.go(Route::PullRequest, window, cx)))
             .when(voyage.skiff_shared, |card| card.child(self.card()
@@ -689,7 +743,7 @@ impl Onboarding {
         let Some(voyage) = self.voyage.as_ref().filter(|voyage| voyage.sitting_ready()) else {
             return self.card().child(words::get("onboarding.no_sitting"));
         };
-        self.card().child(voyage.request.clone()).child(voyage.repo)
+        self.card().child(voyage.request.clone()).child(voyage.repo.clone())
             .child(words::get("onboarding.review_evidence"))
             .child(self.action("artifacts.open_log", true, false, cx, |this, window, cx| this.go(Route::CheckLog, window, cx)))
             .child(words::get("onboarding.review_decision"))
@@ -721,7 +775,8 @@ impl Render for Onboarding {
             return label_root(div().id("workspace").relative().size_full().track_focus(&self.focus).key_context(navigation::CONTEXT)
                 .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
                 .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
-                .children(self.home.clone()).children(self.toast(cx))).into_any_element();
+                .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))
+                .children(self.home.clone()).children(self.toast(cx)).children(self.report_menu(cx)).children(self.report_preview(cx))).into_any_element();
         }
         let (title, content) = match self.route.current() {
             Route::Repositories => ("onboarding.title", self.repositories(cx)),
@@ -749,6 +804,9 @@ impl Render for Onboarding {
             Route::Voyage => ("onboarding.voyage", self.voyage(cx)),
             Route::Review => ("onboarding.review", self.review(cx)),
             Route::Page(page) => self.project_page(*page),
+            Route::Debug => ("report.debug", self.card().child(words::get("report.sessions_fixture"))
+                .child(self.action("report.cleanup", true, true, cx, |this, window, cx| this.go(Route::AppCleanup, window, cx)))),
+            Route::AppCleanup => ("report.cleanup", self.cleanup(cx)),
             Route::Updates => ("preview_update.title", preview_update::render(
                 self.install.clone(), &self.update_status, self.update_channel, &self.look, cx,
             ).children(self.update_error.clone())),
@@ -776,7 +834,8 @@ impl Render for Onboarding {
             .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
             .children(self.home.clone().filter(|_| in_workspace))
             .when(!in_workspace, |shell| shell.child(self.setup_rail(self.furthest_setup_step, cx)))
-            .child(main).children(self.toast(cx))).into_any_element()
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))
+            .child(main).children(self.toast(cx)).children(self.report_menu(cx)).children(self.report_preview(cx))).into_any_element()
     }
 }
 
@@ -794,10 +853,11 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
     });
     let look = tokens::Tokens::load();
     let size = gpui::size(look.length("setup-reference-width"), look.length("setup-reference-height"));
-    let route = match std::env::var("ARMADA_ONBOARDING_STAGE").as_deref() {
-        Ok("discovery") => Route::Discovery,
-        Ok("sitting") => Route::SetupSitting,
-        Ok("updates") => Route::Updates,
+    let stage = std::env::var("ARMADA_ONBOARDING_STAGE").unwrap_or_default();
+    let route = match stage.as_str() {
+        "discovery" => Route::Discovery,
+        "sitting" => Route::SetupSitting,
+        "updates" => Route::Updates,
         _ => Route::Repositories,
     };
     let boot_frame = std::env::var("ARMADA_BOOT_FRAME").ok()
@@ -823,6 +883,16 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
     cx.run_until_parked();
     cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
         .map_err(|why| why.to_string())?;
+    if stage == "report" {
+        cx.update_window(window.into(), |view, window, cx| {
+            if let Ok(view) = view.downcast::<Onboarding>() {
+                view.update(cx, |view, cx| view.open_report(None, window, cx));
+            }
+        }).map_err(|why| why.to_string())?;
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .map_err(|why| why.to_string())?;
+    }
     cx.capture_screenshot(window.into()).map_err(|why| why.to_string())?
         .save(path).map_err(|why| why.to_string())
 }
@@ -858,6 +928,115 @@ mod tests {
     use super::*;
 
     #[gpui::test]
+    fn setup_can_add_and_scope_a_fixture_repository(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            cx.set_reduce_motion(true);
+            navigation::bind(cx);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.run_until_parked();
+        let target = |cx: &mut gpui::VisualTestContext, role, name| cx.update(|window, cx| {
+            cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name)
+                .unwrap_or_else(|| panic!("missing {name}")).bounds.center()
+        });
+        let click = |cx: &mut gpui::VisualTestContext, name| {
+            let point = target(cx, Role::Button, name);
+            cx.simulate_click(point, gpui::Modifiers::none());
+            cx.run_until_parked();
+        };
+        click(cx, "Add existing");
+        cx.update(|window, cx| {
+            let editor = view.read(cx).repository_editor.as_ref().unwrap();
+            let name = editor.name.clone();
+            let location = editor.location.clone();
+            let folders = editor.folders.clone();
+            name.update(cx, |input, cx| input.set_value("shop-admin", window, cx));
+            location.update(cx, |input, cx| input.set_value("~/Code/shop-admin", window, cx));
+            folders.update(cx, |input, cx| input.set_value("src, tests", window, cx));
+        });
+        cx.run_until_parked();
+        click(cx, "Save repository");
+        cx.update(|_, cx| {
+            let state = view.read(cx);
+            assert_eq!(state.repositories.len(), 4);
+            assert_eq!(state.repositories[3].folders, ["src", "tests"]);
+        });
+    }
+
+    #[gpui::test]
+    fn setup_can_edit_an_existing_repository_scope(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.run_until_parked();
+        let click = |cx: &mut gpui::VisualTestContext, name| {
+            let point = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, name).unwrap().bounds.center());
+            cx.simulate_click(point, gpui::Modifiers::none());
+            cx.run_until_parked();
+        };
+        click(cx, "Edit");
+        cx.update(|window, cx| {
+            let folders = view.read(cx).repository_editor.as_ref().unwrap().folders.clone();
+            folders.update(cx, |input, cx| input.set_value("src/orders", window, cx));
+        });
+        click(cx, "Add folder");
+        click(cx, "Save repository");
+        cx.update(|_, cx| assert_eq!(view.read(cx).repositories[0].folders, ["src/orders"]));
+    }
+
+    #[gpui::test]
+    fn setup_can_remove_a_fixture_repository(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.run_until_parked();
+        let remove = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::Button, "Remove").unwrap().bounds.center());
+        cx.simulate_click(remove, gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(view.read(cx).repositories.len(), 2));
+    }
+
+    #[gpui::test]
+    fn right_click_opens_and_saves_an_armada_fixture_report(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.run_until_parked();
+        let target = |cx: &mut gpui::VisualTestContext, role, name| cx.update(|window, cx| {
+            cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name)
+                .unwrap_or_else(|| panic!("missing {name}")).bounds.center()
+        });
+        let click = |cx: &mut gpui::VisualTestContext, name| {
+            let point = target(cx, Role::Button, name);
+            cx.simulate_click(point, gpui::Modifiers::none());
+            cx.run_until_parked();
+        };
+        let add_repo = target(cx, Role::Button, "Add existing");
+        cx.simulate_mouse_down(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
+        cx.simulate_mouse_up(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
+        cx.run_until_parked();
+        click(cx, "Report issue");
+        cx.simulate_input("The repository row clips.");
+        click(cx, "Save fixture report");
+        cx.update(|_, cx| {
+            let state = view.read(cx);
+            assert!(*state.route.current() == Route::AppCleanup);
+            assert_eq!(state.reports.len(), 1);
+            assert_eq!(state.reports[0].target.part, "repos.add");
+            assert!(state.reports[0].project.is_none());
+        });
+    }
+
+    #[gpui::test]
     fn preview_updates_only_show_in_the_rail_for_the_selected_channel(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
             gpui_component::init(cx);
@@ -883,13 +1062,13 @@ mod tests {
             this.open_home(window, cx);
         }));
         cx.run_until_parked();
-        assert!(find(cx, "Update available").is_none());
+        assert!(find(cx, "Details").is_none());
         cx.update(|_, cx| view.update(cx, |this, cx| this.select_update_channel(preview_update::Channel::Preview, cx)));
         cx.run_until_parked();
-        assert!(find(cx, "Update available").is_some());
+        assert!(find(cx, "Details").is_some());
         cx.update(|_, cx| view.read(cx).events.try_send(events::Event::UpdateStatus(preview_update::Status::default())).unwrap());
         cx.run_until_parked();
-        assert!(find(cx, "Update available").is_none());
+        assert!(find(cx, "Details").is_none());
     }
 
     #[gpui::test]
@@ -956,7 +1135,10 @@ mod tests {
             clock.advance_clock(Duration::from_millis(40));
             cx.run_until_parked();
         }
-        cx.update(|_, cx| assert!(view.read(cx).boot_frame.is_none()));
+        cx.update(|_, cx| {
+            assert!(view.read(cx).boot_frame.is_none());
+            cx.set_reduce_motion(true);
+        });
 
         fn press(cx: &mut gpui::VisualTestContext, name: &str) {
             let point = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
