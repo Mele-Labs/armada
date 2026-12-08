@@ -1,6 +1,7 @@
 //! A fixture-backed Home for visual review in Mac and in the native walk host.
 
 mod editing;
+mod picker;
 mod view;
 
 use std::{borrow::Cow, collections::BTreeMap, path::PathBuf, sync::Arc};
@@ -51,6 +52,7 @@ pub struct HomeFixture {
     layout_path: Option<std::path::PathBuf>,
     block_resize: Option<editing::Resize>,
     inspector: Option<editing::Inspector>,
+    picker: Option<picker::Picker>,
 }
 
 pub fn review_size() -> (Pixels, Pixels) {
@@ -88,7 +90,14 @@ impl HomeFixture {
         navigation::bind(cx);
         let focus = cx.focus_handle();
         let look = tokens::Tokens::load();
-        let defaults = Layout::new(spec.slots.get("overview").map_or_else(Vec::new, |slot| slot.children.clone()));
+        let overview = spec.slots.get("overview").ok_or("The Home fixture needs an overview slot.")?;
+        let accepted: std::collections::BTreeSet<_> = spec.block_kinds.iter()
+            .filter(|(_, kind)| overview.accepts.contains(kind)).map(|(id, _)| id.clone()).collect();
+        let mut seen = std::collections::BTreeSet::new();
+        if overview.children.iter().any(|id| !accepted.contains(id) || !seen.insert(id)) {
+            return Err("The Home overview contains an invalid or repeated block.".into());
+        }
+        let defaults = Layout::with_options(overview.children.clone(), accepted);
         let layout = layout_path.as_ref().and_then(|path| Layout::read(path, &defaults).ok()).unwrap_or_else(|| defaults.clone());
         let rail_width = layout.rail_width().map(gpui::px).unwrap_or_else(|| look.length("rail-width"))
             .clamp(look.length("rail-min-width"), look.length("rail-max-width"));
@@ -96,7 +105,7 @@ impl HomeFixture {
             spec, host, look, avatars, flagship, routes: History::new(Place::Home), focus, action: cx.focus_handle(),
             rail_width, rail_drag: None, dragged_block: None, more_places: false, update_notice: true,
             closed_folders: ["Window tree polish".to_owned(), "Release v1.4 notes".to_owned()].into(), pages_filter: None,
-            layout, defaults, layout_path, block_resize: None, inspector: None,
+            layout, defaults, layout_path, block_resize: None, inspector: None, picker: None,
         }))
     }
 
@@ -143,7 +152,9 @@ impl HomeFixture {
         }
     }
 
-    fn route_changed(&self, window: &mut Window, cx: &mut Context<Self>) {
+    fn route_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.picker = None;
+        self.inspector = None;
         self.action.focus(window, cx);
         cx.notify();
     }
@@ -158,6 +169,21 @@ impl HomeFixture {
             return;
         }
         if key.modifiers.platform || key.modifiers.control || key.modifiers.alt {
+            return;
+        }
+        if self.picker.is_some() && key.key == "escape" {
+            self.close_picker(window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        if self.picker.is_some() {
+            return;
+        }
+        if self.place() == Place::Home && (self.focus.is_focused(window) || self.action.is_focused(window))
+            && matches!(key.key.as_str(), "/" | "slash")
+        {
+            self.open_picker(window, cx);
+            cx.stop_propagation();
             return;
         }
         if self.inspector.is_some() {

@@ -10,6 +10,7 @@ pub struct Home {
     pub focus: Vec<String>,
     pub tokens: BTreeMap<String, String>,
     pub slots: BTreeMap<String, Slot>,
+    pub block_kinds: BTreeMap<String, String>,
     pub fields: Workspace,
 }
 
@@ -23,6 +24,7 @@ pub struct Part {
 #[derive(Deserialize)]
 pub struct Slot {
     pub children: Vec<String>,
+    pub accepts: Vec<String>,
 }
 
 #[derive(Deserialize)]

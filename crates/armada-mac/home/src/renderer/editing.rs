@@ -44,6 +44,7 @@ impl HomeFixture {
     }
 
     pub(super) fn inspect(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.picker = None;
         let title = self.block_title(&id);
         let height = self.block_height(&id, window, cx);
         let text = cx.new(|cx| InputState::new(window, cx).default_value(title));
@@ -94,7 +95,7 @@ impl HomeFixture {
         }
     }
 
-    fn inspector_button(
+    pub(super) fn inspector_button(
         &self, id: &'static str, cx: &mut Context<Self>,
         press: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> AnyElement {
@@ -137,6 +138,17 @@ impl HomeFixture {
                             cx.notify();
                         }
                     }))
+                .when(!self.defaults.order().contains(&id), |row| row.child(
+                    self.inspector_button("home_blocks.remove", cx, |this, window, cx| {
+                        if let Some(inspector) = &this.inspector {
+                            if this.layout.remove_optional(&inspector.id, &this.defaults) {
+                                this.save_layout();
+                                this.inspector = None;
+                                this.focus.focus(window, cx);
+                                cx.notify();
+                            }
+                        }
+                    })))
                 .child(self.inspector_button("home_blocks.reset_block", cx, move |this, window, cx| {
                     this.layout.reset_block(&id);
                     this.save_layout();

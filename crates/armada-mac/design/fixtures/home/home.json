@@ -14,6 +14,12 @@
     "sitting.title": {"role": "heading", "label": "Sitting"},
     "sitting.back": {"role": "button", "label": "Back to Home", "operation": "home.return", "keys": ["Enter", "Space"]}
   },
+  "block_kinds": {
+    "fixture.home.posts": "post-strip",
+    "fixture.home.sitting": "sitting-summary",
+    "fixture.home.progress": "voyage-summary",
+    "fixture.home.budget": "budget"
+  },
   "slots": {
     "rail": {"accepts": ["destination"], "children": ["fixture.home.rail"]},
     "overview": {"accepts": ["post-strip", "sitting-summary", "voyage-summary", "budget"], "children": ["fixture.home.posts", "fixture.home.progress", "fixture.home.sitting"]}

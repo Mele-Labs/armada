@@ -11,6 +11,9 @@ pub fn create(cx: &mut App) -> Result<Entity<HomeFixture>, String> {
 }
 
 pub(crate) fn with_layout(cx: &mut App, layout: Option<PathBuf>) -> Result<Entity<HomeFixture>, String> {
+    if cx.try_global::<gpui_component::Theme>().is_none() {
+        gpui_component::init(cx);
+    }
     let host = armada_mac_home::Host {
         word: crate::words::get,
         label: |element, role, name| crate::labels::labelled(element, role, name).into_any_element(),

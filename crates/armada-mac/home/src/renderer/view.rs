@@ -432,7 +432,7 @@ impl HomeFixture {
             .child(self.drop_gap(3, end_gap, false, valid(end_gap), cx))
             .when(!hidden.is_empty(), |page| page.child(div().flex().flex_wrap().items_center().gap(self.length("item-gap"))
                 .child(self.quiet(self.word("home_blocks.hidden_blocks"))).children(hidden)))
-
+            .child(self.block_picker_prompt(cx))
     }
 
 }
@@ -470,6 +470,10 @@ impl Render for HomeFixture {
             .child(self.rail(cx))
             .child(div().id("home-workspace").flex_1().min_w_0().overflow_y_scroll().child(content))
             .child(self.rail_splitter(cx))
+            .children(self.block_picker(cx).map(|panel| {
+                div().absolute().bottom(self.length("header-padding")).right(self.length("shell-padding"))
+                    .w(self.length("rail-max-width")).child(panel)
+            }))
             .children(self.inspector_panel(cx).filter(|_| self.place() == Place::Home).map(|panel| {
                 div().absolute().top(self.length("header-padding")).right(self.length("shell-padding"))
                     .w(self.length("rail-max-width")).child(panel)

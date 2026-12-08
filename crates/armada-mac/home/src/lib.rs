@@ -7,7 +7,7 @@ pub use renderer::{review_size, HomeFixture, Host};
 
 pub use spec::*;
 
-use std::{collections::BTreeMap, fs, io, path::Path};
+use std::{collections::{BTreeMap, BTreeSet}, fs, io, path::Path};
 
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +19,8 @@ const VERSION: u32 = 1;
 pub struct Layout {
     version: u32,
     order: Vec<String>,
+    #[serde(skip)]
+    accepted: BTreeSet<String>,
     #[serde(default)]
     edits: BTreeMap<String, BlockEdit>,
     #[serde(default)]
@@ -37,7 +39,12 @@ struct BlockEdit {
 
 impl Layout {
     pub fn new(order: Vec<String>) -> Self {
-        Self { version: VERSION, order, edits: BTreeMap::new(), rail: None }
+        let accepted = order.iter().cloned().collect();
+        Self::with_options(order, accepted)
+    }
+
+    pub fn with_options(order: Vec<String>, accepted: BTreeSet<String>) -> Self {
+        Self { version: VERSION, order, accepted, edits: BTreeMap::new(), rail: None }
     }
 
     pub fn read(path: &Path, defaults: &Self) -> io::Result<Self> {
@@ -45,13 +52,10 @@ impl Layout {
         if saved.version != VERSION {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "Unsupported Home layout version"));
         }
-        let mut remaining = defaults.order.clone();
-        saved.order.retain(|id| {
-            let Some(index) = remaining.iter().position(|known| known == id) else { return false };
-            remaining.remove(index);
-            true
-        });
-        saved.order.extend(remaining);
+        saved.accepted = defaults.accepted.clone();
+        let mut seen = BTreeSet::new();
+        saved.order.retain(|id| saved.accepted.contains(id) && seen.insert(id.clone()));
+        saved.order.extend(defaults.order.iter().filter(|id| seen.insert((*id).clone())).cloned());
         saved.edits.retain(|id, edit| {
             edit.height = edit.height.filter(|height| height.is_finite())
                 .map(|height| height.clamp(MIN_BLOCK_HEIGHT, MAX_BLOCK_HEIGHT));
@@ -73,6 +77,28 @@ impl Layout {
 
     pub fn order(&self) -> &[String] {
         &self.order
+    }
+
+    pub fn can_insert(&self, id: &str) -> bool {
+        self.accepted.contains(id) && !self.order.iter().any(|block| block == id)
+    }
+
+    pub fn insert(&mut self, id: &str, gap: usize) -> bool {
+        if gap > self.order.len() || !self.can_insert(id) {
+            return false;
+        }
+        self.order.insert(gap, id.to_owned());
+        true
+    }
+
+    pub fn remove_optional(&mut self, id: &str, defaults: &Self) -> bool {
+        if defaults.order.iter().any(|block| block == id) {
+            return false;
+        }
+        let Some(index) = self.order.iter().position(|block| block == id) else { return false };
+        self.order.remove(index);
+        self.edits.remove(id);
+        true
     }
 
     pub fn move_block(&mut self, id: &str, gap: usize) -> bool {

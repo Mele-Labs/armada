@@ -152,3 +152,33 @@ fn mac_home_can_hide_and_restore_a_block(cx: &mut TestAppContext) {
     assert!(cx.update(|window, cx| cx.global::<LabelBook>()
         .find(window.window_handle().window_id(), Role::Group, "Posts").is_some()));
 }
+
+#[gpui::test]
+fn mac_home_slash_picker_inserts_a_block_and_saves_its_slot(cx: &mut TestAppContext) {
+    let path = std::env::temp_dir().join(format!("armada-home-picker-{}.json", std::process::id()));
+    let home = cx.update(|cx| {
+        gpui_component::init(cx);
+        crate::home_fixture::with_layout(cx, Some(path.clone())).expect("the Home fixture")
+    });
+    let (_, cx) = cx.add_window_view(move |window, cx| {
+        home.read(cx).focus.clone().focus(window, cx);
+        Root(home)
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("/");
+    cx.run_until_parked();
+    let add = action(cx, "Add weekly budget");
+    cx.simulate_click(add, Modifiers::none());
+    cx.run_until_parked();
+    assert!(cx.update(|window, cx| cx.global::<LabelBook>()
+        .find(window.window_handle().window_id(), Role::Group, "Weekly budget").is_some()));
+
+    let defaults = armada_mac_home::Layout::with_options(
+        vec!["fixture.home.posts".to_owned()],
+        ["fixture.home.posts", "fixture.home.budget"].into_iter().map(str::to_owned).collect(),
+    );
+    let saved = armada_mac_home::Layout::read(&path, &defaults).expect("reopen the saved arrangement");
+    assert!(saved.order().iter().any(|id| id == "fixture.home.budget"));
+    assert!(!saved.can_insert("fixture.home.budget"));
+    std::fs::remove_file(path).expect("remove the fixture layout");
+}
