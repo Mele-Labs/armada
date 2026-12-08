@@ -217,6 +217,7 @@ fn harness_read(system: &SystemLine) -> HarnessReading {
         door: door_state(system),
         tools: kept_names(system.tools.iter(), kept_tool),
         skills: kept_names(system.skills.iter(), |name| name.starts_with(MOD_SKILLS)),
+        cwd: system.cwd.clone().unwrap_or_default(),
     }
 }
 
@@ -532,6 +533,8 @@ struct SystemLine {
     subtype: String,
     session_id: Option<String>,
     model: Option<String>,
+    /// Present on `init`: the directory the process runs in.
+    cwd: Option<String>,
     #[serde(default)]
     mcp_servers: Vec<Entry>,
     /// Present on `init`: the plugins the session loaded, and the tools it was served. Read for the

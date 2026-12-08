@@ -593,6 +593,9 @@ pub struct State {
     /// The slot the session was leased, waiting for its turn to end and its agents to finish so
     /// the process can be resumed there.
     pub moving: Option<Move>,
+    /// The slot a moved Job was told it is now in, until its process's opening line says where it
+    /// really runs (armada-pjn2). In memory, taken on that line.
+    pub arriving: Option<String>,
     /// The directory the session worked in before its lease moved it, so the turn's end reads the
     /// pages it changed there too (armada-yof). In memory, taken when a turn ends.
     pub left: Option<String>,
@@ -771,6 +774,7 @@ impl State {
             turn: SessionTurn::Idle,
             queued: 0,
             moving: None,
+            arriving: None,
             to_mac: None,
             carrying_to_mac: false,
             woken_by: Vec::new(),

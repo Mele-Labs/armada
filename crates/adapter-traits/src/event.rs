@@ -255,6 +255,8 @@ pub struct HarnessReading {
     pub tools: Vec<String>,
     /// The skills it came up with, **only the mod's**, for the same reason.
     pub skills: Vec<String>,
+    /// The directory the process says it runs in. Empty when the line carried none.
+    pub cwd: String,
 }
 
 /// One line of a Drone's output.
