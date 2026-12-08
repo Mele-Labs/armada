@@ -154,10 +154,11 @@ impl Onboarding {
         let (events, receiver) = smol::channel::unbounded();
         let install = preview_update::Install::current();
         let update_channel = install.as_ref().map(preview_update::Install::channel).unwrap_or_default();
+        let look = tokens::Tokens::load();
         let mut view = Self {
             route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, request, artifact_query, file_query, focus, repo: 0,
             furthest_setup_step: 0, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, crew_run: None, fixture_check: None,
-            boot_frame: None, boot_art: boot::Art::load(), crew, look: tokens::Tokens::load(),
+            boot_frame: None, boot_art: boot::Art::load(&look), crew, look,
             install, update_channel, events, toast: events::Toast::default(),
             update_status: preview_update::Status::default(), update_error: None,
         };
@@ -896,9 +897,12 @@ mod tests {
         cx.update(|cx| {
             gpui_component::init(cx);
             navigation::bind(cx);
+            cx.set_reduce_motion(true);
         });
         let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| boot::start(&view, window, cx));
         cx.run_until_parked();
+        cx.update(|_, cx| assert!(view.read(cx).boot_frame.is_none()));
         let field = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
             .find(window.window_handle().window_id(), Role::TextInput, "Project name")
             .expect("project name input").bounds.center());

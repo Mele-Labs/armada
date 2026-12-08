@@ -27,7 +27,10 @@
   --success-container: #122b20;
   --boot-width: 400px;
   --boot-footer: 48px;
-  --boot-beacon: 96px;
+  --boot-light-width: 288px;
+  --boot-light-height: 184px;
+  --boot-light-offset: 84px;
+  --boot-bob: 6px;
   --boot-ship-width: 76px;
   --boot-ship-height: 58px;
   --boot-track: 230px;

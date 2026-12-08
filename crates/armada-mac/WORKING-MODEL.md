@@ -43,6 +43,8 @@ For screenshot comparisons, use `onboarding_first_run_interactive_prototype/code
 
 For boot corner checks, use the same capture path with `ARMADA_BOOT_FRAME` set to `0`, `36`, and `71`. Inspect all four corners against the surrounding surface at native resolution.
 
+The boot light follows the skiff and sweeps softly to its right. Review against `pattern_loading_animations/code.html` in the December 8 Stitch export. The visual pass compared the light at frames 0, 36, and 71 and found no hard edge or pixels above a channel delta of 16 in the light-falloff region. The interaction pass covers normal boot into setup and the Reduce Motion bypass. The Stitch hull rotation, foam dots, and text layout still differ.
+
 The native fixture finishes the Setup Sitting on Home, where the user can open the Voyage composer. Credentials and repository checks in this fixture are simulated.
 
 ## Voyages, crew, and Sittings
