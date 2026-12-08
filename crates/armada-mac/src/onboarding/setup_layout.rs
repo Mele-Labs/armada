@@ -17,6 +17,13 @@ impl Onboarding {
     pub(super) fn setup_shell(&self, step: usize, content: Div, scroll: ScrollHandle, window: &Window, cx: &mut Context<Self>) -> crate::labels::Labelled {
         let look = &self.look;
         let (_, label, _, heading) = STEPS[step];
+        let project = self.project.read(cx).value();
+        let project = project.trim();
+        let heading = words::get(if step == 0 && !self.repository_examples {
+            "setup.create_fresh_title"
+        } else {
+            heading
+        });
         let quiet = look.color("on-surface-variant");
         let border = look.color("outline-variant");
         let hairline = look.length("hairline");
@@ -27,7 +34,8 @@ impl Onboarding {
             .bg(look.color("surface-dim")).border_b(hairline).border_color(border)
             .child(div().flex().items_center().gap(look.length("rail-padding"))
                 .child(div().font_weight(look.weight("title-weight"))
-                    .child(format!("{} · {}", words::get("window.title"), self.project.read(cx).value())))
+                    .child(if project.is_empty() { words::get("window.title").to_owned() }
+                        else { format!("{} · {project}", words::get("window.title")) }))
                 .child(Button::new("onboarding.back").label(words::get("onboarding.back"))
                     .disabled(!self.route.can_back()).on_click(cx.listener(|this, _, window, cx| this.back(window, cx))))
                 .child(Button::new("onboarding.forward").label(words::get("onboarding.forward"))
@@ -45,7 +53,7 @@ impl Onboarding {
                     .text_color(look.color("on-warning-container")).text_size(look.length("label-text"))
                     .child(words::get("setup.in_progress"))));
         let title = labelled(div().id("setup.heading").font_weight(look.weight("setup-heading-weight")).text_size(look.length("header-padding"))
-            .line_height(look.length("setup-heading-line")).child(words::get(heading)), Role::Heading, words::get(heading));
+            .line_height(look.length("setup-heading-line")).child(heading), Role::Heading, heading);
         let body = div().id("setup-content").flex_1().min_w_0().h_full()
             .overflow_y_scroll().track_scroll(&scroll).p(look.length("header-padding")).max_w(look.length("setup-content-width"))
             .flex().flex_col().gap(look.length("card-padding"))
@@ -62,7 +70,7 @@ impl Onboarding {
             .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))
             .child(header).child(div().flex().flex_1().min_h_0().child(rail).child(self.setup_splitter(window, cx)).child(self.setup_resize_tracker(cx)).child(body)).children(self.toast(cx))
-            .children(self.report_menu(cx)).children(self.report_preview(cx)))
+            .children(self.report_menu(cx)).children(self.report_preview(window, cx)))
     }
 
     fn setup_width(&self, window: &Window) -> gpui::Pixels {
@@ -126,6 +134,7 @@ impl Onboarding {
         let body = |key| div().text_size(look.length("small-text"))
             .line_height(look.length("setup-rail-body-line")).text_color(quiet).child(words::get(key));
         let project = self.project.read(cx).value();
+        let project = project.trim();
         let steps = STEPS.iter().map(|&(route, name, detail, _)| (route, name, detail))
             .chain([(Route::Compose, "setup.first_voyage", "onboarding.request_example")]);
         let navigation = div().flex().flex_col().gap(look.length("item-gap"))
@@ -143,7 +152,16 @@ impl Onboarding {
                     .child(div().font_family("Voyage Label").font_weight(look.weight("title-weight"))
                         .text_size(look.length("body-text")).line_height(look.length("body-line"))
                         .text_color(look.color("on-surface")).truncate().child(label))
-                    .child(body(detail).truncate());
+                    .child(if index == 0 && !self.repository_examples {
+                        div().truncate().text_size(look.length("small-text")).text_color(quiet)
+                            .child(if self.repositories.is_empty() {
+                                words::get("repos.empty_short").to_owned()
+                            } else {
+                                self.repositories.iter().map(|repo| repo.name.as_str()).collect::<Vec<_>>().join(", ")
+                            })
+                    } else {
+                        body(detail).truncate()
+                    });
                 let row = div().w_full().flex().items_start().gap(look.length("setup-rail-inset"))
                     .px(look.length("setup-rail-inset")).child(badge).child(details);
                 let fill = if active { "surface-container" } else { "surface-container-low" };
@@ -206,7 +224,8 @@ impl Onboarding {
                 .child(div().flex().flex_col().gap(look.length("caption-gap"))
                     .child(caption("setup.flow"))
                     .child(div().text_size(look.length("small-text")).line_height(look.length("setup-rail-body-line"))
-                        .text_color(quiet).child(format!("{} {project}.", words::get("setup.flow_summary")))))
+                        .text_color(quiet).child(if project.is_empty() { words::get("setup.flow_fresh").to_owned() }
+                            else { format!("{} {project}.", words::get("setup.flow_summary")) })))
                 .child(navigation).child(settings))
             .child(footer)
     }

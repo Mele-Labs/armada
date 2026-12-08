@@ -55,8 +55,12 @@
   --rail-update-action: 28px;
   --report-menu-width: 200px;
   --report-menu-height: 80px;
-  --report-width: 520px;
-  --report-shot-height: 160px;
+  --report-width: 1040px;
+  --report-split-min: 680px;
+  --report-shot-height: 268px;
+  --report-note-height: 92px;
+  --report-narrow-reference-width: 620px;
+  --repo-choice-height: 105px;
   --repo-card-min: 174px;
   --setup-check-glyph: 11px;
   --rail-workspace-inset: 10px;

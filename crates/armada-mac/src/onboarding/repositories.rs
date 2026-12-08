@@ -1,5 +1,5 @@
-use gpui::{div, prelude::*, Context, Div, Entity, Window};
-use gpui_component::input::InputState;
+use gpui::{div, prelude::*, Context, Div, Entity, Role, Window};
+use gpui_component::{button::{Button, ButtonVariants}, input::InputState};
 
 use super::{words, Onboarding, SkiffKind};
 
@@ -132,6 +132,7 @@ impl Onboarding {
             self.repositories.push(repo);
         }
         self.repository_editor = None;
+        self.repository_examples = false;
         cx.notify();
     }
 
@@ -173,6 +174,7 @@ impl Onboarding {
         self.repository_remove = None;
         if index < self.repositories.len() {
             let repository = self.repositories.remove(index);
+            self.repository_examples = false;
             self.repo = (self.repo - usize::from(index < self.repo)).min(self.repositories.len().saturating_sub(1));
             self.repository_undo = (!stop_voyage && !skiff).then_some(RemovedRepository { index, repository });
         }
@@ -215,26 +217,64 @@ impl Onboarding {
                     move |this, _, cx| this.confirm_repository_removal(in_use, cx)))))
     }
 
+    fn start_fresh_repositories(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.repository_examples || self.home.is_some() {
+            return;
+        }
+        self.repositories.clear();
+        self.repo = 0;
+        self.repository_examples = false;
+        self.repository_undo = None;
+        if self.project.read(cx).value().as_str() == "Shop" {
+            self.project.update(cx, |input, cx| input.set_value("", window, cx));
+        }
+        self.edit_repository(Edit::New, window, cx);
+    }
+
+    fn repository_choices(&self, cx: &mut Context<Self>) -> Div {
+        let look = &self.look;
+        div().flex().flex_wrap().gap(look.length("item-gap"))
+            .children([
+                (Edit::Existing, "repos.existing_detail", "folder"),
+                (Edit::Clone, "repos.clone_detail", "download"),
+                (Edit::New, "repos.new_detail", "plus"),
+            ].into_iter().map(|(mode, detail, icon)| {
+                let key = mode.title();
+                let name = words::get(key);
+                let button = Button::new(key).ghost().w_full().h(look.length("repo-choice-height"))
+                    .bg(look.color("surface-container-low")).border(look.length("hairline"))
+                    .border_color(look.color("outline-variant")).rounded(look.length("item-radius"))
+                    .accessibility_label(name)
+                    .child(div().w_full().flex().flex_col().items_start().gap(look.length("caption-gap"))
+                        .child(gpui::svg().path(crate::assets::icon_path(icon))
+                            .size(look.length("glyph-size")).text_color(look.color("secondary")))
+                        .child(div().font_weight(look.weight("title-weight")).child(name))
+                        .child(div().text_size(look.length("label-text"))
+                            .text_color(look.color("on-surface-variant")).child(words::get(detail))))
+                    .on_click(cx.listener(move |this, _, window, cx| this.edit_repository(mode, window, cx)));
+                crate::labels::labelled(div().id(key).flex_1().min_w(look.length("repo-card-min"))
+                    .child(armada_mac_ui::interaction::hover_feedback(look, key, true, button)), Role::Button, name)
+            }))
+    }
+
     pub(super) fn repository_cards(&self, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
         let row = || div().flex().flex_wrap().gap(look.length("item-gap"));
         div().flex().flex_col().gap(look.length("panel-gap"))
             .child(div().flex().flex_wrap().justify_between().items_center().gap(look.length("item-gap"))
                 .child(div().font_weight(look.weight("title-weight")).child(words::get("onboarding.repositories")))
-                .child(self.action("repos.add_repository", true, false, cx, |this, _, cx| {
-                    this.repository_add_open = !this.repository_add_open;
-                    this.repository_editor = None;
-                    this.repository_remove = None;
-                    cx.notify();
-                })))
-            .when(self.repository_add_open, |card| card.child(self.card()
-                .children([Edit::Existing, Edit::Clone, Edit::New].into_iter()
-                    .zip(["repos.existing_detail", "repos.clone_detail", "repos.new_detail"])
-                    .map(|(mode, detail)| crate::chartroom::list_row(look)
-                        .child(self.action(mode.title(), true, false, cx, move |this, window, cx| {
-                            this.edit_repository(mode, window, cx);
-                        }))
-                        .child(div().text_color(look.color("on-surface-variant")).child(words::get(detail)))))))
+                .child(row()
+                    .when(self.repository_examples && self.home.is_none(), |actions| actions.child(
+                        self.action("repos.start_fresh", true, false, cx, Self::start_fresh_repositories)))
+                    .child(self.action("repos.add_repository", true, false, cx, |this, _, cx| {
+                        this.repository_add_open = !this.repository_add_open;
+                        this.repository_editor = None;
+                        this.repository_remove = None;
+                        cx.notify();
+                    }))))
+            .when(self.repository_add_open, |card| card.child(self.repository_choices(cx)))
+            .when(self.repositories.is_empty() && self.repository_editor.is_none(), |card| card.child(
+                crate::chartroom::list_row(look).child(words::get("repos.empty"))))
             .children(self.repository_confirmation(cx))
             .when_some(self.repository_undo.as_ref(), |card, removed| {
                 let can_restore = !self.repositories.iter().any(|repo| repo.name == removed.repository.name);

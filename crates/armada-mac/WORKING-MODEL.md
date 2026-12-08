@@ -37,7 +37,7 @@ Exploration screens are references for patterns used by a destination.
 ## Project setup and Settings
 
 The project starts with its own repositories, crew, and rules.
-Use a single Add repository entry to choose an existing repository, clone one, or create one. After adding, edit which folders are in scope. Removing an idle repository requires confirmation and offers Undo with the previous scope and repository settings restored. If a Voyage or Skiff is using a repository, name the affected work in the confirmation and offer to stop it and remove the repository. Dismissing the confirmation leaves the work and repository as they were.
+Use Add repository to open a grid for choosing an existing repository, cloning one, or creating one. Start fresh skips the example repositories and opens the form for the first new repository. After adding, edit which folders are in scope. Removing an idle repository requires confirmation and offers Undo with the previous scope and repository settings restored. If a Voyage or Skiff is using a repository, name the affected work in the confirmation and offer to stop it and remove the repository. Dismissing the confirmation leaves the work and repository as they were.
 
 Exercise both removal paths in the fixture, including Undo for an idle repository and cancellation and confirmation for a repository with linked work. Use Classic as a reference for repository interactions and the approved Chartroom design and shared components for the new app. The fixture simulates stopping linked work and leaves live operations for the approved Fleet phase. The same native repository controls appear in first-run setup and Project Settings. Add existing accepts a folder path or the macOS folder picker. Clone and New repository add fixture records. Idle Undo restores the whole record, including folder scope. The in-use confirmation lists the affected Voyage or linked Skiff and keeps their stopped history visible.
 The Quartermaster discovers how each repo runs and checks, builds its Manifest, and finds features, design components, landing rules, and project signals.
@@ -69,7 +69,7 @@ Setup and workspace share one splitter. Following the owner’s December 8 updat
 
 ## Reporting Armada issues
 
-Right-click an actionable element or use Report issue in the Home block inspector. The report preview shows the Armada project as its destination and accepts notes. Project details, the active Voyage, and a screenshot from the current view require explicit attachment. The fixture saves an in-memory receipt in Debug → App cleanup.
+Right-click an actionable element or use Report issue in the Home block inspector. The report preview shows the target, Armada project destination, and optional notes on the left and the captured screen on the right. Include the screenshot by default with a switch to exclude it before saving. Project and active Voyage details have a separate opt-in switch. The fixture saves an in-memory receipt in Debug → App cleanup.
 
 Live submission needs a Fleet change. The agent-scoped `report_bug` command takes a hosted session and log paths. The Mac needs a user-scoped report operation with the following sequence:
 

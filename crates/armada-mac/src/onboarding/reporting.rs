@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::{div, img, prelude::*, Context, Div, Entity, FocusHandle, KeyDownEvent, Role, Image, MouseDownEvent, Point, Window};
-use gpui_component::{button::{Button, ButtonVariants}, input::{Input, InputState}, switch::Switch};
+use gpui_component::{button::{Button, ButtonVariants}, input::{Textarea, TextareaState}, switch::Switch};
 
 use super::{words, Onboarding, Route};
 
@@ -11,10 +11,17 @@ pub(super) struct Target {
     pub(super) label: String,
 }
 
+#[derive(Clone)]
+struct ReportCapture {
+    image: Arc<Image>,
+    aspect_ratio: f32,
+}
+
 pub(super) struct ReportDraft {
     target: Target,
-    note: Entity<InputState>,
-    screenshot: Option<Arc<Image>>,
+    note: Entity<TextareaState>,
+    screenshot: Option<ReportCapture>,
+    include_screenshot: bool,
     project_context: bool,
     project: String,
     voyage: Option<String>,
@@ -33,7 +40,7 @@ impl ReportDraft {
 pub(super) struct ReportReceipt {
     pub(super) target: Target,
     note: String,
-    screenshot: Option<Arc<Image>>,
+    screenshot: Option<ReportCapture>,
     pub(super) project: Option<String>,
     voyage: Option<String>,
 }
@@ -42,6 +49,21 @@ pub(super) struct ReportReceipt {
 impl ReportDraft {
     pub(super) fn target_part(&self) -> &str {
         &self.target.part
+    }
+
+    pub(super) fn set_test_screenshot(&mut self) {
+        self.screenshot = Some(ReportCapture {
+            image: Arc::new(Image::from_bytes(gpui::ImageFormat::Jpeg,
+                include_bytes!("../../design/flagship-formation.jpeg").to_vec())),
+            aspect_ratio: 1.,
+        });
+    }
+}
+
+#[cfg(test)]
+impl ReportReceipt {
+    pub(super) fn has_screenshot(&self) -> bool {
+        self.screenshot.is_some()
     }
 }
 
@@ -108,10 +130,10 @@ impl Onboarding {
         let screenshot = screenshot(window);
         let return_focus = self.report_menu.take().and_then(|(_, _, focus)| focus)
             .or_else(|| window.focused(cx));
-        let note = cx.new(|cx| InputState::new(window, cx));
+        let note = cx.new(|cx| TextareaState::new(window, cx).placeholder(words::get("report.note_placeholder")));
         gpui::Focusable::focus_handle(note.read(cx), cx).focus(window, cx);
         self.report = Some(ReportDraft {
-            target, screenshot, project_context: false, note, return_focus,
+            target, screenshot, include_screenshot: true, project_context: false, note, return_focus,
             dialog_focus: cx.focus_handle(), save_focus: cx.focus_handle(),
             project: self.project.read(cx).value().to_string(),
             voyage: self.voyage.as_ref().map(|voyage| voyage.request.clone()),
@@ -131,7 +153,7 @@ impl Onboarding {
             self.reports.push(ReportReceipt {
                 target: draft.target,
                 note: draft.note.read(cx).value().to_string(),
-                screenshot: draft.screenshot.filter(|_| draft.project_context),
+                screenshot: draft.screenshot.filter(|_| draft.include_screenshot),
                 project: draft.project_context.then_some(draft.project),
                 voyage: draft.voyage.filter(|_| draft.project_context),
             });
@@ -139,9 +161,58 @@ impl Onboarding {
         }
     }
 
-    pub(super) fn report_preview(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+    pub(super) fn report_preview(&self, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let draft = self.report.as_ref()?;
         let look = &self.look;
+        let compact = window.viewport_size().width < look.length("report-split-min");
+        let dialog_width = window.viewport_size().width.min(look.length("report-width"));
+        let inner_width = dialog_width - (look.length("panel-gap") + look.length("card-padding")) * 2.;
+        let preview_width = if compact { inner_width } else { (inner_width - look.length("panel-gap")) / 2. };
+        let details = div().when(!compact, |column| column.flex_1()).min_w_0().flex().flex_col().gap(look.length("rail-padding"))
+            .child(div().font_weight(look.weight("title-weight")).child(words::get("report.details")))
+            .child(crate::chartroom::list_row(look).items_start().flex_col()
+                .child(draft.target.label.clone())
+                .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
+                    .text_color(look.color("on-surface-variant")).child(draft.target.part.clone()))
+                .child(div().text_color(look.color("on-surface-variant")).child(words::get("report.destination"))))
+            .child(div().flex().flex_col().gap(look.length("caption-gap"))
+                .child(words::get("report.note"))
+                .child(super::labelled(div().id("report.notes-label")
+                    .child(Textarea::new(&draft.note).h(look.length("report-note-height"))),
+                    Role::TextInput, words::get("report.note"))))
+            .child(Switch::new("report.context").label(words::get("report.attach_context")).color(look.color("primary"))
+                .checked(draft.project_context).on_change(cx.listener(|this, checked: &bool, _, cx| {
+                    if let Some(draft) = &mut this.report {
+                        draft.project_context = *checked;
+                        cx.notify();
+                    }
+                })))
+            .when(draft.project_context, |column| column.child(div().flex().flex_col()
+                .child(draft.project.clone()).children(draft.voyage.clone())));
+        let screenshot = super::labelled(div().id("report.screenshot-label")
+            .child(Switch::new("report.screenshot-switch").label(words::get("report.include_screenshot"))
+                .color(look.color("primary"))
+                .checked(draft.include_screenshot)
+                .on_change(cx.listener(|this, checked: &bool, _, cx| this.set_report_screenshot(*checked, cx)))),
+            Role::Switch, words::get("report.include_screenshot"));
+        let preview = div().when(!compact, |column| column.flex_1()).min_w_0().flex().flex_col().gap(look.length("rail-padding"))
+            .child(div().flex().flex_wrap().items_center().justify_between().gap(look.length("item-gap"))
+                .child(div().font_weight(look.weight("title-weight")).child(words::get("report.screenshot")))
+                .child(screenshot))
+            .child(div().bg(look.color("surface-dim")).border(look.length("hairline"))
+                .border_color(look.color("outline-variant")).rounded(look.length("item-radius"))
+                .h(look.length("report-shot-height"))
+                .when(draft.include_screenshot, |panel| panel.children(draft.screenshot.as_ref().map(|capture| {
+                    let height = look.length("report-shot-height") - look.length("item-gap") * 2.;
+                    let width = (height * capture.aspect_ratio).min(preview_width - look.length("item-gap") * 2.);
+                    div().size_full().flex().items_center().justify_center()
+                        .child(img(capture.image.clone()).flex_none().w(width).h(width / capture.aspect_ratio)
+                            .object_fit(gpui::ObjectFit::Contain))
+                })))
+                .when(!draft.include_screenshot || draft.screenshot.is_none(), |panel| panel
+                    .flex().items_center().justify_center().text_color(look.color("on-surface-variant"))
+                    .child(words::get(if draft.include_screenshot { "report.screenshot_unavailable" }
+                        else { "report.screenshot_off" }))));
         Some(super::labelled(div().id("report.preview").absolute().inset_0().occlude().tab_group().track_focus(&draft.dialog_focus)
             .flex().items_center().justify_center()
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
@@ -168,39 +239,37 @@ impl Onboarding {
                 }
             }))
             .bg(look.color("surface-dim").opacity(0.86))
-            .child(self.card().w(look.length("report-width")).max_w_full()
-                .text_color(look.color("on-surface"))
-                .child(div().text_size(look.length("title-text")).font_weight(look.weight("title-weight"))
-                    .child(words::get("report.title")))
-                .child(draft.target.label.clone())
-                .child(draft.target.part.clone())
-                .child(words::get("report.destination"))
-                .child(words::get("report.note"))
-                .child(Input::new(&draft.note))
-                .child(Switch::new("report.context").label(words::get("report.attach_context"))
-                    .checked(draft.project_context).on_change(cx.listener(|this, checked: &bool, _, cx| {
-                        if let Some(draft) = &mut this.report {
-                            draft.project_context = *checked;
-                            cx.notify();
-                        }
-                    })))
-                .when(draft.project_context, |card| card
-                    .child(draft.project.clone())
-                    .children(draft.voyage.clone())
-                    .child(self.report_image(draft.screenshot.clone())))
-                .child(div().flex().gap(look.length("item-gap"))
-                    .child(self.action("report.cancel", true, false, cx, Self::cancel_report))
-                    .child(super::labelled(div().id("report.save-label").child(
-                        Button::new("report.save").primary().bg(look.color("primary"))
-                            .text_color(look.color("on-primary")).track_focus(&draft.save_focus)
-                            .label(words::get("report.save"))
-                            .on_click(cx.listener(|this, _, window, cx| this.save_report(window, cx)))),
-                        Role::Button, words::get("report.save"))))),
+            .child(div().p(look.length("panel-gap")).w(look.length("report-width")).max_w_full()
+                .max_h(window.viewport_size().height).flex().flex_col()
+                .child(self.card().id("report.dialog-surface").overflow_y_scroll()
+                    .text_color(look.color("on-surface"))
+                    .child(div().text_size(look.length("title-text")).font_weight(look.weight("title-weight"))
+                        .child(words::get("report.title")))
+                    .child(div().flex().gap(look.length("panel-gap")).items_start()
+                        .when(compact, |row| row.flex_col().items_stretch())
+                        .child(details).child(preview))
+                    .child(div().flex().justify_end().gap(look.length("item-gap"))
+                        .border_t(look.length("hairline")).border_color(look.color("outline-variant"))
+                        .pt(look.length("rail-padding"))
+                        .child(self.action("report.cancel", true, false, cx, Self::cancel_report))
+                        .child(super::labelled(div().id("report.save-label").child(
+                            Button::new("report.save").primary().bg(look.color("primary"))
+                                .text_color(look.color("on-primary")).track_focus(&draft.save_focus)
+                                .label(words::get("report.save"))
+                                .on_click(cx.listener(|this, _, window, cx| this.save_report(window, cx)))),
+                            Role::Button, words::get("report.save")))))),
             Role::Dialog, words::get("report.title")))
     }
 
-    fn report_image(&self, screenshot: Option<Arc<Image>>) -> Div {
-        div().when_some(screenshot, |panel, picture| panel.child(img(picture).w_full()
+    pub(super) fn set_report_screenshot(&mut self, include: bool, cx: &mut Context<Self>) {
+        if let Some(draft) = &mut self.report {
+            draft.include_screenshot = include;
+            cx.notify();
+        }
+    }
+
+    fn report_image(&self, screenshot: Option<&ReportCapture>) -> Div {
+        div().when_some(screenshot, |panel, capture| panel.child(img(capture.image.clone()).w_full()
             .h(self.look.length("report-shot-height")).object_fit(gpui::ObjectFit::Contain)))
     }
 
@@ -210,7 +279,7 @@ impl Onboarding {
             .children(self.reports.iter().map(|report| self.card()
                 .child(report.target.label.clone()).child(report.target.part.clone()).child(report.note.clone())
                 .children(report.project.clone()).children(report.voyage.clone())
-                .child(self.report_image(report.screenshot.clone()))))
+                .child(self.report_image(report.screenshot.as_ref()))))
             .child(self.action("report.open", true, false, cx, |this, window, cx| this.open_report(None, window, cx)))
     }
 }
@@ -219,14 +288,15 @@ impl Onboarding {
 // A test platform window has no native framebuffer. The capture command
 // exercises the production preview with the headless renderer.
 #[cfg(test)]
-fn screenshot(_: &Window) -> Option<Arc<Image>> {
+fn screenshot(_: &Window) -> Option<ReportCapture> {
     None
 }
 
 #[cfg(not(test))]
-fn screenshot(window: &Window) -> Option<Arc<Image>> {
+fn screenshot(window: &Window) -> Option<ReportCapture> {
     let image = window.render_to_image().ok()?;
+    let aspect_ratio = image.width() as f32 / image.height() as f32;
     let mut bytes = std::io::Cursor::new(Vec::new());
     image.write_to(&mut bytes, image::ImageFormat::Png).ok()?;
-    Some(Arc::new(Image::from_bytes(gpui::ImageFormat::Png, bytes.into_inner())))
+    Some(ReportCapture { image: Arc::new(Image::from_bytes(gpui::ImageFormat::Png, bytes.into_inner())), aspect_ratio })
 }

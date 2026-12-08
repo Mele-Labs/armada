@@ -98,6 +98,7 @@ pub(crate) struct Onboarding {
     repositories: Vec<repositories::Repository>,
     repository_editor: Option<repositories::RepositoryEditor>,
     repository_add_open: bool,
+    repository_examples: bool,
     repository_remove: Option<usize>,
     repository_undo: Option<repositories::RemovedRepository>,
     furthest_setup_step: usize,
@@ -175,7 +176,7 @@ impl Onboarding {
         let mut view = Self {
             route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, request, artifact_query, file_query, focus, repo: 0,
             repositories: repositories::Repository::fixtures(), repository_editor: None,
-            repository_add_open: false, repository_remove: None, repository_undo: None,
+            repository_add_open: false, repository_examples: true, repository_remove: None, repository_undo: None,
             furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, crew_run: None, fixture_check: None,
             boot_frame: None, boot_art: boot::Art::load(&look), crew, look,
             install, update_channel, events, toast: events::Toast::default(),
@@ -798,7 +799,7 @@ impl Render for Onboarding {
                 .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
                 .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
                 .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))
-                .children(self.home.clone()).children(self.toast(cx)).children(self.report_menu(cx)).children(self.report_preview(cx))).into_any_element();
+                .children(self.home.clone()).children(self.toast(cx)).children(self.report_menu(cx)).children(self.report_preview(window, cx))).into_any_element();
         }
         let (title, content) = match self.route.current() {
             Route::Repositories => ("onboarding.title", self.repositories(cx)),
@@ -860,7 +861,7 @@ impl Render for Onboarding {
                 .child(self.setup_rail(self.furthest_setup_step, window, cx))
                 .child(self.setup_splitter(window, cx)).child(self.setup_resize_tracker(cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))
-            .child(main).children(self.toast(cx)).children(self.report_menu(cx)).children(self.report_preview(cx))).into_any_element()
+            .child(main).children(self.toast(cx)).children(self.report_menu(cx)).children(self.report_preview(window, cx))).into_any_element()
     }
 }
 
@@ -877,8 +878,10 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         navigation::bind(cx);
     });
     let look = tokens::Tokens::load();
-    let size = gpui::size(look.length("setup-reference-width"), look.length("setup-reference-height"));
     let stage = std::env::var("ARMADA_ONBOARDING_STAGE").unwrap_or_default();
+    let width = if stage == "report-narrow" { look.length("report-narrow-reference-width") }
+        else { look.length("setup-reference-width") };
+    let size = gpui::size(width, look.length("setup-reference-height"));
     let route = match stage.as_str() {
         "inspector" | "splitter-home" => Route::Home,
         "discovery" => Route::Discovery,
@@ -938,6 +941,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
     }
     let repo_actions: &[(&str, usize)] = match stage.as_str() {
         "repo-add" => &[("Add repository", 0)],
+        "repo-fresh" => &[("Start fresh", 0)],
         "repo-scope" => &[("Edit scope", 1)],
         "repo-remove" | "repo-remove-in-use" => &[("Remove", 0)],
         "repo-undo" => &[("Remove", 1), ("Remove repository", 0)],
@@ -981,10 +985,15 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
             .map_err(|why| why.to_string())?;
     }
-    if stage == "report" {
+    if matches!(stage.as_str(), "report" | "report-off" | "report-narrow") {
         cx.update_window(window.into(), |view, window, cx| {
             if let Ok(view) = view.downcast::<Onboarding>() {
-                view.update(cx, |view, cx| view.open_report(None, window, cx));
+                view.update(cx, |view, cx| {
+                    view.open_report(None, window, cx);
+                    if stage == "report-off" {
+                        view.set_report_screenshot(false, cx);
+                    }
+                });
             }
         }).map_err(|why| why.to_string())?;
         cx.run_until_parked();
@@ -1131,6 +1140,39 @@ mod tests {
             let state = view.read(cx);
             assert_eq!(state.repositories.len(), 4);
             assert!(state.repositories[3].folders.is_empty());
+        });
+    }
+
+    #[gpui::test]
+    fn setup_can_start_fresh_and_create_its_first_repository(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.run_until_parked();
+        let click = |cx: &mut gpui::VisualTestContext, name| {
+            let position = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, name).unwrap().bounds.center());
+            cx.simulate_click(position, gpui::Modifiers::none());
+            cx.run_until_parked();
+        };
+        click(cx, "Start fresh");
+        cx.update(|window, cx| {
+            let state = view.read(cx);
+            assert!(state.repositories.is_empty());
+            assert!(state.project.read(cx).value().is_empty());
+            let editor = state.repository_editor.as_ref().unwrap();
+            let name = editor.name.clone();
+            let location = editor.location.clone();
+            name.update(cx, |input, cx| input.set_value("first-app", window, cx));
+            location.update(cx, |input, cx| input.set_value("~/Code/first-app", window, cx));
+        });
+        click(cx, "Save repository");
+        cx.update(|_, cx| {
+            let repositories = &view.read(cx).repositories;
+            assert_eq!(repositories.len(), 1);
+            assert_eq!(repositories[0].name, "first-app");
         });
     }
 
@@ -1350,6 +1392,34 @@ mod tests {
             assert_eq!(state.reports[0].target.part, "repos.add_repository");
             assert!(state.reports[0].project.is_none());
         });
+    }
+
+    #[gpui::test]
+    fn report_screenshot_is_on_by_default_and_can_be_excluded(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.run_until_parked();
+        let click = |cx: &mut gpui::VisualTestContext, role, name| {
+            let point = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), role, name).unwrap().bounds.center());
+            cx.simulate_click(point, gpui::Modifiers::none());
+            cx.run_until_parked();
+        };
+        for include in [false, true] {
+            cx.update(|window, cx| view.update(cx, |this, cx| {
+                this.open_report(None, window, cx);
+                this.report.as_mut().unwrap().set_test_screenshot();
+            }));
+            cx.run_until_parked();
+            if !include {
+                click(cx, Role::Switch, "Include screenshot");
+            }
+            click(cx, Role::Button, "Save fixture report");
+            cx.update(|_, cx| assert_eq!(view.read(cx).reports.last().unwrap().has_screenshot(), include));
+        }
     }
 
     #[gpui::test]
