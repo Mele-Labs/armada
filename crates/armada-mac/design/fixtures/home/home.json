@@ -30,7 +30,13 @@
     "day": "Sunday, 6 December",
     "summary": "The Files pane is ready for your sitting.",
     "places": ["Home", "Voyages", "Inbox", "Artifacts", "Skiffs", "Design", "Plugins", "Debug", "Crew", "Sittings"],
-    "pages": ["File viewer Voyage", "File viewer notes", "Offline recovery"],
+    "pages": {
+      "name": "File viewer Voyage",
+      "children": [
+        {"name": "File viewer notes", "icon": "file-text"},
+        {"name": "Offline recovery", "icon": "history"}
+      ]
+    },
     "posts": [
       {"name":"First mate","state":"Working","trust":"Trusted hand","rank":4,"avatar":"first-mate"},
       {"name":"Navigator","state":"Working","trust":"Proven hand","rank":4,"avatar":"navigator"},

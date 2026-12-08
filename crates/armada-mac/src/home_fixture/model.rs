@@ -32,12 +32,24 @@ pub(super) struct Workspace {
     pub day: String,
     pub summary: String,
     pub places: Vec<String>,
-    pub pages: Vec<String>,
+    pub pages: PageFolder,
     pub posts: Vec<Post>,
     pub posts_summary: String,
     pub next_sitting: Sitting,
     pub progress: Item,
     pub budget: Budget,
+}
+
+#[derive(Deserialize)]
+pub(super) struct PageFolder {
+    pub name: String,
+    pub children: Vec<PageLink>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct PageLink {
+    pub name: String,
+    pub icon: String,
 }
 
 #[derive(Deserialize)]

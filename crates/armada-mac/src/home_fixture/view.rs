@@ -1,6 +1,6 @@
 use gpui::{div, img, prelude::*, relative, svg, Context, Div, Role, Window};
 
-use super::{model::Item, HomeFixture, Place, BACK, OPEN};
+use super::{model::{Item, PageFolder}, HomeFixture, Place, BACK, OPEN};
 use crate::labels::{label_root, labelled};
 use crate::navigation;
 
@@ -53,9 +53,7 @@ impl HomeFixture {
                             .child(self.quiet("3").px(self.length("caption-gap")).rounded(self.length("pill-radius"))
                                 .bg(self.color("primary-container")).text_color(self.color("primary"))))
                 })))
-            .child(div().flex().flex_col().gap(self.length("item-gap"))
-                .child(self.quiet("PAGES"))
-                .children(data.pages.iter().map(|page| self.quiet(page.clone()))))
+            .child(self.pages(&data.pages))
             .child(div().flex_1())
             .child(div().flex().flex_col().gap(self.length("item-gap"))
                 .border_t(self.length("hairline")).border_color(self.color("outline-variant")).pt(self.length("panel-gap"))
@@ -70,6 +68,25 @@ impl HomeFixture {
                     .child(self.icon("refresh-cw", "primary"))
                     .child(div().child(self.quiet("Restart to see it").text_color(self.color("primary")))
                         .child(self.quiet("Armada and Fleet")))))
+    }
+
+    fn pages(&self, folder: &PageFolder) -> Div {
+        let tone = "on-surface-variant";
+        div().flex().flex_col().gap(self.length("caption-gap"))
+            .child(self.quiet("PAGES").px(self.length("item-gap")).pb(self.length("caption-gap"))
+                .text_size(self.length("label-text")).line_height(self.length("panel-gap")))
+            .child(div().flex().items_center().justify_between()
+                .px(self.length("item-radius")).py(self.length("nav-row-vertical"))
+                .child(div().flex().items_center().gap(self.length("item-gap"))
+                    .child(self.icon("folder-open", tone))
+                    .child(self.quiet(folder.name.clone())))
+                .child(self.icon("chevron-down", tone).size(self.length("panel-gap"))))
+            .children(folder.children.iter().map(|page| {
+                div().flex().items_center().gap(self.length("item-gap"))
+                    .pl(self.length("header-padding")).pr(self.length("item-radius")).py(self.length("caption-gap"))
+                    .child(self.icon(&page.icon, tone).size(self.length("page-glyph-size")))
+                    .child(self.quiet(page.name.clone()))
+            }))
     }
 
     fn header(&self, name: &str) -> impl IntoElement {
