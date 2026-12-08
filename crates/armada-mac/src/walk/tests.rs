@@ -67,3 +67,22 @@ fn mac_home_splitter_moves_the_rail_and_stops_on_release(cx: &mut TestAppContext
     cx.run_until_parked();
     assert_eq!(splitter(cx), end);
 }
+
+#[gpui::test]
+fn mac_home_drag_handle_swaps_blocks(cx: &mut TestAppContext) {
+    let home = cx.update(|cx| HomeFixture::create(cx).expect("the Home fixture"));
+    let (_, cx) = cx.add_window_view(move |_, _| Root(home));
+    cx.run_until_parked();
+    let posts = action(cx, "Move Posts");
+    let sitting = action(cx, "Move Next sitting");
+    let target = action(cx, "Open sitting");
+    assert!(posts.y < sitting.y);
+    cx.simulate_mouse_move(posts, None, Modifiers::none());
+    cx.simulate_mouse_down(posts, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(target, gpui::MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(target, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(target, gpui::MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    assert!(action(cx, "Move Next sitting").y < action(cx, "Move Posts").y);
+}

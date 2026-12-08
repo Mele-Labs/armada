@@ -1,8 +1,22 @@
-use gpui::{div, img, prelude::*, relative, svg, Context, Div, MouseButton, Role, Window};
+use gpui::{div, img, prelude::*, relative, svg, Context, Div, Hsla, MouseButton, Role, Window};
 
 use super::{model::{Item, PageFolder}, HomeFixture, Place, BACK, OPEN};
 use crate::labels::{label_root, labelled};
 use crate::navigation;
+
+#[derive(Clone)]
+struct BlockDrag(String);
+
+struct BlockDragPreview {
+    label: String,
+    background: Hsla,
+}
+
+impl Render for BlockDragPreview {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().bg(self.background).child(self.label.clone())
+    }
+}
 
 impl HomeFixture {
     fn title(&self, text: impl Into<gpui::SharedString>) -> Div {
@@ -215,7 +229,7 @@ impl HomeFixture {
 
     fn progress(&self) -> Div {
         self.card("panel").child(div().flex().justify_between()
-                        .child(self.title("In progress")).child(self.status("Building", "secondary", "secondary-container")))
+                        .child(self.title(crate::words::get("home_blocks.progress"))).child(self.status("Building", "secondary", "secondary-container")))
             .child(self.item(&self.spec.fields.progress))
     }
 
@@ -223,7 +237,7 @@ impl HomeFixture {
         let budget = &self.spec.fields.budget;
         let tones = ["primary", "secondary", "tertiary"];
         self.card("panel")
-            .child(div().flex().justify_between().child(self.title("Weekly budget")).child(self.quiet(budget.reset.clone())))
+            .child(div().flex().justify_between().child(self.title(crate::words::get("home_blocks.budget"))).child(self.quiet(budget.reset.clone())))
             .child(div().flex().h(self.length("budget-meter")).overflow_hidden().rounded(self.length("pill-radius"))
                 .bg(self.color("surface-container-low"))
                 .children(budget.shares.iter().zip(tones).map(|((_, share), tone)| {
@@ -237,19 +251,51 @@ impl HomeFixture {
                 })))
     }
 
+    fn block(&self, id: &str, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let (label, content) = match id {
+            "fixture.home.posts" => (self.heading("home.posts"), self.posts()),
+            "fixture.home.sitting" => (self.heading("home.next-sitting"), self.next_sitting(window, cx)),
+            "fixture.home.progress" => (crate::words::get("home_blocks.progress").to_owned(), self.progress()),
+            "fixture.home.budget" => (crate::words::get("home_blocks.budget").to_owned(), self.budget()),
+            _ => return None,
+        };
+        let drag_label = format!("{} {label}", crate::words::get("home_blocks.move"));
+        let background = self.color("surface-container-high");
+        let target = id.to_owned();
+        let group = id.to_owned();
+        let handle = labelled(
+            div().id("move").absolute().left(-self.length("grid-gap")).top_0()
+                .w(self.length("grid-gap")).h(self.length("grid-gap")).flex().items_center().justify_center()
+                .cursor_grab().opacity(0.).hover(|style| style.opacity(1.)).group_hover(group.clone(), |style| style.opacity(1.))
+                .child(self.icon("grip-vertical", "on-surface-variant"))
+                .on_drag(BlockDrag(id.to_owned()), move |_, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.new(|_| BlockDragPreview { label: label.clone(), background })
+                }),
+            Role::Button, drag_label,
+        );
+        Some(div().id(id.to_owned()).group(group).relative().min_w_0().child(content).child(handle)
+            .drag_over(move |style, _: &BlockDrag, _, _| style.bg(background))
+            .on_drop(cx.listener(move |this, drag: &BlockDrag, _, cx| {
+                if this.swap_blocks(&drag.0, &target) {
+                    cx.notify();
+                }
+            })))
+    }
+
     fn overview(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let children = self.spec.slots.get("overview").map(|slot| slot.children.as_slice()).unwrap_or(&[]);
+        let mut blocks = children.iter().filter_map(|id| self.block(id, window, cx));
+        let top = blocks.next();
+        let left = blocks.next();
+        let right = blocks.collect::<Vec<_>>();
         div().flex().flex_col().gap(self.length("grid-gap")).p(self.length("shell-padding"))
-            .when(children.iter().any(|id| id == "fixture.home.posts"), |view| view.child(self.posts()))
+            .children(top)
             .child(div().flex().items_start().gap(self.length("grid-gap"))
-                .child(div().w(relative(0.58)).min_w_0().when(
-                    children.iter().any(|id| id == "fixture.home.sitting"),
-                    |column| column.child(self.next_sitting(window, cx)),
-                ))
-                .child(div().flex_1().min_w_0().flex().flex_col().gap(self.length("card-padding"))
-                    .when(children.iter().any(|id| id == "fixture.home.progress"), |column| column.child(self.progress()))
-                    .when(children.iter().any(|id| id == "fixture.home.budget"), |column| column.child(self.budget()))))
+                .child(div().w(relative(0.58)).min_w_0().children(left))
+                .child(div().flex_1().min_w_0().flex().flex_col().gap(self.length("card-padding")).children(right)))
     }
+
 }
 
 impl Render for HomeFixture {

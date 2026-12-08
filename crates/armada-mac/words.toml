@@ -320,3 +320,8 @@ credential_needed = "Database URL needed"
 unchecked = "Unchecked"
 back = "Back"
 forward = "Forward"
+
+[home_blocks]
+move = "Move"
+progress = "In progress"
+budget = "Weekly budget"

@@ -77,6 +77,17 @@ impl HomeFixture {
         }))
     }
 
+    fn swap_blocks(&mut self, source: &str, target: &str) -> bool {
+        if source == target {
+            return false;
+        }
+        let Some(slot) = self.spec.slots.get_mut("overview") else { return false };
+        let Some(source) = slot.children.iter().position(|id| id == source) else { return false };
+        let Some(target) = slot.children.iter().position(|id| id == target) else { return false };
+        slot.children.swap(source, target);
+        true
+    }
+
     pub(crate) fn shows_sitting(&self) -> bool {
         self.place() == Place::Sitting
     }
