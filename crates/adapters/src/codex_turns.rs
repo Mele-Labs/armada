@@ -37,7 +37,7 @@ pub const CODEX_TURNS: &str = "codex-turns";
 const DOOR_NAME: &str = "armada-fleet";
 
 /// What the stream calls the model, since Codex does not say which one ran.
-const MODEL: &str = "codex";
+const MODEL: &str = CODEX_HARNESS;
 
 /// The Claude CLI's spelling of a line it wrote itself, which [`crate::transcript`] reads as the
 /// harness speaking. A failed turn is said that way.
@@ -725,7 +725,11 @@ mod tests {
     #[test]
     fn the_init_line_names_the_job_and_its_door() {
         let events = crate::transcript::read(&init("job-1"));
-        assert!(matches!(&events[..], [DroneEvent::Started { session, mcp_servers: 1, .. }] if session == "job-1"));
+        assert!(matches!(
+            &events[..],
+            [DroneEvent::Started { session, mcp_servers: 1, harness, .. }]
+                if session == "job-1" && harness.door_connected && harness.tools.is_empty()
+        ));
     }
 
     #[test]

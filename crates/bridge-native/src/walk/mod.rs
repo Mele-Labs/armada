@@ -3296,6 +3296,18 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "codex-fleet-tools",
+        title: "Fleet tools on a Codex Job",
+        screen: Screen::Jobs,
+        scenario: "job-bands",
+        steps: &[
+            step("Open a Claude Job whose Fleet tools are missing", Verb::Press, "row", "Upgrade the router"),
+            step("Its Tools missing band offers Reconnect", Verb::Look, "button", "Reconnect"),
+            step("Open the Codex Job with working Fleet tools", Verb::Press, "row", "Check the preview build"),
+            step("The Codex Job has no Reconnect prompt", Verb::Absent("button", "Reconnect"), "textbox", "Message"),
+        ],
+    },
+    Walk {
         name: "review-palette",
         title: "Review sheet and command palette",
         screen: Screen::Jobs,
