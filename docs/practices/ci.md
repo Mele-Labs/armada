@@ -17,7 +17,7 @@ repository. The owner, as admin, bypasses the ruleset.
 |---|---|---|
 | `pull_request` into `main` | An early warning before the branch joins the queue | Of what `armada covers` names for the diff, the Checks that compile: `build` and `typecheck`; the test code of `test` and `acceptance`, compiled and not run; and those the merge queue last failed it on |
 | `merge_group` | The queue's test of a branch merged onto `main` | What `armada covers` names for the group, every one |
-| `push` to `main` | Seeing a red `main`, saving the caches pull requests restore, and gating the release | Every Check in CI, unless the merge queue already passed this commit (*A push the queue already passed*), and once a day `test_map`, which is not one of them (*The test map's laps*) |
+| `push` to `main` | Seeing a red `main`, saving the caches pull requests restore, and gating the release | Every Check in CI, unless the merge queue already passed this commit (*A push the queue already passed*). `test_map` is turned off (*The test map's laps*) |
 | `workflow_dispatch` | Asking for everything by hand | Every Check in CI |
 
 **The suite runs once, in the merge queue.** A pull request's run keeps the Checks in `QUICK` in `.github/ci/plan.py` and names the rest in its job summary as left to the queue; `ci` passes on those.
@@ -107,7 +107,7 @@ One missing, after a change to `Cargo.lock`, `pnpm-lock.yaml` or a new stable `r
 | `plan` | Decides, and saves `main`'s `armada` when the push changed a crate |
 | `foundations` | Saves `main`'s reading for the next pull request (*Foundations*). Not a Check |
 | `format` | Not a Check, and about a minute |
-| `test_map` | Its daily lap, unchanged |
+| `test_map` | Turned off (*The test map's laps*) |
 | `ci`, then `release` | `ci` passes on the queue's result, so the release follows sooner |
 
 **`main` no longer gets a whole run after every merge.** The queue's run is narrowed by `armada covers` to what the group changed, and that is now the run that stands for the commit.
@@ -115,7 +115,12 @@ A push the queue did not test, such as the owner's bypass, still runs every Chec
 
 ## The test map's laps
 
-**`test_map` runs on a push to `main` and nowhere else, at most once a day, and gates nothing.** It builds the workspace again with coverage on, runs every test of the Check `test`, and uploads which files each test reached as the artifact `test-map-<sha>`, kept three days (`armada test-map record`, `docs/practices/rust.md`).
+**`test_map` is turned off.** The owner turned it off on 8 Dec 2026: from 2 Dec every recording but one hit the 360-minute limit, and a cancelled job marks the whole run cancelled, which reads as a red `main`.
+Its `if:` is `false`; the condition it had stays beside it in `checks.yml`, so turning it back on is one line.
+Fleet carries on with the last laps it had.
+What follows is how it ran.
+
+**`test_map` ran on a push to `main` and nowhere else, at most once a day, and gated nothing.** It builds the workspace again with coverage on, runs every test of the Check `test`, and uploads which files each test reached as the artifact `test-map-<sha>`, kept three days (`armada test-map record`, `docs/practices/rust.md`).
 Fleet downloads it for the commit `main` moved to and keeps the laps as edges of that commit (`docs/concepts/test-map.md`, *How it stays current*).
 The job's first step lists the pushes to `main` of the last day and records only when none of their `test_map` jobs recorded or is still recording, read from its step *Record the laps*.
 A step left unfinished in a job that ended is a runner that died, and the push records again (armada-wos9).
