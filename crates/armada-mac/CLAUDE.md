@@ -11,7 +11,7 @@ Follow Classic walk mechanics only when using Classic as the review host.
 Use the [preview update runbook](PREVIEW-UPDATES.md) when offering a tested Armada Preview build.
 
 - Rebuild time is a budget: a change that makes the warm rebuild or the test run slower says so and why.
-- Split by place into small crates, with a thin app crate on top; until then, keep each place's code in its own module so it lifts out whole.
+- Split by place into small crates with a thin app crate on top. Follow the [crate boundaries and build measurements](FOUNDATIONS.md#crate-boundaries-and-build-speed) when deciding where work belongs.
 - Release builds use thin LTO and `codegen-units = 1`.
 - Concrete or `dyn` types across a crate edge, never generics a caller has to monomorphise.
 - Each new dependency says why in `Cargo.toml`, on the line above it.

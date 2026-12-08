@@ -94,6 +94,20 @@ The acceptance case is a person on a Voyage asking what happened to a document a
 An agent can find a relevant page written on an earlier, closed Voyage, read the current version and relevant history, and answer with its status and a link.
 Prove this after the page is renamed and moved, and verify that an unrelated project cannot see the result.
 
+## Crate boundaries and build speed
+
+Keep the Mac app in its own workspace with small crates organized by place and a thin app crate that launches and composes them.
+Keep dependencies directed downward and give each place a narrow public interface.
+Put common components and shared types below the places that use them.
+Move a place out of the app crate as it grows so editing one place does not require recompiling the others' implementations.
+Follow the [modular build practices](../../docs/practices/armada-mac.md#modular-by-place) when deciding where new code belongs.
+
+The build spike at roughly 370,000 lines measured 6.1 seconds after a one-file edit in one crate and 2.0 seconds split into crates.
+Those values describe the spike setup.
+Track the current app's cold build and warm one-file rebuild separately when changing crate boundaries.
+
+[Edit rebuild time at Classic’s size](armada://artifact/ebe6f8c18efa66a1d11420e281c74883) and [Voyage sample measurements](armada://artifact/05fbabfce97757e78db19d4093fc4a1e).
+
 ## Fast iteration
 
 Keep a runnable Mac-only fixture for each workflow with controlled sample data and outcomes.
