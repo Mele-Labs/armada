@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::{div, img, prelude::*, Context, Div, Entity, FocusHandle, KeyDownEvent, Role, Image, MouseDownEvent, Point, Window};
-use gpui_component::{input::{Input, InputState}, switch::Switch};
+use gpui_component::{button::{Button, ButtonVariants}, input::{Input, InputState}, switch::Switch};
 
 use super::{words, Onboarding, Route};
 
@@ -19,6 +19,15 @@ pub(super) struct ReportDraft {
     project: String,
     voyage: Option<String>,
     return_focus: Option<FocusHandle>,
+    dialog_focus: FocusHandle,
+    save_focus: FocusHandle,
+}
+
+#[cfg(test)]
+impl ReportDraft {
+    pub(super) fn contains_focus(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.dialog_focus.contains_focused(window, cx)
+    }
 }
 
 pub(super) struct ReportReceipt {
@@ -42,13 +51,13 @@ impl Onboarding {
             self.report_menu = Some((gpui::point(
                 position.x.min(viewport.width - self.look.length("report-menu-width")),
                 position.y.min(viewport.height - self.look.length("report-menu-height")),
-            ), target));
+            ), target, window.focused(cx)));
             cx.notify();
         }
     }
 
     pub(super) fn report_menu(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let (Point { x, y }, target) = self.report_menu.as_ref()?;
+        let (Point { x, y }, target, _) = self.report_menu.as_ref()?;
         let target = target.clone();
         Some(self.card().absolute().left(*x).top(*y)
             .child(self.action("report.open", true, false, cx, move |this, window, cx| {
@@ -62,12 +71,13 @@ impl Onboarding {
             label: words::get("report.current_screen").to_owned(),
         });
         let screenshot = screenshot(window);
-        self.report_menu = None;
-        let return_focus = window.focused(cx);
+        let return_focus = self.report_menu.take().and_then(|(_, _, focus)| focus)
+            .or_else(|| window.focused(cx));
         let note = cx.new(|cx| InputState::new(window, cx));
         gpui::Focusable::focus_handle(note.read(cx), cx).focus(window, cx);
         self.report = Some(ReportDraft {
             target, screenshot, project_context: false, note, return_focus,
+            dialog_focus: cx.focus_handle(), save_focus: cx.focus_handle(),
             project: self.project.read(cx).value().to_string(),
             voyage: self.voyage.as_ref().map(|voyage| voyage.request.clone()),
         });
@@ -81,14 +91,44 @@ impl Onboarding {
         cx.notify();
     }
 
+    fn save_report(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(draft) = self.report.take() {
+            self.reports.push(ReportReceipt {
+                target: draft.target,
+                note: draft.note.read(cx).value().to_string(),
+                screenshot: draft.screenshot.filter(|_| draft.project_context),
+                project: draft.project_context.then_some(draft.project),
+                voyage: draft.voyage.filter(|_| draft.project_context),
+            });
+            self.go(Route::AppCleanup, window, cx);
+        }
+    }
+
     pub(super) fn report_preview(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let draft = self.report.as_ref()?;
         let look = &self.look;
-        Some(super::labelled(div().id("report.preview").absolute().inset_0().occlude().tab_group()
+        Some(super::labelled(div().id("report.preview").absolute().inset_0().occlude().tab_group().track_focus(&draft.dialog_focus)
             .flex().items_center().justify_center()
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
                     this.cancel_report(window, cx);
+                    cx.stop_propagation();
+                }
+                if event.keystroke.key == "tab" {
+                    if let Some(draft) = &this.report {
+                        if event.keystroke.modifiers.shift {
+                            window.focus_prev(cx);
+                            if !draft.dialog_focus.contains_focused(window, cx) {
+                                draft.save_focus.focus(window, cx);
+                            }
+                        } else {
+                            window.focus_next(cx);
+                            if !draft.dialog_focus.contains_focused(window, cx) {
+                                gpui::Focusable::focus_handle(draft.note.read(cx), cx).focus(window, cx);
+                            }
+                        }
+                    }
+                    window.prevent_default();
                     cx.stop_propagation();
                 }
             }))
@@ -115,18 +155,13 @@ impl Onboarding {
                     .child(self.report_image(draft.screenshot.clone())))
                 .child(div().flex().gap(look.length("item-gap"))
                     .child(self.action("report.cancel", true, false, cx, Self::cancel_report))
-                    .child(self.action("report.save", true, true, cx, |this, window, cx| {
-                        if let Some(draft) = this.report.take() {
-                            this.reports.push(ReportReceipt {
-                                target: draft.target,
-                                note: draft.note.read(cx).value().to_string(),
-                                screenshot: draft.screenshot.filter(|_| draft.project_context),
-                                project: draft.project_context.then_some(draft.project),
-                                voyage: draft.voyage.filter(|_| draft.project_context),
-                            });
-                            this.go(Route::AppCleanup, window, cx);
-                        }
-                    })))), Role::Dialog, words::get("report.title")))
+                    .child(super::labelled(div().id("report.save-label").child(
+                        Button::new("report.save").primary().bg(look.color("primary"))
+                            .text_color(look.color("on-primary")).track_focus(&draft.save_focus)
+                            .label(words::get("report.save"))
+                            .on_click(cx.listener(|this, _, window, cx| this.save_report(window, cx)))),
+                        Role::Button, words::get("report.save"))))),
+            Role::Dialog, words::get("report.title")))
     }
 
     fn report_image(&self, screenshot: Option<Arc<Image>>) -> Div {

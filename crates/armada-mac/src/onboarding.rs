@@ -118,7 +118,7 @@ pub(crate) struct Onboarding {
     update_channel: preview_update::Channel,
     events: smol::channel::Sender<events::Event>,
     toast: events::Toast,
-    report_menu: Option<(gpui::Point<gpui::Pixels>, Option<reporting::Target>)>,
+    report_menu: Option<(gpui::Point<gpui::Pixels>, Option<reporting::Target>, Option<FocusHandle>)>,
     report: Option<reporting::ReportDraft>,
     reports: Vec<reporting::ReportReceipt>,
     update_error: Option<String>,
@@ -1021,6 +1021,15 @@ mod tests {
             cx.run_until_parked();
         };
         let add_repo = target(cx, Role::Button, "Add existing");
+        cx.simulate_mouse_down(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
+        cx.simulate_mouse_up(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
+        cx.run_until_parked();
+        click(cx, "Report issue");
+        cx.simulate_keystrokes("shift-tab tab tab tab tab");
+        cx.update(|window, cx| assert!(view.read(cx).report.as_ref().unwrap().contains_focus(window, cx)));
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        cx.update(|_, cx| assert!(view.read(cx).report.is_none()));
         cx.simulate_mouse_down(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
         cx.simulate_mouse_up(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
         cx.run_until_parked();
