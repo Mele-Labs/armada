@@ -6,6 +6,17 @@ The original artifacts hold the detailed decisions and examples.
 Chartroom and the current approved Stitch revision govern appearance.
 Older mocks and implementation proposals are reference material for the behavior they describe.
 
+## Build roadmap
+
+Approved plan v8 is the source for the page scope. The latest owner direction puts native fixture use and Voyage planning decisions ahead of Fleet implementation.
+
+1. Keep the Mac foundation and first-run path working together. Boot, project and repository setup, Setup Sitting, Home, typed navigation and history, shared Chartroom components, customization and keyboard access, and tested preview updates.
+2. Build the connected native pages on fixtures. Use the page map below for scope and the [final Voyage discovery handoff](VOYAGE-DISCOVERY-HANDOFF.md) for planning, approval and kickoff, crew execution, plan changes, partial release, and linked and standalone Skiffs. Review the real fixture interactions and the matching design states.
+3. After the owner has exercised the fixtures and authorizes Fleet work, define and connect project setup, Voyage and Sitting operations, review, project search and artifacts, settings, plugins, events and reporting. Apply the two-daemon and capacity boundaries below.
+4. Verify the connected workflows with fixtures and live data when available, including accessibility, matched screenshots, and update rehearsal.
+
+The [Mac foundations](FOUNDATIONS.md) set implementation and review rules. The [Stitch engineering handoff](design/stitch-engineering-handoff.md) identifies the screen and pattern references.
+
 ## Mac page map
 
 Use the latest accepted export for each screen, beginning with the references below.
@@ -86,7 +97,7 @@ Claude, Codex, and other harnesses use the same bounded execution loop through h
 
 The fixture should show the checklist and effective limit, a draft that exhausts the limit, the kickoff receipt, and a grouped proposal available from all three surfaces. Show the affected work on hold beside the independent work that continues. Exercise returning the proposal and switching harnesses with a failed check still visible in the handoff record. When a harness ends its turn with authorized work still runnable, resume once from the saved checkpoint within the same execution limit. Exercise a replayed turn-end event, an owner decision stop, and a limit stop. Restart while an approved Voyage is pending crew, replay approval from another device, then verify one kickoff when a slot opens. Run the same failed check under two project allowances to show a First mate retry and an owner decision. The current fixture starts its simulated crew directly from the composer.
 
-Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, final Bridge handoff revision 18.
+Source: [Voyage plans, work delivery and Skiffs, revision 18](VOYAGE-DISCOVERY-HANDOFF.md).
 
 A Sitting collects one project’s items in Voyage order.
 The saved design starts with three built items, or one built item waiting an hour, subject to quiet hours.
@@ -108,7 +119,7 @@ Other reportable controls, such as Add existing in onboarding, use the same tool
 
 ## Fleet architecture ruling
 
-Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, final Bridge handoff revision 18.
+Source: [Voyage plans, work delivery and Skiffs, revision 18](VOYAGE-DISCOVERY-HANDOFF.md).
 
 Armada and Armada Classic run independent Fleet daemons. Each has its own workflow state, agents, slot pool, API contract, and command binary. Both link shared Rust code for harnesses, tools, and worktrees.
 
@@ -130,7 +141,7 @@ A Skiff is an agent session. The First mate operates at Voyage level. A Skiff ca
 
 In the connected fixture, open a standalone Skiff from the rail or open a linked investigation from the failed pull request check. Send a message, share the simulated finding, then end the session. The Voyage shows the shared finding with links to the session and check log. This fixture holds one active Voyage and one session of each kind in the window.
 
-Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, final Bridge handoff revision 18.
+Source: [Voyage plans, work delivery and Skiffs, revision 18](VOYAGE-DISCOVERY-HANDOFF.md).
 
 ## Documents, design, and plugins
 
