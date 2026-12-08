@@ -15,7 +15,7 @@
 //! open gate, and reads the store only when something a gate reads moved.
 
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
@@ -436,10 +436,11 @@ fn look_of(record: &SessionRecord) -> u64 {
 /// Start keeping the gates of Jobs that name any. Production starts it beside the rules' tap, and a test
 /// calls [`Fleet::gates_kept`] itself.
 pub fn keep_the_gates(fleet: Arc<Fleet>) -> JoinHandle<()> {
-    // A Job heard again while its sweep is owed is swept once.
-    let owed: Arc<Mutex<HashSet<String>>> = Arc::default();
+    // A Job heard again while its sweep is owed is swept once. The flag says it is owed a redraw too: a Job it
+    // started ended or merged, which its `jobs_ended` step reads when its row is built, gate or no gate.
+    let owed: Arc<Mutex<HashMap<String, bool>>> = Arc::default();
     let woken = Arc::new(Notify::new());
-    let (tell, mut heard) = mpsc::unbounded_channel::<String>();
+    let (tell, mut heard) = mpsc::unbounded_channel::<(String, bool)>();
     let last: Mutex<HashMap<String, u64>> = Mutex::new(HashMap::new());
     fleet.events().tap(move |event| {
         let Event::SessionChanged(record) = event else { return };
@@ -457,7 +458,7 @@ pub fn keep_the_gates(fleet: Arc<Fleet>) -> JoinHandle<()> {
             let look = hash.finish();
             let changed = last.lock().map(|mut held| held.insert(key, look) != Some(look)).unwrap_or(true);
             if done && changed {
-                let _ = tell.send(parent.to_string());
+                let _ = tell.send((parent.to_string(), true));
             }
         }
         if !waits_on_a_gate(record) {
@@ -467,15 +468,15 @@ pub fn keep_the_gates(fleet: Arc<Fleet>) -> JoinHandle<()> {
         let id = record.id.as_str().to_string();
         let changed = last.lock().map(|mut held| held.insert(id.clone(), look) != Some(look)).unwrap_or(true);
         if changed {
-            let _ = tell.send(id);
+            let _ = tell.send((id, false));
         }
     });
     let queued = Arc::clone(&owed);
     let wake = Arc::clone(&woken);
     tokio::spawn(async move {
-        while let Some(id) = heard.recv().await {
+        while let Some((id, redraw)) = heard.recv().await {
             if let Ok(mut owed) = queued.lock() {
-                owed.insert(id);
+                *owed.entry(id).or_default() |= redraw;
             }
             wake.notify_one();
         }
@@ -507,9 +508,11 @@ pub fn keep_the_gates(fleet: Arc<Fleet>) -> JoinHandle<()> {
     tokio::spawn(async move {
         loop {
             woken.notified().await;
-            let due: Vec<String> = owed.lock().map(|mut owed| owed.drain().collect()).unwrap_or_default();
-            for id in due {
-                fleet.gates_kept(&id).await;
+            let due: Vec<(String, bool)> = owed.lock().map(|mut owed| owed.drain().collect()).unwrap_or_default();
+            for (id, redraw) in due {
+                if fleet.gates_kept(&id).await.is_empty() && redraw {
+                    let _ = fleet.published_hosted(&id).await;
+                }
             }
         }
     })
