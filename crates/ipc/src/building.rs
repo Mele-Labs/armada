@@ -325,11 +325,12 @@ pub struct ChangeFleetBuild {
     pub clear: Option<ClearBlocked>,
 }
 
-/// An app with an independent preview install.
+/// An app with an independent preview install. A Classic or Mac refresh restarts Fleet with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PreviewApp {
     Classic,
+    Mac,
     Fleet,
     Pocket,
 }
@@ -338,6 +339,7 @@ impl PreviewApp {
     pub fn word(self) -> &'static str {
         match self {
             Self::Classic => "classic",
+            Self::Mac => "mac",
             Self::Fleet => "fleet",
             Self::Pocket => "pocket",
         }

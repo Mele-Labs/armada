@@ -96,8 +96,20 @@ fn targets<'a>(paths: impl IntoIterator<Item = &'a str>) -> (Vec<&'static str>, 
     if fleet && apps.iter().any(|changed| *changed) {
         (APPS.to_vec(), true)
     } else if fleet {
-        (vec!["fleet"], true)
+        // A Classic or Mac refresh restarts Fleet too, so a Fleet-only offer goes in both.
+        (vec!["classic", "mac", "fleet"], true)
     } else {
         (APPS.into_iter().zip(apps).filter_map(|(app, changed)| changed.then_some(app)).collect(), false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::targets;
+
+    #[test]
+    fn a_fleet_only_offer_goes_in_the_classic_and_mac_previews_that_restart_fleet() {
+        assert_eq!(targets(["crates/fleet/src/lib.rs"]), (vec!["classic", "mac", "fleet"], true));
+        assert_eq!(targets(["crates/bridge-native/src/lib.rs"]), (vec!["classic"], false));
     }
 }

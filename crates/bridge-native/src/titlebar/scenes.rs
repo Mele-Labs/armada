@@ -619,7 +619,7 @@ pub fn apply(name: &str, cx: &mut App) -> Result<(), String> {
         "scoped-preview-offers" => |face| {
             face.build = build_live("build-live-main");
             let mut offers = crate::mock::preview_offers(false);
-            for (app, offer) in ["classic", "fleet", "pocket"].into_iter().zip(&mut offers.offers) {
+            for (app, offer) in ["classic", "mac", "pocket"].into_iter().zip(&mut offers.offers) {
                 offer.state = ipc::PreviewState::Ready;
                 offer.why = None;
                 offers.app_branches.insert(app.into(), vec![offer.branch.clone()]);

@@ -451,18 +451,14 @@ class Preview(unittest.TestCase):
         finally:
             del os.environ["ARMADA_PREVIEW_RESTART"]
 
-    def test_a_classic_refresh_brings_fleet_when_mains_wire_moved_past_the_running_one(self):
-        self.write("scripts/protocol-id", "#!/bin/sh\necho wire-new\n")
-        os.chmod(os.path.join(self.repo, "scripts", "protocol-id"), 0o755)
-        self.commit("main: the wire moves")
+    def test_a_classic_or_mac_refresh_always_brings_fleet_and_pocket_only_for_an_unbuilt_fleet_tip(self):
         self.branch("feat/look", {"look.txt": "look\n"})
         tip = self.git("rev-parse", "feat/look")
-        with open(os.path.join(self.support, "preview-offered-classic"), "w") as f:
-            f.write(f"feat/look\t{tip}\tsession-1\tA new look\tfalse\n")
+        for app in ("classic", "mac", "pocket"):
+            with open(os.path.join(self.support, f"preview-offered-{app}"), "w") as f:
+                f.write(f"feat/look\t{tip}\tsession-1\tA new look\tfalse\n")
         with open(os.path.join(self.support, "restart-commit"), "w") as f:
             f.write(self.git("rev-parse", "main") + "\n")
-        os.makedirs(os.path.join(self.support, "builds", "current"))
-        build = os.path.join(self.support, "builds", "current", "build.toml")
         record = os.path.join(self.dir, "restart-args")
         script = os.path.join(self.dir, "restart")
         with open(script, "w") as f:
@@ -470,12 +466,12 @@ class Preview(unittest.TestCase):
         os.chmod(script, 0o755)
         os.environ["ARMADA_PREVIEW_RESTART"] = script
         try:
-            for running, fleet_too in (("wire-new", False), ("wire-old", True)):
-                with open(build, "w") as f:
-                    f.write(f'protocol_id = "{running}"\n')
-                self.run_preview("--app", "classic", "--restart", "--dry-run", offered=True)
+            for app, fleet_too in (("classic", True), ("mac", True), ("pocket", False)):
+                self.run_preview("--app", app, "--restart", "--dry-run", offered=True)
                 with open(record) as f:
-                    self.assertEqual("--with-fleet" in f.read().split(), fleet_too, running)
+                    words = f.read().split()
+                self.assertEqual(words[words.index("--app") + 1], app)
+                self.assertEqual("--with-fleet" in words, fleet_too, app)
         finally:
             del os.environ["ARMADA_PREVIEW_RESTART"]
 

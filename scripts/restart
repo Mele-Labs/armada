@@ -95,7 +95,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --app)
-      [[ ${2:-} == classic || ${2:-} == pocket || ${2:-} == fleet ]] || fail "--app takes classic, fleet or pocket"
+      [[ ${2:-} == classic || ${2:-} == mac || ${2:-} == pocket || ${2:-} == fleet ]] || fail "--app takes classic, mac, fleet or pocket"
       app="$2"
       shift 2
       ;;
@@ -110,6 +110,8 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -z "$app" || ( -n "$from" && "$keep_only" == false ) ]] || fail "--app needs --from"
 if $with_fleet && [[ -z "$app" ]]; then fail "--with-fleet needs --app"; fi
+# The new Mac app's refresh restarts Fleet with it: it has no install of its own.
+if [[ "$app" == mac ]] && ! $with_fleet; then fail "--app mac needs --with-fleet"; fi
 
 # **A restart that will change anything runs detached, in a session of its own.**
 # Pocket's Run starts this on a terminal Fleet holds, and booting Fleet out closes it:
@@ -785,7 +787,7 @@ if $dry_run; then
   elif [[ -z "$app" ]]; then
     echo "would keep no native Bridge — $src has no crates/bridge-native"
   fi
-  if [[ -z "$app" ]] && mac_present; then
+  if [[ -z "$app" || "$app" == mac ]] && mac_present; then
     if mac_stale; then
       echo "would build Armada, the new Mac app, from $src — $mac_why; a build that fails is a warning and the restart goes on"
     else
@@ -933,7 +935,7 @@ fi
 # Armada, the new Mac app, built the same way (see `mac_stale`). `mac_built` says whether there is a
 # binary to open; a failed build leaves the last one, if any, and says so.
 mac_built=false
-if [[ -z "$app" ]] && mac_present; then
+if [[ -z "$app" || "$app" == mac ]] && mac_present; then
   if mac_stale; then
     say "Building Armada, the new Mac app — $mac_why"
     mkdir -p "$mac_dir/target/release"
