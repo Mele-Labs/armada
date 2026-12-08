@@ -123,3 +123,31 @@ impl HomeFixture {
         self.look.length(token)
     }
 }
+
+/// Opens the fixture through the new app's normal entry point, without a Fleet review session.
+pub fn open(cx: &mut App) {
+    let options = gpui::WindowOptions {
+        titlebar: Some(gpui::TitlebarOptions {
+            title: Some(crate::words::get("window.title").into()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let opened = HomeFixture::create(cx).and_then(|view| {
+        cx.open_window(options, |window, cx| {
+            view.read(cx).focus.clone().focus(window, cx);
+            view
+        }).map_err(|why| why.to_string())
+    });
+    if let Err(why) = opened {
+        crate::log::warn("the Home fixture did not open", [("why", why.into())]);
+        cx.quit();
+        return;
+    }
+    cx.on_window_closed(|cx, _| {
+        if cx.windows().is_empty() {
+            cx.quit();
+        }
+    }).detach();
+    cx.activate(true);
+}
