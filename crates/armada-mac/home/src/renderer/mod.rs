@@ -54,6 +54,8 @@ pub enum Destination {
 pub struct HomeFixture {
     spec: Home,
     workspace: bool,
+    setup_navigation: bool,
+    compact_navigation: bool,
     workspace_destination: Option<Destination>,
     home_scroll: ScrollHandle,
     destination_focus: BTreeMap<Destination, FocusHandle>,
@@ -131,7 +133,7 @@ impl HomeFixture {
         let rail_width = layout.rail_width().map(gpui::px).unwrap_or_else(|| look.length("rail-width"))
             .clamp(look.length("rail-min-width"), look.length("rail-max-width"));
         Ok(cx.new(|cx| Self {
-            spec, host, look, workspace: false, workspace_destination: None, home_scroll: ScrollHandle::new(),
+            spec, host, look, workspace: false, setup_navigation: false, compact_navigation: false, workspace_destination: None, home_scroll: ScrollHandle::new(),
             destination_focus: [Destination::Home, Destination::Voyages, Destination::Inbox, Destination::PullRequests, Destination::Artifacts, Destination::Files, Destination::Skiffs, Destination::Crew, Destination::Sitting, Destination::Updates, Destination::Debug, Destination::Settings,
                 Destination::Page(crate::PageId::FileViewerNotes), Destination::Page(crate::PageId::OfflineRecovery),
                 Destination::Page(crate::PageId::SequoiaFocusSpec), Destination::Page(crate::PageId::ChangelogDraft)]
@@ -194,8 +196,20 @@ impl HomeFixture {
         }
     }
 
+    pub fn set_flow_navigation(&mut self, setup: bool, compact: bool, cx: &mut Context<Self>) {
+        if self.setup_navigation != setup || self.compact_navigation != compact {
+            self.setup_navigation = setup;
+            self.compact_navigation = compact;
+            cx.notify();
+        }
+    }
+
+    pub fn rail_splitter_focus(&self) -> gpui::FocusHandle {
+        self.rail_focus.clone()
+    }
+
     fn rail_only(&self) -> bool {
-        self.workspace && self.workspace_destination.is_some_and(|destination| destination != Destination::Home)
+        self.workspace && (self.setup_navigation || self.workspace_destination.is_some_and(|destination| destination != Destination::Home))
     }
 
     fn navigate(&mut self, destination: Destination, cx: &mut Context<Self>) {

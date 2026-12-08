@@ -11,6 +11,8 @@ Source is the designer’s December 8, 2026 `engineering_handoff_codex_claude.md
 
 ## Locate the reference
 
+For current first-run and kickoff work, use the two exact Stitch 4 exports named in the [Mac working model](../WORKING-MODEL.md#project-setup-and-settings).
+
 Names in this table are from the designer’s package. Individual Stitch exports can use a different filename or a folder containing `code.html`. The screen handoff identifies the actual revision. On the owner’s Mac the earlier export sets are under `~/Development/armada-design-reference/` in `stitch-handoff-2026-12-07/`, `stitch-home-2026-12-07/`, and `stitch-onboarding-2026-12-07/`. Later revisions may be in the Job’s attachments. Use the named handoff to locate the approved revision before building from an archive.
 
 | Area | Designer references | What to look for |

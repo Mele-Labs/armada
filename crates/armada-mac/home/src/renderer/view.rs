@@ -52,7 +52,9 @@ impl HomeFixture {
             .gap(self.length("card-padding")).bg(self.color("surface-dim"))
             .child(div().flex().items_center().gap(self.length("item-gap"))
                 .child(img(self.flagship.clone()).size(self.length("header-padding")).rounded(self.length("item-radius")))
-                .child(div().child(self.title(data.project.clone())).child(self.quiet(data.context.clone()))))
+                .child(div().child(self.title(if self.setup_navigation { self.word("window.title").to_owned() }
+                    else { data.project.clone() })).child(self.quiet(data.context.clone())))
+                .when(self.compact_navigation, |header| header.child(self.icon("chevron-down", "on-surface-variant"))))
             .child(div().flex().items_center().justify_between().p(self.length("item-gap"))
                 .bg(self.color("surface-container-low")).rounded(self.length("item-radius"))
                 .child(div().flex().items_center().gap(self.length("item-gap"))
@@ -60,8 +62,14 @@ impl HomeFixture {
                 .child(self.quiet("⌘K")))
             .child(div().flex().flex_col().gap(self.length("caption-gap"))
                 .child(div().flex().justify_between().child(self.quiet("PLACES")).child(self.quiet("Edit")))
-                .children(places.clone().take(6).map(|(place, glyph)| self.place_row(place, glyph, cx)))
-                .child(armada_mac_ui::interaction::hover_feedback(&self.look, "home.rail.more", true,
+                .children(places.clone().take(6).map(|(place, glyph)| {
+                    if self.compact_navigation && place == "Sittings" {
+                        self.place_row("Settings", "settings", cx)
+                    } else {
+                        self.place_row(place, glyph, cx)
+                    }
+                }))
+                .when(!self.compact_navigation, |list| list.child(armada_mac_ui::interaction::hover_feedback(&self.look, "home.rail.more", true,
                     self.label(div().id("home.rail.more").flex().items_center().justify_between()
                     .px(self.length("item-gap")).py(self.length("nav-row-vertical")).cursor_pointer()
                     .child(div().flex().gap(self.length("item-gap")).items_center()
@@ -70,10 +78,11 @@ impl HomeFixture {
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.more_places = !this.more_places;
                         cx.notify();
-                    })), Role::Button, "More places")))
-                .when(self.more_places, |rail| rail.child(div().pl(self.length("item-gap"))
+                    })), Role::Button, "More places"))))
+                .when(self.more_places && !self.compact_navigation, |rail| rail.child(div().pl(self.length("item-gap"))
                     .children(places.skip(6).map(|(place, glyph)| self.place_row(place, glyph, cx))))))
-            .child(self.pages(&data.pages, cx))
+            .when(self.compact_navigation, |rail| rail.child(self.compact_pages(&data.pages, cx)))
+            .when(!self.compact_navigation, |rail| rail.child(self.pages(&data.pages, cx)))
             .child(div().flex_1())
             .child(self.rail_footer(cx))
     }
@@ -151,17 +160,19 @@ impl HomeFixture {
             "Skiffs" => Some(Destination::Skiffs),
             "Debug" => Some(Destination::Debug),
             "Crew" => Some(Destination::Crew),
+            "Settings" => Some(Destination::Settings),
             "Sittings" => Some(Destination::Sitting),
             _ => None,
         };
-        let active = if self.workspace { destination.is_some() && destination == self.workspace_destination }
+        let active = if self.setup_navigation { place == "Home" }
+            else if self.workspace { destination.is_some() && destination == self.workspace_destination }
             else { place == "Home" && self.place() == Place::Home };
         let row = div().flex().items_center().gap(self.length("rail-workspace-inset")).px(self.length("rail-workspace-inset"))
             .py(self.length("rail-workspace-row-pad")).rounded(self.length("item-radius"))
             .when(active, |row| row.bg(self.color("panel")))
             .child(self.icon(glyph, if active { "primary" } else { "on-surface-variant" }))
             .child(self.quiet(place.to_owned()))
-            .when_some(match place { "Pull requests" if !self.workspace => Some("8"), "Inbox" if !self.workspace => Some("3"), _ => None }, |row, count| {
+            .when_some(match place { "Pull requests" if !self.workspace || self.compact_navigation => Some("8"), "Inbox" if !self.workspace || self.compact_navigation => Some("3"), _ => None }, |row, count| {
                 row.child(div().flex_1()).child(self.quiet(count).px(self.length("caption-gap"))
                     .rounded(self.length("pill-radius")).bg(self.color("primary-container")).text_color(self.color("primary")))
             });
@@ -170,6 +181,22 @@ impl HomeFixture {
         } else {
             row.into_any_element()
         }
+    }
+
+    fn compact_pages(&self, folders: &[PageFolder], cx: &mut Context<Self>) -> Div {
+        let pages = folders.iter().flat_map(|folder| &folder.children);
+        let count = pages.clone().count();
+        div().flex().flex_col().gap(self.length("caption-gap"))
+            .border_t(self.length("hairline")).border_color(self.color("outline-variant"))
+            .pt(self.length("item-gap"))
+            .child(div().px(self.length("rail-workspace-inset"))
+                .child(self.quiet(format!("{} {count}", self.word("kickoff.pages")))))
+            .children(pages.filter(|page| page.route == crate::PageId::OfflineRecovery).map(|page| {
+                self.destination_link(div().flex().items_center().gap(self.length("item-gap"))
+                    .px(self.length("rail-workspace-inset")).py(self.length("caption-gap"))
+                    .child(self.icon(&page.icon, "on-surface-variant")).child(self.quiet(page.name.clone())),
+                    Destination::Page(page.route), &page.name, cx)
+            }))
     }
 
     fn pages(&self, folders: &[PageFolder], cx: &mut Context<Self>) -> Div {

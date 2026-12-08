@@ -4,6 +4,7 @@ mod boot;
 mod events;
 mod setup_layout;
 mod repositories;
+mod kickoff;
 mod reporting;
 mod skiffs;
 
@@ -11,7 +12,7 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use gpui::{div, img, MouseButton, prelude::*, AnyElement, App, Context, Div, Entity, Focusable, FocusHandle, Image,
     ImageFormat, Role, ScrollHandle, Task, TitlebarOptions, Window, WindowOptions};
-use gpui_component::{button::{Button, ButtonCustomVariant, ButtonVariants}, input::{Input, InputState}, Disableable, Selectable};
+use gpui_component::{button::{Button, ButtonCustomVariant, ButtonVariants}, input::{Input, InputState, TextareaState}, Disableable};
 
 use crate::{labels::{label_root, labelled}, look::home_fixture_tokens as tokens, navigation::{self, History}, preview_update, words};
 
@@ -20,6 +21,7 @@ enum Route {
     Repositories,
     Discovery,
     SetupSitting,
+    FirstVoyage,
     ProjectSettings,
     Home,
     Voyages,
@@ -91,7 +93,6 @@ pub(crate) struct Onboarding {
     route: History<Route>,
     scrolls: BTreeMap<Route, ScrollHandle>,
     project: Entity<InputState>,
-    request: Entity<InputState>,
     artifact_query: Entity<InputState>,
     file_query: Entity<InputState>,
     repo: usize,
@@ -99,6 +100,13 @@ pub(crate) struct Onboarding {
     repository_editor: Option<repositories::RepositoryEditor>,
     repository_add_open: bool,
     repository_examples: bool,
+    kickoff_request: Entity<TextareaState>,
+    kickoff_reply: Entity<InputState>,
+    kickoff_thread_scroll: ScrollHandle,
+    kickoff_plan: Option<kickoff::Plan>,
+    kickoff_excluded: std::collections::BTreeSet<String>,
+    kickoff_context: Vec<std::path::PathBuf>,
+    kickoff_transition: Option<Task<()>>,
     repository_remove: Option<usize>,
     repository_undo: Option<repositories::RemovedRepository>,
     furthest_setup_step: usize,
@@ -107,10 +115,14 @@ pub(crate) struct Onboarding {
     setup_rail_focus: FocusHandle,
     setup_rail_drag: Option<armada_mac_ui::rail::Resize>,
     checklist: [bool; 5],
+    discovery_scanning: bool,
+    discovery_stale: bool,
     rollout: bool,
     credential_ready: bool,
+    credential_input: Entity<InputState>,
     policy_confirmed: bool,
     home: Option<Entity<armada_mac_home::HomeFixture>>,
+    workspace_entered: bool,
     skiffs: BTreeMap<SkiffKind, Skiff>,
     _home_routes: Option<gpui::Subscription>,
     voyage: Option<Voyage>,
@@ -136,6 +148,8 @@ pub(crate) struct Onboarding {
 struct Voyage {
     request: String,
     repo: String,
+    approved_plan: Option<kickoff::Plan>,
+    staging_confirmed: bool,
     completed_steps: usize,
     stopped: bool,
     decision: Option<&'static str>,
@@ -149,6 +163,14 @@ impl Voyage {
         self.completed_steps == CREW_STEPS.len()
     }
 
+    fn uat_held(&self) -> bool {
+        !self.staging_confirmed && self.approved_plan.as_ref().is_some_and(|plan| plan.environment == kickoff::Environment::Hold)
+    }
+
+    fn uat_skipped(&self) -> bool {
+        self.approved_plan.as_ref().is_some_and(|plan| plan.environment == kickoff::Environment::Skip)
+    }
+
     fn sitting_ready(&self) -> bool {
         !self.stopped && self.crew_finished() && self.review_check_passed
     }
@@ -157,7 +179,6 @@ impl Voyage {
 impl Onboarding {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let project = cx.new(|cx| InputState::new(window, cx).default_value("Shop"));
-        let request = cx.new(|cx| InputState::new(window, cx).default_value(words::get("onboarding.request_example")));
         let artifact_query = cx.new(|cx| InputState::new(window, cx));
         cx.observe(&artifact_query, |_, _, cx| cx.notify()).detach();
         let file_query = cx.new(|cx| InputState::new(window, cx));
@@ -174,16 +195,23 @@ impl Onboarding {
         let update_channel = install.as_ref().map(preview_update::Install::channel).unwrap_or_default();
         let look = tokens::Tokens::load();
         let mut view = Self {
-            route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, request, artifact_query, file_query, focus, repo: 0,
+            route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, artifact_query, file_query, focus, repo: 0,
             repositories: repositories::Repository::fixtures(), repository_editor: None,
+            kickoff_request: cx.new(|cx| TextareaState::new(window, cx).placeholder(words::get("kickoff.placeholder"))),
+            kickoff_reply: cx.new(|cx| InputState::new(window, cx).placeholder(words::get("kickoff.reply_placeholder"))),
+            kickoff_thread_scroll: ScrollHandle::new(), kickoff_plan: None, kickoff_excluded: Default::default(), kickoff_context: Vec::new(), kickoff_transition: None,
             repository_add_open: false, repository_examples: true, repository_remove: None, repository_undo: None,
-            furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, crew_run: None, fixture_check: None,
+            furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], discovery_scanning: false, discovery_stale: false, rollout: true, credential_ready: false, credential_input: cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("DATABASE_URL")), policy_confirmed: false, home: None, workspace_entered: false, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, crew_run: None, fixture_check: None,
             boot_frame: None, boot_art: boot::Art::load(&look), crew, look,
             install, update_channel, events, toast: events::Toast::default(),
             report_menu_focus: cx.focus_handle(), report_menu: None, report: None, reports: Vec::new(),
             update_status: preview_update::Status::default(), update_error: None,
         };
         view.receive_events(receiver, cx);
+        view.prepare_home(window, cx);
+        if let Some(home) = &view.home {
+            home.update(cx, |home, cx| home.set_flow_navigation(true, true, cx));
+        }
         view
     }
 
@@ -289,7 +317,7 @@ impl Onboarding {
             })), Role::Button, label).into_any_element()
     }
 
-    fn open_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn prepare_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.home.is_none() {
             let layout = self.install.as_ref().and_then(|_| crate::fleet::support_dir())
                 .map(|dir| dir.join("armada-mac/home-layout.json"));
@@ -339,12 +367,24 @@ impl Onboarding {
             home.update(cx, |view, cx| view.attach_workspace(&name, cx));
         }
         self.refresh_update_entry(cx);
+    }
+
+    fn open_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.prepare_home(window, cx);
+        self.workspace_entered = self.home.is_some();
         self.go(Route::Home, window, cx);
     }
 
     fn focus_route(&self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(home) = &self.home {
             use armada_mac_home::Destination;
+            let setup = self.setup_step().is_some();
+            let compact = setup || *self.route.current() == Route::Compose;
+            let project = self.project.read(cx).value();
+            home.update(cx, |view, cx| {
+                view.set_flow_navigation(setup, compact, cx);
+                view.attach_workspace(project.trim(), cx);
+            });
             let destination = match *self.route.current() {
                 Route::Home => Some(Destination::Home),
                 Route::Voyages | Route::Compose | Route::Voyage => Some(Destination::Voyages),
@@ -408,6 +448,22 @@ impl Onboarding {
             return;
         }
         self.go(Route::Discovery, window, cx);
+        self.scan_repositories(window, cx);
+    }
+
+    fn scan_repositories(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.discovery_scanning = !cx.reduce_motion();
+        self.discovery_stale = false;
+        if self.discovery_scanning {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(Duration::from_millis(900)).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.discovery_scanning = false;
+                    cx.notify();
+                });
+            }).detach();
+        }
+        cx.notify();
     }
 
     fn repositories(&self, cx: &mut Context<Self>) -> gpui::Div {
@@ -423,11 +479,47 @@ impl Onboarding {
             ("onboarding.unchecked", "on-surface-variant", "setup.docs_checks", "setup.docs_landing"),
         ];
         div().flex().flex_col().gap(self.look.length("card-padding"))
-            .child(self.setup_context(["setup.discovery_you", "setup.discovery_armada", if needs_credential {
-                "setup.discovery_hold"
-            } else {
-                "setup.discovery_ready"
-            }]))
+            .child(div().flex().flex_wrap().justify_between().items_center().gap(self.look.length("item-gap"))
+                .child(div().text_color(self.look.color("on-surface-variant")).child(words::get("setup.discovery_intro")))
+                .child(div().flex().gap(self.look.length("item-gap"))
+                    .child(self.action("setup.read_again", true, false, cx, Self::scan_repositories))
+                    .child(self.action("setup.simulate_ci", !self.repositories.is_empty(), false, cx, |this, _, cx| {
+                        this.discovery_stale = true;
+                        cx.notify();
+                    }))))
+            .when(self.discovery_scanning, |page| page.child(self.card()
+                .child(div().flex().items_center().gap(self.look.length("item-gap"))
+                    .child(gpui::svg().path(crate::assets::icon_path("search")).size(self.look.length("mark-size"))
+                        .text_color(self.look.color("secondary")))
+                    .child(div().child(words::get("setup.scanning")).child(words::get("setup.scanning_detail"))))
+                .child(div().h(self.look.length("caption-gap")).rounded(self.look.length("pill-radius"))
+                    .bg(self.look.color("surface-container-high"))
+                    .child(div().h_full().w(gpui::relative(0.28)).rounded(self.look.length("pill-radius"))
+                        .bg(self.look.color("secondary"))))
+                .child(self.action("setup.skip_scan", true, false, cx, |this, _, cx| {
+                    this.discovery_scanning = false;
+                    cx.notify();
+                }))
+                .child(div().flex().flex_wrap().gap(self.look.length("item-gap"))
+                    .children(["setup.scan_commands", "setup.scan_ci", "setup.scan_features", "setup.scan_signals"]
+                        .into_iter().enumerate().map(|(index, key)| crate::chartroom::list_row(&self.look).flex_1()
+                            .when(index == 0, |row| row.text_color(self.look.color("secondary")))
+                            .child(div().min_w_0().child(words::get(key))))))))
+            .when(needs_credential && !self.discovery_scanning, |page| page.child(self.card()
+                .child(div().text_color(self.look.color("warning")).child(words::get("setup.discovery_hold")))
+                .child(self.action("setup.open_sitting_link", true, false, cx, |this, window, cx| {
+                    this.go(Route::SetupSitting, window, cx)
+                }))))
+            .when(self.discovery_stale, |page| page.child(self.card()
+                .child(div().text_color(self.look.color("warning")).child(words::get("setup.stale_ci")))
+                .child(div().flex().gap(self.look.length("item-gap"))
+                    .child(self.action("setup.fix_in_sitting", true, false, cx, |this, window, cx| {
+                        this.go(Route::SetupSitting, window, cx);
+                    }))
+                    .child(self.action("setup.ignore_ci", true, false, cx, |this, _, cx| {
+                        this.discovery_stale = false;
+                        cx.notify();
+                    })))))
             .child(div().flex().gap(self.look.length("rail-padding"))
                 .children(self.repositories.iter().map(|repo| {
                     let (status, tone, checks, landing) = details[match repo.name.as_str() {
@@ -448,30 +540,53 @@ impl Onboarding {
                         .child(div().text_size(self.look.length("small-text"))
                             .text_color(self.look.color("on-surface-variant")).child(words::get(landing)))
                 })))
-            .child(div().flex().justify_end().child(self.action("onboarding.open_setup", true, true, cx, |this, window, cx| {
-                this.go(Route::SetupSitting, window, cx);
-            })))
+            .child(div().flex().justify_between()
+                .child(self.action("onboarding.back", true, false, cx, |this, window, cx| this.go(Route::Repositories, window, cx)))
+                .child(self.action("onboarding.open_setup", !self.discovery_scanning, true, cx, |this, window, cx| {
+                    this.go(Route::SetupSitting, window, cx);
+                })))
     }
 
     fn setup_sitting(&self, cx: &mut Context<Self>) -> Div {
         let needs_credential = self.repositories.iter().any(|repo| repo.name == "shop-api");
         div().flex().flex_col().gap(self.look.length("panel-gap"))
+            .child(div().text_color(self.look.color("on-surface-variant")).child(words::get("setup.answered_items")))
             .child(div().flex().gap(self.look.length("panel-gap"))
-                .when(needs_credential, |row| row.child(self.card().flex_1().min_w_0().child(words::get("onboarding.credential_needed"))
-                .child(words::get("onboarding.credential_fixture"))
-                .child(self.action("onboarding.use_credential", !self.credential_ready, false, cx, |this, _, cx| {
-                    this.credential_ready = true;
-                    cx.notify();
+                .when(needs_credential, |row| row.child(self.card().flex_1().min_w_0().border_color(self.look.color("sitting-border"))
+                    .child(div().flex().justify_between().child(words::get("setup.credential_title"))
+                        .child(div().text_color(self.look.color("warning")).child(words::get("setup.required"))))
+                    .child(words::get("onboarding.credential_fixture"))
+                    .child(labelled(div().id("setup.database-url").child(Input::new(&self.credential_input)),
+                        Role::TextInput, "DATABASE_URL"))
+                    .child(self.action("setup.save_credential", !self.credential_ready, true, cx, |this, window, cx| {
+                        this.credential_input.update(cx, |input, cx| input.set_value("", window, cx));
+                        this.credential_ready = true;
+                        cx.notify();
+                    }))))
+                .child(self.card().flex_1().min_w_0().border_color(self.look.color("secondary-container"))
+                    .child(div().flex().justify_between().child(words::get("setup.uat_title"))
+                        .child(div().text_color(self.look.color("secondary")).child(words::get("setup.confirm"))))
+                    .when(self.policy_confirmed, |card| card.child(words::get("onboarding.policy_confirmed")))
+                    .when(!self.policy_confirmed, |card| card.children(["setup.proposed_uat", "setup.deploy_path", "setup.after_signoff"]
+                        .into_iter().map(|key| crate::chartroom::list_row(&self.look).child(words::get(key)))))
+                    .child(self.action("setup.confirm_landing", !self.policy_confirmed, false, cx, |this, _, cx| {
+                        this.policy_confirmed = true;
+                        cx.notify();
+                    }))))
+            .when(self.discovery_stale, |page| page.child(self.card()
+                .child(words::get("setup.stale_ci"))
+                .child(self.action("setup.read_again", true, false, cx, |this, window, cx| {
+                    this.go(Route::Discovery, window, cx);
+                    this.scan_repositories(window, cx);
                 }))))
-            .child(self.card().flex_1().min_w_0().child(words::get("onboarding.policy"))
-                .child(words::get(if self.policy_confirmed { "onboarding.policy_confirmed" } else { "onboarding.policy_detail" }))
-                .child(self.action("onboarding.confirm_policy", !self.policy_confirmed, false, cx, |this, _, cx| {
-                    this.policy_confirmed = true;
-                    cx.notify();
-                }))))
-            .child(self.setup_context(["setup.sitting_checks", "setup.sitting_signals", "setup.sitting_dependencies"]))
-            .child(self.action("onboarding.finish_setup", (!needs_credential || self.credential_ready) && self.policy_confirmed, true, cx,
-                Self::open_home))
+            .child(self.card().child(words::get("setup.found_verified"))
+                .child(self.action("setup.project_settings", true, false, cx, |this, window, cx| {
+                    this.go(Route::ProjectSettings, window, cx);
+                })))
+            .child(div().flex().justify_between()
+                .child(self.action("onboarding.back", true, false, cx, |this, window, cx| this.go(Route::Discovery, window, cx)))
+                .child(self.action("setup.continue_voyage", (!needs_credential || self.credential_ready) && self.policy_confirmed, true, cx,
+                    |this, window, cx| this.go(Route::FirstVoyage, window, cx))))
     }
 
     fn voyages(&self, cx: &mut Context<Self>) -> Div {
@@ -657,43 +772,51 @@ impl Onboarding {
             .child(preview.flex_1().min_w_0())
     }
 
-    fn compose(&self, cx: &mut Context<Self>) -> Div {
-        let repo_buttons = self.repositories.iter().enumerate().map(|(index, repo)| {
-            Button::new(("onboarding.repo", index)).label(repo.name.clone())
-                .selected(self.repo == index)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.repo = index;
-                    cx.notify();
-                }))
-        }).collect::<Vec<_>>();
-        self.card().child(self.project.read(cx).value().trim().to_owned())
-            .child(words::get("onboarding.repository")).child(div().flex().flex_wrap().gap(self.look.length("item-gap")).children(repo_buttons))
-            .child(words::get("onboarding.request")).child(Input::new(&self.request).appearance(false))
-            .child(words::get("onboarding.effective_policy"))
-            .child(self.action("onboarding.start_voyage", true, true, cx, Self::start_voyage))
-    }
-
     fn start_voyage(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let request = self.request.read(cx).value().trim().to_owned();
-        if request.is_empty() {
+        if !self.can_kickoff() || !self.kickoff_plan.as_ref().is_some_and(|plan| plan.stage == kickoff::Stage::Approval) {
             return;
         }
-        let Some(repo) = self.repositories.get(self.repo).map(|repo| repo.name.clone()) else { return };
+        let Some(plan) = self.kickoff_plan.take() else { return };
+        let request = plan.brief.clone();
+        let repo = plan.primary_repo.clone();
+        self.workspace_entered = true;
         self.skiffs.remove(&SkiffKind::CheckInvestigation);
         self.fixture_check = None;
         self.dismiss_toast(cx);
-        self.voyage = Some(Voyage { request, repo, completed_steps: 0, stopped: false, decision: None, inbox_read: false, review_check_passed: false, skiff_shared: false });
+        self.voyage = Some(Voyage { request, repo, approved_plan: Some(plan), staging_confirmed: false, completed_steps: 1, stopped: false, decision: None, inbox_read: false, review_check_passed: false, skiff_shared: false });
         self.go(Route::Voyage, window, cx);
-        self.run_crew(cx);
+        if cx.reduce_motion() {
+            self.run_crew(cx);
+        } else {
+            self.kickoff_transition = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(Duration::from_millis(950)).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.kickoff_transition = None;
+                    if this.voyage.as_ref().is_some_and(|voyage| !voyage.stopped) {
+                        this.run_crew(cx);
+                    }
+                    cx.notify();
+                });
+            }));
+        }
     }
 
     fn run_crew(&mut self, cx: &mut Context<Self>) {
         self.crew_run = Some(cx.spawn(async move |this, cx| {
-            for step in 0..CREW_STEPS.len() {
-                cx.background_executor().timer(Duration::from_millis(1200)).await;
+            let start = this.update(cx, |this, _| this.voyage.as_ref().map_or(0, |voyage| voyage.completed_steps)).unwrap_or(0);
+            for step in start..CREW_STEPS.len() {
+                let skip = step == Post::Surveyor.index() && this.update(cx, |this, _| {
+                    this.voyage.as_ref().is_some_and(Voyage::uat_skipped)
+                }).unwrap_or(false);
+                if !skip {
+                    cx.background_executor().timer(Duration::from_millis(1200)).await;
+                }
                 if !this.update(cx, |this, cx| {
                     let Some(voyage) = this.voyage.as_mut() else { return false };
-                    if voyage.stopped || voyage.completed_steps != step {
+                    if voyage.stopped
+                        || voyage.completed_steps != step
+                        || (step == Post::Surveyor.index() && voyage.uat_held())
+                    {
                         return false;
                     }
                     voyage.completed_steps += 1;
@@ -710,14 +833,25 @@ impl Onboarding {
         match &self.voyage {
             None => ("crew.available", "on-surface-variant"),
             Some(voyage) if voyage.stopped => ("repos.work_stopped", "on-surface-variant"),
+            Some(voyage) if post == Post::Surveyor && voyage.uat_skipped() => ("kickoff.skipped", "on-surface-variant"),
             Some(voyage) if post.index() < voyage.completed_steps => ("onboarding.done", "success"),
+            Some(voyage) if post == Post::Surveyor && voyage.uat_held() => ("kickoff.held", "warning"),
             Some(voyage) if post.index() == voyage.completed_steps => ("onboarding.working", "secondary"),
             Some(_) => ("onboarding.queued", "on-surface-variant"),
         }
     }
 
     fn crew_row(&self, post: Post, cx: &mut Context<Self>) -> Div {
-        let (name, task) = post.words();
+        let (name, original_task) = post.words();
+        let task = if self.voyage.as_ref().is_some_and(|voyage| voyage.approved_plan.is_some()) {
+            match post {
+                Post::FirstMate => "kickoff.first_mate_task",
+                Post::Carpenter => "kickoff.step_two_detail",
+                Post::Surveyor => "kickoff.step_three_detail",
+            }
+        } else {
+            original_task
+        };
         let (state, tone) = self.crew_state(post);
         crate::chartroom::list_row(&self.look)
             .child(img(self.crew[post.index()].clone()).size(self.look.length("mark-size"))
@@ -749,17 +883,52 @@ impl Onboarding {
     fn voyage(&self, cx: &mut Context<Self>) -> Div {
         let Some(voyage) = &self.voyage else { return div() };
         let ready = voyage.sitting_ready();
-        self.card().child(voyage.request.clone()).child(voyage.repo.clone())
-            .children(CREW_STEPS.into_iter().map(|post| self.crew_row(post, cx)))
-            .child(self.action("pull_requests.open", true, false, cx, |this, window, cx| this.go(Route::PullRequest, window, cx)))
+        let look = &self.look;
+        let status = if voyage.stopped { "repos.work_stopped" }
+            else if voyage.crew_finished() { "onboarding.done" }
+            else if voyage.completed_steps == Post::Surveyor.index() && voyage.uat_held() { "kickoff.held" }
+            else if voyage.completed_steps == Post::Carpenter.index() { "kickoff.running_step_two" }
+            else { "onboarding.working" };
+        let heading = div().flex().flex_col().gap(look.length("caption-gap"))
+            .child(div().flex().flex_wrap().items_center().gap(look.length("item-gap"))
+                .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
+                    .text_color(look.color("secondary")).child(words::get("kickoff.detail")))
+                .child(div().px(look.length("item-gap")).rounded(look.length("pill-radius"))
+                    .bg(look.color("success-container")).text_color(look.color("success")).child(words::get(status)))
+                .children(voyage.approved_plan.as_ref().map(|plan| div().font_family("Fragment Mono")
+                    .text_size(look.length("label-text")).child(format!("{} {}", words::get("kickoff.revision_id"), plan.short_id())))))
+            .child(div().font_weight(look.weight("title-weight")).text_size(look.length("header-padding")).child(voyage.request.clone()))
+            .child(div().text_color(look.color("on-surface-variant")).child(voyage.approved_plan.as_ref()
+                .map_or_else(|| voyage.repo.clone(), |plan| plan.repositories.join(", "))));
+        let work = div().flex_1().min_w_0().flex().flex_col().gap(look.length("rail-padding"))
+            .when_some(voyage.approved_plan.as_ref(), |card, plan| card.child(self.kickoff_receipt(plan, voyage, cx)))
+            .child(self.card()
+                .child(self.action("pull_requests.open", true, false, cx, |this, window, cx| this.go(Route::PullRequest, window, cx)))
+                .when(ready, |card| card.child(self.action("onboarding.review_sitting", true, true, cx,
+                    |this, window, cx| this.go(Route::Review, window, cx)))));
+        let thread = self.card().w(gpui::relative(0.40)).min_w_0().flex_none()
+            .child(div().flex().items_center().gap(look.length("item-gap"))
+                .child(img(self.crew[0].clone()).size(look.length("mark-size")).rounded(look.length("pill-radius")))
+                .child(div().min_w_0().flex_1().child(words::get("onboarding.first_mate")).child(words::get("kickoff.approved_receipt"))))
+            .child(crate::chartroom::list_row(look).child(div().min_w_0().flex_1().child(words::get("kickoff.running_note"))))
             .when(voyage.skiff_shared, |card| card.child(self.card()
                 .child(words::get("skiffs.shared_finding")).child(words::get("skiffs.finding"))
                 .child(self.action("skiffs.investigation", true, false, cx, |this, window, cx| {
                     this.go(Route::Skiff(SkiffKind::CheckInvestigation), window, cx);
                 }))
-                .child(self.action("artifacts.open_log", true, false, cx, |this, window, cx| this.go(Route::CheckLog, window, cx)))))
-            .when(ready, |card| card.child(self.action("onboarding.review_sitting", true, true, cx,
-                |this, window, cx| this.go(Route::Review, window, cx))))
+                .child(self.action("artifacts.open_log", true, false, cx, |this, window, cx| this.go(Route::CheckLog, window, cx)))));
+        div().flex().flex_col().gap(look.length("panel-gap"))
+            .child(div().flex().justify_between().items_start().gap(look.length("panel-gap"))
+                .child(heading)
+                .child(self.action("kickoff.start_another", true, false, cx, |this, window, cx| {
+                    this.kickoff_plan = None;
+                    this.kickoff_excluded.clear();
+                    this.kickoff_context.clear();
+                    this.kickoff_thread_scroll.set_offset(gpui::Point::default());
+                    this.kickoff_request.update(cx, |input, cx| input.set_value("", window, cx));
+                    this.go(Route::Compose, window, cx);
+                })))
+            .child(div().flex().items_start().gap(look.length("panel-gap")).child(work).child(thread))
     }
 
     fn review(&self, cx: &mut Context<Self>) -> Div {
@@ -805,6 +974,7 @@ impl Render for Onboarding {
             Route::Repositories => ("onboarding.title", self.repositories(cx)),
             Route::Discovery => ("onboarding.discovery", self.discovery(cx)),
             Route::SetupSitting => ("onboarding.setup_sitting", self.setup_sitting(cx)),
+            Route::FirstVoyage => ("setup.first_voyage", self.first_voyage_setup(cx)),
             Route::ProjectSettings => ("setup.project_settings", self.card()
                 .child(words::get("setup.rollout"))
                 .child(words::get(if self.rollout { "setup.enabled" } else { "setup.disabled" }))
@@ -824,7 +994,7 @@ impl Render for Onboarding {
             Route::Crew => ("crew.title", self.crew(cx)),
             Route::Post(post) => (post.words().0, self.post(*post, cx)),
             Route::Sittings => ("onboarding.sittings", self.sittings(cx)),
-            Route::Compose => ("onboarding.compose", self.compose(cx)),
+            Route::Compose => ("onboarding.compose", self.kickoff(window, cx)),
             Route::Voyage => ("onboarding.voyage", self.voyage(cx)),
             Route::Review => ("onboarding.review", self.review(cx)),
             Route::Page(page) => self.project_page(*page),
@@ -837,15 +1007,17 @@ impl Render for Onboarding {
         };
         let route = *self.route.current();
         let scroll = self.scrolls.entry(route).or_default().clone();
-        let in_workspace = self.home.is_some() && !matches!(route, Route::Repositories | Route::Discovery | Route::SetupSitting);
+        let in_workspace = self.home.is_some();
         if let Some(step) = self.setup_step() {
             return self.setup_shell(step, content, scroll, window, cx).into_any_element();
         }
         let main = div().id("workspace-content").flex_1().min_w_0().h_full()
             .overflow_y_scroll().track_scroll(&scroll).bg(self.look.color("surface")).text_color(self.look.color("on-surface"))
             .p(self.look.length("shell-padding")).flex().flex_col().gap(self.look.length("grid-gap"))
-            .when(route == Route::Updates, |main| main.pt(self.look.length("sitting-padding")))
-            .when(route != Route::Updates, |main| main.child(div().flex().items_center().justify_between()
+            .when(matches!(route, Route::Updates | Route::Compose), |main| main.pt(self.look.length("sitting-padding")))
+            .when(route == Route::Compose, |main| main.font_family("Maritime Body")
+                .text_size(self.look.length("body-text")).line_height(self.look.length("body-line")))
+            .when(!matches!(route, Route::Updates | Route::Compose | Route::Voyage), |main| main.child(div().flex().items_center().justify_between()
                 .child(div().text_size(self.look.length("display-text")).child(words::get(title)))
                 .child(div().flex().gap(self.look.length("item-gap"))
                     .child(Button::new("onboarding.back").label(words::get("onboarding.back"))
@@ -861,7 +1033,8 @@ impl Render for Onboarding {
                 .child(self.setup_rail(self.furthest_setup_step, window, cx))
                 .child(self.setup_splitter(window, cx)).child(self.setup_resize_tracker(cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))
-            .child(main).children(self.toast(cx)).children(self.report_menu(cx)).children(self.report_preview(window, cx))).into_any_element()
+            .child(main).children(self.toast(cx)).children(self.report_menu(cx)).children(self.report_preview(window, cx))
+            .children(self.kickoff_transition_panel())).into_any_element()
     }
 }
 
@@ -886,6 +1059,8 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         "inspector" | "splitter-home" => Route::Home,
         "discovery" => Route::Discovery,
         "sitting" => Route::SetupSitting,
+        "first-voyage" => Route::FirstVoyage,
+        "kickoff-entry" | "kickoff-scope" | "kickoff-checks" | "kickoff-environment" | "kickoff-checking" | "kickoff-approval" | "kickoff-running" => Route::Compose,
         "updates" | "rail-menu" | "rail-menu-over-status" | "rail-menu-hover" | "rail-menu-dismiss" | "rail-status" => Route::Updates,
         _ => Route::Repositories,
     };
@@ -897,9 +1072,11 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         cx.new(|cx| {
             let mut view = Onboarding::new(window, cx);
             view.boot_frame = boot_frame;
-            if matches!(stage.as_str(), "setup-update" | "setup-menu" | "setup-menu-over-status" | "setup-menu-hover" | "setup-menu-dismiss" | "setup-status") {
+            if matches!(stage.as_str(), "setup" | "discovery" | "sitting" | "first-voyage"
+                | "setup-update" | "setup-menu" | "setup-menu-over-status" | "setup-menu-hover" | "setup-menu-dismiss" | "setup-status")
+            {
                 view.update_status = preview_update::Status::fixture();
-                view.setup_rail_width = Some(view.look.length("rail-width"));
+
             }
             if route == Route::Home {
                 view.open_home(window, cx);
@@ -910,6 +1087,37 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
                 view.refresh_update_entry(cx);
             }
             view.go(route, window, cx);
+            if stage == "discovery" {
+                view.discovery_scanning = true;
+            }
+            if stage.starts_with("kickoff-") {
+                view.project.update(cx, |input, cx| input.set_value("Armada", window, cx));
+                view.repositories = repositories::Repository::kickoff_examples();
+                view.update_status = preview_update::Status::fixture();
+                view.refresh_update_entry(cx);
+                view.focus_route(window, cx);
+            }
+            if stage.starts_with("kickoff-") && stage != "kickoff-entry" {
+                view.kickoff_request.update(cx, |input, cx| input.set_value(
+                    "Restore my draft when Armada reconnects after going offline", window, cx));
+                view.begin_kickoff(window, cx);
+                if stage != "kickoff-scope" {
+                    view.answer_kickoff("kickoff.first_two", cx);
+                }
+                if matches!(stage.as_str(), "kickoff-environment" | "kickoff-checking" | "kickoff-approval" | "kickoff-running") {
+                    view.answer_kickoff("kickoff.three_rounds", cx);
+                }
+                if matches!(stage.as_str(), "kickoff-checking" | "kickoff-approval" | "kickoff-running") {
+                    if stage == "kickoff-checking" {
+                        cx.set_reduce_motion(false);
+                    }
+                    view.answer_kickoff("kickoff.hold", cx);
+                    cx.set_reduce_motion(true);
+                }
+                if stage == "kickoff-running" {
+                    view.start_voyage(window, cx);
+                }
+            }
             view.furthest_setup_step = view.setup_step().unwrap_or_default();
             view.focus.focus(window, cx);
             view
@@ -952,7 +1160,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
             if let Ok(view) = view.downcast::<Onboarding>() {
                 view.update(cx, |this, cx| {
                     this.voyage = Some(Voyage {
-                        request: "Review order filters".to_owned(), repo: "shop-web".to_owned(),
+                        request: "Review order filters".to_owned(), repo: "shop-web".to_owned(), approved_plan: None, staging_confirmed: false,
                         completed_steps: 0, stopped: false, decision: None, inbox_read: false,
                         review_check_passed: false, skiff_shared: false,
                     });
@@ -1003,7 +1211,12 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
     if stage == "splitter-focus" {
         cx.update_window(window.into(), |view, window, cx| {
             if let Ok(view) = view.downcast::<Onboarding>() {
-                view.read(cx).setup_rail_focus.clone().focus(window, cx);
+                if let Some(home) = &view.read(cx).home {
+                    let handle = home.read(cx).rail_splitter_focus();
+                    handle.focus(window, cx);
+                } else {
+                    view.read(cx).setup_rail_focus.clone().focus(window, cx);
+                }
             }
         }).map_err(|why| why.to_string())?;
         cx.run_until_parked();
@@ -1196,8 +1409,11 @@ mod tests {
             folders.update(cx, |input, cx| input.set_value("src/orders", window, cx));
         });
         click(cx, "Add folder");
-        click(cx, "Save repository");
-        cx.update(|_, cx| assert_eq!(view.read(cx).repositories[0].folders, ["src/orders"]));
+        click(cx, "Apply scope");
+        cx.update(|_, cx| {
+            assert!(view.read(cx).repository_editor.is_none());
+            assert_eq!(view.read(cx).repositories[0].folders, ["src/orders"]);
+        });
     }
 
     #[gpui::test]
@@ -1244,7 +1460,7 @@ mod tests {
         let (view, cx) = cx.add_window_view(Onboarding::new);
         cx.update(|window, cx| view.update(cx, |this, cx| {
             this.voyage = Some(Voyage {
-                request: "Review order filters".to_owned(), repo: "shop-web".to_owned(),
+                request: "Review order filters".to_owned(), repo: "shop-web".to_owned(), approved_plan: None, staging_confirmed: false,
                 completed_steps: 0, stopped: false, decision: None, inbox_read: false,
                 review_check_passed: false, skiff_shared: false,
             });
@@ -1559,7 +1775,7 @@ mod tests {
         cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::Discovery));
 
         let settings = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
-            .find(window.window_handle().window_id(), Role::Button, "Project Settings")
+            .find(window.window_handle().window_id(), Role::Button, "Settings")
             .expect("onboarding settings link").bounds.center());
         cx.simulate_click(settings, gpui::Modifiers::none());
         cx.run_until_parked();
@@ -1590,7 +1806,117 @@ mod tests {
     }
 
     #[gpui::test]
-    fn first_voyage_can_go_from_boot_to_a_reviewed_sitting(cx: &mut gpui::TestAppContext) {
+    fn kickoff_keeps_crew_idle_until_plan_approval(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| this.go(Route::Compose, window, cx)));
+        cx.run_until_parked();
+        for button in ["Talk with First mate", "Use first two repositories", "Lower to 2 rounds", "Hold UAT until ready"] {
+            let point = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, button).unwrap().bounds.center());
+            cx.simulate_click(point, gpui::Modifiers::none());
+            cx.run_until_parked();
+            cx.update(|_, cx| assert!(view.read(cx).voyage.is_none()));
+        }
+        let request_changes = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::Button, "Request changes").unwrap().bounds.center());
+        cx.simulate_click(request_changes, gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.update(|_, cx| assert!(view.read(cx).kickoff_plan.as_ref().unwrap().stage == kickoff::Stage::Revision));
+        cx.simulate_input("Keep rollback explicit.");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(view.read(cx).kickoff_plan.as_ref().unwrap().revision, 2));
+        let approve = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::Button, "Approve & Kick off Voyage").unwrap().bounds.center());
+        cx.simulate_click(approve, gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            assert_eq!(*this.route.current(), Route::Voyage);
+            assert!(this.kickoff_plan.is_none());
+            let approved = this.voyage.as_ref().unwrap().approved_plan.as_ref().unwrap();
+            assert_eq!(approved.revision, 2);
+            assert_eq!(approved.rounds, 2);
+            assert_eq!(approved.repositories, ["shop-web", "shop-api"]);
+            assert!(this.voyage.as_ref().unwrap().uat_held());
+            let active = this.voyage.as_ref().unwrap().request.clone();
+            this.start_voyage(window, cx);
+            assert_eq!(this.voyage.as_ref().unwrap().request, active);
+        }));
+    }
+
+    #[gpui::test]
+    fn approved_uat_hold_waits_for_staging_without_rewriting_the_plan(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+            cx.set_reduce_motion(true);
+        });
+        let clock = cx.executor();
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            this.go(Route::Compose, window, cx);
+            this.begin_kickoff(window, cx);
+            this.answer_kickoff("kickoff.selected_repo", cx);
+            this.answer_kickoff("kickoff.three_rounds", cx);
+            this.answer_kickoff("kickoff.hold", cx);
+            this.start_voyage(window, cx);
+        }));
+        cx.run_until_parked();
+        for _ in 0..2 {
+            clock.advance_clock(Duration::from_millis(1200));
+            cx.run_until_parked();
+        }
+        cx.update(|_, cx| {
+            let voyage = view.read(cx).voyage.as_ref().unwrap();
+            assert_eq!(voyage.completed_steps, Post::Surveyor.index());
+            assert!(voyage.uat_held());
+        });
+        let point = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::Button, "Confirm sample staging UAT").unwrap().bounds.center());
+        cx.simulate_click(point, gpui::Modifiers::none());
+        cx.run_until_parked();
+        clock.advance_clock(Duration::from_millis(1200));
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let voyage = view.read(cx).voyage.as_ref().unwrap();
+            assert!(voyage.crew_finished());
+            assert!(!voyage.uat_held());
+            assert!(voyage.approved_plan.as_ref().unwrap().environment == kickoff::Environment::Hold);
+        });
+    }
+
+    #[gpui::test]
+    fn setup_opens_first_voyage_and_the_planning_entry(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.run_until_parked();
+        for name in ["Start Quartermaster Setup", "Open setup sitting", "Save sample credential & run checks",
+            "Confirm UAT & landing rules", "Continue to First Voyage", "Start Voyage"] {
+            let point = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, name)
+                .unwrap_or_else(|| panic!("Missing {name}")).bounds.center());
+            cx.simulate_click(point, gpui::Modifiers::none());
+            cx.run_until_parked();
+        }
+        cx.update(|_, cx| {
+            let view = view.read(cx);
+            assert_eq!(*view.route.current(), Route::Compose);
+            assert!(view.kickoff_plan.is_none());
+            assert!(view.voyage.is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn approved_voyage_can_go_from_kickoff_to_a_reviewed_sitting(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
             gpui_component::init(cx);
             navigation::bind(cx);
@@ -1608,13 +1934,20 @@ mod tests {
             cx.run_until_parked();
         }
 
-        for name in ["Start Quartermaster Setup", "Open setup sitting", "Use sample credential", "Confirm review and landing", "Finish setup", "Voyages", "New Voyage", "Start Voyage"] {
-            press(cx, name);
-        }
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            this.open_home(window, cx);
+            this.go(Route::Compose, window, cx);
+            this.begin_kickoff(window, cx);
+            this.answer_kickoff("kickoff.selected_repo", cx);
+            this.answer_kickoff("kickoff.three_rounds", cx);
+            this.answer_kickoff("kickoff.set_host", cx);
+            this.start_voyage(window, cx);
+        }));
+        cx.run_until_parked();
         cx.update(|_, cx| {
             let view = view.read(cx);
             assert!(*view.route.current() == Route::Voyage);
-            assert_eq!(view.voyage.as_ref().expect("the running Voyage").completed_steps, 0);
+            assert_eq!(view.voyage.as_ref().expect("the running Voyage").completed_steps, 1);
         });
         for _ in CREW_STEPS {
             clock.advance_clock(Duration::from_millis(1200));

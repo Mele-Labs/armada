@@ -3,10 +3,11 @@ use gpui_component::{button::{Button, ButtonVariants}, input::Input, switch::Swi
 
 use super::{label_root, labelled, navigation, words, Onboarding, Route};
 
-const STEPS: [(Route, &str, &str, &str); 3] = [
+const STEPS: [(Route, &str, &str, &str); 4] = [
     (Route::Repositories, "setup.create", "setup.create_subtitle", "setup.create_title"),
     (Route::Discovery, "setup.discover", "setup.discover_subtitle", "setup.discover_title"),
     (Route::SetupSitting, "setup.sitting", "setup.sitting_subtitle", "setup.sitting_title"),
+    (Route::FirstVoyage, "setup.first_voyage", "onboarding.request_example", "setup.first_voyage_title"),
 ];
 
 impl Onboarding {
@@ -27,20 +28,22 @@ impl Onboarding {
         let quiet = look.color("on-surface-variant");
         let border = look.color("outline-variant");
         let hairline = look.length("hairline");
-        let rail = self.setup_rail(step, window, cx);
+        let stepper = self.onboarding_stepper(step, cx);
         let reduced_motion = cx.reduce_motion();
         let header = div().h(look.length("setup-bar-height")).flex_shrink_0().w_full().flex().items_center()
-            .justify_between().px(look.length("sitting-padding"))
+            .justify_between().px(look.length("shell-padding"))
             .bg(look.color("surface-dim")).border_b(hairline).border_color(border)
-            .child(div().flex().items_center().gap(look.length("rail-padding"))
-                .child(div().font_weight(look.weight("title-weight"))
-                    .child(if project.is_empty() { words::get("window.title").to_owned() }
-                        else { format!("{} · {project}", words::get("window.title")) }))
-                .child(Button::new("onboarding.back").label(words::get("onboarding.back"))
+            .child(div().flex().items_center().gap(look.length("item-gap"))
+                .child(Button::new("onboarding.back").label("← ⌘[").accessibility_label(words::get("onboarding.back"))
                     .disabled(!self.route.can_back()).on_click(cx.listener(|this, _, window, cx| this.back(window, cx))))
-                .child(Button::new("onboarding.forward").label(words::get("onboarding.forward"))
+                .child(Button::new("onboarding.forward").label("⌘] →").accessibility_label(words::get("onboarding.forward"))
                     .disabled(!self.route.can_forward()).on_click(cx.listener(|this, _, window, cx| this.forward(window, cx))))
-                .child(div().text_size(look.length("label-text")).text_color(quiet).child(words::get(label))))
+                .child(div().font_family("Fragment Mono").text_size(look.length("label-text")).text_color(quiet)
+                    .child(format!("{}. {}", step + 1, if step == 0 && !project.is_empty() {
+                        format!("{} {project}", words::get("setup.create_short"))
+                    } else {
+                        words::get(label).to_owned()
+                    }))))
             .child(div().flex().items_center().gap(look.length("item-gap"))
                 .child(Button::new("setup.motion")
                     .label(words::get(if reduced_motion { "setup.motion_on" } else { "setup.motion_off" }))
@@ -52,14 +55,15 @@ impl Onboarding {
                     .rounded(look.length("pill-radius")).bg(look.color("warning-container"))
                     .text_color(look.color("on-warning-container")).text_size(look.length("label-text"))
                     .child(words::get("setup.in_progress"))));
-        let title = labelled(div().id("setup.heading").font_weight(look.weight("setup-heading-weight")).text_size(look.length("header-padding"))
+        let title = labelled(div().id("setup.heading").font_family("Voyage Label").font_weight(look.weight("setup-heading-weight")).text_size(look.length("header-padding"))
             .line_height(look.length("setup-heading-line")).child(heading), Role::Heading, heading);
         let body = div().id("setup-content").flex_1().min_w_0().h_full()
             .overflow_y_scroll().track_scroll(&scroll).p(look.length("header-padding")).max_w(look.length("setup-content-width"))
             .flex().flex_col().gap(look.length("card-padding"))
             .child(div().flex().flex_col().gap(look.length("caption-gap"))
-                .child(div().text_size(look.length("label-text")).text_color(look.color("secondary"))
-                    .child(format!("{} · {}", step + 1, words::get(label))))
+                .child(div().font_family("Fragment Mono").text_size(look.length("label-text")).text_color(look.color("secondary"))
+                    .child(format!("{} {} {} {} · {}", words::get("kickoff.step"), step + 1,
+                        words::get("setup.of"), STEPS.len(), words::get(label)).to_uppercase()))
                 .child(title))
             .child(content);
         label_root(div().id("onboarding").relative().size_full().flex().flex_col()
@@ -69,8 +73,44 @@ impl Onboarding {
             .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
             .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))
-            .child(header).child(div().flex().flex_1().min_h_0().child(rail).child(self.setup_splitter(window, cx)).child(self.setup_resize_tracker(cx)).child(body)).children(self.toast(cx))
+            .child(div().flex().flex_1().min_h_0()
+                .children(self.home.clone())
+                .when(self.home.is_none(), |shell| shell.child(self.setup_rail(step, window, cx))
+                    .child(self.setup_splitter(window, cx)).child(self.setup_resize_tracker(cx)))
+                .child(div().flex_1().min_w_0().flex().flex_col().child(header).child(stepper).child(body)))
+            .children(self.toast(cx))
             .children(self.report_menu(cx)).children(self.report_preview(window, cx)))
+    }
+
+    fn onboarding_stepper(&self, step: usize, cx: &mut Context<Self>) -> Div {
+        let look = &self.look;
+        let steps = [
+            (Route::Repositories, "setup.create"),
+            (Route::Discovery, "setup.scan_manifests"),
+            (Route::SetupSitting, "setup.sitting"),
+            (Route::FirstVoyage, "setup.first_voyage"),
+        ];
+        div().flex().flex_wrap().gap(look.length("item-gap"))
+            .px(look.length("header-padding")).py(look.length("item-gap"))
+            .bg(look.color("surface-container-low")).border_b(look.length("hairline"))
+            .border_color(look.color("outline-variant"))
+            .children(steps.into_iter().enumerate().map(|(index, (route, key))| {
+                let active = index == step;
+                let enabled = index <= self.furthest_setup_step || (index + 1 == STEPS.len() && self.workspace_entered);
+                let button = Button::new(("setup.horizontal-step", index)).ghost()
+                    .bg(look.color(if active { "surface-container" } else { "surface-container-low" }))
+                    .border(look.length("hairline")).border_color(look.color(if active { "primary" } else { "outline-variant" }))
+                    .disabled(!enabled).accessibility_label(words::get(key))
+                    .child(div().flex().items_center().gap(look.length("item-gap"))
+                        .child(div().size(look.length("card-padding")).rounded(look.length("pill-radius"))
+                            .flex().items_center().justify_center().font_family("Fragment Mono")
+                            .bg(look.color(if active { "primary" } else { "surface-container-highest" }))
+                            .text_color(look.color(if active { "on-primary" } else { "on-surface" }))
+                            .child((index + 1).to_string()))
+                        .child(words::get(key)))
+                    .on_click(cx.listener(move |this, _, window, cx| this.go(route, window, cx)));
+                labelled(div().id(("setup.horizontal-label", index)).child(button), Role::Button, words::get(key))
+            }))
     }
 
     fn setup_width(&self, window: &Window) -> gpui::Pixels {
@@ -135,12 +175,11 @@ impl Onboarding {
             .line_height(look.length("setup-rail-body-line")).text_color(quiet).child(words::get(key));
         let project = self.project.read(cx).value();
         let project = project.trim();
-        let steps = STEPS.iter().map(|&(route, name, detail, _)| (route, name, detail))
-            .chain([(Route::Compose, "setup.first_voyage", "onboarding.request_example")]);
+        let steps = STEPS.iter().map(|&(route, name, detail, _)| (route, name, detail));
         let navigation = div().flex().flex_col().gap(look.length("item-gap"))
             .children(steps.enumerate().map(|(index, (route, name, detail))| {
                 let active = step == index;
-                let available = index <= self.furthest_setup_step || (index == STEPS.len() && self.home.is_some());
+                let available = index <= self.furthest_setup_step || (index + 1 == STEPS.len() && self.workspace_entered);
                 let label = words::get(name);
                 let badge = div().size(look.length("card-padding")).flex_shrink_0()
                     .flex().justify_center().items_center().rounded(look.length("pill-radius"))
@@ -230,30 +269,24 @@ impl Onboarding {
             .child(footer)
     }
 
-    pub(super) fn setup_context(&self, messages: [&'static str; 3]) -> Div {
-        let look = &self.look;
-        div().flex().gap(look.length("rail-padding")).p(look.length("action-padding"))
-            .bg(look.color("surface-container-low")).border(look.length("hairline"))
-            .border_color(look.color("outline-variant")).rounded(look.length("item-radius"))
-            .text_size(look.length("small-text"))
-            .children(messages.into_iter().zip(["on-surface", "secondary", "warning"])
-                .map(|(text, color)| div().flex_1().min_w_0().text_color(look.color(color)).child(words::get(text))))
-    }
-
     pub(super) fn setup_repositories(&self, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
         let quiet = look.color("on-surface-variant");
         let row = || div().flex().gap(look.length("panel-gap"));
         let card = || self.card().flex_1().min_w_0();
         div().flex().flex_col().gap(look.length("card-padding"))
-            .child(self.setup_context(["setup.you_can", "setup.armada_does", "setup.holds"]))
+            .child(div().text_color(quiet).child(words::get("setup.repo_intro")))
             .child(row()
                 .child(card().child(div().font_weight(look.weight("title-weight")).child(words::get("onboarding.project_name")))
                     .child(labelled(div().id("setup.project-name").w_full().child(Input::new(&self.project)), Role::TextInput,
                         words::get("onboarding.project_name"))))
                 .child(card().flex_row().items_center().justify_between()
                     .child(div().flex().flex_col().gap(look.length("caption-gap"))
-                        .child(div().font_weight(look.weight("title-weight")).child(words::get("setup.rollout")))
+                        .child(div().flex().items_center().gap(look.length("item-gap"))
+                            .child(div().font_weight(look.weight("title-weight")).child(words::get("setup.rollout")))
+                            .child(div().px(look.length("item-gap")).rounded(look.length("pill-radius"))
+                                .bg(look.color("warning-container")).text_color(look.color("on-warning-container"))
+                                .text_size(look.length("label-text")).child(words::get("setup.default_off"))))
                         .child(div().text_color(quiet).text_size(look.length("small-text")).child(words::get("setup.rollout_detail"))))
                     .child(Switch::new("setup.rollout").checked(self.rollout).color(look.color("primary"))
                         .accessibility_label(words::get("setup.rollout"))
