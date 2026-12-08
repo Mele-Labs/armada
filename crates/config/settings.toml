@@ -1782,7 +1782,7 @@ lifetime = "Live"
 owner = "Manifest"
 read_by = "checks-runner, config"
 notes = """
-Bounds every Check, narrowed by an optional per-Check field in armada.yml. Both, because a Check ranges from a seconds-long lint to a half-hour suite: one number has to accommodate the slowest and so never fires on the fast ones that hang, and a field alone means every repo writes it on every Check or gets no bound at all. A timeout escalates rather than failing the gate — the Check did not fail, it did not finish. Scope, Default, Merge strategy and Peer polarity are blank because the deciding question did not state them, and whether the per-Check field may raise this value or only lower it is open.
+Bounds every Check, narrowed by an optional per-Check field in armada.yml. Both, because a Check ranges from a seconds-long lint to a half-hour suite: one number has to accommodate the slowest and so never fires on the fast ones that hang, and a field alone means every repo writes it on every Check or gets no bound at all. A timeout escalates rather than failing the gate — the Check did not fail, it did not finish. The clock does not charge the time cargo waits on a build lock or spends compiling, each forgiven up to one more timeout, so a cold build on a loaded Mac is not killed and restarted from nothing (armada-5094, armada-u8hy). Scope, Default, Merge strategy and Peer polarity are blank because the deciding question did not state them, and whether the per-Check field may raise this value or only lower it is open.
 
 **The value lives in settings.json under `timeouts.checkSeconds`** (live), since the owner's decision of 10 Oct 2026 — `docs/concepts/machine.md`, *settings.json*.
 """
