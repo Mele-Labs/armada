@@ -51,7 +51,6 @@ impl Stage {
         cx.set_global(crate::jobs::WalkGroup(if BY_STATE.contains(&walk.name) { crate::jobs::Group::State } else { crate::jobs::Group::Project }));
         crate::job_view::keep_walk_arrangements(walk.scenario, cx);
         match walk.screen {
-            Screen::MacHomeFixture => super::mac_home_fixture::make(window, cx),
             Screen::Dispatch => {
                 super::strip_marks::leave(cx);
                 crate::titlebar::scenes::begin(cx);

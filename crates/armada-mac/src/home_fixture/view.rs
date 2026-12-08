@@ -136,7 +136,7 @@ impl HomeFixture {
     }
 
     fn action(&self, id: &'static str, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let label = self.heading(id);
+        let caption = self.heading(id);
         let hover = self.color("primary-hover");
         let pressed = self.color("primary-pressed");
         labelled(
@@ -146,8 +146,8 @@ impl HomeFixture {
                 .border(self.length("focus-width"))
                 .border_color(if self.action.is_focused(window) { self.color("on-primary") } else { gpui::Hsla::default() })
                 .px(self.length("panel-gap")).py(self.length("item-gap")).rounded(self.length("item-radius"))
-                .child(label.clone()).on_click(cx.listener(|this, _, window, cx| this.activate(window, cx))),
-            Role::Button, label,
+                .child(caption.clone()).on_click(cx.listener(|this, _, window, cx| this.activate(window, cx))),
+            Role::Button, caption,
         )
     }
 

@@ -148,9 +148,9 @@ impl Fleet {
         .to_string();
         let Ok((_, hosting)) = self.session_and_hosting(session).await else { return };
         // An app with no headless play has no look to keep, and so none to check.
-        let Some(walks) = self.walks_declared(&hosting.manifest_id).filter(|walks| walks.shots().is_some()) else { return };
+        let Some((key, walks)) = self.walks_declared(&hosting.manifest_id, page).filter(|(_, walks)| walks.shots().is_some()) else { return };
         let home = self.host().home.clone();
-        let binary = crate::walk_builds::binary_of(&home, &crate::walk_builds::key_of(&hosting.manifest_id), &build.commit, &walks);
+        let binary = crate::walk_builds::binary_of(&home, &key, &build.commit, &walks);
         let slot = self
             .repositories()
             .serving(&hosting.manifest_id)

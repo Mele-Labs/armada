@@ -30,6 +30,11 @@ pub struct HomeFixture {
     action: FocusHandle,
 }
 
+pub fn review_size() -> (Pixels, Pixels) {
+    let tokens = tokens::Tokens::load();
+    (tokens.length("review-width"), tokens.length("review-height"))
+}
+
 impl HomeFixture {
     pub fn create(cx: &mut App) -> Result<gpui::Entity<Self>, String> {
         let spec: Home = ipc::decode("Home fixture", FIXTURE.as_bytes()).map_err(|why| why.to_string())?;
@@ -63,6 +68,10 @@ impl HomeFixture {
         Ok(cx.new(|cx| Self {
             spec, look: tokens::Tokens::load(), avatars, flagship, place: Place::Home, focus, action: cx.focus_handle(),
         }))
+    }
+
+    pub(crate) fn shows_sitting(&self) -> bool {
+        self.place == Place::Sitting
     }
 
     fn heading(&self, id: &str) -> String {

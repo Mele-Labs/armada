@@ -539,6 +539,17 @@ walks:
   against: ${binary} --walk ${walk} --check --shots ${shots} --against ${against} --out ${out} --hold 0
   seed: crates/bridge-native/target
 
+# A mac-* walk builds the independent Mac app. Classic remains the default above.
+walk_targets:
+  mac:
+    build: cargo build --locked --manifest-path crates/armada-mac/Cargo.toml --target-dir crates/armada-mac/target
+    binary: crates/armada-mac/target/debug/armada-mac
+    list: ${binary} --list-walks
+    open: ${binary} --walk ${walk} --job ${job} --url ${url} --fleet-port ${fleet_port}
+    shots: ${binary} --walk ${walk} --check --shots ${shots}
+    against: ${binary} --walk ${walk} --check --shots ${shots} --against ${against} --out ${out}
+    seed: crates/armada-mac/target
+
 # Armada's own work is kept in beads, on this repository's refs/dolt/data. docs/practices/joining.md
 tracker:
   provider: beads

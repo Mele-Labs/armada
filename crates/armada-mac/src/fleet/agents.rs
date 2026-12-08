@@ -110,6 +110,16 @@ async fn request<Answer: serde::de::DeserializeOwned>(
     route: &'static str,
     body: String,
 ) -> Result<Answer, String> {
+    let (status, bytes) = response(port, method, route, body).await?;
+    decode_answer(route, status, &bytes)
+}
+
+pub(crate) async fn response(
+    port: u16,
+    method: Method,
+    route: &'static str,
+    body: String,
+) -> Result<(StatusCode, Bytes), String> {
     let socket = TcpStream::connect(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
         .await
         .map_err(|why| why.to_string())?;
@@ -128,7 +138,7 @@ async fn request<Answer: serde::de::DeserializeOwned>(
     let response = sender.send_request(request).await.map_err(|why| why.to_string())?;
     let status = response.status();
     let bytes = response.into_body().collect().await.map_err(|why| why.to_string())?.to_bytes();
-    decode_answer(route, status, &bytes)
+    Ok((status, bytes))
 }
 
 fn decode_answer<Answer: serde::de::DeserializeOwned>(

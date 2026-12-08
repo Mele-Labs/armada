@@ -77,6 +77,15 @@ pub fn key_of(manifest: &str) -> String {
     manifest.chars().map(|one| if one.is_ascii_alphanumeric() || one == '-' || one == '_' { one } else { '_' }).collect()
 }
 
+/// Named apps keep their build trees, binaries and screenshots in their own cache.
+fn target_key(manifest: &str, target: Option<&str>) -> String {
+    let base = key_of(manifest);
+    match target {
+        Some(target) => format!("{base}/targets/{target}"),
+        None => base,
+    }
+}
+
 /// Where a Job's commit is, and where its repository's builds are kept.
 #[derive(Clone, Debug)]
 pub struct Place {
@@ -344,7 +353,10 @@ impl Fleet {
         let Some(lease) = hosting.lease_slot.or_else(|| crate::slot_holders::slots_of(&served, session).into_iter().next()) else {
             return Err("this Job holds no slot, so it has no commit of its own to build: write and commit its change in a slot first".to_string());
         };
-        let walks = served.manifest().walks().cloned().ok_or_else(|| NO_WALKS.to_string())?;
+        let name = names.first().map_or("", String::as_str);
+        let (target, walks) = served.manifest().walk_recipe(name).ok_or_else(|| NO_WALKS.to_string())?;
+        let key = target_key(&hosting.manifest_id, target);
+        let walks = walks.clone();
         let first = PathBuf::from(adapter_traits::slot_path(served.root(), lease));
         let others: Vec<PathBuf> = crate::slot_holders::slots_of(&served, session)
             .into_iter()
@@ -359,24 +371,31 @@ impl Fleet {
         .await
         .map_err(|why| why.to_string())??;
         let preview = Path::new(served.root()).join(".armada/preview");
-        Ok((Place { key: key_of(&hosting.manifest_id), slot, preview, walks }, commit))
+        Ok((Place { key, slot, preview, walks }, commit))
     }
 
-    /// The `walks:` the repository a Job belongs to declares, or `None` where it is not served or declares none.
-    pub fn walks_declared(&self, manifest_id: &str) -> Option<Walks> {
-        self.repositories().serving(manifest_id)?.manifest().walks().cloned()
+    /// The selected recipe and its cache key. The default key preserves existing builds.
+    pub fn walks_declared(&self, manifest_id: &str, name: &str) -> Option<(String, Walks)> {
+        let served = self.repositories().serving(manifest_id)?;
+        let (target, walks) = served.manifest().walk_recipe(name)?;
+        Some((target_key(manifest_id, target), walks.clone()))
     }
 
-    /// Why a native walk cannot be shown for this Job's repository, or `None`: it is served and
-    /// declares no `walks:`, or the walk has takes and `walks.take` is not declared. **A Job whose
-    /// repository is not served is left to the build's own answer**, which says why on the row.
-    pub async fn walks_refused(&self, session: &str, takes: bool) -> Option<&'static str> {
+    pub async fn walks_refused(&self, session: &str, names: &[String], takes: bool) -> Option<&'static str> {
         let (_, hosting) = self.session_and_hosting(session).await.ok()?;
-        match self.repositories().serving(&hosting.manifest_id)?.manifest().walks() {
-            None => Some(NO_WALKS),
-            Some(walks) if takes && walks.take().is_none() => Some("this repository's armada.yml declares no `walks.take`, so its native walks have no takes"),
-            Some(_) => None,
+        let served = self.repositories().serving(&hosting.manifest_id)?;
+        let manifest = served.manifest();
+        let (target, walks) = match names.first().and_then(|name| manifest.walk_recipe(name)) {
+            Some(recipe) => recipe,
+            None => return Some(NO_WALKS),
+        };
+        if names.iter().skip(1).any(|name| manifest.walk_recipe(name).map(|(other, _)| other) != Some(target)) {
+            return Some("all takes of a native walk must use the same app");
         }
+        if takes && walks.take().is_none() {
+            return Some("this app's recipe declares no walks.take, so its native walks have no takes");
+        }
+        None
     }
 
     /// The build to write on a walk's row now, and the ask that makes it, **to queue once the row
@@ -406,6 +425,10 @@ impl Fleet {
     /// is always built.
     async fn walk_in_his_build(&self, place: &Place, commit: &str, url: &str) -> bool {
         let Some(name) = crate::native_walks::walk_name(url) else { return false };
+        // The running build's retained walk binary belongs to the default recipe.
+        if place.key.contains('/') {
+            return false;
+        }
         if !self.build_holds(self.preview_build().as_ref(), "", commit) {
             return false;
         }

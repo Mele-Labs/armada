@@ -126,7 +126,7 @@ pub fn takes_no(show: &ipc::ShowWindow) -> Option<&'static str> {
     } else if !show.sign_in.is_empty() {
         Some("a native walk takes no sign_in: it is not a web page")
     } else if !show.steps.is_empty() {
-        Some("a native walk's steps live in its walk file in crates/bridge-native")
+        Some("a native walk's steps live in the app that runs it")
     } else {
         None
     }
@@ -241,7 +241,7 @@ impl Fleet {
             return Err(self.hosted_refusal(NOT_OPEN, &format!("this job has no open walk on {url}. Show it with show_window first")));
         };
         let (_, hosting) = self.session_and_hosting(&id).await?;
-        let Some(walks) = self.walks_declared(&hosting.manifest_id) else {
+        let Some((key, walks)) = self.walks_declared(&hosting.manifest_id, name) else {
             return Err(self.hosted_refusal(NOT_BUILT, crate::walk_builds::NO_WALKS));
         };
         let takes: Vec<(&str, &str)> = variations.iter().filter_map(|take| walk_name(&take.url).map(|walk| (take.name.as_str(), walk))).collect();
@@ -249,6 +249,9 @@ impl Fleet {
         let kept = running_build(&home);
         // The Job's own build where the row has one, and only once it is Ready: his one press opens it.
         let (binary, directory, made) = match built {
+            None if key.contains('/') => {
+                return Err(self.hosted_refusal(NOT_BUILT, "show this walk again to build it with its app's recipe"));
+            }
             None => {
                 let binary = kept.join(APP);
                 let made = std::fs::metadata(&binary).and_then(|meta| meta.modified()).map_err(|_| {
@@ -267,7 +270,6 @@ impl Fleet {
                     return Err(self.hosted_refusal(NOT_BUILT, &format!("{url} is not ready at commit {}: {why}", short(&build.commit))));
                 }
                 ipc::WalkBuildState::Ready => {
-                    let key = crate::walk_builds::key_of(&hosting.manifest_id);
                     let binary = crate::walk_builds::binary_of(&home, &key, &build.commit, &walks);
                     if !binary.is_file() {
                         // Kept no longer: it is built again, and the press waits for that.
@@ -285,7 +287,11 @@ impl Fleet {
             .started_once(&id, &url, &made, || {
                 // Wrapped only when it starts: a press that finds it running must not relink the
                 // executable a walk still starting is reading.
-                let program = wrapped(&crate::runtime::support_dir(&home), &kept, &binary).display().to_string();
+                let program = if key.contains('/') {
+                    binary.clone()
+                } else {
+                    wrapped(&crate::runtime::support_dir(&home), &kept, &binary)
+                }.display().to_string();
                 let mut words = words_of(walks.open(), &[("binary", &program), ("walk", name), ("job", &id), ("url", &url), ("fleet_port", &port)])
                     .map_err(std::io::Error::other)?;
                 // Each take as the repository's `walks.take` says, for the bar's takes dropdown.

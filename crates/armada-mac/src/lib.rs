@@ -33,6 +33,7 @@ mod ready;
 mod settings;
 mod shell;
 mod thread;
+pub mod walk;
 mod web;
 pub mod words;
 

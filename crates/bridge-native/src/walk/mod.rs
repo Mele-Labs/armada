@@ -24,7 +24,6 @@ pub mod feature_gallery;
 pub mod file_viewer;
 pub mod first_mate;
 pub mod harness_picker;
-mod mac_home_fixture;
 pub mod usage_pacing;
 pub mod leads;
 pub mod fleet;
@@ -254,7 +253,6 @@ const CARD: &str = "Checks left: PR #212 \u{b7} Add invoice export";
 /// The screens a walk can play on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
-    MacHomeFixture,
     Jobs,
     Dispatch,
     /// The Jobs screen with the Job head's stand-in drawn over it, for the walk of the strip and marks.
@@ -449,13 +447,6 @@ static EDGE: [Step; total(EDGE_PARTS)] = joined(EDGE_PARTS);
 
 /// Every walk this build can play, by name.
 pub static WALKS: &[Walk] = &[
-    Walk {
-        name: "mac-home-fixture",
-        title: "Mac Home and Next sitting",
-        screen: Screen::MacHomeFixture,
-        scenario: "mac-home-fixture",
-        steps: mac_home_fixture::STEPS,
-    },
     Walk {
         name: harness_picker::NAME,
         title: "The agent a Job runs on: the composer's menu, installing and signing in Codex, a review run's agent, Settings, and the title bar's usage rings by agent",
