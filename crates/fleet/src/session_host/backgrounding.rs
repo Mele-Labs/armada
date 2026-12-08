@@ -29,6 +29,14 @@ pub(super) const KIND: &str = "background";
 /// subagent's burst of commands may be ahead of the line that names the first.
 const REMEMBERED: usize = 64;
 
+/// Whether a standing row is work going on: a dev server left running, for a walk say, is not, so it
+/// does not hold the Job as working between turns (armada-hxrj).
+pub(super) fn at_work(row: &ipc::Attachment) -> bool {
+    row.kind == KIND
+        && row.state == ipc::AttachmentState::Standing
+        && !row.detail.get("command").is_some_and(|command| adapters::session_runs::serves(command))
+}
+
 /// What a shell or watch call asked, by the id of the call. In memory.
 #[derive(Default)]
 pub struct Calls(VecDeque<(String, &'static str, String)>);

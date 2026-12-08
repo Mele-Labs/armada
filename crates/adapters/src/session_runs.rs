@@ -313,6 +313,17 @@ pub fn derive(records: &[Record], root: &str) -> Vec<RunFact> {
         .collect()
 }
 
+/// Whether a shell line starts a dev server, by the rules [`derive`] reads: one that names a server,
+/// or one that might be and names its port. A server runs until it is stopped, so one left running
+/// beside the turn is not work going on.
+pub fn serves(line: &str) -> bool {
+    steps(line, "").iter().any(|step| {
+        rules::classify(&step.words).is_some_and(|verdict| {
+            verdict.kind == RunKind::DevServer && (!verdict.needs_proof || step.port.is_some() || port_named(&step.words).is_some())
+        })
+    })
+}
+
 /// One command of a line, with the folder it ran in.
 struct Step {
     words: Vec<String>,

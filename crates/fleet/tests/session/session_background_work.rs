@@ -156,6 +156,21 @@ async fn a_standing_row_leaves_the_turn_idle_when_it_ends_and_reads_working() {
     assert_eq!(record.standing, Some(ipc::SessionStanding::Working));
 }
 
+/// A dev server left running for a walk stands as a row, but the Job does not read as working for it:
+/// on 4 Nov a Job read as Working for 83 minutes with only vite up (armada-hxrj).
+#[tokio::test]
+async fn a_dev_server_left_running_stands_but_does_not_read_the_job_as_working() {
+    let rig = rig_placing(None);
+    let id = running(&rig).await;
+    rig.stand_in.says(0, vec![called("Bash", "toolu_1", "pnpm dev --port 5173"), started("t1", "toolu_1", "vite", true)]);
+    eventually(|| async { background(&rig, &id).await.len() == 1 }).await;
+    rig.stand_in.finishes(0, "serving it");
+    eventually(|| async { rig.turn(&id).await == ipc::SessionTurn::Idle }).await;
+    let record = rig.fleet.list_sessions(None, None, None).await.unwrap().sessions.into_iter().find(|one| one.id == id).unwrap();
+    assert_eq!(background(&rig, &id).await[0].state, AttachmentState::Standing);
+    assert_ne!(record.standing, Some(ipc::SessionStanding::Working));
+}
+
 /// An end Fleet never heard left its row standing, and the Job read as working for as long as its
 /// process lived: on 14 Nov a finished Job read as running until he pressed Stop. The harness
 /// re-states every task still running each time that set changes, so a row it no longer names is over.
