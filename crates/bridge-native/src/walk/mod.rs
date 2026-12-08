@@ -3301,7 +3301,7 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Jobs,
         scenario: "job-bands",
         steps: &[
-            step("Open a Claude Job whose Fleet tools are missing", Verb::Press, "row", "Upgrade the router"),
+            step("Open a Job whose Fleet tools are missing", Verb::Press, "row", "Upgrade the router"),
             step("Its Tools missing band offers Reconnect", Verb::Look, "button", "Reconnect"),
             step("Open the Codex Job with working Fleet tools", Verb::Press, "row", "Check the preview build"),
             step("The Codex Job has no Reconnect prompt", Verb::Absent("button", "Reconnect"), "textbox", "Message"),
