@@ -194,6 +194,7 @@ pub fn jobs(scenario: &str) -> Result<Vec<SessionRecord>, String> {
 /// The Jobs of a named scenario, read for their names alone: the scenario a walk named stays named.
 pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     let bytes: &[u8] = match scenario {
+        "mac-home-fixture" => b"[]",
         // `jobs-snoozed` is the same Jobs with the first snoozed, on a clock of its own (`fixed_now`).
         "jobs-many" | "queue-stuck" | "jobs-snoozed" | "usage-pacing" | "job-view" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with what Fleet asks him itself in the Cockpit's Needs you (`fleet_asks`).

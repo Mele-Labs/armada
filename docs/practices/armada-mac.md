@@ -1,7 +1,8 @@
 # The Mac app's practices
 
 How a Job writes, builds and tests the new native Mac app, the `armada-mac` crate.
-It builds on [Rust practices](rust.md) and [Native Bridge practices](native-bridge.md), and repeats neither.
+Follow [Rust practices](rust.md) and the gpui version pinned by this app.
+When Classic hosts a New Mac App review, use the [native walk mechanics](native-bridge.md#native-walks) for the host.
 
 ## Why the app has its own rules
 
@@ -88,7 +89,10 @@ Why nextest, and why a test that hangs is ended, are in [Rust practices](rust.md
 
 **An agent drawing any part of the app reads [Maritime Command](../contracts/design-system/maritime-command.md) first, and the shared component spec second.**
 The owner chose it on 7 Dec 2026 and dropped every earlier design ruling for this app, so the older pages under `contracts/design-system/` bind Classic, not this crate.
-Until the Studio Job lands the component spec, the second stop is `crates/armada-mac/design/armada-ui-handoff.html`.
+The screen handoff names the exact approved Stitch revision.
+Ask when Maritime Command and that revision leave a visible choice open.
+Record decisions, screenshots, verified interactions and simulated outcomes with the screen.
+The prototype helps select and describe screens for the new app.
 
 ## Rust and the look
 

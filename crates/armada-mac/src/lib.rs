@@ -17,6 +17,7 @@ mod cards;
 mod customise;
 mod feed;
 mod fleet;
+mod home_fixture;
 mod keymap;
 #[allow(dead_code)]
 mod labels;
@@ -56,6 +57,10 @@ pub fn run() {
         button_row::bind(cx);
         customise::toolbar::bind(cx);
         let options = WindowOptions { titlebar: Some(TitlebarOptions { title: Some(words::get("window.title").into()), ..Default::default() }), ..Default::default() };
+        if std::env::args_os().any(|arg| arg == "--home-fixture") {
+            open_home_fixture(options, cx);
+            return;
+        }
         let opened = cx.open_window(options, |window, cx| {
             // Held at launch, the recovery key opens on the defaults and keeps his own setup aside.
             let safe = shell::launch_key_held(&window.modifiers(), &prefs::get().recovery.launch_key);
@@ -102,4 +107,24 @@ pub fn run() {
         }
         cx.activate(true);
     });
+}
+
+fn open_home_fixture(options: WindowOptions, cx: &mut gpui::App) {
+    let opened = home_fixture::HomeFixture::create(cx).and_then(|view| {
+        cx.open_window(options, |window, cx| {
+            view.read(cx).focus.clone().focus(window, cx);
+            view
+        }).map_err(|why| why.to_string())
+    });
+    if let Err(why) = opened {
+        log::warn("the Home fixture did not open", [("why", why.into())]);
+        cx.quit();
+        return;
+    }
+    cx.on_window_closed(|cx, _| {
+        if cx.windows().is_empty() {
+            cx.quit();
+        }
+    }).detach();
+    cx.activate(true);
 }
