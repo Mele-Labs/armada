@@ -1462,11 +1462,11 @@ class RestartAdopt(unittest.TestCase):
         self.assertNotIn("Armada.app", said)
 
     def native_cargo(self):
-        """A cargo that records the incremental switch of a native build and leaves the binary."""
+        """A cargo that records the incremental switch of each native build, one line each, and leaves the binary."""
         record = os.path.join(self.dir, "native-cargo-env")
         with open(os.path.join(self.bin, "cargo"), "w") as f:
             f.write("#!/bin/sh\n"
-                    'case "$*" in *bridge-native*) echo "${CARGO_PROFILE_RELEASE_INCREMENTAL-unset} $*" > "' + record + '"\n'
+                    'case "$*" in *bridge-native*) echo "${CARGO_PROFILE_RELEASE_INCREMENTAL-unset} $*" >> "' + record + '"\n'
                     '  mkdir -p crates/bridge-native/target/release; touch crates/bridge-native/target/release/bridge-native ;;\n'
                     "esac\nexit 0\n")
         return record
@@ -1478,10 +1478,10 @@ class RestartAdopt(unittest.TestCase):
         self.fleet({})
         # `--keep-only` stops at keeping the build, which the scratch root has no script for.
         code, said = self.restart("--keep-only")
+        # The walk profile's warm-up runs after it in the background, and must not stand in for it (armada-he4s).
         with open(record) as f:
-            seen = f.read()
-        self.assertTrue(seen.startswith("true "), seen)
-        self.assertIn("--release", seen)
+            seen = f.read().splitlines()
+        self.assertTrue(any(line.startswith("true ") and "--release" in line for line in seen), seen)
 
     def test_a_root_cargo_toml_is_a_reason_to_rebuild_the_native_bridge(self):
         self.fleet({"j1": "escalated"})
