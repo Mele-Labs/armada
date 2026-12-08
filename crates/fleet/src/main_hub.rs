@@ -237,10 +237,13 @@ impl Fleet {
     }
 
     /// Note how the forge answered a repository's visit. **One call unanswered makes it quiet**,
-    /// from the first such visit until a visit is answered whole.
-    pub async fn forge_visited(&self, root: &str, answered: bool) {
+    /// from the first such visit until a visit is answered whole. **The first unanswered visit of a
+    /// spell is logged**, naming the repository and the latest call GitHub did not answer, and that
+    /// line is returned; the rest of the spell logs nothing.
+    pub async fn forge_visited(&self, root: &str, answered: bool) -> Option<String> {
         let now = self.now();
-        let reason = (!answered).then(|| quiet_reason(adapters::forge_tally::latest_failure(), &now));
+        let failed = (!answered).then(adapters::forge_tally::latest_failure).flatten();
+        let reason = (!answered).then(|| quiet_reason(failed.clone(), &now));
         let mut sweep = self.sweeping().lock().await;
         let visit = sweep.forge_visits.entry(root.to_string()).or_default();
         match answered {
@@ -248,10 +251,16 @@ impl Fleet {
                 visit.read_at = Some(now);
                 visit.quiet_since = None;
                 visit.quiet_reason = None;
+                None
             }
             false => {
-                visit.quiet_since.get_or_insert(now);
+                let began = visit.quiet_since.is_none();
+                visit.quiet_since.get_or_insert(now.clone());
                 visit.quiet_reason = reason;
+                let line = began.then(|| went_quiet(root, failed.as_ref(), &now))?;
+                let envelope = core_model::Envelope::new(now, core_model::Level::Warn, core_model::Component::Fleet, self.run().clone(), line.as_str());
+                crate::transcript::note_aloud(&envelope);
+                Some(line)
             }
         }
     }
@@ -655,6 +664,23 @@ pub fn hub_of(
         quiet_reason: None,
         queue_stuck: None,
     })
+}
+
+/// The log line for a repository whose visit the forge stopped answering: the call and GitHub's
+/// words, where a failure was counted.
+pub fn went_quiet(root: &str, failed: Option<&adapters::forge_tally::Failed>, now: &Timestamp) -> String {
+    match failed {
+        Some(failed) if !failed.caller.is_empty() => format!(
+            "{} the forge did not answer {root}'s visit; quiet until one is answered. Latest unanswered call: {}: {}",
+            now.as_str(),
+            failed.caller,
+            if failed.said.is_empty() { "no words" } else { failed.said.as_str() },
+        ),
+        _ => format!(
+            "{} the forge did not answer {root}'s visit; quiet until one is answered. No failed call was counted",
+            now.as_str()
+        ),
+    }
 }
 
 /// Why a visit went unanswered, from the latest call GitHub did not answer: **the rate limit, until

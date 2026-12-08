@@ -499,6 +499,7 @@ A failed job's log is not kept: it is asked of the forge when a person presses t
 It is `rate_limited` where that refusal was GitHub's rate limit, with `until` from its `Retry-After`, else from the reset of a window it spent, and with none where it named no time, as a secondary limit may not.
 It is `not_answering` for anything else.
 Both are in memory and a restart forgets them.
+The first unanswered visit of a quiet spell writes one line to Fleet's log, naming the repository, the latest call GitHub did not answer and what it said; the rest of the spell writes none.
 A repository whose forge has never answered since the start is served as a hub holding `quiet_since` alone.
 A log or a culprit asked only after main changes is not one of the five.
 Every visit moves `forge_read_at`, so the merge line is published once a visit.

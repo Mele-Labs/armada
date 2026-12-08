@@ -132,6 +132,10 @@ pub struct Failed {
     pub spent_until: Option<u64>,
     /// Fleet's instant at the tick after it; empty until then.
     pub at: String,
+    /// The line that asked and the call that failed, as the minute's tally names them.
+    pub caller: String,
+    /// What GitHub, or the way to it, said.
+    pub said: String,
 }
 
 thread_local! {
@@ -247,6 +251,8 @@ impl Tally {
             retry_after: limit.and_then(|it| it.retry_after),
             spent_until: limit.filter(|it| it.remaining == Some(0)).and_then(|it| it.reset_at),
             at: String::new(),
+            caller: key.caller(),
+            said: said.clone(),
         });
         if key.outcome != Outcome::RateLimited {
             return;
@@ -494,8 +500,11 @@ mod tests {
         assert!(failed.rate_limited);
         assert_eq!((failed.spent_until, failed.retry_after), (Some(1_795_369_200), None));
         assert_eq!(failed.at, "2026-11-16T17:52:05.000Z");
-        tally.count(key(at, Api::Rest, Outcome::Failed), None);
-        assert!(!tally.latest_failure.clone().expect("kept").rate_limited, "the latest failure wins");
+        tally.count(key(at, Api::Rest, Outcome::Failed), Some(("HTTP 504: Gateway Timeout".to_string(), None)));
+        let failed = tally.latest_failure.clone().expect("kept");
+        assert!(!failed.rate_limited, "the latest failure wins");
+        assert_eq!(failed.said, "HTTP 504: Gateway Timeout", "what the forge said is kept for Fleet's log");
+        assert_eq!(failed.caller, key(at, Api::Rest, Outcome::Failed).caller());
         tally.count(key(at, Api::Rest, Outcome::Answered), None);
         assert!(tally.latest_failure.is_some(), "an answer does not clear it: Fleet's visit says when the forge answers");
     }
