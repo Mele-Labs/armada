@@ -29,6 +29,8 @@ pub struct HomeFixture {
     routes: History<Place>,
     pub focus: FocusHandle,
     action: FocusHandle,
+    rail_width: Pixels,
+    rail_drag: Option<(Pixels, Pixels)>,
 }
 
 pub fn review_size() -> (Pixels, Pixels) {
@@ -67,8 +69,11 @@ impl HomeFixture {
         ));
         navigation::bind(cx);
         let focus = cx.focus_handle();
+        let look = tokens::Tokens::load();
+        let rail_width = look.length("rail-width");
         Ok(cx.new(|cx| Self {
-            spec, look: tokens::Tokens::load(), avatars, flagship, routes: History::new(Place::Home), focus, action: cx.focus_handle(),
+            spec, look, avatars, flagship, routes: History::new(Place::Home), focus, action: cx.focus_handle(),
+            rail_width, rail_drag: None,
         }))
     }
 

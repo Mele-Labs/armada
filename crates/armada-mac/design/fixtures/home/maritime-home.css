@@ -26,6 +26,8 @@
   --review-width: 1440px;
   --review-height: 1024px;
   --rail-width: 232px;
+  --rail-min-width: 184px;
+  --rail-max-width: 360px;
   --shell-padding: 32px;
   --header-padding: 28px;
   --card-padding: 20px;

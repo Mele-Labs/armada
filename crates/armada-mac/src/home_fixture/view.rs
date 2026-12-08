@@ -1,4 +1,4 @@
-use gpui::{div, img, prelude::*, relative, svg, Context, Div, Role, Window};
+use gpui::{div, img, prelude::*, relative, svg, Context, Div, MouseButton, Role, Window};
 
 use super::{model::{Item, PageFolder}, HomeFixture, Place, BACK, OPEN};
 use crate::labels::{label_root, labelled};
@@ -29,7 +29,7 @@ impl HomeFixture {
     fn rail(&self) -> impl IntoElement {
         let data = &self.spec.fields;
         let glyphs = ["house", "sailboat", "inbox", "files", "ship", "layers", "plug", "bug", "users", "calendar"];
-        div().w(self.length("rail-width")).flex_none().flex().flex_col()
+        div().w(self.rail_width).flex_none().flex().flex_col()
             .p(self.length("rail-padding")).gap(self.length("card-padding")).bg(self.color("surface-dim"))
             .border_r(self.length("hairline")).border_color(self.color("outline-variant"))
             .child(div().flex().items_center().gap(self.length("item-gap"))
@@ -68,6 +68,19 @@ impl HomeFixture {
                     .child(self.icon("refresh-cw", "primary"))
                     .child(div().child(self.quiet("Restart to see it").text_color(self.color("primary")))
                         .child(self.quiet("Armada and Fleet")))))
+    }
+
+    fn rail_splitter(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let handle = div().id("home.rail.resize").absolute().top_0().bottom_0()
+            .left(self.rail_width - self.length("caption-gap"))
+            .w(self.length("item-gap")).cursor_col_resize().flex().justify_center()
+            .hover(|style| style.bg(self.color("surface-container-high")))
+            .when(self.rail_drag.is_some(), |handle| handle.bg(self.color("primary")))
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                this.rail_drag = Some((event.position.x, this.rail_width));
+                cx.notify();
+            }));
+        labelled(handle, Role::Splitter, crate::words::get("module.resize"))
     }
 
     fn pages(&self, folder: &PageFolder) -> Div {
@@ -256,7 +269,28 @@ impl Render for HomeFixture {
             .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
             .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
             .on_key_down(cx.listener(Self::keyboard))
+            .relative()
+            .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, window, cx| {
+                if let Some((start, width)) = this.rail_drag {
+                    let min = this.length("rail-min-width");
+                    let max = (window.viewport_size().width - this.length("rail-width"))
+                        .min(this.length("rail-max-width")).max(min);
+                    this.rail_width = (width + event.position.x - start).clamp(min, max);
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| {
+                if this.rail_drag.take().is_some() {
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| {
+                if this.rail_drag.take().is_some() {
+                    cx.notify();
+                }
+            }))
             .child(self.rail())
-            .child(div().id("home-workspace").flex_1().min_w_0().overflow_y_scroll().child(content)))
+            .child(div().id("home-workspace").flex_1().min_w_0().overflow_y_scroll().child(content))
+            .child(self.rail_splitter(cx)))
     }
 }

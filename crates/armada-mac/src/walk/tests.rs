@@ -46,3 +46,24 @@ fn mac_home_accepts_direct_pointer_and_keyboard_input(cx: &mut TestAppContext) {
     cx.run_until_parked();
     action(cx, "Open sitting");
 }
+
+#[gpui::test]
+fn mac_home_splitter_moves_the_rail_and_stops_on_release(cx: &mut TestAppContext) {
+    let home = cx.update(|cx| HomeFixture::create(cx).expect("the Home fixture"));
+    let (_, cx) = cx.add_window_view(move |_, _| Root(home));
+    cx.run_until_parked();
+    let splitter = |cx: &mut VisualTestContext| cx.update(|window, cx| {
+        cx.global::<LabelBook>().find(window.window_handle().window_id(), Role::Splitter, "Resize")
+            .expect("the rail splitter").bounds.center()
+    });
+    let start = splitter(cx);
+    let end = gpui::point(start.x + gpui::px(40.), start.y);
+    cx.simulate_mouse_down(start, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(end, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(end, gpui::MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(splitter(cx), end);
+    cx.simulate_mouse_move(start, None, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(splitter(cx), end);
+}
