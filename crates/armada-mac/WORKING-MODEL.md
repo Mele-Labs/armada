@@ -54,11 +54,13 @@ Adding or dropping an item or changing what the person will see is a plan change
 Use the project’s own deployment pipeline for UAT and retain the results on the Voyage, in the Sitting, and on each test case.
 The owner signs off on UAT before landing under the project’s rules.
 
-Before drafting, the owner and First mate agree what each step covers, starting with project defaults and recording Voyage-specific choices. The First mate then proposes the full plan. Approval binds to that plan revision and starts eligible work once, in dependency order. When a proposed change is under review, affected work waits and independent work continues.
+Before drafting, the owner and First mate agree what each step covers. The First mate proposes the plan checklist from the Voyage brief, using project defaults and recording Voyage-specific choices. Draft, check, and revise up to the project limit, with a Voyage override set before drafting. If the limit is reached with a required check still failing, show the latest draft, the blocker, and what would clear it.
 
-The fixture should show the planning conversation, the reviewable proposal and kickoff receipt, and a running Voyage with affected work paused beside independent work that continues. Required draft checks, the stopping rule for the draft loop, and the detail of returning a revision for changes are open. The current fixture starts its simulated crew directly from the composer.
+The First mate proposes the full plan. Approval binds to that plan revision and starts eligible work once, in dependency order. Group related plan changes into one proposal. Affected work waits during review and independent work continues. The Voyage, Inbox, and Sitting surface the same revision and its decision. The Inbox alert trigger and return-for-changes behavior are open.
 
-Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 2.
+The fixture should show the checklist and effective limit, a draft that exhausts the limit, the kickoff receipt, and a grouped proposal available from all three surfaces. Show the affected work on hold beside the independent work that continues. The current fixture starts its simulated crew directly from the composer.
+
+Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 3.
 
 A Sitting collects one project’s items in Voyage order.
 The saved design starts with three built items, or one built item waiting an hour, subject to quiet hours.
