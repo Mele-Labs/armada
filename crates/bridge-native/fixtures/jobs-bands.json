@@ -146,15 +146,15 @@
   {
    "id": "mock-34",
    "mark": {
-    "state": "paused",
-    "lamp": "idle",
-    "group": "held"
+    "state": "running",
+    "lamp": "running",
+    "group": "working"
    },
-   "harness": "claude-code",
+   "harness": "codex",
    "origin": "bridge",
    "manifest_id": "armada",
    "cwd": "/repos/armada",
-   "title": "Pocket sign-in on the phone",
+   "title": "Check the preview build",
    "last_turn_at": "2026-11-09T15:30:00Z",
    "state": "live",
    "started_at": "2026-11-08T13:35:00Z",
