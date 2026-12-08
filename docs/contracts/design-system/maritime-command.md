@@ -21,9 +21,9 @@ setting, keys by place, the block playground, and every act is an operation.
 ## Where an agent starts
 
 1. This page.
-2. The shared component spec, once the Studio Job lands it.
+2. The [component interchange contract](../component-interchange.md).
 3. `crates/armada-mac/design/armada-ui-handoff.html` and
-   `armada-ui-decisions.html`, then the Stitch exports the Prototype Job keeps.
+   `armada-ui-decisions.html`, then the approved Stitch export. The [engineering handoff](../../../crates/armada-mac/design/stitch-engineering-handoff.md) maps designer filenames to screens and patterns.
 
 Tokens go into `packages/tokens`, not a Tailwind config. Chartroom is
 the default dark theme in the catalogue; the other themes stay.
