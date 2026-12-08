@@ -98,3 +98,26 @@ async fn an_agent_whose_output_the_keeper_cannot_read_is_ended_with_the_keeper()
     let log = std::fs::read_to_string(dir.path().join("k.log")).unwrap_or_default();
     assert!(log.contains("could not pass on what the agent said"), "the log says why: {log:?}");
 }
+
+/// `armada-tt08`: a keeper no Fleet attached to for its whole time ended its agent and took the
+/// agent's last lines with it. Now what nobody acknowledged stays, and is played back once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_keeper_left_alone_keeps_what_nobody_heard_for_the_next_fleet() {
+    let dir = TempDir::new();
+    let script = r#"echo '{"said":"while Fleet was away"}'; exec sleep 600"#;
+    let spool = dir.path().join("k.spool");
+    tokio::time::timeout(Duration::from_secs(30), keeper::keep(keeper_in(&dir, script, Duration::from_millis(500))))
+        .await
+        .expect("a keeper alone past its time ends")
+        .unwrap();
+    assert!(spool.exists(), "the spool of lines nobody heard is kept");
+    assert_eq!(std::fs::read_to_string(keeper::acked_beside(&spool)).unwrap(), "0");
+
+    let stream = keeper::left_behind(&spool).expect("what was left is played back");
+    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    (&stream).write_all(b"ATTACH\n").unwrap();
+    let said: Vec<String> = BufReader::new(&stream).lines().map_while(Result::ok).take(3).collect();
+    assert_eq!(said, ["READY 0 0", r#"OUT 32 {"said":"while Fleet was away"}"#, "GONE"]);
+    assert!(!spool.exists() && !keeper::acked_beside(&spool).exists(), "taken once");
+    assert!(keeper::left_behind(&spool).is_none(), "nothing is played twice");
+}

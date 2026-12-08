@@ -499,7 +499,8 @@ impl Processes for ProcessHost {
     fn reattach(&self, session: &str, sink: Sink) -> Option<Arc<dyn Process>> {
         let socket = self.socket_of(session).ok()?;
         let spool = self.keepers.join(format!("{session}.spool"));
-        let stream = super::kept::connect(&socket)?;
+        // A keeper gone with lines nobody heard is played back once, and ends as it did. `armada-tt08`.
+        let stream = super::kept::connect(&socket).or_else(|| super::keeper::left_behind(&spool))?;
         super::kept::attached(stream, self.agent.clone(), sink, &socket, &spool).ok()
     }
 
