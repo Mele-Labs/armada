@@ -45,7 +45,8 @@ impl HomeFixture {
         let data = &self.spec.fields;
         let glyphs = ["house", "sailboat", "git-pull-request", "inbox", "users", "calendar",
             "files", "ship", "layers", "plug", "bug"];
-        let places = data.places.iter().zip(glyphs);
+        let places = data.places.iter().map(String::as_str).zip(glyphs)
+            .chain(self.workspace.then_some(("Files", "folder-open")));
         div().w(self.rail_width).flex_none().flex().flex_col()
             .p(self.length("rail-padding")).gap(self.length("card-padding")).bg(self.color("surface-dim"))
             .border_r(self.length("hairline")).border_color(self.color("outline-variant"))
@@ -63,7 +64,7 @@ impl HomeFixture {
                 .child(self.label(div().id("home.rail.more").flex().items_center().justify_between()
                     .px(self.length("item-gap")).py(self.length("nav-row-vertical")).cursor_pointer()
                     .child(div().flex().gap(self.length("item-gap")).items_center()
-                        .child(self.icon("ellipsis", "on-surface-variant")).child(format!("More ({})", places.len().saturating_sub(6))))
+                        .child(self.icon("ellipsis", "on-surface-variant")).child(format!("More ({})", places.clone().count().saturating_sub(6))))
                     .child(self.icon(if self.more_places { "chevron-up" } else { "chevron-down" }, "on-surface-variant"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.more_places = !this.more_places;
@@ -144,6 +145,7 @@ impl HomeFixture {
             "Inbox" => Some(Destination::Inbox),
             "Pull requests" => Some(Destination::PullRequests),
             "Artifacts" => Some(Destination::Artifacts),
+            "Files" => Some(Destination::Files),
             "Crew" => Some(Destination::Crew),
             "Sittings" => Some(Destination::Sitting),
             _ => None,

@@ -80,6 +80,8 @@ In the connected Mac fixture, Crew and Voyage use the same Post rows and assignm
 
 ## Documents, design, and plugins
 
+The Mac Files fixture is a local browser for sample project documents. Filter by filename or page title, select a preview, and open the source page from that preview. The file and the project tree resolve the same page ID. Returning from the page restores the selected preview and the search text in the same window.
+
 A document has a title, kind, and ordered blocks with stable IDs.
 Preserve a note’s target across revisions and let the crew change a single block in place.
 The saved design covers prose with inline formatting, code, data, images and diagrams, layout containers, asks, and app cards backed by references.

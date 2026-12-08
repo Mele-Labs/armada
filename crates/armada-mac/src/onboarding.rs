@@ -24,6 +24,7 @@ enum Route {
     PullRequest,
     Artifacts,
     CheckLog,
+    Files(Option<armada_mac_home::PageId>),
     Crew,
     Post(Post),
     Sittings,
@@ -64,6 +65,7 @@ pub(crate) struct Onboarding {
     project: Entity<InputState>,
     request: Entity<InputState>,
     artifact_query: Entity<InputState>,
+    file_query: Entity<InputState>,
     repo: usize,
     furthest_setup_step: usize,
     checklist: [bool; 5],
@@ -109,6 +111,8 @@ impl Onboarding {
         let request = cx.new(|cx| InputState::new(window, cx).default_value(words::get("onboarding.request_example")));
         let artifact_query = cx.new(|cx| InputState::new(window, cx));
         cx.observe(&artifact_query, |_, _, cx| cx.notify()).detach();
+        let file_query = cx.new(|cx| InputState::new(window, cx));
+        cx.observe(&file_query, |_, _, cx| cx.notify()).detach();
         let focus = cx.focus_handle();
         project.read(cx).focus_handle(cx).focus(window, cx);
         let crew = [
@@ -117,7 +121,7 @@ impl Onboarding {
             include_bytes!("../design/fixtures/home/surveyor.png").as_slice(),
         ].map(|bytes| Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec())));
         Self {
-            route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, request, artifact_query, focus, repo: 0,
+            route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, request, artifact_query, file_query, focus, repo: 0,
             furthest_setup_step: 0, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, _home_routes: None, voyage: None, crew_run: None,
             boot_frame: None, boot_art: boot::Art::load(), crew, look: tokens::Tokens::load(),
             install: preview_update::Install::current(), update_status: preview_update::Status::default(), update_error: None,
@@ -198,6 +202,7 @@ impl Onboarding {
                     armada_mac_home::Destination::Inbox => Route::Inbox,
                     armada_mac_home::Destination::PullRequests => Route::PullRequests,
                     armada_mac_home::Destination::Artifacts => Route::Artifacts,
+                    armada_mac_home::Destination::Files => Route::Files(None),
                     armada_mac_home::Destination::Crew => Route::Crew,
                     armada_mac_home::Destination::Sitting => Route::Sittings,
                     armada_mac_home::Destination::Updates => Route::Updates,
@@ -224,6 +229,7 @@ impl Onboarding {
                 Route::Inbox => Some(Destination::Inbox),
                 Route::PullRequests | Route::PullRequest => Some(Destination::PullRequests),
                 Route::Artifacts | Route::CheckLog => Some(Destination::Artifacts),
+                Route::Files(_) => Some(Destination::Files),
                 Route::Crew | Route::Post(_) => Some(Destination::Crew),
                 Route::Updates => Some(Destination::Updates),
                 Route::Page(page) => Some(Destination::Page(page)),
@@ -410,13 +416,17 @@ impl Onboarding {
             .child(self.action("pull_requests.source", true, false, cx, |this, window, cx| this.go(Route::Voyage, window, cx)))
     }
 
+    fn search_field(&self, id: &'static str, title: &'static str, input: &Entity<InputState>) -> Div {
+        div().flex().flex_col().gap(self.look.length("caption-gap"))
+            .child(div().text_size(self.look.length("small-text")).child(words::get(title)))
+            .child(labelled(div().id(id).child(Input::new(input)), Role::TextInput, words::get(title)))
+    }
+
     fn artifacts(&self, cx: &mut Context<Self>) -> Div {
         let query = self.artifact_query.read(cx).value().trim().to_lowercase();
         let title = words::get("artifacts.check_log");
-        let mut card = self.card().child(labelled(
-            div().id("artifacts.query").child(Input::new(&self.artifact_query)),
-            Role::TextInput, words::get("artifacts.search"),
-        ));
+        let mut card = self.card()
+            .child(self.search_field("artifacts.query", "artifacts.search", &self.artifact_query));
         let Some(voyage) = self.voyage.as_ref().filter(|voyage| voyage.crew_finished()) else {
             return card.child(words::get("artifacts.empty"));
         };
@@ -455,15 +465,51 @@ impl Onboarding {
                 true, true, cx, |this, window, cx| this.go(Route::Review, window, cx))))
     }
 
-    fn project_page(&self, page: armada_mac_home::PageId) -> (&'static str, Div) {
+    fn page_words(page: armada_mac_home::PageId) -> (&'static str, &'static str) {
         use armada_mac_home::PageId;
-        let (title, content) = match page {
+        match page {
             PageId::FileViewerNotes => ("workspace_pages.file_viewer", "workspace_pages.file_viewer_note"),
             PageId::OfflineRecovery => ("workspace_pages.offline_recovery", "workspace_pages.offline_recovery_note"),
             PageId::SequoiaFocusSpec => ("workspace_pages.sequoia", "workspace_pages.sequoia_note"),
             PageId::ChangelogDraft => ("workspace_pages.changelog", "workspace_pages.changelog_note"),
-        };
+        }
+    }
+
+    fn project_page(&self, page: armada_mac_home::PageId) -> (&'static str, Div) {
+        let (title, content) = Self::page_words(page);
         (title, self.card().child(words::get(content)))
+    }
+
+    fn files(&self, selected: Option<armada_mac_home::PageId>, cx: &mut Context<Self>) -> Div {
+        use armada_mac_home::PageId;
+        let query = self.file_query.read(cx).value().trim().to_lowercase();
+        let mut list = self.card().child(self.search_field("files.query", "files.search", &self.file_query));
+        let mut has_matches = false;
+        for (page, filename) in [
+            (PageId::FileViewerNotes, "files.file_viewer"),
+            (PageId::OfflineRecovery, "files.offline_recovery"),
+            (PageId::SequoiaFocusSpec, "files.sequoia"),
+            (PageId::ChangelogDraft, "files.changelog"),
+        ] {
+            let (title, _) = Self::page_words(page);
+            if words::get(filename).to_lowercase().contains(&query) || words::get(title).to_lowercase().contains(&query) {
+                has_matches = true;
+                list = list.child(self.action(filename, true, Some(page) == selected, cx,
+                    move |this, window, cx| this.go(Route::Files(Some(page)), window, cx)));
+            }
+        }
+        let preview = match selected {
+            Some(page) => {
+                let (title, content) = Self::page_words(page);
+                self.card().child(div().font_weight(self.look.weight("title-weight")).child(words::get(title)))
+                    .child(words::get(content))
+                    .child(self.action("files.open_page", true, false, cx, move |this, window, cx| this.go(Route::Page(page), window, cx)))
+            }
+            None => self.card().child(words::get("files.select")),
+        };
+        div().flex().gap(self.look.length("panel-gap"))
+            .child(list.flex_1().min_w_0().when(!has_matches, |list| list.child(words::get("files.no_results"))))
+            .child(preview.flex_1().min_w_0())
     }
 
     fn compose(&self, cx: &mut Context<Self>) -> Div {
@@ -614,6 +660,7 @@ impl Render for Onboarding {
             Route::PullRequest => ("pull_requests.review", self.pull_request(cx)),
             Route::Artifacts => ("artifacts.title", self.artifacts(cx)),
             Route::CheckLog => ("artifacts.check_log", self.check_log(cx)),
+            Route::Files(selected) => ("files.title", self.files(*selected, cx)),
             Route::Crew => ("crew.title", self.crew(cx)),
             Route::Post(post) => (post.words().0, self.post(*post, cx)),
             Route::Sittings => ("onboarding.sittings", self.sittings(cx)),
@@ -894,6 +941,16 @@ mod tests {
         cx.simulate_keystrokes("cmd-]");
         cx.run_until_parked();
         assert!(cx.update(|_, cx| *view.read(cx).route.current() == Route::Page(armada_mac_home::PageId::FileViewerNotes)));
+
+        for name in ["More places", "Files", "offline-recovery.md", "Open project page"] {
+            let target = link(cx, name);
+            cx.simulate_click(target, gpui::Modifiers::none());
+            cx.run_until_parked();
+        }
+        assert!(cx.update(|_, cx| *view.read(cx).route.current() == Route::Page(armada_mac_home::PageId::OfflineRecovery)));
+        cx.simulate_keystrokes("cmd-[");
+        cx.run_until_parked();
+        assert!(cx.update(|_, cx| *view.read(cx).route.current() == Route::Files(Some(armada_mac_home::PageId::OfflineRecovery))));
     }
 
 }
