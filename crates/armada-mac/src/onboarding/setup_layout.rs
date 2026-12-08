@@ -60,11 +60,12 @@ impl Onboarding {
         let body = div().id("setup-content").flex_1().min_w_0().h_full()
             .overflow_y_scroll().track_scroll(&scroll).p(look.length("header-padding")).max_w(look.length("setup-content-width"))
             .flex().flex_col().gap(look.length("card-padding"))
-            .child(div().flex().flex_col().gap(look.length("caption-gap"))
+            .when(step != 1, |body| body.child(div().flex().flex_col().gap(look.length("caption-gap"))
                 .child(div().font_family("Fragment Mono").text_size(look.length("label-text")).text_color(look.color("secondary"))
                     .child(format!("{} {} {} {} · {}", words::get("kickoff.step"), step + 1,
                         words::get("setup.of"), STEPS.len(), words::get(label)).to_uppercase()))
-                .child(title))
+                .child(title)
+                .when(step == 0, |heading| heading.child(div().text_color(quiet).child(words::get("setup.repo_intro"))))))
             .child(content);
         label_root(div().id("onboarding").relative().size_full().flex().flex_col()
             .font_family("Maritime Body").text_size(look.length("body-text"))
@@ -275,7 +276,6 @@ impl Onboarding {
         let row = || div().flex().gap(look.length("panel-gap"));
         let card = || self.card().flex_1().min_w_0();
         div().flex().flex_col().gap(look.length("card-padding"))
-            .child(div().text_color(quiet).child(words::get("setup.repo_intro")))
             .child(row()
                 .child(card().child(div().font_weight(look.weight("title-weight")).child(words::get("onboarding.project_name")))
                     .child(labelled(div().id("setup.project-name").w_full().child(Input::new(&self.project)), Role::TextInput,

@@ -93,6 +93,12 @@ fn main() {
         fs::write(out.join(format!("{target}.ttf")), font).expect("the Home fixture font is unpacked");
     }
 
+    let mono_source = manifest.join("design/fixtures/onboarding/fragment-mono.woff2");
+    println!("cargo:rerun-if-changed={}", mono_source.display());
+    let packed = fs::read(mono_source).expect("the Chartroom mono font is readable");
+    let mono = wuff::decompress_woff2(&packed).expect("the Chartroom mono font is valid");
+    fs::write(out.join("fragment-mono.ttf"), mono).expect("the Chartroom mono font is unpacked");
+
     fs::write(out.join("look_sources.rs"), table).expect("the source table is written");
 }
 

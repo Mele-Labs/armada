@@ -123,6 +123,8 @@ Every new or changed Mac UI must pass screenshot comparison and independent UX r
 4. Dispatch independent `mac-ux-reviewer` passes for visual fidelity and interaction. Give each reviewer the design contract, the exact design and rulings when available, the native fixture or replay instructions, screenshots, and comparator output. The visual reviewer verifies the inventory in the actual frames before using the regional diff. A capture from a different route cannot pass the review. The interaction reviewer exercises the changed controls and checks focus, accessibility, and motion. A passing build or an aggregate pixel score cannot substitute for either pass.
 5. Fix unexplained discrepancies and rerun the affected comparisons and reviewer passes on the corrected build. Record the revision, coverage, findings, and any owner-approved deviations in the screen handoff. Ask the owner when a visible choice remains open.
 
+Fixture and live data may change content within the approved layout. They do not authorize changing the component inventory, order, grouping, hierarchy, or motion. If a structural change is needed, show the owner a same-state screenshot comparison of the approved design and proposed native implementation. Record explicit approval before staging or delivering the change.
+
 If there is no approved screen design, record that fact. Review against Chartroom and use existing approved native components or states as the comparator reference where they apply. If there is no comparable reference, capture the new states for review and record that visual parity could not be measured. Independent UX review still applies. If a required comparison or reviewer pass cannot run, record the blocker and leave the UI review open.
 
 ## Interactive feedback
