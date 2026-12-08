@@ -52,6 +52,12 @@ Adding or dropping an item or changing what the person will see is a plan change
 Use the project’s own deployment pipeline for UAT and retain the results on the Voyage, in the Sitting, and on each test case.
 The owner signs off on UAT before landing under the project’s rules.
 
+Before drafting, the owner and First mate agree what each step covers, starting with project defaults and recording Voyage-specific choices. The First mate then proposes the full plan. Approval binds to that plan revision and starts eligible work once, in dependency order. When a proposed change is under review, affected work waits and independent work continues.
+
+The fixture should show the planning conversation, the reviewable proposal and kickoff receipt, and a running Voyage with affected work paused beside independent work that continues. Required draft checks, the stopping rule for the draft loop, and the detail of returning a revision for changes are open. The current fixture starts its simulated crew directly from the composer.
+
+Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 2.
+
 A Sitting collects one project’s items in Voyage order.
 The saved design starts with three built items, or one built item waiting an hour, subject to quiet hours.
 On leaving a Sitting, answered items may proceed if their dependencies allow it.
