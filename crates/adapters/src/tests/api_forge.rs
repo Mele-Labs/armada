@@ -156,14 +156,16 @@ fn the_time_he_was_asked_over_the_api_is_the_time_gh_reads_and_only_the_lists_th
 }
 
 #[test]
-fn pull_requests_read_by_number_over_the_api_are_the_open_ones_gh_reads() {
+fn pull_requests_read_by_number_over_the_api_are_the_open_ones_gh_reads_and_a_gone_one_costs_only_its_row() {
     let server = serve(|seen| match (seen.method.as_str(), seen.target.as_str()) {
         ("POST", "/graphql") => ok(NUMBERED),
         _ => not_found(),
     });
     let forge = ApiForge::through(api(&server.url, &["t"]).0);
     let repo = checkout("https://github.com/acme/billing.git");
-    let pulls: Vec<NumberedPull> = [("acme/billing", 41), ("acme/billing", 38), ("acme/ledger", 7), ("acme/ledger", 9)]
+    // acme/gone answers null, as a deleted repository or number does; acme/notes#2 is an issue.
+    let pulls: Vec<NumberedPull> =
+        [("acme/billing", 41), ("acme/billing", 38), ("acme/ledger", 7), ("acme/ledger", 9), ("acme/gone", 3), ("acme/notes", 2)]
         .map(|(repository, number)| NumberedPull { repository: repository.to_string(), number })
         .to_vec();
 
@@ -177,7 +179,7 @@ fn pull_requests_read_by_number_over_the_api_are_the_open_ones_gh_reads() {
     assert_eq!(open[1].my_latest.as_ref().map(|it| it.said), Some(LatestReviewSaid::Commented));
 
     let asked = &server.seen()[0].body;
-    assert!(asked.contains(r#"r1:repository(owner:\"acme\",name:\"ledger\")"#), "{asked}");
+    assert!(asked.contains(r#"p3:resource(url:\"https://github.com/acme/ledger/pull/9\")"#), "{asked}");
     assert!(asked.contains(r#""me":"mira""#) && asked.contains(r#""asked":false"#), "{asked}");
 }
 

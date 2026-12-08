@@ -8,6 +8,7 @@
 use adapter_traits::{LatestReview, LatestReviewSaid, ListedChecks, ListedPull, NumberedPull, ReviewList, ReviewListAsk};
 
 use crate::delivery::{read_in, FORGE};
+use crate::reading_in::FORGE_HOST;
 use crate::pull_request_detail::review_standing;
 use crate::under_review::as_written;
 
@@ -139,9 +140,8 @@ fn plain(text: &str) -> bool {
 }
 
 /// The open ones of `pulls`, read by number in one call, as the rows of a list. Folded by [`LINES`]
-/// once the reduction has gathered every repository's pull requests where the search puts its nodes.
-const NUMBERED_PICKED: &str =
-    r#"{data:{search:{nodes:[.data[]? | select(. != null) | .[]? | select(. != null and .state == "OPEN")]}}}"#;
+/// once the reduction has gathered every pull request where the search puts its nodes.
+const NUMBERED_PICKED: &str = r#"{data:{search:{nodes:[.data[]? | select(. != null and .state == "OPEN")]}}}"#;
 
 /// `pulls` read by number, the open ones as rows. `None` where the forge would not answer.
 pub(crate) fn numbered(in_repo: &str, login: &str, pulls: &[NumberedPull]) -> Option<Vec<ListedPull>> {
@@ -165,9 +165,12 @@ pub(crate) fn numbered(in_repo: &str, login: &str, pulls: &[NumberedPull]) -> Op
     Some(listed_folded(&lines, Teams::Unwanted, login))
 }
 
-/// One query for `pulls`: each repository aliased `r<i>`, each of its pull requests `p<number>`
-/// under it, every one the fields a list reads and its `state`. `None` where no pull request has a
-/// name that can go in a query; one that cannot is left out, so it cannot widen what is read.
+/// One query for `pulls`: each pull request aliased `p<i>` and read by its address, every one the
+/// fields a list reads and its `state`. `None` where no pull request has a name that can go in a
+/// query; one that cannot is left out, so it cannot widen what is read.
+///
+/// **Read by address, not as `repository{pullRequest}`**: an address that no longer resolves answers
+/// null, where a number or repository that is gone fails the whole call and blanks every row.
 pub(crate) fn numbered_query(pulls: &[NumberedPull]) -> Option<String> {
     let mut held: Vec<(&str, &str, Vec<u64>)> = Vec::new();
     for pull in pulls {
@@ -186,12 +189,9 @@ pub(crate) fn numbered_query(pulls: &[NumberedPull]) -> Option<String> {
         return None;
     }
     let mut query = String::from("query($me:String,$asked:Boolean!){");
-    for (at, (owner, name, numbers)) in held.iter().enumerate() {
-        query.push_str(&format!("r{at}:repository(owner:\"{owner}\",name:\"{name}\"){{"));
-        for number in numbers {
-            query.push_str(&format!("p{number}:pullRequest(number:{number}){{...Row}} "));
-        }
-        query.push('}');
+    let addresses = held.iter().flat_map(|(owner, name, numbers)| numbers.iter().map(move |number| (owner, name, number)));
+    for (at, (owner, name, number)) in addresses.enumerate() {
+        query.push_str(&format!("p{at}:resource(url:\"https://{FORGE_HOST}{owner}/{name}/pull/{number}\"){{...Row}} "));
     }
     query.push_str(concat!("} fragment Row on PullRequest{state ", pull_fields!(), "}"));
     Some(query)
