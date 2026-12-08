@@ -86,7 +86,7 @@ Claude, Codex, and other harnesses use the same bounded execution loop through h
 
 The fixture should show the checklist and effective limit, a draft that exhausts the limit, the kickoff receipt, and a grouped proposal available from all three surfaces. Show the affected work on hold beside the independent work that continues. Exercise returning the proposal and switching harnesses with a failed check still visible in the handoff record. When a harness ends its turn with authorized work still runnable, resume once from the saved checkpoint within the same execution limit. Exercise a replayed turn-end event, an owner decision stop, and a limit stop. Restart while an approved Voyage is pending crew, replay approval from another device, then verify one kickoff when a slot opens. Run the same failed check under two project allowances to show a First mate retry and an owner decision. The current fixture starts its simulated crew directly from the composer.
 
-Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 13.
+Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, final Bridge handoff revision 18.
 
 A Sitting collects one project’s items in Voyage order.
 The saved design starts with three built items, or one built item waiting an hour, subject to quiet hours.
@@ -108,19 +108,21 @@ Other reportable controls, such as Add existing in onboarding, use the same tool
 
 ## Fleet architecture ruling
 
-Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, Bridge revisions 14–17.
+Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, final Bridge handoff revision 18.
 
 Armada and Armada Classic run independent Fleet daemons. Each has its own workflow state, agents, slot pool, API contract, and command binary. Both link shared Rust code for harnesses, tools, and worktrees.
 
 A shared service coordinates CPU, memory, and disk usage on the machine. Each Fleet daemon controls its own agent launches and slots. Workflow histories stay separate and can link to each other when needed.
 
-When the capacity service is unavailable, active work continues and new expensive starts queue by default. Favor work the owner starts directly. Ask the owner about direct starts during an outage and when directly requested starts compete for capacity. Show holds on the affected assignments, inside the affected Voyage or Skiff, and in machine status.
+When the capacity service is unavailable, active work continues and expensive background starts queue. For a direct start, offer the owner a choice to wait or start if a local safety check passes. Favor direct requests and ask the owner which goes first when two of their requests compete. Show holds on affected assignments, inside the affected Voyage or Skiff, and in machine status. Resume eligible queued work automatically when capacity returns.
 
-In Armada, pressing Cleanup immediately runs the safe pass. Show what it freed and identify anything it could not safely reclaim. In Classic, Vitals Cleanup prunes unused objects and can drop eligible build output under policy. Automatic maintenance releases free slots separately.
+In Armada, pressing Cleanup immediately runs the safe pass. Show what it freed, why it kept each remaining item, and actions that can make the item safe to reclaim. Use the permissions and evidence required by each underlying action. In Classic, Vitals Cleanup prunes unused objects and can drop eligible build output under policy. Automatic maintenance releases free slots separately.
 
 The first boundary fixture restarts Armada Fleet during an approved Voyage kickoff, then replays the approval. Verify that Armada creates exactly one assignment and the Classic Job continues in its existing slot throughout.
 
-The rollout must also demonstrate that Armada runs while Classic is stopped. Fleet implementation remains paused.
+In the capacity fixture, first show a Classic Job using the available machine capacity and an Armada start waiting for it. Then stop the capacity service during an approved assignment. Queue a background start and exercise all three direct Skiff states: safety check fails, safety check passes and the Skiff starts, or the owner chooses to wait. Restore capacity and verify eligible work resumes automatically and a direct start is recorded once. Simulate disk pressure, reclaim eligible build output, report bytes freed, and explain why active and unpushed checkouts were kept. Offer permitted actions to make them safe.
+
+The rollout must also demonstrate Armada can launch and recover a Voyage assignment with Classic stopped. The two-daemon and capacity surfaces need design. Fleet implementation remains paused.
 
 ## Skiffs
 
@@ -128,7 +130,7 @@ A Skiff is an agent session. The First mate operates at Voyage level. A Skiff ca
 
 In the connected fixture, open a standalone Skiff from the rail or open a linked investigation from the failed pull request check. Send a message, share the simulated finding, then end the session. The Voyage shows the shared finding with links to the session and check log. This fixture holds one active Voyage and one session of each kind in the window.
 
-Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 9.
+Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, final Bridge handoff revision 18.
 
 ## Documents, design, and plugins
 
