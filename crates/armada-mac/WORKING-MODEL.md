@@ -69,7 +69,7 @@ Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, re
 A Sitting collects one project’s items in Voyage order.
 The saved design starts with three built items, or one built item waiting an hour, subject to quiet hours.
 The final Sitting links each approved outcome to the delivered work, Bosun review, and applicable Surveyor UAT.
-Sign-off releases independently approved work when its dependencies and project landing rules allow it. Open outcomes and work that depends on them stay held.
+Sign-off releases independently approved work when its dependencies and project landing rules allow it. Open outcomes and work that depends on them stay held. Show the reason beside each held outcome. The hold treatment needs a design.
 Exercise partial release with one independent outcome approved, one failing UAT, and a third held by that failure. After new evidence resolves the failure, show the remaining decisions and the receipt tied to the plan revision and evidence.
 An item should carry the evidence, question, and outcome the user needs to act from Mac or Pocket.
 The first Voyage Mac fixture simulates parts of this loop and is a reference for testing the transitions.
@@ -80,11 +80,11 @@ In the connected Mac fixture, Crew and Voyage use the same Post rows and assignm
 
 ## Skiffs
 
-A Skiff is an agent session. The First mate operates at Voyage level. A Skiff can stand alone or link to a Voyage and the item or question that prompted it. A linked Skiff contributes a finding or artifact to the Voyage when the owner explicitly asks to share it. That evidence remains accessible after the session ends. Work outside the approved Voyage scope goes through a separate First mate plan proposal.
+A Skiff is an agent session. The First mate operates at Voyage level. A Skiff can stand alone or link to a Voyage and the item or question that prompted it. A linked Skiff shows one link to the Voyage with the source item named. The link treatment needs a design. The owner can explicitly share a finding or artifact from the Skiff conversation or a result action. That evidence remains accessible after the session ends. Work outside the approved Voyage scope goes through a separate First mate plan proposal.
 
 In the connected fixture, open a standalone Skiff from the rail or open a linked investigation from the failed pull request check. Send a message, share the simulated finding, then end the session. The Voyage shows the shared finding with links to the session and check log. This fixture holds one active Voyage and one session of each kind in the window.
 
-Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 7.
+Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 8.
 
 ## Documents, design, and plugins
 
