@@ -102,13 +102,15 @@ In the connected Mac fixture, Crew and Voyage use the same Post rows and assignm
 
 ## Fleet architecture ruling
 
-Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, Bridge revision 14.
+Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, Bridge revisions 14 and 15.
 
 Armada and Armada Classic run independent Fleet daemons. Each has its own workflow state, agents, slot pool, API contract, and command binary. Both link shared Rust code for harnesses, tools, and worktrees.
 
+A shared service coordinates CPU, memory, and disk usage on the machine. Each Fleet daemon controls its own agent launches and slots. Workflow histories stay separate and can link to each other when needed.
+
 The first boundary fixture restarts Armada Fleet during an approved Voyage kickoff, then replays the approval. Verify that Armada creates exactly one assignment and the Classic Job continues in its existing slot throughout.
 
-Fleet implementation remains paused.
+The rollout must also demonstrate that Armada runs while Classic is stopped. Fleet implementation remains paused.
 
 ## Skiffs
 
