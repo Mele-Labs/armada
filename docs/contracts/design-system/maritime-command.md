@@ -264,6 +264,20 @@ Home and Voyage detail pages are always live-editable in place without an Edit/D
 
 ## Components
 
+Screens compose shared Chartroom primitives for buttons, inputs, checkboxes,
+callouts, lists and rows, cards, badges, and tabs. Reuse the existing primitive
+when building a screen. When a primitive is missing, add it to the shared
+library with its first caller. Extend it with a named variant when an approved
+design calls for a different treatment. Keep page layout and feature-specific
+content in the screen.
+
+A primitive owns its visual tokens, interaction states, keyboard and pointer
+behavior, focus, accessibility, and motion. It may wrap a gpui control. The
+Chartroom component owns the theme and behavior contract for that wrapper.
+Expose stable part IDs for inspection and operations where applicable. Reuse
+the renderer-independent component spec for those IDs, semantic tokens,
+variants, operations, and slots wherever the same component is rendered.
+
 Stitch drew four sticker sheets. They are not in the repository yet; the
 shared component spec replaces them once the Studio Job lands it.
 
