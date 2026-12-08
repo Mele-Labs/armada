@@ -35,6 +35,7 @@ use adapter_traits::{
     ReviewBay, SlotPool,
 };
 use api::Refusal;
+use core_model::{Envelope, FieldValue, Level};
 use ipc::{
     ManifestId, COMMENT_AT_MOST, COMMENT_SENTENCES_AT_MOST, ReviewFinding, ReviewImpact, ReviewLink, ReviewPlace, ReviewResult, ReviewRun,
     ReviewRunKind, ReviewRunState, ReviewRuns, ReviewStep, ReviewStepSource, ReviewTheme, ReviewTourStop, StartReviewRun, StopReviewRun,
@@ -781,7 +782,7 @@ impl Fleet {
                 }
             };
             let (answered, micros) = asked_and_costed_until(&reviewing, &ask, stopping).await;
-            let answer = answered.map_err(|why| (format!("the agent did not answer: {why}"), micros))?;
+            let answer = answered.map_err(|why| (self.not_answered("review", &why), micros))?;
             let result = match &told {
                 Some(told) => {
                     let bay = (&plan.pool, slot, &run.manifest_id);
@@ -842,6 +843,18 @@ impl Fleet {
             }
         }
         Err("every bay stayed held, so the pull request was never read".to_string())
+    }
+}
+
+impl Fleet {
+    /// One line of a call that did not answer, for the card that shows it. A refused CLI can print
+    /// kilobytes, so the whole of it goes to Fleet's log instead.
+    pub(crate) fn not_answered(&self, call: &str, why: &crate::judging::CallFailed) -> String {
+        let envelope = Envelope::new(self.now(), Level::Warn, core_model::Component::Fleet, self.run().clone(), "a call did not answer")
+            .with_field("call", FieldValue::Str(call.to_string()))
+            .with_field("why", FieldValue::Str(why.to_string()));
+        crate::transcript::note_aloud(&envelope);
+        format!("the agent did not answer: {}", why.in_a_line(call))
     }
 }
 
