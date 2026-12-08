@@ -100,9 +100,15 @@ Sources: [Crew](armada://artifact/651ff4a5b6ec3880131be6cd7fd75aa3), [Voyages](a
 
 In the connected Mac fixture, Crew and Voyage use the same Post rows and assignment state. A Post links to its source Voyage. When the simulated crew finishes, Pull requests shows the failing check and a link to its log, also searchable in Artifacts. Retry appends a passing attempt to the log. The fixture opens the Sitting and sends an Inbox alert after that required check passes. The reviewed Sitting remains accessible as a receipt. Mark it read or unread, open the source Sitting, and use history to return to the same Inbox state. These values are held in the fixture session.
 
-## Fleet architecture discussion
+## Fleet architecture ruling
 
-The current proposal is one shared execution core for assignments, checkpoints, approvals, and evidence, with separate Classic and Mac API and CLI surfaces. The proposal is open for discussion. Fleet implementation remains paused.
+Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, Bridge revision 14.
+
+Armada and Armada Classic run independent Fleet daemons. Each has its own workflow state, agents, slot pool, API contract, and command binary. Both link shared Rust code for harnesses, tools, and worktrees.
+
+The first boundary fixture restarts Armada Fleet during an approved Voyage kickoff, then replays the approval. Verify that Armada creates exactly one assignment and the Classic Job continues in its existing slot throughout.
+
+Fleet implementation remains paused.
 
 ## Skiffs
 
