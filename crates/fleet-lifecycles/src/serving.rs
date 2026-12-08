@@ -27,9 +27,11 @@ pub fn label_of(store: &Store, subject: &InstanceRef) -> String {
 }
 
 /// The rules `session` froze, as the file each was read from says them. **Where it was kept is read from the
-/// path**: a file under a repository's `.armada` is the repository's, and any other is Kit's.
+/// path**: a file under a repository's `.armada` is the repository's, and any other is Kit's. **Each act
+/// reads under the autonomy the copy froze**, the defaults the Job plans with.
 pub fn copy_rules(store: &Store, session: &str) -> Vec<AppliedRule> {
     let Some(copy) = store.job_copy_of(session).ok().flatten() else { return Vec::new() };
+    let defaults = super::copying::frozen_defaults(&copy.autonomy);
     copy.pieces
         .iter()
         .filter(|piece| piece.kind == store::PieceKind::Rule)
@@ -41,7 +43,7 @@ pub fn copy_rules(store: &Store, session: &str) -> Vec<AppliedRule> {
                 core_model::LifecycleScope::Within(_) => "repository",
             };
             Some(AppliedRule {
-                rule: wire::rule(&rule),
+                rule: wire::rule_under(&rule, &defaults),
                 kept: ipc::PieceKept {
                     rank: ipc::PieceRank { reach: reach.to_string(), source: source.to_string(), home: false },
                     path: Some(piece.path.clone()),

@@ -426,6 +426,22 @@ async fn a_job_names_what_it_holds_with_what_a_person_reads_for_each_and_what_it
     assert!(held.moves.is_empty(), "taken on is not a move");
 }
 
+/// A Job plans with the autonomy it froze, so its own rules read under those layers and not Armada's
+/// bare defaults: one rule said it asks on a Job's lanes while the same rule went alone in the
+/// repository's (armada-xk2h).
+#[tokio::test]
+async fn a_jobs_own_rules_say_how_far_each_act_goes_under_the_layers_it_started_with() {
+    let rig = rig_placing(None);
+    write(rig.fleet.kit_pieces("rules").join("plain.yml"), &moves_tickets(None, "closed", None));
+    saved_layer(&rig.fleet, "mine", PieceScope::Everywhere, &[("tracker_write", "acts")]).await;
+    let id = rig.start().await;
+
+    let held = held_by(&rig, &id).await;
+    let [one] = held.rules.as_slice() else { panic!("the rule the Job froze: {:?}", held.rules) };
+    assert_eq!(one.rule.does[0].autonomy, "acts", "the layer in force when the Job started sets the kind");
+    assert!(one.rule.autonomy.is_none(), "the rule's own word is still its own");
+}
+
 #[tokio::test]
 async fn the_acts_a_jobs_rules_planned_are_read_oldest_first_with_where_each_stands_and_what_is_empty_is_left_out() {
     let rig = rig_placing(None);
