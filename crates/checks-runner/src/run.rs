@@ -292,17 +292,18 @@ pub async fn run_words<S: std::future::Future<Output = Stop>>(
         Writing::Appending(path) => Live::append(path),
     });
     let locked = LockWait::default();
+    let building = Building::default();
     let finished = {
         let mut reading = std::pin::pin!(async {
             let (_, _, status) = tokio::try_join!(
-                pumped(&mut stdout, &mut out, &live, &locked),
-                pumped(&mut stderr, &mut err, &live, &locked),
+                pumped(&mut stdout, &mut out, &live, &locked, &building),
+                pumped(&mut stderr, &mut err, &live, &locked, &building),
                 child.wait(),
             )?;
             Ok::<std::process::ExitStatus, std::io::Error>(status)
         });
         tokio::select! {
-            ran = within(budget, &locked, &mut reading) => Some(ran),
+            ran = within(budget, &locked, &building, &mut reading) => Some(ran),
             how = stop => match how {
                 Stop::Force => None,
                 // Asked to go: the group is told, and what it prints on the way out is kept.
@@ -361,12 +362,14 @@ async fn pumped<R: AsyncRead + Unpin>(
     into: &mut Vec<u8>,
     live: &Mutex<Option<Live>>,
     locked: &LockWait,
+    building: &Building,
 ) -> std::io::Result<()> {
     let mut chunk = [0u8; 8 * 1024];
     let mut without = WithoutRunning::default();
     loop {
         let read = from.read(&mut chunk).await?;
         locked.saw(&chunk[..read]);
+        building.saw(&chunk[..read]);
         let kept = if read == 0 {
             without.finish()
         } else {
@@ -415,13 +418,54 @@ impl LockWait {
     }
 }
 
-/// `reading`, or `Err` once it has run `budget` past the time it waited on a lock. That wait is forgiven up to
-/// one more `budget`, so a lock whose holder never lets go still ends the run.
-async fn within<F: std::future::Future>(budget: Duration, locked: &LockWait, reading: F) -> Result<F::Output, ()> {
+/// What cargo prints as it starts and ends a build, right-aligned as its status lines are.
+const COMPILING: &[u8] = b"   Compiling ";
+const FINISHED: &[u8] = b"    Finished ";
+
+/// How long cargo has spent compiling, which the budget does not charge either (bug armada-u8hy): on a loaded
+/// Mac a cold compile of Fleet's tests ran past 900 s, and a killed rustc keeps nothing of the crate it was in,
+/// so every retry started over. A build runs from cargo's first [`COMPILING`] line to its [`FINISHED`] line.
+#[derive(Default)]
+struct Building(Mutex<(Option<Instant>, Duration)>);
+
+impl Building {
+    fn saw(&self, chunk: &[u8]) {
+        let Ok(mut held) = self.0.lock() else { return };
+        let (since, built) = &mut *held;
+        let now = Instant::now();
+        if since.is_none() && holds(chunk, COMPILING) {
+            *since = Some(now);
+        }
+        if holds(chunk, FINISHED) {
+            if let Some(from) = since.take() {
+                *built += now - from;
+            }
+        }
+    }
+
+    fn built(&self) -> Duration {
+        let Ok(held) = self.0.lock() else { return Duration::ZERO };
+        held.1 + held.0.map_or(Duration::ZERO, |from| from.elapsed())
+    }
+}
+
+fn holds(chunk: &[u8], line: &[u8]) -> bool {
+    chunk.windows(line.len()).any(|window| window == line)
+}
+
+/// `reading`, or `Err` once it has run `budget` past the time it waited on a lock and spent compiling. Each is
+/// forgiven up to one more `budget`, so a lock whose holder never lets go, or a build that never finishes, still
+/// ends the run.
+async fn within<F: std::future::Future>(
+    budget: Duration,
+    locked: &LockWait,
+    building: &Building,
+    reading: F,
+) -> Result<F::Output, ()> {
     let started = tokio::time::Instant::now();
     let clock = async {
         loop {
-            let deadline = started + budget + locked.waited().min(budget);
+            let deadline = started + budget + locked.waited().min(budget) + building.built().min(budget);
             if tokio::time::Instant::now() >= deadline {
                 return;
             }
