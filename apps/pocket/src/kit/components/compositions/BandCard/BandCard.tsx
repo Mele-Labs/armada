@@ -149,7 +149,8 @@ export type ForLine = {
   }[];
 };
 
-const LINK_GLYPH = {
+/** A link's glyph by its kind. */
+export const LINK_GLYPH = {
   pull_request: GitPullRequest,
   plan_step: CircleDot,
   task: CircleDot,

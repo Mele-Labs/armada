@@ -222,6 +222,8 @@ struct Row {
     snoozed: Option<chrono::DateTime<chrono::Local>>,
     /// Waiting for a worktree slot, as its glyph's tooltip says it (`slot_wait`).
     slot_wait: Option<SharedString>,
+    /// Held while the week is ahead of its pace, as its glyph's tooltip says it (`pace_hold`).
+    pace_held: Option<SharedString>,
     /// Waits on another Job, as Fleet says it (`live_wait`).
     live_wait: Option<crate::live_wait::Mark>,
     ended: bool,
@@ -1169,6 +1171,7 @@ fn lines_led(
         prioritised: job.prioritised && job.state != SessionState::Ended,
         snoozed: job.snoozed_until.as_ref().and_then(crate::snooze::local_of),
         slot_wait: job.slot_wait.as_ref().map(|wait| crate::slot_wait::said(wait).into()),
+        pace_held: job.pace_held.as_ref().filter(|_| job.state != SessionState::Ended).map(|held| crate::pace_hold::said(held, crate::snooze::now(), crate::settings::time::held()).into()),
         live_wait: job.live_wait.as_ref().map(crate::live_wait::mark),
         ended: job.state == SessionState::Ended,
         handing_off: handing_off(job),
@@ -1292,6 +1295,7 @@ fn lines_led(
                 prioritised: false,
                 snoozed: None,
                 slot_wait: None,
+                pace_held: None,
                 live_wait: None,
                 ended: false,
                 handing_off: false,
@@ -1771,6 +1775,7 @@ impl JobsList {
             // The title bar's picker lists what Fleet serves; the bar has no Fleet of its own to watch.
             if let Some(bar) = crate::titlebar::live(cx) {
                 let (usage, downshift) = (fleet.read(cx).held().plan_usage.clone(), fleet.read(cx).held().downshift.clone());
+                let harnesses = crate::titlebar::harnesses_of(usage.as_ref(), &fleet.read(cx).held().jobs, chrono::Utc::now());
                 let build = fleet.read(cx).held().build.clone();
                 let offers = fleet.read(cx).held().offers.clone();
                 let notes = fleet.read(cx).held().build_notes.clone();
@@ -1783,7 +1788,7 @@ impl JobsList {
                 }
                 bar.update(cx, |bar, cx| {
                     bar.set_fleet(&link, cx);
-                    bar.set_usage(usage.as_ref(), downshift.as_ref(), cx);
+                    bar.set_usage(usage.as_ref(), downshift.as_ref(), harnesses, cx);
                     bar.set_build(build.as_ref(), cx);
                     bar.set_offers(offers.as_ref(), cx);
                     bar.set_disk(disk.as_ref(), cx);
@@ -2919,16 +2924,16 @@ impl JobsList {
             return false;
         }
         let Some(row) = self.focused.as_ref().and_then(|id| self.rows().find(|row| &row.id == id)).filter(|row| !row.ended && row.queued.is_none()) else { return false };
-        // A Job on another Mac is paused there: the key does nothing here.
-        if self.record(&row.id).is_some_and(|job| !crate::pairing::Here::acts_here(job)) {
-            return true;
-        }
         let session_id = ipc::SessionId::carried(row.id.to_string());
         let body = if row.paused {
             ("/sessions/resume", ipc::encode(&ipc::ResumeSession { session_id }))
         } else {
             ("/sessions/pause", ipc::encode(&ipc::PauseSession { session_id }))
         };
+        // Fleet carries both to the Mac that holds the Job; a route that did not cross would do nothing here.
+        if self.record(&row.id).is_some_and(|job| crate::pairing::refusal_to(job, body.0, cx).is_some()) {
+            return true;
+        }
         send(self.port(cx), body.0, body.1.map_err(|why| format!("{why:?}")), cx);
         true
     }
@@ -3343,16 +3348,20 @@ impl JobsList {
         let (pause, label, icon) = if row.paused { ("resume", "Resume", "play") } else { ("pause", "Pause", "circle-pause") };
         // A Job on another Mac is read here: its acts are shown, off, with why (`crate::pairing`).
         let off: Option<SharedString> = self.record(&id).and_then(|job| crate::pairing::refusal(job, cx)).map(Into::into);
+        // Fleet carries Pause, Resume, Snooze and Wake now to the Mac that holds the Job, so they stay on.
+        let off_to = |path: &str| -> Option<SharedString> { self.record(&id).and_then(|job| crate::pairing::refusal_to(job, path, cx)).map(Into::into) };
+        let pause_off = off_to(if row.paused { "/sessions/resume" } else { "/sessions/pause" });
+        let snooze_off = off_to("/sessions/snooze");
         let act = |id: &'static str, label: &str, icon: Option<&'static str>, danger: bool| match &off {
             Some(why) => Entry::Item { id, label: label.to_string().into(), icon, danger, key: None, off: Some(why.clone()) },
             None => Entry::Act { id, label: label.to_string().into(), icon, danger },
         };
         let mut entries = vec![
-            Entry::Item { id: pause, label: label.into(), icon: Some(icon), danger: false, key: Some("P".into()), off: off.clone() },
+            Entry::Item { id: pause, label: label.into(), icon: Some(icon), danger: false, key: Some("P".into()), off: pause_off },
             // Fleet moves the mark, or clears it where this Job holds it, and refuses an ended Job (`fleet.session_not_prioritisable`).
             act("prioritise", if row.prioritised { "Stop prioritising" } else { "Prioritise" }, Some("arrow-up-to-line"), false),
             match crate::snooze::menu_item(row.snoozed.is_some()) {
-                Entry::Item { id, label, icon, danger, key, .. } => Entry::Item { id, label, icon, danger, key, off: off.clone() },
+                Entry::Item { id, label, icon, danger, key, .. } => Entry::Item { id, label, icon, danger, key, off: snooze_off },
                 other => other,
             },
             act("name", "Name it for me", Some("wand-sparkles"), false),
@@ -3965,6 +3974,18 @@ impl JobsList {
                 said,
             )
         });
+        // Held while the week is ahead of its pace asks him nothing either: the plan's battery beside the state, Fleet's reason and time in
+        // the tooltip.
+        let pace_held = row.pace_held.clone().map(|said| {
+            labelled(
+                div()
+                    .id(SharedString::from(format!("pace-held-{}", row.id)))
+                    .child(svg().path(icon_path("battery-low")).size(mark_glyph).text_color(look.color(token::STATUS_AWAITING_REVIEW)))
+                    .tooltip(tip(said.clone())),
+                Role::Image,
+                said,
+            )
+        });
         // A Job that waits on another wears a clock with Fleet's sentence. Where the wait paused it, the clock stands for the pause
         // mark; otherwise it sits beside the state.
         let wait_mark = row.live_wait.clone().map(|wait| {
@@ -4080,7 +4101,7 @@ impl JobsList {
                         Role::Image,
                         "Prioritised",
                     ))
-                }).children(quiet).children(slot_wait).children(wait_beside).children(earlier_mark.take()).children(mac_dot.take()).children(state.map(|((glyph, said), hue)| {
+                }).children(quiet).children(slot_wait).children(pace_held).children(wait_beside).children(earlier_mark.take()).children(mac_dot.take()).children(state.map(|((glyph, said), hue)| {
                     let said = moved_said.clone().unwrap_or(said);
                     labelled(
                         div()
@@ -4673,7 +4694,10 @@ impl JobsScreen {
             }
             // The bar's build switcher: each press is Fleet's build act, followed until the report settles.
             let act = match asked {
-                crate::titlebar::Asked::ChangeBuild { build, clear } => Some(BuildAct::Change(ipc::ChangeFleetBuild { build: *build, adopt: false, clear: *clear })),
+                crate::titlebar::Asked::ChangeBuild { build, clear } => Some(BuildAct::Change(ipc::ChangeFleetBuild { build: *build, app: None, adopt: false, clear: *clear })),
+                crate::titlebar::Asked::RefreshApp(app) => Some(BuildAct::Change(ipc::ChangeFleetBuild {
+                    build: ipc::BuildSource::Preview, app: Some(*app), adopt: false, clear: None,
+                })),
                 crate::titlebar::Asked::RefreshBoth => Some(crate::pairing::refresh_act(crate::pairing::macs(cx))),
                 crate::titlebar::Asked::Revert => Some(BuildAct::Revert),
                 crate::titlebar::Asked::Keep => Some(BuildAct::Keep),

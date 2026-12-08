@@ -1,0 +1,7 @@
+[icons.swatch-book]
+  means = "A fan of colour swatches: the project's design catalogue, the Design place and each entry in it"
+  group = "Design"
+  size = "16px"
+  status = "Proposed"
+  reserved = "The Design place (its act in the palette and the tile at the head of the place) and an entry of the design catalogue (a component or a house pattern), such as a design entry's row in a retro's What it worked with. Never a theme or a mod of kind theme, which are `palette`'s, never a Sketch, which is `layout-template`'s, and never a token's value."
+  notes = "Proposed 4 Dec 2026 for the walks `design-place` (Job b0ea8dd2) and `retro-worked-with` (Job 6a1ed583), neither walked yet; one entry both branches carry word for word. Refused: `palette`, reserved to a theme mod, `blocks`, reserved to the Features tool, `shapes`, reserved to a Sketch node."

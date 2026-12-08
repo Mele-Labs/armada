@@ -27,7 +27,7 @@ const NAMES_DIFFER: &str = "fleet.merge_names_differ";
 /// The project to keep is not shared with his other Macs. A 422.
 const KEPT_NOT_SHARED: &str = "fleet.merge_kept_not_shared";
 /// The Mac told to give its project up holds no copy of the one kept. A 422.
-const KEPT_NOT_HELD: &str = "fleet.merge_kept_not_held";
+pub const KEPT_NOT_HELD: &str = "fleet.merge_kept_not_held";
 
 /// The members of `held` with `added` joined: a repository already whole adds no folder of it, and a whole repository
 /// takes the place of the folders of it.
@@ -52,7 +52,7 @@ fn joined(mut held: Vec<Member>, added: Member) -> Vec<Member> {
 /// The links, by reference and number, are the second part.
 pub fn kept_row_of(row: &ProjectRow) -> (KeptProjectRow, Vec<String>, Vec<u64>) {
     match row {
-        ProjectRow::Task { id, manifest_id, title, notes, state, parent, issues, pulls, .. } => {
+        ProjectRow::Task { id, manifest_id, title, notes, state, parent, issues, pulls, stage, links, folded_into, added_by, .. } => {
             let state = match state {
                 ProjectTaskState::Open | ProjectTaskState::Held => KeptTaskState::Open,
                 ProjectTaskState::Done => KeptTaskState::Done,
@@ -65,6 +65,7 @@ pub fn kept_row_of(row: &ProjectRow) -> (KeptProjectRow, Vec<String>, Vec<u64>) 
                 parent: parent.clone(),
                 issues: Vec::new(),
                 pulls: Vec::new(),
+                idea: crate::project_ideas::idea_sent(*stage, links, folded_into, added_by.as_ref()),
             };
             let kept = KeptProjectRow { id: id.clone(), manifest_id: manifest_id.as_str().to_string(), item };
             (kept, issues.iter().map(|one| one.issue.clone()).collect(), pulls.iter().map(|one| one.number).collect())

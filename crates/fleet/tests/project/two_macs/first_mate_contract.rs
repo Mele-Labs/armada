@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use api::{Admitting as _, Caller, Projects as _, Sessions as _};
-use ipc::door::Call;
+use ipc::door::{Call, Parts};
 use ipc::{
     FirstMateContract, MacLink, SendSessionMessage, SendSessionMessageBody, SessionId, SetHold, SetWaitingFor, StartAnotherSession, UndoFirstMateAct,
     WaitingInput,
@@ -29,7 +29,7 @@ fn named(project: &str, name: &str) -> FirstMateContract {
 
 /// A caller whose connection `session`'s process holds, as the door places one.
 fn caller_on(rig: &Rig, peers: &Placing, session: &str, from: u16) -> Caller {
-    let pid = rig.fleet.hosts().of(session).state().process.as_ref().and_then(|process| process.pid()).expect("a running process");
+    let pid = rig.pid_of(session).expect("a running process");
     let relay = 40_000 + u32::from(from);
     peers.holding(relay, from, rig.fleet.host().port);
     peers.started(pid, relay);
@@ -40,7 +40,7 @@ fn caller_on(rig: &Rig, peers: &Placing, session: &str, from: u16) -> Caller {
 async fn running(rig: &Rig, project: &str) -> SessionId {
     let job = job_in(rig, Some(project)).await;
     rig.send(&job, "go").await;
-    eventually(|| async { rig.stand_in.process_of(job.as_str()).is_some() }).await;
+    eventually(|| async { rig.pid_of(job.as_str()).is_some() }).await;
     job
 }
 
@@ -70,7 +70,7 @@ async fn pair() -> Pair {
     shared(&home.rig, &shipyard, true).await;
     home.rig.fleet.save_first_mate(shipyard.clone(), named(&shipyard, "Bosun")).await.expect("kept");
     let mate = home.rig.fleet.project_session_started(&shipyard).await.expect("started");
-    eventually(|| async { home.rig.stand_in.process_of(&mate).is_some() }).await;
+    eventually(|| async { home.rig.pid_of(&mate).is_some() }).await;
     let caller = caller_on(&home.rig, &peers, &mate, 52_700);
     paired(&home, &work).await;
     until("Work reads Home's first mate", || async {
@@ -114,7 +114,8 @@ async fn a_contract_saved_on_the_other_mac_is_kept_on_the_home_mac_and_waits_whi
     pair.home.restart();
     until("kept on Home", || async { pair.name_on(&pair.home).await == "Quartermaster" }).await;
     until("Work's queue is sent", || async { pair.work.rig.fleet.store().lock().await.queued_project_acts(None).expect("reads").is_empty() }).await;
-    assert_eq!(pair.name_on(&pair.work).await, "Quartermaster", "and the copy is Home's answer");
+    // Home's answer lands on the copy after Work's queue empties, so the copy is waited for, not read at once.
+    until("the copy is Home's answer", || async { pair.name_on(&pair.work).await == "Quartermaster" }).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -129,6 +130,7 @@ async fn the_home_macs_record_is_read_and_undone_on_the_other_mac_and_an_undo_wi
         body: Some(format!(r#"{{"rule":"{RULE}"}}"#)),
         manifest_id: None,
         drone_id: None,
+        parts: Parts::Command,
     };
     fleet.first_mate_acted(pair.caller, &set, None, Ok(format!(r#"{{"id":"{}"}}"#, hold.id).as_bytes())).await;
 
@@ -209,6 +211,9 @@ async fn the_building_cap_counts_the_home_macs_jobs_and_never_one_on_the_other_m
         plan: None,
         yields: false,
         apart: false,
+        harness: None,
+        model: None,
+        effort: None,
     };
     let held = Arc::clone(&pair.home.rig.fleet).start_another_session(Some(for_mine), start).await.expect("answered");
     assert!(held.to_first_mate.is_some(), "held for Home's first mate");

@@ -153,14 +153,38 @@ async fn words_sent_while_a_foreground_agent_call_holds_the_turn_are_queued_unti
 }
 
 #[tokio::test]
-async fn words_sent_while_a_background_agent_call_runs_are_not_queued() {
+async fn words_sent_while_a_background_agent_call_runs_are_read_with_the_next_round_of_results() {
     let rig = rig_placing(None);
     let id = running(&rig).await;
     line(&rig, BACKGROUND);
     eventually(|| async { agent_rows(&rig, &id).await.len() == 1 }).await;
 
     rig.send(&id, "Hello?").await;
-    assert_eq!(queued(&rig, &id, "Hello?").await, [false], "a background call returns at once and holds nothing");
+    assert_eq!(queued(&rig, &id, "Hello?").await, [true], "written behind the running turn");
+
+    // A background call holds nothing, so the first round of results hands the words over.
+    line(&rig, RETURNED);
+    let read = once(|| queued(&rig, &id, "Hello?"), |rows| rows == &[false]).await;
+    assert_eq!(read, [false]);
+}
+
+/// The held rows are in memory: a Fleet that restarts while a subagent holds the turn forgets them,
+/// and the stored row has to be put again unqueued once the agent has read it.
+#[tokio::test]
+async fn words_held_when_fleet_restarted_are_read_when_the_turn_ends() {
+    let rig = rig_placing(None);
+    let id = running(&rig).await;
+    line(&rig, FOREGROUND);
+    eventually(|| async { agent_rows(&rig, &id).await.len() == 1 }).await;
+    rig.send(&id, "Hello?").await;
+    assert_eq!(queued(&rig, &id, "Hello?").await, [true], "held by the CLI, and shown so");
+
+    let rig = rig.restarted_keeping_processes().await;
+    assert_eq!(queued(&rig, &id, "Hello?").await, [true], "kept as it was");
+
+    rig.stand_in.finishes(0, "Resizable now.");
+    let read = once(|| queued(&rig, &id, "Hello?"), |rows| rows == &[false]).await;
+    assert_eq!(read, [false], "read by the agent, though Fleet forgot it was held");
 }
 
 /// The transcript the CLI keeps for subagent `a7` of session `id`, ending on its report.

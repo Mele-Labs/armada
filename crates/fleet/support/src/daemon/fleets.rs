@@ -95,6 +95,9 @@ pub fn fitted_over(
             // Never actually run: a fixture that starts a Job swaps this
             // Fleet's host with `hosting_sessions_on` first.
             agent_binary: "the-agent".to_string(),
+            codex_binary: None,
+            codex_proxy: None,
+            harness: adapters::HostedHarness::AgentCli,
             // A port nothing is listening on. Attribution is planted in these
             // fixtures, so this is the other half of a pair no fake ever
             // matches on.
@@ -191,6 +194,7 @@ pub fn fitted_over(
         // environment and the adapter; a test that read the same sources would
         // be asserting against a machine rather than against Fleet.
         models: ipc::ModelChoices {
+            runs_on: Vec::new(),
             models: vec!["a-model".to_string(), "another-model".to_string()],
             default: "a-model".to_string(),
             session: "a-model".to_string(),

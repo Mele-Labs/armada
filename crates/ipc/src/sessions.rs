@@ -595,6 +595,9 @@ pub enum WaitingActKind {
     /// Fleet's own: the merge queue of the repository whose root is `target` is stuck, and the row offers what main's
     /// merge card offers for it. `waiting_for` refuses it from an agent.
     QueueStuck,
+    /// Fleet's own: a component a Job proposed, whose page in the Design place the press opens. `target` is
+    /// `<project>/<name>`, the project by its id. `waiting_for` refuses it from an agent.
+    Component,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -697,8 +700,13 @@ pub struct AskInWindow {
 pub struct ProposeDraft {
     /// One short line naming what it is and where it goes.
     pub title: String,
-    /// The draft, in markdown.
+    /// The draft, in markdown. One of this and `blocks`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
+    /// The draft as blocks, each a type with a Markdown form: prose, heading, list, code, table, callout or quote. One of
+    /// this and `text`. Fleet keeps them for Bridge to draw, and their Markdown is the draft's text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocks: Option<Vec<crate::blocks::RawJson>>,
     /// The text it replaces, where there is one. Where it is the body of a pull request the Job
     /// holds, whitespace aside, Fleet links the draft to that pull request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -728,6 +736,17 @@ pub struct ProposeDraft {
 pub struct WithdrawDraft {
     /// The id `propose_draft`'s receipt gave, `draft:<row id>`. The bare row id reads the same.
     pub draft: String,
+    /// Which session withdraws it. **Read only where the connection places no hosted session**, as `ShowWindow`'s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
+}
+
+/// `withdraw_quiz`: a session takes back a round of a quiz it opened with `quiz`, so it leaves the person's Needs you
+/// list. `crates/ipc/operations/withdraw_quiz.toml`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WithdrawQuiz {
+    /// The round's id, as `quiz` answered it. The item's `quiz:<round>` reads the same.
+    pub round: String,
     /// Which session withdraws it. **Read only where the connection places no hosted session**, as `ShowWindow`'s.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionId>,
@@ -998,6 +1017,11 @@ pub enum WaitingSource {
     /// and `check_ask` the ask. Answered with `run_asked_checks` and `skip_asked_checks`, never with `answer_waiting`.
     /// Dismissing it is refused. A blocking check waiting holds the merge. Listed only while the Job is live. Since 3 Dec 2026.
     CheckAsk,
+    /// Fleet: a component the Job proposed with `propose_component` waits on his Approve. Kept in the store, derived on
+    /// every read: id `component:<project>/<name>`, text `Approve the <name> component?`, a `message` act that opens the
+    /// Job. Answered with `answer_component` on the component's page, never with `answer_waiting`; dismissing it hides it
+    /// until the Job proposes it again. Since 5 Dec 2026.
+    Component,
 }
 
 /// What a Session is doing, read from what happened and never from what the agent said. One answer,
@@ -1126,8 +1150,9 @@ pub struct WaitingItem {
     /// or a person holds every slot, and the call then reads as two choices and no rows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holders: Vec<crate::slot_choice::SlotHolder>,
-    /// On a `slot_choice` item only: when Fleet began making the slot *Add a slot* asked for. While it
-    /// is present the Job's call stays on the list for the person to see the wait, and asks for nothing.
+    /// On a `slot_choice` item, when Fleet began making the slot *Add a slot* asked for; on a `walk` item,
+    /// when the build of a native walk still building began. While it is present the item stays on the
+    /// list for the person to see the wait, and asks for nothing (`acts_now`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub creating_since: Option<Instant>,
     /// On a `slot_choice` item only: why the last slot Fleet tried to make was not made. Gone the next
@@ -1698,6 +1723,11 @@ pub struct SessionRecord {
     /// and the session ending. Absent on a session that is not held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held_until: Option<Instant>,
+    /// The week is ahead of pace and Fleet is holding the notices it would start this Job's turns
+    /// with. Cleared when they are told. Absent on a Job that has none held, and on every Job while the
+    /// week is on pace. `docs/concepts/machine.md`, *Fleet paces the week*.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace_held: Option<crate::PaceHeld>,
     /// The person snoozed this Job until this instant. The snooze paused it, and what it raised stays
     /// on it with no push, card, banner or sound until then, when it is resumed. Cleared when the time comes and by
     /// `snooze_session` with no `until`; kept through ending, pausing and a repair. Absent on a Job

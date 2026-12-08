@@ -101,6 +101,8 @@ The fence is the argument list (`crates/adapters/src/judge.rs`): the three read 
 It starts in the checkout Fleet serves and never in a Job's worktree, so an agent cannot rewrite what its Judge reads.
 
 It runs on the review model setting, `models.review` (`crates/config/settings.toml`, row `settings.review-model`), the strongest tier on the roster unless the machine says otherwise.
+It runs on the agent `models.judgeHarness` names, the agent CLI or Codex, so a Job's work can be read by the agent that did not write it.
+On Codex, a review model of the agent CLI's gives way to Codex's first.
 **An answer that cites a file or quotes words it was never shown is refused.** The reading fails with Fleet's words for why, and no note from it is kept.
 Why: a citation is what makes a note persuasive, so an invented one is not a stricter reading but an unfalsifiable one.
 

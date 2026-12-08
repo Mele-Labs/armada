@@ -4,7 +4,7 @@
 //! `project` is answered for the project that Job works in.
 
 use axum::body::Bytes;
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 
@@ -32,11 +32,21 @@ pub(crate) struct OfFeaturePage {
     files: bool,
 }
 
-/// `?project=` on `list_features`.
+/// `?project=` on the routes that read a project and nothing else.
 #[derive(serde::Deserialize)]
 pub(crate) struct OfProject {
     #[serde(default)]
     project: Option<String>,
+}
+
+/// `?project=&view=` on `list_features`.
+#[derive(serde::Deserialize)]
+pub(crate) struct OfLibrary {
+    #[serde(default)]
+    project: Option<String>,
+    /// Absent is the whole library, which Bridge reads.
+    #[serde(default)]
+    view: ipc::FeatureView,
 }
 
 /// `?project=&ended=` on `list_sub_projects`.
@@ -82,9 +92,12 @@ pub(crate) struct Weeks {
     weeks: Option<u32>,
 }
 
-pub(crate) async fn list_features(State(served): State<Served>, Query(asked): Query<OfProject>) -> Response {
+pub(crate) async fn list_features(State(served): State<Served>, Query(asked): Query<OfLibrary>) -> Response {
     match served.features().list_features(crate::acting::asking(), asked.project).await {
-        Ok(library) => answer(StatusCode::OK, &library, served.run_id()),
+        Ok(library) => match asked.view {
+            ipc::FeatureView::Full => answer(StatusCode::OK, &library, served.run_id()),
+            ipc::FeatureView::Summary => answer(StatusCode::OK, &ipc::FeatureCatalog::of(&library), served.run_id()),
+        },
         Err(refusal) => refused(refusal),
     }
 }
@@ -382,6 +395,17 @@ pub(crate) async fn ungroup_sub_project(State(served): State<Served>, body: Byte
     };
     match served.features().ungroup_sub_project(ungroup).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn set_sub_project_release(State(served): State<Served>, Path(id): Path<String>, body: Bytes) -> Response {
+    let set: ipc::SetSubProjectRelease = match ipc::decode_body("a sub project's release date", &body) {
+        Ok(set) => set,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.features_shared().set_sub_project_release(id, set).await {
+        Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

@@ -82,7 +82,7 @@ pub use narrow::{
 pub use priority::{Priority, PRIORITY_ENV};
 pub use reach::{reached, Reach};
 pub use run::{
-    children_cpu, end_group, run, run_stoppable, run_until, run_words, run_writing, run_writing_with_env, split, Attempt, Output, Stop,
+    children_cpu, end_group, run, FLEETS_MARK, run_stoppable, run_until, run_words, run_writing, run_writing_with_env, split, Attempt, Output, Stop,
     Writing,
     CAPTURE_LIMIT, GRACE,
 };

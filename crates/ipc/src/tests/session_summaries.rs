@@ -60,6 +60,7 @@ fn session(attachments: Vec<Attachment>) -> SessionRecord {
         so_far: None,
         standing: None,
         held_until: None,
+        pace_held: None,
         snoozed_until: None,
         prioritised: false,
         context_breakdown: None,
@@ -146,6 +147,7 @@ fn a_summary_holds_what_is_standing_and_none_of_the_history() {
 #[test]
 fn a_hosted_sessions_turn_is_working_or_idle() {
     let hosted = |turn| HostedFacts {
+        harness: None,
         project: None,
         values: None,
         turn,

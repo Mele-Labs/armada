@@ -27,7 +27,7 @@ use crate::projects::{NOT_A_TASK, NO_SUCH_ROW, TOO_DEEP};
 /// A copy's project is changed in a way only the Mac that holds it may. A 409.
 pub const PROJECT_HELD: &str = "fleet.other_mac_project_held";
 /// A row id another Mac chose is not one this Fleet keeps rows under. A 422.
-const ROW_ID_UNREADABLE: &str = "fleet.project_row_id_unreadable";
+pub(crate) const ROW_ID_UNREADABLE: &str = "fleet.project_row_id_unreadable";
 
 /// What waits for a Mac, read back: a task edit of one of its project copies, or an act on one of its Jobs.
 struct Queued {
@@ -84,6 +84,14 @@ fn overlaid(project: &mut Project, act: &ProjectAct) {
                     parent: None,
                     issues: Vec::new(),
                     pulls: Vec::new(),
+                    stage: Default::default(),
+                    proposed: None,
+                    last_move: None,
+                    links: Vec::new(),
+                    test: None,
+                    folded_into: Vec::new(),
+                    page: false,
+                    added_by: None,
                 });
             }
         }
@@ -107,6 +115,14 @@ fn overlaid(project: &mut Project, act: &ProjectAct) {
                 parent: Some(row.clone()),
                 issues: Vec::new(),
                 pulls: Vec::new(),
+                stage: Default::default(),
+                proposed: None,
+                last_move: None,
+                links: Vec::new(),
+                test: None,
+                folded_into: Vec::new(),
+                page: false,
+                added_by: None,
             };
             let mut after = parent + 1;
             while project.rows.get(after).is_some_and(|one| parent_of(one) == Some(row.as_str())) {
@@ -441,11 +457,32 @@ impl Fleet {
             | ProjectAct::LinkTaskIssue { row, .. }
             | ProjectAct::UnlinkTaskIssue { row, .. }
             | ProjectAct::LinkTaskPull { row, .. }
-            | ProjectAct::UnlinkTaskPull { row, .. } => task_row(row).map(drop),
+            | ProjectAct::UnlinkTaskPull { row, .. }
+            | ProjectAct::MoveIdea { row, .. }
+            | ProjectAct::ConfirmIdeaProposal { row }
+            | ProjectAct::UndoIdeaMove { row, .. }
+            | ProjectAct::LinkIdea { row, .. }
+            | ProjectAct::UnlinkIdea { row, .. } => task_row(row).map(drop),
             ProjectAct::RemoveProjectRow { row } | ProjectAct::MoveProjectRow { row, .. } => find(row).map(drop).ok_or_else(|| missing(row)),
             ProjectAct::EditProject { edit, .. } => self.copy_edit_checked(mac, edit),
             ProjectAct::SaveFirstMate { contract, .. } => crate::project_session::contract_checked(contract).map_err(|why| self.first_mate_refused(why)),
-            ProjectAct::LinkProjectIssue { .. } | ProjectAct::Absorb { .. } | ProjectAct::GiveUp { .. } | ProjectAct::DeleteProject { .. } => Ok(()),
+            ProjectAct::LinkProjectIssue { .. }
+            | ProjectAct::Absorb { .. }
+            | ProjectAct::GiveUp { .. }
+            | ProjectAct::DeleteProject { .. }
+            | ProjectAct::WriteProjectPage { .. }
+            | ProjectAct::RemoveProjectPage { .. } => Ok(()),
+            ProjectAct::SetSubProjectRelease { set, .. } => match set.release.as_deref() {
+                Some(date) if !fleet_feature_library::sub_projects::is_a_date(date) => Err(self.feature_library().sub_project_refused(
+                    fleet_feature_library::sub_projects::NOT_A_DATE,
+                    &format!("`{date}` is not a date: write it as YYYY-MM-DD"),
+                )),
+                _ => Ok(()),
+            },
+            ProjectAct::AddProjectNote { note, .. } => match note.title.trim().is_empty() {
+                true => Err(self.blank("a note needs a title")),
+                false => Ok(()),
+            },
         }
     }
 
@@ -541,7 +578,7 @@ impl Fleet {
                 Sent::Unreachable => {}
             }
         }
-        if let ProjectAct::AddProjectTask { id, .. } | ProjectAct::AddProjectSubtask { id, .. } = &mut act {
+        if let ProjectAct::AddProjectTask { id, .. } | ProjectAct::AddProjectSubtask { id, .. } | ProjectAct::AddProjectNote { id, .. } = &mut act {
             if id.is_none() {
                 *id = Some(self.minted());
             }
@@ -575,6 +612,10 @@ impl Fleet {
             match next.act {
                 Waiting::Project(act) => {
                     let merging = matches!(act, ProjectAct::Absorb { .. }).then(|| act.clone());
+                    let giving_into = match &act {
+                        ProjectAct::GiveUp { into, .. } => Some(into.clone()),
+                        _ => None,
+                    };
                     match self.send_project_act(&mac, &ProjectActFromMac { act, at: Some(next.at) }).await {
                         Ok(Sent::Answered(answer)) => {
                             last = Some(answer.projects);
@@ -582,6 +623,14 @@ impl Fleet {
                             if let Some(act) = merging {
                                 self.merge_finished(&mac, &act).await;
                             }
+                        }
+                        // A Mac woken before the copy of the kept project reached it gives nothing up yet, and this
+                        // Mac took its tasks at the press: the give-up waits for the copy, never dropped (armada-54kf).
+                        Ok(Sent::Refused(refusal))
+                            if refusal.error().code == crate::project_merging::KEPT_NOT_HELD
+                                && giving_into.as_deref().is_some_and(|into| self.project_shared(into)) =>
+                        {
+                            break;
                         }
                         Ok(Sent::Refused(refusal)) => {
                             let said = Envelope::new(self.now(), Level::Warn, Component::Fleet, self.run().clone(), "a queued edit was refused by the Mac that holds its project, and dropped")

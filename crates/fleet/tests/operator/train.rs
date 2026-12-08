@@ -4,8 +4,8 @@
 //! compiles: the bay's verdict is handed in, and the preview check is the planted one.
 //!
 //! **And a boarded car's tests run in the test lane, the Job's choice else the test map's suggestion, and his Looks
-//! good and Keep wait until they pass; he switches a car off and the next build leaves it out.** The lane's runner
-//! is planted, so no test runs either.
+//! good and Keep are kept at once and the Job lands once they pass; he switches a car off and the next build leaves it
+//! out.** The lane's runner is planted, so no test runs either.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -204,48 +204,71 @@ async fn a_suggested_test_the_job_left_out_is_noted_on_the_car_and_told_once() {
     assert_eq!(thread.iter().filter(|one| **one == said).count(), 1, "told once a verdict: {thread:?}");
 }
 
+/// How many of the Job's thread messages hold `part`.
+async fn told_of(rig: &Rig, session: &str, part: &str) -> usize {
+    rig.thread_of(session).await.iter().filter(|said| said.contains(part)).count()
+}
+
+const LANDS_AFTER: &str = "It lands once its tests pass at this tip";
+const SAYS_LAND: &str = "says it looks good";
+
 #[tokio::test]
-async fn looks_good_is_refused_until_the_cars_tests_pass_and_kept_after() {
+async fn looks_good_before_the_tests_pass_is_kept_at_once_and_the_job_lands_when_they_pass() {
     let rig = a_rig(ON);
     let (planted, session, tip) = a_lane(&rig).await;
     *planted.failing.lock().unwrap() = vec!["lane_one".into()];
+    planned_on_his_approve(&rig, &session).await;
     offer_choosing(&rig, &session, None).await;
     holding(&rig, &[(ONE, &tip)]);
 
-    let refused = looks_good(&rig, &session, &tip).await;
-    assert_eq!(refused.as_ref().err().map(|why| why.error().message.clone()).as_deref(), Some("that card's tests are waiting on the train"));
-    assert_eq!(code(refused), "fleet.ready_to_try_tests_not_passed");
+    let answered = looks_good(&rig, &session, &tip).await.expect("kept before the lane ran");
+    assert_eq!(answered.verdict, Some(ipc::NoteVerdict::Good));
+    assert!(closed_gates(&rig, &session).await[0].as_deref().is_some_and(|fact| fact.contains("Ready to try")), "his approval is kept at once");
+    assert_eq!((told_of(&rig, &session, LANDS_AFTER).await, told_of(&rig, &session, SAYS_LAND).await), (1, 1), "the Job hears it lands after the tests");
+
     rig.fleet.train_lane_drained().await;
-    assert_eq!(looks_good(&rig, &session, &tip).await.err().map(|why| why.error().message.clone()).as_deref(), Some("that card's tests failed on the train: lane_one"));
+    assert_eq!(told_of(&rig, &session, "Tests failed on the train").await, 1);
+    assert_eq!(told_of(&rig, &session, SAYS_LAND).await, 1, "a failed lane tells it nothing to land");
 
     planted.failing.lock().unwrap().clear();
     offer_choosing(&rig, &session, Some(vec!["lane_one"])).await;
     rig.fleet.train_lane_drained().await;
-    let answered = looks_good(&rig, &session, &tip).await.expect("kept once they passed");
-    assert_eq!(answered.verdict, Some(ipc::NoteVerdict::Good));
+    assert_eq!(told_of(&rig, &session, SAYS_LAND).await, 2, "the pass tells the Job to land it");
+    assert_eq!(told_of(&rig, &session, "Land it.").await, 1);
 }
 
 #[tokio::test]
-async fn keep_on_the_build_skips_a_car_whose_tests_have_not_passed() {
+async fn looks_good_after_the_tests_pass_tells_the_job_to_land_at_once_and_the_lane_says_it_no_more() {
     let rig = a_rig(ON);
-    let (planted, session, tip) = a_lane(&rig).await;
-    *planted.failing.lock().unwrap() = vec!["lane_one".into()];
+    let (_, session, tip) = a_lane(&rig).await;
     offer_choosing(&rig, &session, None).await;
     rig.fleet.train_lane_drained().await;
     holding(&rig, &[(ONE, &tip)]);
+
+    looks_good(&rig, &session, &tip).await.expect("kept");
+
+    assert_eq!((told_of(&rig, &session, "Land it.").await, told_of(&rig, &session, LANDS_AFTER).await), (1, 0));
+}
+
+#[tokio::test]
+async fn keep_on_the_build_is_kept_for_a_car_whose_tests_have_not_passed_and_its_job_lands_when_they_pass() {
+    let rig = a_rig(ON);
+    let (planted, session, tip) = a_lane(&rig).await;
+    *planted.failing.lock().unwrap() = vec!["lane_one".into()];
     planned_on_his_approve(&rig, &session).await;
+    offer_choosing(&rig, &session, None).await;
+    rig.fleet.train_lane_drained().await;
+    holding(&rig, &[(ONE, &tip)]);
     crate::building::kept_in(&rig.support(), &fleet::kept_builds::fleet_label(), &[ONE], &[]);
 
-    let kept = rig.fleet.keep_fleet_build_now().await.expect("kept");
-    assert!(kept.told.is_empty(), "no Job is told to land a car whose tests failed");
-    assert_eq!(closed_gates(&rig, &session).await, [None, None, None], "nor is his approval kept");
+    rig.fleet.keep_fleet_build_now().await.expect("kept");
+    assert!(closed_gates(&rig, &session).await[0].as_deref().is_some_and(|fact| fact.contains("Kept in your build")), "his approval is kept at once");
+    assert_eq!((told_of(&rig, &session, "lands once its tests pass").await, told_of(&rig, &session, "Land it").await), (1, 0));
 
     planted.failing.lock().unwrap().clear();
     offer_choosing(&rig, &session, Some(vec!["lane_one"])).await;
     rig.fleet.train_lane_drained().await;
-    std::fs::remove_file(rig.support().join(fleet::kept_builds::KEPT_TRIED)).expect("the first Keep marked it");
-    rig.fleet.keep_fleet_build_now().await.expect("kept");
-    assert!(closed_gates(&rig, &session).await[0].as_deref().is_some_and(|fact| fact.contains("Kept in your build")), "a passed car is kept");
+    assert_eq!(told_of(&rig, &session, "Land it.").await, 1, "the pass tells the Job to land it");
 }
 
 #[tokio::test]

@@ -59,7 +59,7 @@ impl Fleet {
                     // Lines it never took are not lost with it: once.
                     let lost = match state.retried {
                         true => Vec::new(),
-                        false => std::mem::take(&mut state.unstarted),
+                        false => state.unstarted.take(),
                     };
                     state.unstarted.clear();
                     state.retried = !lost.is_empty();
@@ -266,6 +266,8 @@ impl Fleet {
         match event {
             DroneEvent::Started { model, harness, .. } => {
                 self.init_kept(id, &harness).await;
+                // Before a mend reads them: what was written before the turn before this one is read by now.
+                runtime.state().unstarted.turn_began();
                 // A process mended on this line has not started the turn: it is sent again to the next.
                 if self.tools_healed(id, runtime, &harness).await {
                     return;
@@ -295,11 +297,10 @@ impl Fleet {
                     state.carded = false;
                     state.resolved_model = (!model.is_empty()).then_some(model);
                     state.last_active = std::time::Instant::now();
+                    let counted = state.queued > 0;
+                    state.unstarted.began_with_a_line(counted);
                     if state.queued > 0 {
                         state.queued -= 1;
-                        if !state.unstarted.is_empty() {
-                            state.unstarted.remove(0);
-                        }
                         state.retried = false;
                         state.turn = SessionTurn::Working { woken_by: None };
                     } else {
@@ -402,16 +403,24 @@ impl Fleet {
                     self.page_written(id, path).await;
                 }
                 // The CLI hands the person's held words over with the round of results that frees the turn.
-                let read = runtime.state().call_rows.answered(&call);
-                for row in read {
-                    self.row_put(id, row).await;
+                let (read, reads_now) = {
+                    let mut state = runtime.state();
+                    let takes_words = !state.words_wait_for_turn_end;
+                    (state.call_rows.answered(&call, takes_words), state.call_rows.reads_now(takes_words))
+                };
+                for row in &read {
+                    self.row_put(id, row.clone()).await;
+                }
+                if reads_now {
+                    self.forgotten_words_read(id, &read).await;
                 }
             }
             DroneEvent::Ended { cost_micros, .. } => {
                 let read = runtime.state().call_rows.read();
-                for row in read {
-                    self.row_put(id, row).await;
+                for row in &read {
+                    self.row_put(id, row.clone()).await;
                 }
+                self.forgotten_words_read(id, &read).await;
                 self.turn_ended(id, runtime, cost_micros).await;
             }
             // The harness's words for it were shown as a row; this signs the Fleet out.
@@ -430,11 +439,13 @@ impl Fleet {
         let now = self.now().as_str().to_string();
         let mut named = (None, None);
         let mut cwd = None;
+        let mut on_codex = false;
         {
             let mut store = self.store().lock().await;
             if let Ok(Some(mut session)) = store.session(id) {
                 named = (session.title.clone(), session.manifest_id.clone());
                 cwd = Some(session.cwd.clone());
+                on_codex = adapters::HostedHarness::named(&session.harness) == Some(adapters::HostedHarness::Codex);
                 session.last_turn_at = Some(now.clone());
                 session.last_seen_at = now.clone();
                 let before = session.figures.cost_micros.unwrap_or(0);
@@ -466,6 +477,11 @@ impl Fleet {
         {
             let (fleet, id, runtime) = (Arc::clone(self), id.to_string(), Arc::clone(runtime));
             tokio::spawn(async move { fleet.runs_learnt(&id, &runtime).await });
+        }
+        // Codex says its windows and the Job's context only in the rollout the turn wrote.
+        if on_codex {
+            let (fleet, id) = (Arc::clone(self), id.to_string());
+            tokio::spawn(async move { fleet.codex_turn_read(&id).await });
         }
         // A page changed by anything but Write or Edit is heard nowhere else, so it is read where the turn ends.
         if let Some(cwd) = cwd {
@@ -574,7 +590,7 @@ impl Fleet {
         let runtime = self.hosts().of(id);
         let unstarted = {
             let mut state = runtime.state();
-            let unstarted = std::mem::take(&mut state.unstarted);
+            let unstarted = state.unstarted.take();
             Self::let_go(&mut state);
             unstarted
         };

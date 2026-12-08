@@ -198,7 +198,7 @@ impl Fleet {
         let row = self.store().lock().await.review_walks_held().ok()?.into_iter().find(|row| row.id == id)?;
         crate::servers::stopped_in(self.servers().clone(), &row.path).await;
         if let Some(served) = self.repositories().serving(&row.manifest_id) {
-            let (vcs, pool) = (Arc::clone(self.vcs()), crate::leasing::pool_of(&served));
+            let (vcs, pool) = (Arc::clone(self.vcs()), self.slot_pool(&served));
             let (slot, holder) = (row.slot, row.holder.clone());
             // A bay that will not go back is the pool's to report as stranded.
             let _ = tokio::task::spawn_blocking(move || vcs.release_review_bay(&pool, slot, &holder)).await;
@@ -241,7 +241,7 @@ impl Fleet {
     /// on the way is `Ok` too: whoever closed it has said so.
     async fn review_walk_brought_up(self: &Arc<Self>, walk: &mut ReviewWalk, served: &Served, place: &WalkPlace) -> Result<(), String> {
         let key = going_key(&walk.id);
-        let pool = crate::leasing::pool_of(served);
+        let pool = self.slot_pool(served);
         let holder = format!("review-walk-{}", walk.id);
         let (slot, path, head) = self.review_bay_taken(&pool, walk.number, &holder).await?;
         let held = HeldReviewWalk {

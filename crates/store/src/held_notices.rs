@@ -47,6 +47,15 @@ impl Store {
             .map_err(WriteError::Database)
     }
 
+    /// Whether any notice is held for `session_id`.
+    pub fn holds_notices(&self, session_id: &str) -> Result<bool, WriteError> {
+        self.conn
+            .query_row("SELECT EXISTS (SELECT 1 FROM held_notices WHERE session_id = ?1)", [session_id], |row| row.get::<_, i64>(0))
+            .map(|held| held != 0)
+            .map_err(fault("asking whether notices are held for a job"))
+            .map_err(WriteError::Database)
+    }
+
     /// Take what is held for `session_id`, the first held first, and keep none of it.
     pub fn take_held_notices(&mut self, session_id: &str) -> Result<Vec<KeptHeldNotice>, WriteError> {
         let doing = "taking the notices held for a job";

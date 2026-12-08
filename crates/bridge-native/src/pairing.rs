@@ -5,7 +5,7 @@
 //! the list once ([`hold`]) and every row, head and menu reads it, as the write-clash marks do.
 //!
 //! **Nothing is drawn until a second Mac is linked, asleep or on another build** ([`shows_chips`]). A Job on another Mac is read
-//! here, and the acts Fleet carries to that Mac ([`crosses`]: a message, an answer, the plan, Stop, Merge, notes, an answer read, a press, a vote, an archive, a seen mark and an answer to a part on an artifact, an answer on a Ready to try card his build here holds, and the move that brings a Job here) go from
+//! here, and the acts Fleet carries to that Mac ([`crosses`]: a message, an answer, the plan, Stop, Pause, Resume, Snooze, Merge, notes, an answer read, a press, a vote, an archive, a seen mark and an answer to a part on an artifact, an answer on a Ready to try card his build here holds, and the move that brings a Job here) go from
 //! here; one sent while that Mac sleeps waits in `crate::waiting_sends`. Every other act on it Fleet refuses, so
 //! it is left off with [`off_sentence`], as [`refusal_to`] says for the act's route.
 
@@ -147,7 +147,7 @@ pub fn refresh_partner(macs: &[Mac]) -> Option<&Mac> {
 pub fn refresh_act(macs: &[Mac]) -> crate::fleet::BuildAct {
     match refresh_partner(macs) {
         Some(other) => crate::fleet::BuildAct::Macs(ipc::UpdateMac { mac: Some(other.id.clone()), this_mac_too: true, build: Some(ipc::BuildSource::Preview), ..Default::default() }),
-        None => crate::fleet::BuildAct::Change(ipc::ChangeFleetBuild { build: ipc::BuildSource::Preview, adopt: false, clear: None }),
+        None => crate::fleet::BuildAct::Change(ipc::ChangeFleetBuild { build: ipc::BuildSource::Preview, app: None, adopt: false, clear: None }),
     }
 }
 
@@ -423,8 +423,9 @@ pub fn reads(path: &str) -> bool {
 /// (`docs/practices/protocol/his-other-macs-fleets-half.md`, *Acting across Macs*). A start and a dispatch cross
 /// too, but name their Mac in the body, so they are not acts on a Job held there.
 pub fn crosses(path: &str) -> bool {
-    const ROUTES: [&str; 20] = [
+    const ROUTES: [&str; 24] = [
         "/sessions/message",
+        "/sessions/send_now",
         "/sessions/ask/answer",
         "/sessions/waiting/answer",
         "/sessions/waiting/answer_parts",
@@ -434,6 +435,10 @@ pub fn crosses(path: &str) -> bool {
         "/sessions/document/answer",
         "/sessions/stop",
         "/sessions/close",
+        "/sessions/pause",
+        "/sessions/resume",
+        // Snooze, and Wake now, which is a snooze with no end.
+        "/sessions/snooze",
         "/sessions/artifacts/press",
         "/sessions/artifacts/vote",
         "/sessions/artifacts/seen",
@@ -573,7 +578,7 @@ mod tests {
     #[test]
     fn refresh_preview_moves_both_macs_where_another_is_paired_and_this_one_where_none_is() {
         use crate::fleet::BuildAct;
-        let alone = BuildAct::Change(ipc::ChangeFleetBuild { build: ipc::BuildSource::Preview, adopt: false, clear: None });
+        let alone = BuildAct::Change(ipc::ChangeFleetBuild { build: ipc::BuildSource::Preview, app: None, adopt: false, clear: None });
         assert_eq!(refresh_act(&[this()]), alone);
         let waiting = Mac { id: "x".into(), link: Some(MacLink::ClaimWaiting), ..Default::default() };
         assert_eq!(refresh_act(&[this(), waiting]), alone, "a claim waiting is no Mac to take along");
@@ -754,6 +759,7 @@ mod tests {
     fn the_acts_fleet_carries_to_another_mac_cross_and_no_other() {
         for path in [
             "/sessions/message",
+            "/sessions/send_now",
             "/sessions/ask/answer",
             "/sessions/waiting/answer",
             "/sessions/waiting/answer_parts",
@@ -763,6 +769,9 @@ mod tests {
             "/sessions/document/answer",
             "/sessions/stop",
             "/sessions/close",
+            "/sessions/pause",
+            "/sessions/resume",
+            "/sessions/snooze",
             "/sessions/artifacts/press",
             "/sessions/artifacts/vote",
             "/sessions/artifacts/seen",
@@ -776,11 +785,12 @@ mod tests {
         ] {
             assert!(crosses(path), "{path} crosses");
         }
-        for path in ["/sessions/pause", "/sessions/snooze", "/sessions/rename", "/sessions/judge", "/sessions/waiting/dismiss", "/sessions/tune", "/sessions/start", "/sessions/dispatch", "/pull_requests/armada/3548/refresh", "/sessions/message/edit", "/sessions/artifacts/edit"] {
+        for path in ["/sessions/prioritise", "/sessions/rename", "/sessions/judge", "/sessions/waiting/dismiss", "/sessions/tune", "/sessions/start", "/sessions/dispatch", "/pull_requests/armada/3548/refresh", "/sessions/message/edit", "/sessions/artifacts/edit"] {
             assert!(!crosses(path), "{path} stays");
         }
         assert!(goes("/sessions/stop") && goes("/sessions/close") && goes("/sessions/judge/read") && goes("/queued/take_back"));
-        assert!(!goes("/sessions/pause"));
+        assert!(goes("/sessions/pause") && goes("/sessions/resume") && goes("/sessions/snooze"));
+        assert!(!goes("/sessions/prioritise"));
     }
 
     #[test]

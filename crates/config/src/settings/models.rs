@@ -9,6 +9,8 @@ pub const MODELS_DEFAULT: Words = Words("models.default");
 pub const MODELS_SESSION: Words = Words("models.session");
 pub const MODELS_REVIEW: Words = Words("models.review");
 pub const MODELS_JUDGE: Words = Words("models.judge");
+pub const MODELS_REVIEW_HARNESS: Words = Words("models.reviewHarness");
+pub const MODELS_JUDGE_HARNESS: Words = Words("models.judgeHarness");
 pub const MODELS_PROPOSER: Words = Words("models.proposer");
 pub const MODELS_PROPOSER_CHOICES: List = List("models.proposerChoices");
 pub const MODELS_RETRO: Words = Words("models.retro");
@@ -19,6 +21,8 @@ pub const MODELS_ACCOUNT: Words = Words("models.account");
 
 pub const PLAN_DOWNSHIFT_AT: Integer = Integer("plan.downshiftAt");
 pub const PLAN_DOWNSHIFT_TO: Words = Words("plan.downshiftTo");
+pub const PLAN_PACE_SHARE: Integer = Integer("plan.paceShare");
+pub const PLAN_PACE_MARGIN: Integer = Integer("plan.paceMargin");
 pub const PLAN_CONTEXT_HANDOFF: Words = Words("plan.contextHandoff");
 
 /// What a Job whose context passes the Context rule's line is told to do: ask the owner on its card,
@@ -94,6 +98,20 @@ pub(super) const MODEL: &[Entry] = &[
         env: None,
         tip: None,
     },
+    // Which agent the review model is asked on. A model is one harness's, so a model the other
+    // harness does not take is read as that harness's own default.
+    Entry {
+        key: MODELS_REVIEW_HARNESS.0,
+        section: Section::Model,
+        title: "Review agent",
+        description: "Which agent CLI an agent run about a pull request in the Reviews tab runs on.",
+        kind: Kind::Choice(Options::Harnesses),
+        shipped: Shipped::Supplied,
+        applies: Applies::Live,
+        row: Some("review-harness"),
+        env: None,
+        tip: None,
+    },
     // The cheapest in the roster: the Judge is the cheap one checking the work,
     // and a machine that raised it by raising the Drone's would pay Drone
     // prices on every criterion.
@@ -107,6 +125,20 @@ pub(super) const MODEL: &[Entry] = &[
         applies: Applies::Live,
         row: Some("judge-model"),
         env: Some("ARMADA_JUDGE_MODEL"),
+        tip: None,
+    },
+    // Which agent the Judge reads a Job's work on, so the work of a Job on one agent can be read
+    // on the other.
+    Entry {
+        key: MODELS_JUDGE_HARNESS.0,
+        section: Section::Model,
+        title: "Judge agent",
+        description: "Which agent CLI the Judge reads a Job's work on, when you press it.",
+        kind: Kind::Choice(Options::Harnesses),
+        shipped: Shipped::Supplied,
+        applies: Applies::Live,
+        row: Some("judge-harness"),
+        env: None,
         tip: None,
     },
     // Its own dial: it fires on every dispatch rather than every criterion.
@@ -269,6 +301,32 @@ pub(super) const PLAN: &[Entry] = &[
         shipped: Shipped::Supplied,
         applies: Applies::Live,
         row: Some("plan-downshift-model"),
+        env: None,
+        tip: None,
+    },
+    // The weekly window alone, as the downshift line: Fleet paces the week, and the five-hour
+    // window is the plan's own to enforce.
+    Entry {
+        key: PLAN_PACE_SHARE.0,
+        section: Section::Plan,
+        title: "Weekly share",
+        description: "How much of the weekly plan window Armada may use. Past this share of the time elapsed, Fleet holds what it starts in lower Jobs until the week is back on pace.",
+        kind: Kind::Integer { min: 1, max: 100, unit: "percent" },
+        shipped: Shipped::Integer(100),
+        applies: Applies::Live,
+        row: Some("plan-pace-share"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: PLAN_PACE_MARGIN.0,
+        section: Section::Plan,
+        title: "Pace margin",
+        description: "How far past the pace the weekly window may run before it counts as ahead.",
+        kind: Kind::Integer { min: 0, max: 50, unit: "percent" },
+        shipped: Shipped::Integer(5),
+        applies: Applies::Live,
+        row: Some("plan-pace-margin"),
         env: None,
         tip: None,
     },

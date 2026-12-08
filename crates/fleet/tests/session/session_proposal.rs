@@ -64,8 +64,11 @@ fn picked(record: &SessionRecord) -> Vec<ProposedField> {
     record.proposal.clone().map(|one| one.picked).unwrap_or_default()
 }
 
+/// What was written to the `process`th process, which is nothing until Fleet has started it: a start reads
+/// the plugins first, so a test that waits on this waits for the start too.
 fn sent(rig: &Rig, process: usize) -> Vec<String> {
-    rig.stand_in.process(process).sent.lock().unwrap().clone()
+    let started = rig.stand_in.started.lock().unwrap();
+    started.get(process).map(|one| one.2.sent.lock().unwrap().clone()).unwrap_or_default()
 }
 
 async fn entered(rig: &Rig) -> Vec<TimelineEvent> {
@@ -241,6 +244,7 @@ async fn a_change_in_a_panel_clears_that_fields_mark_and_no_other() {
     // A model chosen, the effort left as it was.
     Arc::clone(&rig.fleet)
         .tune_session(TuneSession {
+            harness: None,
             session_id: id.clone(),
             model: Some("a-model".to_string()),
             effort: Some("high".to_string()),
@@ -753,6 +757,7 @@ async fn a_blank_workflow_on_the_start_is_a_custom_job_whatever_the_proposer_ans
 async fn a_start_naming_a_workflow_the_repository_does_not_hold_is_refused_and_makes_no_job() {
     let rig = proposing(FakeJudge::that_fails("not asked"));
     let mut start = ipc::StartSession {
+        harness: None,
         manifest_id: rig.manifest.clone(),
         title: None,
         model: None,
@@ -786,6 +791,7 @@ async fn a_model_change_tells_the_turn_that_starts_on_it_and_enters_its_event() 
 
     Arc::clone(&rig.fleet)
         .tune_session(TuneSession {
+            harness: None,
             session_id: id.clone(),
             model: Some("another-model".to_string()),
             effort: None,
@@ -808,6 +814,53 @@ async fn a_model_change_tells_the_turn_that_starts_on_it_and_enters_its_event() 
 }
 
 #[tokio::test]
+async fn a_codex_jobs_model_is_the_one_codex_runs_and_never_the_session_model_the_agent_cli_runs() {
+    let rig = proposing(FakeJudge::that_fails("not asked"));
+    fleet::timeline::keep_timeline(Arc::clone(&rig.fleet));
+    rig.stand_in.every_harness.store(true, std::sync::atomic::Ordering::SeqCst);
+    let id = Arc::clone(&rig.fleet)
+        .start_session(ipc::StartSession {
+            harness: Some(adapters::HostedHarness::Codex.name().to_string()),
+            project: None,
+            manifest_id: rig.manifest.clone(),
+            title: None,
+            model: None,
+            effort: None,
+            // A Job in Plan mode writes nothing, so a harness leased before its start needs no free slot.
+            mode: Some(SessionMode::Plan),
+            root: None,
+            fork: None,
+            request: None,
+            after: None,
+            held: false,
+            project_rows: Vec::new(),
+            on_your_words: None,
+            workflow: None,
+        })
+        .await
+        .expect("started")
+        .id;
+    rig.send(&id, "one").await;
+    rig.stand_in.finishes(0, "done");
+    idle(&rig, &id).await;
+
+    // It is given a model of Codex's.
+    {
+        let mut store = rig.fleet.store().lock().await;
+        let mut hosting = store.hosting(id.as_str()).unwrap().expect("hosted");
+        hosting.model = Some("gpt-5-codex".to_string());
+        store.keep_hosting(&hosting).unwrap();
+    }
+    rig.send(&id, "two").await;
+
+    eventually(|| async { sent(&rig, 0).len() == 2 }).await;
+    let turn = sent(&rig, 0).remove(1);
+    assert!(turn.contains("your model is gpt-5-codex") && turn.contains("two"), "{turn}");
+    assert!(!turn.contains("a-model"), "the Session model is the agent CLI's, not what Codex ran on before: {turn}");
+    assert_eq!(says_of(&entered(&rig).await, "session.model"), ["model: the default → gpt-5-codex"]);
+}
+
+#[tokio::test]
 async fn an_effort_change_is_told_and_entered_the_same_way() {
     let rig = proposing(FakeJudge::that_fails("not asked"));
     fleet::timeline::keep_timeline(Arc::clone(&rig.fleet));
@@ -818,6 +871,7 @@ async fn an_effort_change_is_told_and_entered_the_same_way() {
 
     Arc::clone(&rig.fleet)
         .tune_session(TuneSession {
+            harness: None,
             session_id: id.clone(),
             model: None,
             effort: Some("high".to_string()),

@@ -20,6 +20,8 @@ const QUESTION: &str = "Was the goal met?";
 const ANSWER: &str = "/sessions/waiting/answer";
 /// What the empty box asks once he pressed Send back.
 const MISSING: &str = "What is missing?";
+/// The retro row's words where the claim's retro was not kept, before Fleet's own for why.
+const NOT_WRITTEN: &str = "The retro could not be written";
 
 /// What the card remembers of one Job.
 #[derive(Default)]
@@ -29,6 +31,7 @@ pub(super) struct GoalState {
     /// The claim he is sending back, by its `done_since`.
     sent_back: Option<String>,
     pub retro: RetroHeld,
+    pub worked: super::retro_worked::WorkedHeld,
 }
 
 /// A Job's claim that it is done, off its record.
@@ -194,6 +197,7 @@ impl JobView {
         let claim = claim_of(record)?;
         let target = self.is_target(DONE);
         let retro = self.retro_stands(id, cx);
+        let retro_why = claim.said.and_then(|said| said.retro_why.clone());
         let summary = record.done_summary.clone().filter(|text| !text.is_empty());
         let sign_off = record.done_sign_off.clone().filter(|text| !text.is_empty());
         let thumb = self.lead_thumb(id, look, cx);
@@ -262,7 +266,7 @@ impl JobView {
                     .children(super::done::lead_lines(id, look, cx))
                     .children(result)
                     .children((!chips.is_empty()).then(|| labelled(div().id("done-open").flex().flex_wrap().gap(look.length(token::SPACE_1)).children(chips), Role::List, "Still open")))
-                    .children(retro.map(|stands| self.retro_row(id, stands, look, cx)))
+                    .children(retro.map(|stands| self.retro_row(id, stands, retro_why, look, cx)))
                     .child(foot)
                     .children(said.map(|why| refusal(look, DONE, why))),
                 Role::Region,
@@ -324,8 +328,9 @@ impl JobView {
         .into_any_element()
     }
 
-    /// The retro's one row: being written, not written, or whose items it holds, where a press opens it beside the thread.
-    fn retro_row(&self, id: &SharedString, stands: ClaimRetro, look: &Look, cx: &Context<Self>) -> AnyElement {
+    /// The retro's one row: being written, not written and why, or whose items it holds, where a press opens it beside
+    /// the thread.
+    fn retro_row(&self, id: &SharedString, stands: ClaimRetro, why: Option<String>, look: &Look, cx: &Context<Self>) -> AnyElement {
         let row = div()
             .id("done-retro")
             .flex()
@@ -351,8 +356,11 @@ impl JobView {
                 labelled(row.child(mark).child("Writing the retro").child(div().flex_1()).child(bones(1.5)).child(bones(1.)), Role::Status, "Writing the retro").into_any_element()
             }
             ClaimRetro::Failed => {
-                let said = "The retro could not be written";
-                labelled(row.child(glyph(look, "scroll-text", Size::Small, look.color(token::STATUS_COMPLETED_FAILED))).child(said), Role::Status, said).into_any_element()
+                let said = not_written(why.as_deref());
+                // Fleet's words can run past a line: the row grows to hold them.
+                let words = div().flex_1().min_w_0().child(SharedString::from(said.clone()));
+                labelled(row.py(look.length(token::SPACE_1)).child(glyph(look, "scroll-text", Size::Small, look.color(token::STATUS_COMPLETED_FAILED))).child(words), Role::Status, said)
+                    .into_any_element()
             }
             ClaimRetro::Written => {
                 let readers: Vec<AnyElement> = match self.pages.get(id).map(|page| &page.bands.goal.retro) {
@@ -387,6 +395,14 @@ impl JobView {
                 .into_any_element()
             }
         }
+    }
+}
+
+/// The line of a retro that was not kept, with Fleet's words for why where it kept them.
+fn not_written(why: Option<&str>) -> String {
+    match why.map(str::trim).filter(|why| !why.is_empty()) {
+        Some(why) => format!("{NOT_WRITTEN}: {why}"),
+        None => NOT_WRITTEN.to_string(),
     }
 }
 
@@ -448,6 +464,21 @@ mod tests {
         let card = bounds(cx, Role::Region, QUESTION);
         let line = bounds(cx, Role::Label, LINE);
         assert!(card.contains(&line.origin), "the line is on the done card, with no label or quotes around it");
+    }
+
+    #[gpui::test]
+    fn a_retro_that_was_not_kept_says_fleets_words_for_why_on_the_card(cx: &mut gpui::TestAppContext) {
+        let why = "the answer would not read: trailing characters at line 3 column 1";
+        let (_, cx) = rooted_job(cx, "done-card", "mock-41", size(px(1440.), px(900.)), |jobs| {
+            for item in jobs.iter_mut().flat_map(|job| job.waiting_for.iter_mut()).filter_map(|item| item.done.as_mut()) {
+                item.retro = Some(ipc::ClaimRetro::Failed);
+                item.retro_why = Some(why.to_string());
+            }
+        });
+        let said = format!("The retro could not be written: {why}");
+        assert!(drawn(cx, Role::Status, &said), "the card says why the retro was not kept");
+        let card = bounds(cx, Role::Region, QUESTION);
+        assert!(card.contains(&bounds(cx, Role::Status, &said).origin), "on the card");
     }
 
     #[gpui::test]

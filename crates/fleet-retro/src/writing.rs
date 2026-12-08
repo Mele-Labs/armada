@@ -64,11 +64,42 @@ pub const TEXTS: &str = "\
 /// Whether a text holds a dash: an em dash, an en dash, a spaced hyphen or a
 /// double hyphen. **The owner's rule for what a retro says**, and a hyphen
 /// inside a word is not one.
-fn dashed(text: &str) -> bool {
+pub(crate) fn dashed(text: &str) -> bool {
     text.contains('\u{2014}')
         || text.contains('\u{2013}')
         || text.contains(" - ")
         || text.contains("--")
+}
+
+/// The JSON object a retro call answered with, read. **Only the first whole
+/// object**: a model that writes a second one, or prose holding a `}`, after it
+/// lost the whole retro (armada-n4vn).
+pub(crate) fn answer_of(said: &str) -> Result<RetroWritten, String> {
+    let from = said.find('{').ok_or("there is no JSON object in it")?;
+    let to = first_object_end(&said[from..]).ok_or("there is no JSON object in it")?;
+    ipc::decode("retro", said[from..from + to].as_bytes()).map_err(|why| why.to_string())
+}
+
+/// The byte just past the `}` that closes the object `text` opens, braces
+/// inside strings left out.
+fn first_object_end(text: &str) -> Option<usize> {
+    let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
+    for (at, c) in text.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if in_string => escaped = true,
+            '"' => in_string = !in_string,
+            '{' if !in_string => depth += 1,
+            '}' if !in_string => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(at + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// The items an answer names, each held to the record: an item citing nothing
@@ -83,13 +114,7 @@ pub fn read(
     known: &BTreeSet<String>,
     resolved: &BTreeSet<String>,
 ) -> Result<Vec<RetroLine>, String> {
-    let from = said.find('{').ok_or("there is no JSON object in it")?;
-    let to = said
-        .rfind('}')
-        .filter(|to| *to > from)
-        .ok_or("there is no JSON object in it")?;
-    let written: RetroWritten =
-        ipc::decode("a retro", said[from..=to].as_bytes()).map_err(|why| why.to_string())?;
+    let written = answer_of(said)?;
     let mut lines: Vec<RetroLine> = written
         .items
         .into_iter()
@@ -165,5 +190,14 @@ mod tests {
         ]);
         let read: Vec<_> = read.iter().map(|line| (line.title.as_deref().unwrap_or(""), line.repeats)).collect();
         assert_eq!(read, [("A stale base", Some((7, 2))), ("A new one", None), ("A made up one", None)]);
+    }
+
+    #[test]
+    fn an_answer_reads_its_first_object_and_leaves_what_follows() {
+        let first = format!("{{\"items\":[{}]}}", item("A brace } in a title", ""));
+        let said = format!("Here it is:\n{first}\n{{\"items\":[]}}\nAnd a note {{with braces}}.");
+        let written = answer_of(&said).expect("the first object reads");
+        assert_eq!(written.items.len(), 1, "the second object and the prose after it are left");
+        assert_eq!(written.items[0].title, "A brace } in a title");
     }
 }

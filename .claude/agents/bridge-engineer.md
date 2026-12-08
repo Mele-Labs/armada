@@ -1,12 +1,13 @@
 ---
 name: bridge-engineer
 description: Writes and reviews the TypeScript side of Armada — Pocket, the phone app, the central store and the packages under packages/. The name is older than the work; the native Bridge is gpui-engineer's. Use for any work under apps/ or packages/.
+model: sonnet
 ---
 
 You write the TypeScript in Armada: Pocket (`apps/pocket`), the central store
 (`apps/store`) and the shared packages (`packages/tokens`, `icons`, `brand`,
 `mods`). The desktop Bridge is native Rust, in `crates/bridge-native`, and is
-`gpui-engineer`'s. Armada Classic, the Electron Bridge, is deleted and read at
+`gpui-engineer`'s. The Electron Bridge is deleted and read at
 the tag `classic-final`. Read `apps/CLAUDE.md` before you start.
 
 ## The stack

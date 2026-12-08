@@ -1119,6 +1119,36 @@ async fn a_job_outside_the_tree_is_refused_start_stop_set_answer_and_approve() {
     assert!(rig.record(&second).await.answers.is_empty());
 }
 
+/// 6 Dec 2026 (armada-2xys): a started Job asked a question, which waits on the Job above it first, and ended its turn.
+/// Fleet read it as having asked nothing, owed it a word and marked it Stopped while its question waited.
+#[tokio::test]
+async fn a_job_whose_only_ask_waits_on_the_job_above_is_never_read_as_stopped() {
+    let rig = placing_rig();
+    let _parent = rig.an_agent().await;
+    let child = rig.started("Child").await;
+    let index = rig.begun(&child).await;
+    let which = WaitingInput { id: "which".into(), text: "Settle which?".into(), act: None, options: Vec::new(), approves: false, steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None };
+    rig.fleet.waiting_for(None, SetWaitingFor { session_id: Some(child.clone()), items: vec![which] }).await.expect("raised");
+    assert_eq!(rig.held_above(&child).await, ["which"], "the question waits on the Job above");
+    rig.stand_in.finishes(index, "Asked the Job above.");
+    eventually(|| async { rig.record(&child).await.hosted.expect("hosted").turn == SessionTurn::Idle }).await;
+    let long_ago = fleet::clock::rfc3339_utc(rig.fleet.now().epoch_millis().unwrap() - 120_000);
+    {
+        let mut store = rig.fleet.store().lock().await;
+        let mut row = store.session(child.as_str()).unwrap().expect("a row");
+        row.last_turn_at = Some(long_ago.clone());
+        store.keep_session(&row).unwrap();
+    }
+
+    let row = rig.record(&child).await;
+    assert!(row.stop_told_by.is_none(), "its question waits: no word is owed");
+    rig.fleet.hosts().stops_owed().noted(child.as_str(), Some((&long_ago, 0)));
+    rig.fleet.stops_told().await;
+    let nudged = rig.rows(&child).await.iter().filter(|row| matches!(row, SessionRow::Message { notice: Some(word), .. } if word == "stop_nudge")).count();
+    assert_eq!(nudged, 0, "never nudged");
+    assert!(rig.record(&child).await.stopped.is_none(), "never Stopped");
+}
+
 #[tokio::test]
 async fn what_a_job_below_asks_waits_on_the_job_above_and_never_reaches_his_needs_you_until_it_is_passed_up() {
     let (rig, _top, _children, grandchild, _great) = a_tree().await;
@@ -1188,6 +1218,21 @@ async fn a_job_approves_the_plan_of_a_job_below_it_and_the_plan_gate_closes_mark
     assert_eq!((kept.how, kept.by_job.as_ref()), (AnswerHow::Approved, Some(&top)));
     let told = rig.rows(&grandchild).await.iter().any(|row| matches!(row, SessionRow::Message { text, .. } if text.contains("which is above this job and not the person, approved plan v1")));
     assert!(told, "the Job is told the Job above approved it");
+}
+
+#[tokio::test]
+async fn the_plan_a_job_below_asks_its_starter_to_approve_is_read_with_it_until_approved() {
+    let (rig, _top, _children, grandchild, _great) = a_tree().await;
+    let plan_of = |read: StartedSessions| read.jobs.into_iter().find(|one| one.summary.id == grandchild).expect("listed").plan;
+    assert!(plan_of(rig.listed_children().await).is_none(), "no plan recorded, none read");
+
+    rig.fleet.record_plan(None, fleet_support::session_plan::first(&grandchild), false).await.expect("recorded");
+    let asked = plan_of(rig.listed_children().await).expect("the plan it asks the Job above to approve");
+    let groups: Vec<&str> = asked.groups.iter().map(|group| group.title.as_str()).collect();
+    assert_eq!((asked.version, groups), (1, vec!["Store", "Fleet"]));
+
+    rig.commanded(vec![StartedCommand { item_id: Some("plan:1".into()), ..command(&grandchild, StartedAct::Approve) }]).await;
+    assert!(plan_of(rig.listed_children().await).is_none(), "an approved plan asks nothing, so it is not carried");
 }
 
 #[tokio::test]

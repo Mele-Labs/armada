@@ -158,6 +158,8 @@ pub struct ReviewThreadFacts {
     pub path: String,
     /// Absent where the thread is on the file as a whole, or the line has since changed under it.
     pub line: Option<u64>,
+    /// The first line of a range, before `line`. Absent on one line, and wherever `line` is.
+    pub start_line: Option<u64>,
     pub side: DiffSide,
     pub resolved: bool,
     /// The first opens it. Never empty: a thread with nothing said is not read.

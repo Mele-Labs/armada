@@ -69,7 +69,7 @@ fn armadas_own_repository(rig: &Rig, home: &TempDir) -> ManifestId {
 
 /// A caller whose connection `session`'s process holds, as the door places one.
 fn caller_on(rig: &Rig, peers: &Placing, session: &str, from: u16) -> Caller {
-    let pid = rig.fleet.hosts().of(session).state().process.as_ref().and_then(|process| process.pid()).expect("a running process");
+    let pid = rig.pid_of(session).expect("a running process");
     let relay = 40_000 + u32::from(from);
     peers.holding(relay, from, rig.fleet.host().port);
     peers.started(pid, relay);
@@ -103,12 +103,13 @@ async fn pair() -> Pair {
     shared(&home.rig, &project, true).await;
     switched(&home.rig, &project, true).await;
     let mate = home.rig.fleet.project_session_started(&project).await.expect("started");
-    eventually(|| async { home.rig.stand_in.process_of(&mate).is_some() }).await;
+    eventually(|| async { home.rig.pid_of(&mate).is_some() }).await;
     let caller = caller_on(&home.rig, &peers, &mate, 52_600);
 
     paired(&home, &work).await;
     until("Work holds the copy of Shipyard", || async { work.projects().await.1.projects.iter().any(|one| one.id == project) }).await;
     let start = StartSession {
+        harness: None,
         project: Some(project.clone()),
         manifest_id: armada,
         title: Some("Work's Job".into()),

@@ -35,7 +35,7 @@ async fn each_setting_is_offered_with_its_choices_in_words_and_nothing_is_sugges
     assert_eq!(labels(ttl), ["5 min", "1 hour"]);
     assert_eq!(ttl.choices[1].value, SettingValue::Text("1h".into()), "a choice's value is what the save takes");
     let compaction = row(&read, "tokens.compactionWindow");
-    assert_eq!((compaction.cuts.as_str(), &compaction.now), ("main_context", &SettingValue::Integer(250_000)));
+    assert_eq!((compaction.cuts.as_str(), &compaction.now), ("main_context", &SettingValue::Integer(200_000)));
     assert_eq!(labels(compaction), ["150k", "200k", "250k", "300k", "400k"]);
     let quiet = row(&read, "timeouts.sessionQuietSeconds");
     assert_eq!((quiet.cuts.as_str(), &quiet.now), ("fresh_starts", &SettingValue::Integer(600)));
@@ -95,7 +95,7 @@ async fn a_change_is_kept_when_it_comes_into_force_and_a_save_of_the_same_value_
     // Two at once, one a number and one in seconds, and a key the page does not change.
     rig.fleet
         .save_settings(set(&[
-            ("tokens.compactionWindow", SettingValue::Integer(200_000)),
+            ("tokens.compactionWindow", SettingValue::Integer(150_000)),
             ("timeouts.sessionQuietSeconds", SettingValue::Integer(3_300)),
             ("tokens.summaryThinking", SettingValue::Bool(true)),
         ]))
@@ -108,7 +108,7 @@ async fn a_change_is_kept_when_it_comes_into_force_and_a_save_of_the_same_value_
         seen,
         [
             ("timeouts.sessionQuietSeconds", "10 min", "55 min"),
-            ("tokens.compactionWindow", "250k", "200k"),
+            ("tokens.compactionWindow", "200k", "150k"),
             ("tokens.subagentCacheTtl", "5 min", "1 hour"),
         ]
     );

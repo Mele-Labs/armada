@@ -119,7 +119,7 @@ impl Fleet {
     }
 
     /// The row a thread keeps of `written`.
-    fn written_row(
+    pub(super) fn written_row(
         &self,
         session: &str,
         written: &Written,
@@ -266,8 +266,10 @@ impl Fleet {
             let runtime = self.hosts().of(&id);
             let mut state = runtime.state();
             state.activity.writing.person_said(row.id(), &text);
-            // The CLI holds what is written while a foreground subagent call has the turn.
-            if state.call_rows.holds_the_turn() {
+            // Written behind a turn that has begun, or while a foreground subagent call has the turn:
+            // held until the agent reads it, and what `send_now` cuts the turn off for.
+            let behind_a_turn = matches!(state.turn, SessionTurn::Working { .. }) && state.turn_began.is_some();
+            if behind_a_turn || state.call_rows.holds_the_turn() {
                 if let SessionRow::Message { queued, .. } = &mut row {
                     *queued = true;
                 }
@@ -440,6 +442,10 @@ impl Fleet {
             turn.push_str(line);
             turn.push_str("\n\n");
         }
+        if let Some(line) = self.informing_taken(id) {
+            turn.push_str(&line);
+            turn.push_str("\n\n");
+        }
         if let Some(line) = self.turn_told(id, &hosting).await {
             turn.push_str(&line);
             turn.push_str("\n\n");
@@ -480,7 +486,7 @@ impl Fleet {
             match (state.process.is_none(), state.retried) {
                 (true, false) if !state.unstarted.is_empty() => {
                     state.retried = true;
-                    std::mem::take(&mut state.unstarted)
+                    state.unstarted.take()
                 }
                 _ => Vec::new(),
             }
@@ -645,7 +651,8 @@ impl Fleet {
         }
         // Ship it is his Approve of the plan's walk gate too: it closes the Job's first open `you_approved` gate.
         if let Some((super::super::walking::Pressed::ShipIt, address)) = &pressed {
-            let approval = store::KeptApproval { item_id: format!("shipped:{address}"), text: format!("Shipped: {address}"), at: self.now().as_str().to_string() };
+            let raised_at = crate::gate_keeping::walk_shown_at(&*self.store().lock().await, &id, address);
+            let approval = store::KeptApproval { item_id: format!("shipped:{address}"), text: format!("Shipped: {address}"), at: self.now().as_str().to_string(), raised_at };
             if self.store().lock().await.keep_approval(&id, &approval).is_ok() {
                 Box::pin(self.gates_kept(&id)).await;
             }

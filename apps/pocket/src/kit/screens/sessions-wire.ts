@@ -1288,6 +1288,22 @@ export function rowsOfThread(
             : {
                 ended: row.ended_at,
               }),
+          ...(row.build === undefined
+            ? {}
+            : {
+                build: row.build,
+              }),
+          ...(row.brief === undefined || row.brief.trim() === ""
+            ? {}
+            : {
+                brief: row.brief,
+              }),
+          // A walk with takes is answered by take: its card has an Approve for each.
+          ...(row.variations === undefined || row.variations.length === 0
+            ? {}
+            : {
+                takes: row.variations.map((take) => take.name),
+              }),
         });
         break;
       case "started":

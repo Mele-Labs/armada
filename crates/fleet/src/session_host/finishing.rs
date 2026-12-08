@@ -11,7 +11,6 @@ use ipc::{FinishUp, FinishedUp, SessionRow};
 use store::Holder;
 
 use crate::daemon::Fleet;
-use crate::leasing::pool_of;
 
 impl Fleet {
     /// Release every slot the pool holds for the session, as `armada worktree release` does, and
@@ -31,7 +30,7 @@ impl Fleet {
         }
         self.lifecycles_hold(&mut *self.store().lock().await, &id, "finish_up")?;
         let served = self.served_named(Some(&ipc::ManifestId::carried(&hosting.manifest_id)))?;
-        let pool = pool_of(&served);
+        let pool = self.slot_pool(&served);
         let held: Vec<(u32, Option<String>)> = {
             let (vcs, pool, id) = (Arc::clone(self.vcs()), pool.clone(), id.clone());
             tokio::task::spawn_blocking(move || {
@@ -45,6 +44,7 @@ impl Fleet {
             .unwrap_or_default()
         };
         let mut done = FinishedUp::default();
+        let mut given_back: Vec<String> = Vec::new();
         let mut branches: Vec<String> = hosting.lease_branch.clone().into_iter().collect();
         branches.extend(self.pull_branches_of(&id, &hosting.manifest_id).await);
         for (slot, branch) in held {
@@ -58,6 +58,7 @@ impl Fleet {
                 Ok(()) => {
                     done.released.push(slot);
                     self.stopped_servers_in(&adapter_traits::slot_path(served.root(), slot)).await;
+                    given_back.push(adapter_traits::slot_path(served.root(), slot));
                     self.session_slot(&id, session.title.clone(), Some(hosting.manifest_id.clone()), slot, false);
                     if let Some(branch) = &branch {
                         self.row_put(
@@ -71,6 +72,7 @@ impl Fleet {
             }
             branches.extend(branch);
         }
+        self.servers_ended_in(&id, &given_back);
         branches.sort();
         branches.dedup();
         for branch in branches {

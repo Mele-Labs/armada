@@ -29,6 +29,8 @@ pub struct Install {
     pub harness: String,
     /// `None` where it could not be read in time.
     pub harness_version: Option<String>,
+    /// The build this Fleet process runs: the same three facts `get_health` carries as `build`.
+    pub build: crate::FleetBuild,
 }
 
 /// Fleet's copy of the mod and the one the agent CLI has installed.
@@ -157,6 +159,9 @@ fn install(install: &Install) -> String {
             row("armada", &install.armada),
             row("runs from", &install.runs_from),
             row("armada resolves", if install.resolves { "yes" } else { "no" }),
+            row("commit", or_none(&install.build.commit)),
+            row("started", to_the_second(&install.build.started_at)),
+            row("binary built", install.build.binary_built_at.as_deref().map_or_else(|| NONE.to_string(), to_the_second)),
             row(&install.harness, install.harness_version.clone().unwrap_or_else(|| "not found".to_string())),
         ],
     )

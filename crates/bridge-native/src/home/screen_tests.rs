@@ -139,6 +139,30 @@ fn add_block_lists_the_kinds_that_are_off_the_grid_and_a_pick_puts_it_on(cx: &mu
 }
 
 #[gpui::test]
+fn the_grid_stands_as_far_from_the_right_edge_as_from_the_left(cx: &mut TestAppContext) {
+    let (_, cx) = home_alone(cx);
+    let home = find(cx, Role::Group, "Home").expect("the home is drawn");
+    let needs = find(cx, Role::Region, "Needs you").expect("the Needs block runs the full width");
+    let left = needs.left() - home.left();
+    let right = home.right() - needs.right();
+    assert!((right - left).abs() < gpui::px(1.), "the grid's right margin {right:?} is its left margin {left:?}");
+}
+
+#[gpui::test]
+fn the_add_block_menu_shuts_on_a_press_outside_it(cx: &mut TestAppContext) {
+    let (home, cx) = home_alone(cx);
+    press(cx, Role::Button, "Edit");
+    press(cx, Role::Button, "Hide Floor plan");
+    press(cx, Role::Button, "Add block");
+    assert!(drawn(cx, Role::Menu, "Blocks to add"));
+    let below = find(cx, Role::Group, "Home").expect("the home is drawn").bottom_left() + gpui::point(gpui::px(40.), gpui::px(-40.));
+    cx.simulate_click(below, Modifiers::none());
+    redraw(cx);
+    assert!(!drawn(cx, Role::Menu, "Blocks to add"), "a press outside the menu shuts it");
+    assert!(!kinds(&home, cx).contains(&HomeBlockKind::FloorPlan), "and puts nothing on the grid");
+}
+
+#[gpui::test]
 fn from_the_empty_state_add_block_brings_a_block_back(cx: &mut TestAppContext) {
     let (home, cx) = home_alone(cx);
     home.update(cx, |home, cx| home.edit_layout(|layout| layout.blocks.clear(), cx));
@@ -271,6 +295,21 @@ fn the_right_side_is_the_home_under_a_slim_strip_with_edit(cx: &mut TestAppConte
     assert!(drawn(cx, Role::Button, "Edit"));
     assert!(!drawn(cx, Role::Region, "Floor"), "the old Floor view is gone");
     assert!(drawn(cx, Role::Region, "Feature map"), "the floor plan block draws the map");
+}
+
+#[gpui::test]
+fn close_on_the_cockpit_shuts_the_add_block_menu_and_leaves_the_home(cx: &mut TestAppContext) {
+    let (screen, cx) = cockpit(cx);
+    press(cx, Role::Button, "Edit");
+    press(cx, Role::Button, "Hide Floor plan");
+    press(cx, Role::Button, "Add block");
+    assert!(drawn(cx, Role::Menu, "Blocks to add"));
+    // Esc is bound to Close everywhere, and a Close taken above the home never reaches its keys.
+    cx.update(|window, cx| window.dispatch_action(Box::new(crate::keymap::Act { id: "close", slot: 0, digit: None }), cx));
+    redraw(cx);
+    assert!(!drawn(cx, Role::Menu, "Blocks to add"), "Close shuts the menu");
+    assert!(screen.read_with(cx, |screen, cx| screen.home_shown(cx)), "and the home stays");
+    assert!(drawn(cx, Role::Button, "Done"), "still in edit");
 }
 
 #[gpui::test]

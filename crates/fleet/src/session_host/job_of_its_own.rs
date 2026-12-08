@@ -28,6 +28,7 @@ impl Fleet {
         title: String,
     ) -> Result<Result<(SessionId, JobTree), String>, Refusal> {
         let start = StartSession {
+            harness: None,
             project: None,
             manifest_id: ManifestId::carried(served.manifest().id().as_str()),
             title: Some(title),
@@ -151,6 +152,7 @@ impl Fleet {
                 ("state".to_string(), "open".to_string()),
                 ("branch".to_string(), branch.to_string()),
                 ("address".to_string(), url.to_string()),
+                (crate::pull_requesting::CLAIMED.to_string(), "true".to_string()),
             ]
             .into(),
             since: now.clone(),

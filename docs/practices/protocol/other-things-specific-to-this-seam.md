@@ -36,7 +36,7 @@ seam spoken differently.** `/agent/mcp` is the agent's door: an MCP client
 reaches it, and every tool on it is one row of `operations/` served at the
 route `SERVED` already names, so there is no second implementation to drift.
 What it adds over the HTTP surface is a cap — a tool answer over 64 KiB is cut,
-says so, and names the route that serves it whole and the parameters that ask for less — and a scope: every answer
+says so, and names the `part_from` that reads the next part through the same tool and the parameters that ask for less — and a scope: every answer
 is inside one Manifest, and the handshake says which. It answers 405 to `GET`
 and `DELETE` for `/mcp`'s reason, so it adds nothing to the risk above.
 

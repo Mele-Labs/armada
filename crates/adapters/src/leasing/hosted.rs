@@ -13,12 +13,16 @@ use adapter_traits::{
 use super::{Holder, LeaseRefused, Leased, ParkRefused, Parked, Pool, SeedFn, SlotState, Unshaped};
 
 fn pool(slots: &SlotPool) -> Pool {
-    Pool::at(
+    let pool = Pool::at(
         Path::new(slots.repo_root()),
         slots.slots() as usize,
         slots.base(),
         slots.keep().to_vec(),
-    )
+    );
+    match slots.trim() {
+        Some(trim) => pool.trimming(super::Trim { older_than: trim.older_than, ceiling_bytes: trim.ceiling_bytes }),
+        None => pool,
+    }
 }
 
 /// A lease whose version control was built with no [`SeedFn`], or a review's, which builds nothing:
@@ -230,13 +234,19 @@ pub(crate) fn hand(slots: &SlotPool, slot: u32, from: &str, to: &str) -> Result<
 }
 
 /// [`park_hosted`] for a slot a terminal session stood in, once the process
-/// that leased it has ended. Refused while that process still runs.
+/// that leased it has ended. Refused while that process still runs. **A slot
+/// handed to the session is held as a Job of its id** ([`hand`]), with no
+/// process to outlive it, so it is parked as soon as the session has ended
+/// (armada-2436).
 pub(crate) fn park_ended_session(
     slots: &SlotPool,
     slot: u32,
     session: &str,
 ) -> Result<SlotParked, SlotParkRefused> {
-    answered(pool(slots).park_left(slot as usize, &format!("job {session}")))
+    match pool(slots).state(slot as usize) {
+        SlotState::Held { holder: Holder::Hosted(id), .. } if id == session => park_hosted(slots, slot, session),
+        _ => answered(pool(slots).park_left(slot as usize, &format!("job {session}"))),
+    }
 }
 
 fn parked_as(

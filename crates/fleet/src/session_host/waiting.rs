@@ -134,6 +134,8 @@ pub struct Window {
     pub url: String,
     pub title: String,
     pub since: String,
+    /// When its build began, while it is still building: it asks nothing of him until it is built.
+    pub building_since: Option<String>,
 }
 
 /// What [`Fleet::waiting_from`] needs from the store: SQL only, taken under the lock.
@@ -202,6 +204,8 @@ pub struct WaitingReads {
     ready: Vec<store::KeptBuildNote>,
     /// The branches it has on the preview list.
     offered: Vec<String>,
+    /// Each offer still being checked or that failed, by branch and tip: its card raises no Ready to try.
+    unready: Vec<(String, String)>,
     /// The order it set on its asks with `order_waiting`.
     order: Vec<store::KeptWaitingPlace>,
     /// The open sub project it orchestrates, read for its Goal met? card.
@@ -210,6 +214,8 @@ pub struct WaitingReads {
     check_cards: Vec<store::KeptCheckCard>,
     /// The asks of its review checks set to Ask me, waiting for his OK.
     check_asks: Vec<store::KeptCheckAsk>,
+    /// The components it proposed for its project's design library.
+    component_proposals: Vec<store::KeptComponentProposal>,
 }
 
 impl WaitingReads {
@@ -253,6 +259,13 @@ pub fn waiting_reads(
     store: &Store,
     session: &KeptSession,
 ) -> Result<WaitingReads, store::WriteError> {
+    let offered = store.preview_offered_branches_of(&session.id)?;
+    let mut unready = Vec::new();
+    for branch in &offered {
+        if let Some(offer) = store.preview_offered_of(&session.id, branch)?.filter(|offer| offer.state != crate::previewing::READY) {
+            unready.push((offer.branch, offer.tip));
+        }
+    }
     Ok(WaitingReads {
         kept: store.waiting_for(&session.id)?,
         rows: store.session_rows(&session.id)?,
@@ -295,11 +308,13 @@ pub fn waiting_reads(
         job_asks: store.raised_job_asks_of(&session.id)?,
         clashes: store.job_clashes_of(&session.id)?,
         ready: store.build_notes_of_session(&session.id)?,
-        offered: store.preview_offered_branches_of(&session.id)?,
+        offered,
+        unready,
         order: store.waiting_order(&session.id)?,
         goal: crate::feature_library::sub_projects::goal_ask(store, &session.id)?,
         check_cards: store.check_cards_of(&session.id)?,
         check_asks: store.check_asks_of(&session.id)?,
+        component_proposals: store.component_proposals_by(&session.id)?,
     })
 }
 
@@ -322,6 +337,18 @@ impl WaitingReads {
         let dismissed = self.dismissed.iter().any(|one| one == &id || one.starts_with(&format!("{id}:")));
         (!dismissed).then(|| at.clone())
     }
+}
+
+/// Whether the last words to reach the Job by `ended` were another Job's message, not his and not Fleet's.
+fn last_words_from_a_job(rows: &[SessionRow], ended: &str) -> bool {
+    let last = rows
+        .iter()
+        .filter_map(|row| match row {
+            SessionRow::Message { from: from @ (SessionVoice::You | SessionVoice::Session { .. }), at, .. } if at.as_str() <= ended => Some((at.as_str(), from)),
+            _ => None,
+        })
+        .max_by(|one, other| one.0.cmp(other.0));
+    matches!(last, Some((_, SessionVoice::Session { id, .. })) if id != "fleet")
 }
 
 /// The item a step that ends on his reply raises once a turn ends, a reply that only reports
@@ -390,6 +417,7 @@ fn act_kind_text(kind: WaitingActKind) -> &'static str {
         WaitingActKind::Run => "run",
         WaitingActKind::Message => "message",
         WaitingActKind::QueueStuck => "queue_stuck",
+        WaitingActKind::Component => "component",
     }
 }
 
@@ -401,6 +429,7 @@ fn act_kind_of(text: &str) -> Option<WaitingActKind> {
         "run" => Some(WaitingActKind::Run),
         "message" => Some(WaitingActKind::Message),
         "queue_stuck" => Some(WaitingActKind::QueueStuck),
+        "component" => Some(WaitingActKind::Component),
         _ => None,
     }
 }
@@ -437,7 +466,7 @@ pub fn merged(
         place: None,
         confirmed: false,
         holders: Vec::new(),
-        creating_since: None,
+        creating_since: one.building_since.as_deref().map(Instant::carried),
         create_refused: None,
         artifact: None,
         goal_met: None,
@@ -563,7 +592,7 @@ impl Fleet {
         session: &KeptSession,
         attachments: &[ipc::Attachment],
     ) -> Waited {
-        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, done_sign_off: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, order, goal, check_cards, check_asks } = reads;
+        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, done_sign_off: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, unready, order, goal, check_cards, check_asks, component_proposals } = reads;
         let (asked, picked) = self.card_and_picks(&session.id);
         let rows: Vec<SessionRow> = rows
             .iter()
@@ -624,6 +653,7 @@ impl Fleet {
                     .cloned()
                     .unwrap_or_else(|| one.target.clone()),
                 since: one.changed_at.as_str().max(one.since.as_str()).to_string(),
+                building_since: super::walking::building_since(&rows, &one.target),
             })
             .collect();
         let ended = session.state == store::SessionState::Ended;
@@ -705,8 +735,9 @@ impl Fleet {
         let agent_listed = items.iter().any(|one| one.source == WaitingSource::Agent);
         let reads_replies = self.reads_replies_on();
         // One row for the Job while any Ready to try card is open. The card asks him itself, so a line of the reply
-        // that only points at it asks nothing more.
-        let try_card = crate::build_noting::ready_items(ready, &session.id, self.now().as_str(), &dismissed);
+        // that only points at it asks nothing more, even while its offer is still being checked and raises no row yet.
+        let card_open = crate::build_noting::ready_items(ready.clone(), &session.id, self.now().as_str(), &dismissed, &[]).is_some();
+        let try_card = crate::build_noting::ready_items(ready, &session.id, self.now().as_str(), &dismissed, &unready);
         // Nothing until the model is loaded and has read the reply, which publishes the Session again.
         let refused = |said: &str| {
             let model = self.language_model().model()?;
@@ -722,7 +753,7 @@ impl Fleet {
             let model = self.language_model().model()?;
             let read = self.extract_reads().read_of(super::extracting::read, model, &session.id, said)?;
             let read = if windows.is_empty() { read } else { read.beside_a_walk() };
-            Some(if try_card.is_none() { read } else { read.beside_a_card() })
+            Some(if card_open { read.beside_a_card() } else { read })
         };
         let seen = super::standing::Seen {
             running,
@@ -733,6 +764,7 @@ impl Fleet {
             called: false,
             turn_end: turn_end.as_ref().map(|(at, said)| (at.as_str(), said.as_str())),
             spoke: spoke_at.as_deref(),
+            to_a_job: turn_end.as_ref().is_some_and(|(ended, _)| last_words_from_a_job(&rows, ended.as_str())),
             done: done.as_deref(),
             dismissed: &dismissed,
             asks: &|said| {
@@ -743,7 +775,7 @@ impl Fleet {
                 let line = self.reply_reads().asking_line(super::asks_model::SHIPPED, self.language_model().model(), &session.id, said);
                 // A walk already waiting on him asked for his approval; a line that only says what follows it asks nothing more.
                 line.filter(|line| windows.is_empty() || !super::asks::only_approving(line))
-                    .filter(|line| try_card.is_none() || !super::asks::only_at_the_card(line))
+                    .filter(|line| !card_open || !super::asks::only_at_the_card(line))
             },
             extracted: super::extracting::IN_FORCE.then_some(&extracted),
             // Only the first reply after the tell is read for a refusal of it.
@@ -858,6 +890,8 @@ impl Fleet {
                 items.extend(crate::check_rounds::check_card_items(&check_cards, &session.id));
                 // What its review checks set to Ask me wait on, until he runs or skips them.
                 items.extend(crate::check_asks::check_ask_items(&check_asks, &session.id));
+                // A component it proposed for the design library, until he answers it on its page.
+                items.extend(super::design_library::component_items(&component_proposals).into_iter().filter(|one| !dismissed.contains(&one.id)));
             }
             items.extend(rows.into_iter().filter_map(|row| match row {
                 SessionRow::Delivery { at, choice: None, .. } => Some(super::delivering::delivery_item(at)),
@@ -1042,10 +1076,10 @@ impl Fleet {
             if asks_to_walk(item.act.as_ref().map(|act| act.kind)) {
                 return Err(self.hosted_refusal(SESSION_WAITING_WALK, &walk_item_refusal(item.id.trim())));
             }
-            if item.act.as_ref().is_some_and(|act| act.kind == WaitingActKind::QueueStuck) {
+            if let Some(kind) = item.act.as_ref().map(|act| act.kind).filter(|kind| matches!(kind, WaitingActKind::QueueStuck | WaitingActKind::Component)) {
                 return Err(self.hosted_refusal(
                     SESSION_WAITING_FLEET_ACT,
-                    &format!("Refused: item \"{}\" has a queue_stuck act, which is Fleet's own. Call waiting_for again without it.", item.id.trim()),
+                    &format!("Refused: item \"{}\" has a {} act, which is Fleet's own. Call waiting_for again without it.", item.id.trim(), act_kind_text(kind)),
                 ));
             }
         }
@@ -1255,13 +1289,14 @@ impl Fleet {
             }
             // A new claim asks for its retro, written once its turn ends (`crate::done_claims`).
             if claimed {
-                store.keep_done_retro(&id, &now, ipc::ClaimRetro::Pending.word()).map_err(|why| self.ledger_fault(why))?;
+                store.keep_done_retro(&id, &now, ipc::ClaimRetro::Pending.word(), None).map_err(|why| self.ledger_fault(why))?;
             }
             // `finish_up`'s refusal above was no refusal of the claim: telling the agent when nothing is in flight
             // would start a turn and take the claim back.
             store.release_lifecycle_job(&id).map_err(|why| self.ledger_fault(why))?;
             // Done is one of the two ways a held task is asked about: the other is the merge.
-            asked = store.ask_held_project_tasks(&id, &now).map_err(|why| self.ledger_fault(why))? > 0;
+            let by = crate::project_ideas::by_fact(&ipc::StageFact::JobFinished { session_id: ipc::SessionId::carried(&id) }, &now);
+            asked = store.ask_held_project_tasks(&id, &now, &by).map_err(|why| self.ledger_fault(why))? > 0;
             self.ledger_row(&store, &session)?
         };
         self.publish(ipc::Event::SessionChanged(record.clone()));
@@ -1567,7 +1602,7 @@ impl Fleet {
                 }
                 // Delivered, so the item goes now: a failed send above leaves it standing.
                 if item.approves && by != Answerer::InHisPlace && picked.as_deref() == Some(APPROVE) {
-                    let approval = KeptApproval { item_id: item.id.clone(), text: item.text.clone(), at: self.clock().now().as_str().to_string() };
+                    let approval = KeptApproval { item_id: item.id.clone(), text: item.text.clone(), at: self.clock().now().as_str().to_string(), raised_at: Some(item.since.as_str().to_string()) };
                     let dropped = self.drop_approved(&id, &approval).await;
                     // His own Approve is kept as it was. A Job's is kept as an answer too, with its mark.
                     if dropped.is_ok() && by_job.is_some() {
@@ -1648,6 +1683,10 @@ impl Fleet {
             WaitingSource::CheckAsk => Err(self.hosted_refusal(
                 SESSION_WAITING_EMPTY,
                 "review checks waiting for the owner's OK are run or skipped from their own ask",
+            )),
+            WaitingSource::Component => Err(self.hosted_refusal(
+                SESSION_WAITING_EMPTY,
+                "a proposed component is approved, or sent changes, from its page in the Design place",
             )),
             // The tab settles it as it was answered here; Fleet raised it for Bridge, so the agent is told nothing.
             WaitingSource::BrowserAsk => match said.choice {
@@ -1735,7 +1774,7 @@ impl Fleet {
                     (Some(fixed), ..) => (drafting::fixed(title, fixed), DraftHow::Fixed, Some(fixed)),
                     (None, Some(_), words) => match his {
                         Some(his) => (drafting::approved_his(title, &his, words), DraftHow::Approved, words),
-                        None => (drafting::approved(title, words), DraftHow::Approved, words),
+                        None => (Box::pin(self.draft_approved(&id, row, title, words)).await, DraftHow::Approved, words),
                     },
                     (None, None, Some(note)) => (drafting::sent_back(title, note), DraftHow::SentBack, Some(note)),
                     (None, None, None) => {

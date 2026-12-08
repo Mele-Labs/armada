@@ -113,11 +113,14 @@ impl Fleet {
             return self.hosts().plan_usage();
         };
         let now = self.now().epoch_millis();
-        usage.windows.retain(|window| {
+        let unreset = |window: &ipc::PlanWindow| {
             let reset = window.resets_at.as_ref().and_then(|at| at.to_domain().epoch_millis());
             !matches!((reset, now), (Some(reset), Some(now)) if reset <= now)
-        });
-        if usage.windows.is_empty() {
+        };
+        usage.windows.retain(unreset);
+        usage.harnesses.iter_mut().for_each(|row| row.windows.retain(unreset));
+        usage.harnesses.retain(|row| !row.windows.is_empty());
+        if usage.windows.is_empty() && usage.harnesses.is_empty() {
             return self.hosts().plan_usage();
         }
         self.hosts().plan_restored(usage)
@@ -289,6 +292,7 @@ impl Fleet {
             hosting,
             waiting: waiting_reads(store, session).map_err(fault)?,
             limited: store.session_limit(&session.id).map_err(fault)?,
+            pace_held: self.pace_held_of(store, &session.id),
             snoozed: store.session_snooze(&session.id).map_err(fault)?,
             prioritised: store.prioritised_session().map_err(fault)?.as_deref() == Some(session.id.as_str()),
             viewed: store.session_viewed(&session.id).map_err(fault)?,
@@ -383,6 +387,11 @@ impl Fleet {
         record.mod_of_bay = reads.hosting.as_ref().is_some_and(|hosting| hosting.mod_of_bay);
         record.side_job = reads.hosting.as_ref().is_some_and(|hosting| hosting.side_job);
         record.operator = reads.hosting.as_ref().is_some_and(|hosting| hosting.operator);
+        // A harness he left out of the stop watch: its turns ending on nothing are how it works.
+        let stops_unwatched = reads.hosting.as_ref().is_some_and(|hosting| {
+            let harness = self.harness_of(hosting);
+            self.machine_settings().now().get(config::settings::HARNESS_STOPS_NOT_WATCHED).iter().any(|name| adapters::HostedHarness::named(name) == Some(harness))
+        });
         if reads.hosting.is_some() && session.state == store::SessionState::Live {
             record.activity = self.activity_of(&session.id);
             record.tools_missing = self.hosts().of(&session.id).state().tools_missing.clone();
@@ -406,6 +415,7 @@ impl Fleet {
             record.done_sign_off = reads.waiting.done_sign_off.clone();
             record.so_far = reads.waiting.so_far.clone();
             record.held_until = reads.limited.as_deref().map(wire_instant);
+            record.pace_held = reads.pace_held.clone();
             record.in_flight = reads.flying.iter().map(crate::lifecycles::wire::in_flight).collect();
             record.prioritised = reads.prioritised;
         }
@@ -521,10 +531,16 @@ impl Fleet {
                 record.standing = Some(resting);
             }
         }
-        let between = live && at_rest(record.standing) && record.waiting_for.is_empty();
+        // An ask held for the Job above, or for the first mate, is an ask: it waits there before it reaches him (armada-2xys).
+        let between = live
+            && at_rest(record.standing)
+            && record.waiting_for.is_empty()
+            && record.with_parent.is_empty()
+            && record.with_first_mate.is_empty();
         let excused = !between
             // A project's first mate rests between events by design: its idle turn is its work, never a stop.
             || record.operator
+            || stops_unwatched
             || parked
             // A question that lapsed waits on him though no item lists it: that is not silence.
             || lapsed
@@ -533,6 +549,8 @@ impl Fleet {
             || reads.open_turn.as_ref().is_some_and(|turn| turn.ended_at.is_some())
             || record.waits.is_some()
             || record.held_until.is_some()
+            // Fleet holds what it would start it with while the week is ahead of its pace: it is not silent.
+            || record.pace_held.is_some()
             // A ticket lives as long as its work: only what is under way elsewhere excuses a stop.
             || reads.holding.iter().any(|one| one.lifecycle != TICKET_LIFECYCLE)
             // A pull request still waits on its merge, unless Fleet told it that one failed and it pushed nothing since.

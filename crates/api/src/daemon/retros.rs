@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use ipc::{
     AskLessonAnswer, Retro, LandsIn, Lesson, LessonAsk, LessonReview, LessonSessionStarted,
-    LessonState,
-    Lessons, ManifestId,
+    LessonState, LessonsSessionStarted,
+    Lessons, ManifestId, HandWorked, WorkedWith,
 };
 
 use crate::daemon::Refusal;
@@ -35,6 +35,21 @@ pub trait Retros: Send + Sync + 'static {
         session_id: String,
     ) -> impl Future<Output = Result<Retro, Refusal>> + Send;
 
+    /// `get_retro_worked_with`: the newest retro's *What it worked with* part, each entry with its suggestion.
+    /// Empty where no retro is written; [`Refusal::NotFound`] where no Session is `session_id`.
+    fn get_retro_worked_with(
+        &self,
+        session_id: String,
+    ) -> impl Future<Output = Result<WorkedWith, Refusal>> + Send;
+
+    /// `hand_retro_worked_with`: one message of the person's to the Session naming each update, kept handed.
+    /// [`Refusal::Unacceptable`] for no ids or one the newest retro does not hold.
+    fn hand_retro_worked_with(
+        self: Arc<Self>,
+        session_id: String,
+        hand: HandWorked,
+    ) -> impl Future<Output = Result<WorkedWith, Refusal>> + Send;
+
     /// `list_lessons` — up to `most` items in `state`, newest retro first, and
     /// `state` absent is `open`.
     /// `manifest_id` absent is every repository served, and `lands_in` absent
@@ -58,6 +73,16 @@ pub trait Retros: Send + Sync + 'static {
         self: Arc<Self>,
         lesson_id: String,
     ) -> impl Future<Output = Result<LessonSessionStarted, Refusal>> + Send;
+
+    /// `start_lessons_session`: one hosted Session for several items, each
+    /// `open` and in one repository, sent one brief listing them all. Pressed
+    /// again on items that stand with the one Session, it answers with that
+    /// Session and starts nothing. Any other item not `open`, or items in two
+    /// repositories, is [`Refusal::Unacceptable`] and claims none.
+    fn start_lessons_session(
+        self: Arc<Self>,
+        lesson_ids: Vec<String>,
+    ) -> impl Future<Output = Result<LessonsSessionStarted, Refusal>> + Send;
 
     /// `disagree_lesson`. The item is kept, `discarded`.
     fn disagree_lesson(

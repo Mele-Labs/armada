@@ -58,6 +58,13 @@ Re-run and the close both mark the new commit seen, so the line does not come ba
 
 **A file's patch is read the first time its change is shown.** The forge numbers a line by path, line and side; the diff draws no numbers, so `classic-final:apps/desktop/src/renderer/src/pr-review/patch.ts` is the one place the two meet.
 
+**A text file the forge sends no patch for is read whole at the head** (`get_pull_request_file_content`), as the forge omits the patch of a file with too many lines and of an empty one.
+The Job's pull request panel draws it in the diff's place under a sentence that says so: every line added where the file is new, every line kept where it changed.
+A file Fleet will not read as text, such as an archive, keeps the forge's sentence.
+
+**A picture is drawn as one** in the panel's Files: a PNG, JPEG, GIF, WebP or SVG file, its base beside its head where it changed, the one side alone where it was added or removed.
+**A Markdown file's head has a Diff and Preview switch.** Preview draws the file at the head as the panel draws a description, and the panel keeps the choice for each file while it is open.
+
 ## Since you looked
 
 **Fleet remembers the head he last left each pull request at**, keyed by repository, manifest and number, in its store on his Mac and never on the forge.
@@ -172,6 +179,8 @@ An answer to a question he asked is shown under the Overview description, and a 
 **It can read and nothing else**: Fleet leases a bay (a slot of the repository's pool) on a branch of its own at the head, makes one model call with the read tools only, and gives the bay back clean, so a run holds no shell, edits nothing and reaches no network.
 A full pool leaves the run `queued`.
 The model is the tool's own `model` where its file has one, and `models.review` otherwise, which ships as the Job model and is its own setting after that.
+The agent is the agent CLI, or Codex where it is installed: the run's own pick, else the tool's `harness`, else the project's `values.review_harness`, else `models.reviewHarness`.
+On Codex the run is the same run through `codex exec --sandbox read-only`, which can read the whole disk where the agent CLI reads only the bay.
 
 **The answer is JSON in the shape the kind has, and is checked before it is kept.** A finding or a change names a file the pull request touches and a range from line 1. A How to Test step names where it came from (the description first, then a README or an agent file in the checkout, up the tree from a changed path), and a doc it names must exist at the head.
 A Why link is an http or https address.
@@ -190,10 +199,11 @@ A pull request whose head moved still shows the old result, with the commit it r
 Run again is the one press that spends on a commit that already has an answer.
 A run's cost is kept with it.
 
-**Progress is three small events.** A run is `queued`, `running`, then `done` or `failed`, and each change arrives as `review_run.changed` carrying the run whole.
+**Progress is three small events.** A run is `queued`, `running`, then `done`, `failed` or `stopped`, and each change arrives as `review_run.changed` carrying the run whole.
 Nothing streams, and the text of an answer is never sent in pieces.
 A reconnecting Bridge reads the runs again, since the event is not replayed.
 A run the last Fleet left going ends failed the first time anyone asks, and its bay is given back.
+**Stop ends a queued or running run** (`stop_review_run`): its model call ends, its bay goes back, and it is kept `stopped`, with nothing found and no failure.
 
 **A rule can run tools on a Job's pull request** (`run_review_tools`), each at the moments its own `on` names.
 `on` is any of `opened` (the Job opens the pull request), `push` (a push to its head) and `ready` (the Job calls `ready_for_checks`), and a tool with no `on` runs on `opened` only.
@@ -217,6 +227,7 @@ The wire is [the review tools a rule runs on a pull request](../practices/protoc
 
 **The round ends with a re-run of the tools its push changed.** Once every finding is marked and the fix is pushed, Fleet runs again each tool that found something whose scoped paths the push touched, at the new head, and the Job gets no second automatic round.
 A tool that found nothing runs again only where its `on` holds `push`.
+A round that ends with nothing fixed re-runs nothing it found, and a push it took in while a finding was unmarked still runs the tools whose `on` holds `push`.
 A finding the Job fixed clears when its tool comes back clean.
 The thread shows the set as one `pr_checks` row, replaced as a tool moves and as a finding is marked.
 
@@ -404,11 +415,15 @@ A note on a pull request with no holding Job stays in Armada.
 **He can leave a note on a line of a pull request's diff for the Job that holds it.**
 Fleet keeps the notes in its store on his Mac and never posts one to the forge, and they are not the review's drafts, which are comments he means to publish.
 Bridge sends the unsent notes to the Job as one numbered message, and the Job a note was sent to resolves it with `resolve_pull_request_note`.
+The notes bar stands at the right of the strip under the panel's head, with where the pull request stands at its left, in the same place on every tab.
+A note whose line a push took out of the diff stands in a list under the notes bar, with its words, its file and line, and Discard.
+Discard removes a note from his Mac, and a sent one from his list alone: the Job keeps the message it was sent.
+Discard in a note's box closes it and forgets its words, where Cancel keeps them for the next time.
 The wire is [the owner's notes on a pull request's lines](../practices/protocol/the-owners-notes-on-a-pull-requests-lines.md).
 
 ## Native Reviews
 
-**Native redesigns Reviews and does not port this tab.** The row for Reviews in [Native Bridge](native-bridge.md), under Where native departs from Armada Classic, owns what the screen draws.
+**Native redesigns Reviews and does not port this tab.** The row for Reviews in [Native Bridge](native-bridge.md), under Where native departs from the Electron Bridge, owns what the screen draws.
 It reads the routes Fleet already serves for the lists, the page, the seen heads and the review, and adds two things on top.
 
 | Native adds | What it does |

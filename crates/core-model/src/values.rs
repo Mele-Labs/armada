@@ -17,6 +17,13 @@ pub const MOST_JOBS_AT_ONCE: u8 = 8;
 /// How many run at once where no layer says: the owner's number of 30 Nov 2026.
 pub const SHIPPED_JOBS_AT_ONCE: u8 = 2;
 
+/// The fewest versions of one change a Job makes side by side.
+pub const FEWEST_VERSIONS: u8 = 1;
+/// The most versions of one change a Job makes side by side.
+pub const MOST_VERSIONS: u8 = 6;
+/// How many versions a Job makes where no layer says: one, the change itself.
+pub const SHIPPED_VERSIONS: u8 = 1;
+
 /// The values one layer sets. `None` is that layer saying nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Values {
@@ -36,6 +43,10 @@ pub struct Values {
     /// How many of the Jobs one Job started run at once. **A layer that sets it is a number from
     /// [`FEWEST_JOBS_AT_ONCE`] to [`MOST_JOBS_AT_ONCE`]**; a Job's own, set with `change_places`, is read ahead of every layer.
     pub jobs_at_once: Option<u8>,
+    /// Whether a Job offers its branch for the person to try in his build before it lands.
+    pub preview: Option<bool>,
+    /// How many versions of one change a Job makes side by side, from [`FEWEST_VERSIONS`] to [`MOST_VERSIONS`].
+    pub versions: Option<u8>,
     /// How a Job in the Project lands its work. **Unset at every layer is the delivery question**, put to the person
     /// once and kept as the Project's value.
     pub delivery: Option<DeliverySetting>,
@@ -46,6 +57,9 @@ pub struct Values {
     /// The review tools, by id, Fleet offers to run when a pull request it has not seen opens in one of the Project's
     /// repositories. **Only a Project's layer sets one.** Empty offers nothing.
     pub review_on_new_pr: alloc::vec::Vec<String>,
+    /// The agent a review run about a pull request in one of the Project's repositories is asked on, by its
+    /// harness name. **Only a Project's layer sets one**: unset, the Machine's `models.reviewHarness` answers.
+    pub review_harness: Option<String>,
 }
 
 /// How a Job's work lands, as a Project or Kit sets it. `Ask` is the person saying the question is theirs to put each time.
@@ -192,9 +206,22 @@ pub struct Look {
     /// Where each block of the project's dashboard stands. **A project's own and none of the layers' to lay over**:
     /// a project that saved none has none, and Bridge draws its preset.
     pub board: Option<Board>,
+    /// The places a project's window draws and the page it opens on. **A project's own and none of the layers' to lay
+    /// over**, as the board is: a project that saved none has none, and Bridge draws every place.
+    pub places: Option<Places>,
     /// The live metrics the project's dashboard reads, in the file's order. **A project's own**, as the board is: empty
     /// is none kept.
     pub metrics: alloc::vec::Vec<crate::MetricRecipe>,
+}
+
+/// The places of a project's window, as it is kept. Each id is Bridge's word (`jobs`, `reviews`, `dashboard`,
+/// `needs`, `walks` and so on), **kept as written whether or not this build knows it**, so a place a later Bridge adds
+/// survives a save by this one. **An empty `order` is a window with no place**, not none kept.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Places {
+    pub order: alloc::vec::Vec<String>,
+    /// The place the window opens on. `None` leaves the choice to Bridge.
+    pub first: Option<String>,
 }
 
 /// A project's dashboard board, as it is kept.

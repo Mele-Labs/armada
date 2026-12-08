@@ -27,10 +27,13 @@ internal! {
 mod ask_answered;
 mod batching;
 mod conditions;
+mod informing;
 mod limit_holding;
+mod pace_holding;
 mod living;
 mod sending;
 mod starting;
+mod switching;
 mod telling;
 }
 
@@ -352,10 +355,12 @@ impl HostedSessions for Fleet {
 
     async fn get_plan_usage(&self) -> Result<ipc::PlanUsage, Refusal> {
         let held = self.hosts().plan_usage();
-        if !held.windows.is_empty() {
-            return Ok(held);
+        if held.windows.is_empty() {
+            self.plan_usage_restored().await;
         }
-        Ok(self.plan_usage_restored().await)
+        // Judged now, since time passing moves it and a restored reading was kept without one.
+        self.pace_judged();
+        Ok(self.hosts().plan_usage())
     }
 
     async fn get_model_downshift(&self) -> Result<ipc::ModelDownshiftState, Refusal> {
@@ -395,6 +400,7 @@ impl HostedSessions for Fleet {
         if session.state == store::SessionState::Ended {
             return Err(self.closed(&id));
         }
+        hosting.harness = self.harness_checked(tuned.harness)?;
         let model = tuned.model.filter(|model| !model.trim().is_empty());
         let effort = tuned.effort.filter(|effort| !effort.trim().is_empty());
         let (model_changed, effort_changed) = (hosting.model != model, hosting.effort != effort);
@@ -484,6 +490,10 @@ impl HostedSessions for Fleet {
         self.published_hosted(&id).await
     }
 
+    async fn send_now(&self, asked: ipc::SendNow) -> Result<SessionRecord, Refusal> {
+        self.sent_now(asked).await
+    }
+
     async fn view_session(&self, asked: ipc::ViewSession) -> Result<SessionRecord, Refusal> {
         self.session_viewed(asked).await
     }
@@ -544,7 +554,9 @@ impl HostedSessions for Fleet {
         }
         // A failure here leaves the mocks as they were; `job_artifacts` says what is wrong with the Job.
         self.old_mocks_styled(id.as_str()).await.ok();
-        self.job_artifacts(id.as_str()).await
+        let mut artifacts = self.job_artifacts(id.as_str()).await?;
+        self.render_project_artifact_images(id.as_str(), &mut artifacts).await;
+        Ok(artifacts)
     }
 
     async fn get_artifact(&self, caller: Option<api::Caller>, asked: ipc::GetArtifact) -> Result<ipc::ArtifactRead, Refusal> {
@@ -553,6 +565,30 @@ impl HostedSessions for Fleet {
 
     async fn get_project_artifacts(&self, project: String) -> Result<Vec<ipc::ProjectArtifact>, Refusal> {
         self.project_artifacts(&project).await
+    }
+
+    async fn search_project_artifacts(
+        &self, caller: Option<api::Caller>, query: ipc::SearchProjectArtifacts,
+    ) -> Result<Vec<ipc::ProjectArtifactHit>, Refusal> {
+        self.search_artifacts_in_project(caller, query).await
+    }
+
+    async fn get_project_asset(
+        &self, caller: Option<api::Caller>, asset: ipc::ProjectAssetPath,
+    ) -> Result<(String, Vec<u8>), Refusal> {
+        self.project_asset_bytes(caller, asset).await
+    }
+
+    async fn share_project_file_set(
+        &self, caller: Option<api::Caller>, share: ipc::ShareProjectFileSet,
+    ) -> Result<ipc::ProjectArtifactLink, Refusal> {
+        self.share_artifact_files(caller, share).await
+    }
+
+    async fn organise_project_artifact(
+        &self, caller: Option<api::Caller>, command: ipc::OrganiseProjectArtifact,
+    ) -> Result<ipc::ProjectArtifactTree, Refusal> {
+        self.organise_artifact_in_project(caller, command).await
     }
 
     async fn archive_artifact(
@@ -846,6 +882,23 @@ impl HostedSessions for Fleet {
 
     async fn get_repository_file(&self, id: SessionId, path: String) -> Result<ipc::RepositoryFile, Refusal> {
         self.repository_file_served(id, path).await
+    }
+
+    async fn read_file(
+        &self,
+        manifest_id: Option<ipc::ManifestId>,
+        session_id: Option<SessionId>,
+        path: String,
+    ) -> Result<ipc::FileRead, Refusal> {
+        self.file_read(manifest_id, session_id, path).await
+    }
+
+    async fn save_file(self: Arc<Self>, save: ipc::SaveFile) -> Result<ipc::FileSaved, Refusal> {
+        self.file_saved(save).await
+    }
+
+    async fn start_job_with_edit(self: Arc<Self>, start: ipc::StartJobWithEdit) -> Result<ipc::JobWithEdit, Refusal> {
+        self.job_started_with_edit(start).await
     }
 
     async fn get_session_branch_patch(&self, id: SessionId) -> Result<ipc::SessionBranchPatch, Refusal> {

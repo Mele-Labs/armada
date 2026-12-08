@@ -57,6 +57,7 @@ impl Fleet {
         if in_a_window(&note) {
             self.window_noted(&id).await;
         }
+        self.walk_notes_reached(&id, &note.address).await;
         self.notes_kept(&id, NoteShown::pinned(&note).into_iter().collect()).await;
         Ok(NoteSent { session, candidates: found.candidates })
     }
@@ -76,12 +77,16 @@ impl Fleet {
         let id = session_id.as_str().to_string();
         let terminal = self.terminal_session(&id).await?;
         let (mut said, mut blocks, mut candidates) = (Vec::new(), Vec::new(), Vec::new());
-        // Only a note with a crop adds an attachment, so its picture is the next one after those before it.
-        let mut pictures = 0;
+        // Notes taken on one window arrive with the same picture, every ring drawn on it by Bridge: it is attached
+        // once, and each of those notes names that image and its own ring.
+        let mut pictures: Vec<&NoteCrop> = Vec::new();
         for (at, note) in notes.iter().enumerate() {
-            let shot = note.crop.is_some().then(|| {
-                pictures += 1;
-                (at + 1, pictures)
+            let shot = note.crop.as_ref().map(|crop| {
+                let image = pictures.iter().position(|seen| seen.data == crop.data).unwrap_or_else(|| {
+                    pictures.push(crop);
+                    pictures.len() - 1
+                });
+                (at + 1, image + 1)
             });
             let found = self.note_found(&id, note).await;
             let words = format!("{}. {}", at + 1, note.said.trim());
@@ -98,11 +103,7 @@ impl Fleet {
         let sent = SendSessionMessage {
             session_id,
             text: said.join("\n"),
-            attachments: notes
-                .iter()
-                .enumerate()
-                .filter_map(|(at, note)| Some(picture(note.crop.as_ref()?, &format!("pinned-note-{}.png", at + 1))))
-                .collect(),
+            attachments: pictures.iter().enumerate().map(|(at, crop)| picture(crop, &format!("pinned-note-{}.png", at + 1))).collect(),
             mentions: Vec::new(),
             sketches: Vec::new(),
         };

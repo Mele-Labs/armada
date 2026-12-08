@@ -110,6 +110,8 @@ pub struct Fleet {
     downshift: crate::model_downshifting::Holding,
     /// The agents' account signed out, for every Job at once. In memory. See [`crate::session_host::signed_out`].
     agent_sign_in: crate::session_host::signed_out::Held,
+    /// Codex's install and sign-in. In memory. See [`crate::harness_setup`].
+    harness_setup: crate::harness_setup::HarnessHeld,
     events: api::Broadcaster,
     /// The sessions Fleet hosts for Bridge. See [`crate::session_host`].
     sessions: crate::session_host::Hosts,
@@ -188,12 +190,16 @@ pub struct Fleet {
     /// a row the store says is going that is not here died with the process that held it
     /// (`crate::review_runs`).
     review_going: Mutex<std::collections::BTreeSet<String>>,
+    /// The stop each going review run listens for, by the same key. Never written down — `crate::review_runs`.
+    review_stops: crate::review_runs::Stops,
     /// Whom each slot far behind its base was told to merge it. Never written down — `crate::behind_bay`.
     behind_told: crate::behind_bay::BehindTold,
     /// Which taught words were searched for an address in which repository. Never written down — `crate::teaching`.
     searched: crate::teaching::Searched,
     /// His projects as last read from their files. Never written down: the files are — `crate::project_files`.
     project_files: crate::project_files::Held,
+    /// What plugins answered for the blocks of a document lately. Never written down — `crate::session_host::plugin_blocks`.
+    plugin_answers: crate::session_host::PluginAnswers,
     /// The notices a Fleet rule batches, held until their window ends. Never written down — `crate::session_host::serving`.
     notice_batches: crate::session_host::NoticeBatches,
     /// Which Jobs were told which token rule. Rebuilt from the trip rows when needed — `crate::usage_rules`.
@@ -247,6 +253,8 @@ pub struct Fleet {
     /// When `origin main` was last fetched, for `get_fleet_build`. Nothing else
     /// of the build is held: the files `scripts/restart` leaves are the record.
     building: crate::building::Building,
+    /// The build this process is, read as it started. See [`crate::running_build`].
+    running_build: crate::running_build::RunningBuild,
     /// The offers' check, one at a time, and what was last said of them. Never written down: the offers are in the store — `crate::previewing`.
     previewing: crate::previewing::Previewing,
     /// The mod list as last published. Never written down: a rescan after a

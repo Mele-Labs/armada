@@ -92,7 +92,8 @@ fn shade(ink: Hsla, alpha: f32) -> Hsla {
 fn sweep(phase: f32, radius: Pixels, width: Pixels, reach: Pixels, ink: Hsla) -> impl IntoElement {
     canvas(
         |_, _, _| {},
-        move |bounds: Bounds<Pixels>, _, window, _| {
+        move |bounds: Bounds<Pixels>, _, window, cx| {
+            let phase = settled(phase, cx.reduce_motion());
             let origin = point(bounds.origin.x - reach, bounds.origin.y - reach);
             let (w, h) = (f32::from(bounds.size.width + reach * 2.), f32::from(bounds.size.height + reach * 2.));
             let r = f32::from(radius + reach);
@@ -155,6 +156,12 @@ fn phase_at(millis: u128, seconds: u32) -> f32 {
     (millis % turn) as f32 / turn as f32
 }
 
+/// Where the arc is drawn: with motion reduced it stands at its start, so a picture taken by a walk or a look check
+/// is the same whenever it is taken, and a person who asked for no motion sees none.
+fn settled(phase: f32, reduced: bool) -> f32 {
+    if reduced { 0. } else { phase }
+}
+
 fn wall_millis() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_millis())
 }
@@ -178,6 +185,15 @@ mod tests {
         assert_eq!(phase_at(6000, 6), 0.);
         assert_eq!(phase_at(7500, 6), 0.25);
         assert!(phase_at(5999, 6) > 0.99);
+    }
+
+    #[test]
+    fn with_motion_reduced_the_arc_stands_where_it_starts_whatever_the_clock_says() {
+        // The approved-look check set two builds' pictures side by side and called the spinner's frame a drift.
+        let at = |millis, reduced| arc_segments(settled(phase_at(millis, 6), reduced), TAIL_DEGREES, SEGMENTS);
+        assert_eq!(at(1500, true), at(4200, true));
+        assert_eq!(at(1500, true), arc_segments(0., TAIL_DEGREES, SEGMENTS));
+        assert_ne!(at(1500, false), at(4200, false));
     }
 
     #[test]

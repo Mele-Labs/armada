@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 
 use adapter_traits::Secret;
 
-const SECURITY: &str = "/usr/bin/security";
+pub(crate) const SECURITY: &str = "/usr/bin/security";
 /// The service every key is kept under.
 pub const MAC_KEY_SERVICE: &str = "armada-mac-key";
 /// `security`'s exit when there is no such item.
@@ -34,10 +34,21 @@ fn plain(account: &str) -> Result<(), String> {
     }
 }
 
-impl KeychainMacKeys {
-    fn security(verb: &str, account: &str, reading: bool) -> Command {
+/// Generic-password items under one service, each named by its account. **Every value is written on
+/// `security -i`'s standard input**, so none is ever in a process's arguments. `what` names the item
+/// in what a failure says.
+pub(crate) struct Keychain {
+    service: &'static str,
+}
+
+impl Keychain {
+    pub(crate) const fn of(service: &'static str) -> Keychain {
+        Keychain { service }
+    }
+
+    fn security(&self, verb: &str, account: &str, reading: bool) -> Command {
         let mut command = Command::new(SECURITY);
-        command.args([verb, "-s", MAC_KEY_SERVICE, "-a", account]);
+        command.args([verb, "-s", self.service, "-a", account]);
         if reading {
             command.arg("-w");
         }
@@ -45,10 +56,10 @@ impl KeychainMacKeys {
         command
     }
 
-    pub fn keep(&self, account: &str, key: Secret<String>) -> Result<(), String> {
-        plain(account)?;
+    pub(crate) fn keep(&self, account: &str, key: Secret<String>, what: &str) -> Result<(), String> {
         let line = format!(
-            "add-generic-password -U -s {MAC_KEY_SERVICE} -a {} -X {}\n",
+            "add-generic-password -U -s {} -a {} -X {}\n",
+            quoted(self.service),
             quoted(account),
             hex(key.expose().as_bytes())
         );
@@ -66,15 +77,15 @@ impl KeychainMacKeys {
         drop(line);
         child.wait().map_err(|why| format!("{SECURITY} did not finish: {why}"))?;
         // `security -i` can exit 0 on a line that failed, so what was written is read back.
-        match self.read(account)? {
+        match self.read(account, what)? {
             Some(read) if read.expose() == key.expose() => Ok(()),
-            _ => Err(format!("The Keychain did not keep this Mac's key for Mac {account}.")),
+            _ => Err(format!("The Keychain did not keep {what}.")),
         }
     }
 
-    pub fn read(&self, account: &str) -> Result<Option<Secret<String>>, String> {
-        plain(account)?;
-        let out = Self::security("find-generic-password", account, true)
+    pub(crate) fn read(&self, account: &str, what: &str) -> Result<Option<Secret<String>>, String> {
+        let out = self
+            .security("find-generic-password", account, true)
             .output()
             .map_err(|why| format!("{SECURITY} would not start: {why}"))?;
         match out.status.code() {
@@ -83,24 +94,37 @@ impl KeychainMacKeys {
                 Ok(Some(Secret::new(text.trim_end_matches('\n').to_string())))
             }
             Some(NO_SUCH_ITEM) => Ok(None),
-            _ => Err(format!(
-                "The Keychain would not read this Mac's key for Mac {account}: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            )),
+            _ => Err(format!("The Keychain would not read {what}: {}", String::from_utf8_lossy(&out.stderr).trim())),
         }
     }
 
-    pub fn forget(&self, account: &str) -> Result<(), String> {
-        plain(account)?;
-        let out = Self::security("delete-generic-password", account, false)
+    pub(crate) fn forget(&self, account: &str, what: &str) -> Result<(), String> {
+        let out = self
+            .security("delete-generic-password", account, false)
             .output()
             .map_err(|why| format!("{SECURITY} would not start: {why}"))?;
         match out.status.code() {
             Some(0) | Some(NO_SUCH_ITEM) => Ok(()),
-            _ => Err(format!(
-                "The Keychain would not delete this Mac's key for Mac {account}: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            )),
+            _ => Err(format!("The Keychain would not delete {what}: {}", String::from_utf8_lossy(&out.stderr).trim())),
         }
+    }
+}
+
+impl KeychainMacKeys {
+    const KEYCHAIN: Keychain = Keychain::of(MAC_KEY_SERVICE);
+
+    pub fn keep(&self, account: &str, key: Secret<String>) -> Result<(), String> {
+        plain(account)?;
+        Self::KEYCHAIN.keep(account, key, &format!("this Mac's key for Mac {account}"))
+    }
+
+    pub fn read(&self, account: &str) -> Result<Option<Secret<String>>, String> {
+        plain(account)?;
+        Self::KEYCHAIN.read(account, &format!("this Mac's key for Mac {account}"))
+    }
+
+    pub fn forget(&self, account: &str) -> Result<(), String> {
+        plain(account)?;
+        Self::KEYCHAIN.forget(account, &format!("this Mac's key for Mac {account}"))
     }
 }

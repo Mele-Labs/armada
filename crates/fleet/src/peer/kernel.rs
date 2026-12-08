@@ -181,6 +181,10 @@ impl PeerOf for Kernel {
         let entry = format!("{key}={value}");
         environment_of(pid).iter().any(|one| *one == entry)
     }
+
+    fn environment(&self, pid: u32) -> Vec<String> {
+        environment_of(pid)
+    }
 }
 
 /// `PROC_PPID_ONLY`, from `sys/proc_info.h`. Not in `libc`.

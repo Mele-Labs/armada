@@ -33,7 +33,7 @@ def requirement(path):
 
 def signed_either_way(test, path):
     """Ad hoc, or with this Mac's "Armada Local Signing" certificate where `scripts/signing-identity` made one."""
-    shown = subprocess.run(["codesign", "-dv", path], capture_output=True, text=True)
+    shown = subprocess.run(["codesign", "-dvv", path], capture_output=True, text=True)
     test.assertTrue("Signature=adhoc" in shown.stderr or "Authority=Armada Local Signing" in shown.stderr, shown.stderr)
 
 
@@ -100,6 +100,13 @@ class NativeApp(unittest.TestCase):
             info = plistlib.load(f)
         for key in ("NSCameraUsageDescription", "NSMicrophoneUsageDescription", "NSLocationUsageDescription", "NSLocationWhenInUseUsageDescription"):
             self.assertTrue(info.get(key), key)
+
+    def test_the_plist_names_a_use_for_speech_recognition_so_talks_helper_can_ask(self):
+        # macOS asks for the helper in Contents/Helpers in this app's name, and ends it where this app names no reason.
+        app = self.make()
+        with open(os.path.join(app, "Contents", "Info.plist"), "rb") as f:
+            info = plistlib.load(f)
+        self.assertTrue(info.get("NSSpeechRecognitionUsageDescription"))
 
     def test_it_is_signed_and_the_signature_holds(self):
         app = self.make()

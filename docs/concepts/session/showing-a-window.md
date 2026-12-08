@@ -102,6 +102,9 @@ What follows is read as those commands, and the native Bridge is one declaration
 Each variation is another native walk's address.
 **Fleet builds the native Bridge from the Job's own commit**, so a new screen needs no preview refresh first.
 It takes the commit the Job's slot stands on, so only committed work is built.
+**Where the Job holds more than one slot, it is the slot whose commit holds the walk**: those that name the walk and each take's as a quoted string, as a walk is registered, else those that name it at all; of them, the slot whose files naming the walk were committed to last, its first slot where they tie.
+Where none does, its first, whose build then says the walk is missing.
+A comment that names the walk does not make a slot hold it where another registers it, and a commit that leaves those files alone does not move the walk.
 The Job's own warm tree is checked out at that commit, with its `target` cloned from the preview checkout's the first time, so a fix compiles only what the Job changed.
 A tree's `target` is never shared with another tree's: cargo would take one Job's crate as built for the other's.
 The trees used last are kept, as many as `limits.walkBuildsKept` says, and one build runs at a time across Fleet.
@@ -117,6 +120,7 @@ A repository whose `walks:` declares no `shots` is not played, and its walks are
 A walk his own running build holds at the Job's commit is linked in as that commit's build, so it is played and not built.
 **A Ready build carries a picture of each step and its line**, those of the walk shown, so his card shows the walk before he opens it.
 They are paths on his Mac beside the kept build, gone when it is pruned, and none reaches the Job.
+**A walk with takes also carries each take's own pictures under its name**, so the phone's card draws each take as a group with its own Approve; native's card keeps the walk shown's.
 **His notes on a walk stay on its build**, with the commit he wrote them on.
 From the moment they reach the Job until its turn ends, the walk reads as being changed and asks him nothing.
 After it, a Ready build of another commit holds his changes, and the same commit means the Job made none.
@@ -144,6 +148,7 @@ Where the pictures cannot be taken, nothing is kept and the Job is told in Fleet
 **Before the Job's pull request opens**, each look the Job kept is set against its head commit.
 Fleet asks the walk build queue for that commit's binary, plays the walk with `--against` the approved folder, and reads the `LookReport` the binary writes.
 A step that drifted fails the pre-PR check, and the Job is told which steps, with the side by side and difference pictures of each.
+A step that drifted is played again at the commit he approved with the base branch's changes merged in, and only a step that still differs from those pictures is told, so a change that came from main is never the branch's drift.
 The Job either fixes the screen or shows the walk again with `show_window` for a new approval.
 A Job that kept no look has nothing run.
 **A look is set only against a branch it belongs to**: the branch it was approved on, or one whose diff from the base adds a line naming its walk.

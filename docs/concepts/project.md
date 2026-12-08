@@ -1,8 +1,9 @@
 # Project
 
-**What it is:** The set of repositories one person works across as one body of work, with the tasks he keeps for it.
+**What it is:** The set of repositories one person works across as one body of work, with the ideas he keeps for it.
 A member is a whole repository or any folder inside one, and a folder needs no `armada.yml` of its own.
 A Job is started for a project or moved into one, lifecycles and rules are scoped to one, and a task can sit in one.
+**A task is an idea, and a subtask a sub idea**: the row is the same, grown with a stage and a page, and [Ideas](ideas.md) owns the rest.
 A task can link issues, pull requests and a running Job, and Fleet asks him before it marks one done.
 
 ---
@@ -24,8 +25,8 @@ The word Workspace keeps only the monorepo meaning, a folder with its own Manife
 |---|---|
 | Member | A whole repository, or any folder of one; a folder needs no `armada.yml` of its own |
 | Place | Where the file is kept: This Mac, a synced folder or the cloud |
-| Task | A card with a title and notes, written by him. It names its repository and, optionally, its project |
-| Subtask | A task under a task, one level deep |
+| Task | An idea: a card with a title and notes, written by him. It names its repository and, optionally, its project. Its stage and page are in [Ideas](ideas.md) |
+| Subtask | A sub idea: a task under a task, one level deep |
 | Issue row | A tracker reference Fleet already lists as a row of a project. Bridge adds no new ones: an issue rides on a task |
 
 > **Rule (17 Nov).** Delete, Merge and moving a project to another place take its file away wherever it was kept: Kit's folder, a synced folder or a bucket.
@@ -163,6 +164,7 @@ A read of the copy, of its values, issues, claims or features, is answered on th
 
 > **Rule (13 Nov).** An edit made on a copy while the holding Mac is asleep shows on the copy at once and is sent when that Mac wakes, oldest first.
 > Where both Macs changed the same field of one task during the sleep (title, notes, state or place), the later edit wins on both, and he is never asked.
+> The project's own fields follow the same rule: its name, members, values and share switch, the values whole as one field (armada-1qmm).
 > Why: he chose that edits are never refused and he is never asked; a clash needs two edits to one field of one task within one sleep.
 
 ### Merging two projects of one name
@@ -188,6 +190,7 @@ The merge ends with one project on each Mac: the kept one, its own on one Mac an
 
 > **Rule (19 Nov).** A Mac gives its project up only while it holds the copy of the kept one; otherwise it refuses, `fleet.merge_kept_not_held`, and changes nothing.
 > Pressed on the Mac that keeps the project, the give-up is sent first, and a refusal leaves both projects as they were.
+> Queued while the other Mac slept, a give-up it refuses this way stays queued and is sent again when that Mac next speaks, while the kept project is still shared here, since the copy may not have reached it yet (armada-54kf).
 > Why: on 19 Nov a merge deleted the other Mac's project while that Mac had no copy of the kept one, so the project vanished there and its Jobs stopped being shared.
 
 Sync never ticks a task: a copy is only what the holding Mac says, and a tick crosses only as his own.
@@ -276,7 +279,8 @@ A task no Job holds is asked the same way when a linked pull request merges, on 
 ## The Project place and its Dashboard
 
 **In the native Bridge the place that was Features is Project, and it opens on the project's Dashboard.**
-Its tabs are Dashboard, Features, Since you looked, Who's on what and Settings, and Dashboard is the one it opens on.
+Its tabs are Dashboard, Ideas, Features, Since you looked, Who's on what and Settings, and Dashboard is the one it opens on.
+The Ideas tab is drawn as [Ideas](ideas.md) says.
 The three in the middle are the [Feature catalog](feature-catalog.md)'s screens, drawn in a mode each over one library.
 Settings is the project's sheet, members and values, drawn as a page.
 
@@ -334,7 +338,7 @@ A kind a later Bridge adds crosses without a wire break, and a block of a kind t
 Where the project picked folders of a repository, it reads only those folders, so a part, a feature or an owner outside them is not shown.
 Build manifests, workspaces, compose files and Kit servers name the entry points people use, the services behind them, the stores and what the project reaches outside.
 A library every part uses folds into the parts that use it, and shows as a piece when a part is zoomed into.
-A package's description names its part, as `Bridge Classic: the Electron desktop application` names Bridge Classic.
+A package's description names its part, as `Electron Bridge: the desktop application` names the Electron Bridge.
 
 **A click selects a part, and double-click, Return or Look inside zooms into it.**
 Level one is the whole project, level two a part's pieces and the parts they call, and level three one feature's numbered path through them with its files at each stop.
@@ -369,7 +373,7 @@ Run and Cancel are asked over the board, the keys are on Cancel, and nothing run
 Any other Command runs on a press ([Manifest](manifest.md), *Commands*).
 
 **The Dashboard is the native Bridge's alone.**
-Classic is unchanged.
+The Electron Bridge is unchanged.
 
 ## What a person sees
 

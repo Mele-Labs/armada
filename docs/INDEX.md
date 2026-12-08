@@ -63,6 +63,9 @@ Each ends with the questions it found and did not answer.
 - [`practices/native-bridge.md`](practices/native-bridge.md) — how a Job works on
   `crates/bridge-native/`: the agent to dispatch, the wire, the design loop,
   labels, web content and the load rules.
+- [`practices/armada-mac.md`](practices/armada-mac.md) — the new Mac app's build,
+  test and code rules: rebuild time as a budget, crates split by place without
+  losing run-time speed, dependencies, and tests that are useful and fast.
 
 ## Contracts
 
@@ -70,6 +73,7 @@ Binding rules, carried out of the design workspace. Read the one covering what
 you are about to build, before you build it. **Contract** is a rule others may
 not override, **spec** is a designed artifact, **reference** is lookup material.
 
+- [`contracts/component-interchange.md`](contracts/component-interchange.md) — *contract.* Shared component data for HTML and gpui.
 - [`contracts/system-architecture.md`](contracts/system-architecture.md) —
   *reference.* Topology, trust boundaries and the component taxonomy. The map
   with the why attached; `ARCHITECTURE.md` is the map with the where. The
@@ -82,6 +86,9 @@ not override, **spec** is a designed artifact, **reference** is lookup material.
   Static UI chrome, the tokens, and the Voice and Copy contract. The parent
   nothing else may contradict. One file per section, under
   [`contracts/design-system/`](contracts/design-system/).
+- [`contracts/design-system/maritime-command.md`](contracts/design-system/maritime-command.md)
+  — *contract.* The new app's look, from Stitch, chosen 7 Dec 2026. Replaces
+  every earlier design ruling for `crates/armada-mac` and the new Pocket design.
 - [`contracts/error-contract.md`](contracts/error-contract.md) — *contract.*
   What a failure carries, how it crosses the Rust and TypeScript halves, and
   what a person sees when one reaches them.
@@ -369,28 +376,28 @@ approximations.
 - [`spikes/native-bridge-feel.md`](spikes/native-bridge-feel.md)
   — how the native Jobs screen feels and what it costs: a switch or keystroke in 0.2 to 0.5 ms in release
   and under 5 ms in debug on the CPU side, 39 MB headless and 73 MB as a real window, against about 1.0 GB
-  for Classic's main window; no thread to open yet, and vsync, present and the OS input path
+  for the Electron Bridge's main window; no thread to open yet, and vsync, present and the OS input path
   not reachable without a window on screen.
 - [`spikes/scene-draw-time.md`](spikes/scene-draw-time.md)
   — how long a saved prototype scene takes to draw natively: a median of 17 ms from markup to a drawn frame
   in a debug build on a busy machine, 3 ms of it reading the markup and fixtures; release and the display's
   own wait not measured.
 - [`spikes/native-jobs-inventory/list-needs-palette.md`](spikes/native-jobs-inventory/list-needs-palette.md)
-  — what Classic's Jobs list, Needs you, review sheet, palette, banner, sound and Dock badge drew,
+  — what the Electron Bridge's Jobs list, Needs you, review sheet, palette, banner, sound and Dock badge drew,
   as the spec the native Jobs screens match.
 - [`spikes/native-jobs-inventory/job-view.md`](spikes/native-jobs-inventory/job-view.md)
-  — what Classic's open Job drew, its head, tab bar, thread rows, cards and composer,
+  — what the Electron Bridge's open Job drew, its head, tab bar, thread rows, cards and composer,
   as the spec the native Job view matches.
 - [`spikes/native-jobs-inventory/field-layer.md`](spikes/native-jobs-inventory/field-layer.md)
   — what the Job view's Field layer draws today, its plan bar, replay slider and lens card,
   kept for its port after switch day.
 - [`spikes/native-jobs-inventory/thread-fold-diff.md`](spikes/native-jobs-inventory/thread-fold-diff.md)
-  — where Fleet's thread fold differed from Classic's, row by row, and what was kept as Classic did it.
+  — where Fleet's thread fold differed from the Electron Bridge's, row by row, and what was kept as the Electron Bridge did it.
 - [`spikes/native-titlebar-inventory/title-bar-rings-build.md`](spikes/native-titlebar-inventory/title-bar-rings-build.md)
-  — what Classic's title bar, usage rings, context ring, build switcher and Fleet-down states drew,
+  — what the Electron Bridge's title bar, usage rings, context ring, build switcher and Fleet-down states drew,
   as the spec the native title bar matches.
 - [`spikes/native-titlebar-inventory/dispatch-merge-clash.md`](spikes/native-titlebar-inventory/dispatch-merge-clash.md)
-  — what Classic's dispatch sheet, annotation layer, merge queue strip and write-clash marks drew,
+  — what the Electron Bridge's dispatch sheet, annotation layer, merge queue strip and write-clash marks drew,
   as the spec the native ones match.
 - [`spikes/native-titlebar-inventory/handoff.md`](spikes/native-titlebar-inventory/handoff.md)
   — what the native title bar, dispatch and strip work leaves Jobs screens: its files, the shared ones and what a merge keeps, open bugs, walk steps.

@@ -147,11 +147,15 @@ impl Fleet {
             if self.store().lock().await.build_notice_kept(&key, session).unwrap_or(true) {
                 continue;
             }
-            let others = named.iter().filter(|(other, _)| other != &session).map(|(other, theirs)| {
-                let branches: Vec<&str> = theirs.iter().map(|(branch, ..)| branch.as_str()).collect();
-                format!("{} ({})", address_of(other), branches.join(", "))
-            });
-            let text = said_broke(round, mine, &others.collect::<Vec<_>>());
+            // Only a Job it may message is named, so the notice never asks it to write to a paused or unreachable one.
+            let mut others = Vec::new();
+            for (other, theirs) in named.iter().filter(|(other, _)| other != &session) {
+                if self.messageable(session, other).await {
+                    let branches: Vec<&str> = theirs.iter().map(|(branch, ..)| branch.as_str()).collect();
+                    others.push(format!("{} ({})", address_of(other), branches.join(", ")));
+                }
+            }
+            let text = said_broke(round, mine, &others);
             if !matches!(self.told_news_by_fleet(session, &text, ipc::Notice::BuildMoved).await, Ok(true)) {
                 continue;
             }
@@ -208,6 +212,8 @@ impl Fleet {
             return;
         }
         self.build_kept(&support, build, &commit).await;
+        let name = std::env::current_exe().ok().and_then(|exe| crate::runtime::kept_build_of(&exe, &support)).unwrap_or_else(|| commit.clone());
+        self.ideas_in_build(&commit, &name).await;
         if self.sweeping().lock().await.build_told.as_deref() == Some(commit.as_str()) {
             return;
         }
@@ -244,7 +250,7 @@ impl Fleet {
             if moved.is_empty() {
                 continue;
             }
-            let told = matches!(self.told_news_by_fleet(&session, &said(build, commit, &moved, why), ipc::Notice::BuildMoved).await, Ok(true));
+            let told = matches!(self.told_informing_by_fleet(&session, &said(build, commit, &moved, why), ipc::Notice::BuildMoved).await, Ok(true));
             if !told {
                 everyone = false;
                 continue;

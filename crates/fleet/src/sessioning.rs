@@ -42,6 +42,7 @@ pub struct LedgerReads {
     waiting: WaitingReads,
     /// When the limit the session hit resets, while it is held for one.
     limited: Option<String>,
+    pace_held: Option<ipc::PaceHeld>,
     snoozed: Option<String>,
     /// The store names this Job as the prioritised one, whether or not it has ended.
     prioritised: bool,
@@ -271,7 +272,9 @@ impl Sessions for Fleet {
                 if opened {
                     opened_pull = attachment.detail.get("address").map(|address| (manifest_of(&session), address.clone()));
                 }
-                // The mod reports a pull request again as it acts on it; a dismissal made since is not undone by it.
+                // The mod reports a pull request again as it acts on it, and every one it knows when its Job
+                // wakes, with no more than `gh pr create` printed: what the forge said of it stays, and so does a
+                // dismissal made since (armada-1p9g).
                 let mut detail = attachment.detail;
                 if attachment.kind == crate::pull_requesting::PR {
                     if let Some(held) = store
@@ -279,7 +282,18 @@ impl Sessions for Fleet {
                         .ok()
                         .and_then(|rows| rows.into_iter().find(|one| one.kind == attachment.kind && one.target == attachment.target))
                     {
-                        detail = crate::pull_requesting::dismissal_kept(detail, &held.detail);
+                        let mut kept = held.detail;
+                        kept.extend(detail);
+                        detail = kept;
+                    }
+                    // Its own where it opened it or it stands on a branch the Session holds; else one it acts on.
+                    let own_branch = detail.get("branch").is_some_and(|branch| {
+                        store.attachments_of(&holder).is_ok_and(|rows| {
+                            rows.iter().any(|row| row.kind == "branch" && row.target == *branch && row.state == AttachmentState::Standing)
+                        })
+                    });
+                    if opened || own_branch {
+                        detail.insert(crate::pull_requesting::CLAIMED.to_string(), "true".to_string());
                     }
                 }
                 // A subagent's brief named a plan group as the agent wrote it; the plan's id for it is kept.
@@ -335,7 +349,9 @@ impl Sessions for Fleet {
                     .map_err(fault)?;
             }
             SessionFact::Measured { usage, plan, context_breakdown } => {
-                plan_moved = self.hosts().plan_read(plan, &now);
+                let read = self.hosts().plan_read(plan, &now);
+                // The pace is judged on the reading it moved with, so Bridge is told both at once.
+                plan_moved = self.pace_judged().or(read);
                 if let Some(kept) = plan_moved.as_ref().and_then(|usage| ipc::encode(usage).ok()) {
                     store.keep_plan_reading(&kept).map_err(fault)?;
                 }
@@ -809,7 +825,7 @@ impl Sessions for Fleet {
         // A native walk is built from the Job's commit, and says so on its row: nothing asks him until it opens.
         let (build, ask) = match native {
             true => {
-                let (build, ask) = Box::pin(self.walk_build_wanted(&id, &url)).await;
+                let (build, ask) = Box::pin(self.walk_build_wanted(&id, &url, &crate::walk_builds::walk_names(&url, &variations))).await;
                 (Some(build), ask)
             }
             false => (None, None),
@@ -885,6 +901,10 @@ impl Sessions for Fleet {
         self.document_withdrawn(caller, withdraw).await
     }
 
+    async fn write_document(&self, caller: Option<api::Caller>, write: ipc::WriteDocument) -> Result<ipc::DocumentWritten, Refusal> {
+        self.document_written(caller, write).await
+    }
+
     async fn show_sketch(
         &self,
         caller: Option<api::Caller>,
@@ -933,6 +953,18 @@ impl Sessions for Fleet {
 
     async fn get_kept_styles(&self, hash: String) -> Result<ipc::KeptStyles, Refusal> {
         self.kept_styles_read(&hash).await
+    }
+
+    async fn get_design_library(&self, project: String) -> Result<ipc::DesignLibrary, Refusal> {
+        self.design_library_read(&project).await
+    }
+
+    async fn propose_component(&self, caller: Option<api::Caller>, proposed: ipc::ProposeComponent) -> Result<SessionRecord, Refusal> {
+        self.component_proposed(caller, proposed).await
+    }
+
+    async fn answer_component(self: Arc<Self>, answer: ipc::AnswerComponent) -> Result<(), Refusal> {
+        self.component_answered(answer).await
     }
 
     async fn record_plan(
@@ -987,6 +1019,10 @@ impl Sessions for Fleet {
         brief: ipc::HandoffBrief,
     ) -> Result<SessionRecord, Refusal> {
         self.handoff_brief_sent(caller, brief).await
+    }
+
+    async fn withdraw_quiz(&self, caller: Option<api::Caller>, withdraw: ipc::WithdrawQuiz) -> Result<SessionRecord, Refusal> {
+        self.quiz_round_withdrawn(caller, withdraw).await
     }
 
     async fn withdraw_draft(

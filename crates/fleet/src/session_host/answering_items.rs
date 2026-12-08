@@ -50,6 +50,22 @@ fn numbered(notes: &[ItemNote]) -> Vec<String> {
         .collect()
 }
 
+/// His notes on a draft, as `numbered` reads them, where a note on words also says whether it is a Comment or a Request
+/// change and names the block they are in: the Job finds them by the id it gave the block, or by the place Bridge read
+/// its Markdown into.
+fn numbered_in_blocks(notes: &[ItemNote]) -> Vec<String> {
+    notes
+        .iter()
+        .filter_map(|note| {
+            let said = numbered(std::slice::from_ref(note)).pop()?;
+            Some(match note.on.as_ref().map(|on| on.block.trim()).filter(|block| !block.is_empty() && said.starts_with("On \"")) {
+                Some(block) => format!("{} in block `{block}`, on{}", if note.request { "Request change" } else { "Comment" }, &said["On".len()..]),
+                None => said,
+            })
+        })
+        .collect()
+}
+
 fn as_words(notes: &[String]) -> Option<String> {
     (!notes.is_empty()).then(|| notes.iter().enumerate().map(|(at, note)| format!("{}. {note}", at + 1)).collect::<Vec<_>>().join("\n"))
 }
@@ -127,7 +143,10 @@ impl Fleet {
                 None => return refused_as(ITEMS_NOT_WAITING, format!("`{}` names no plan version", item.id)),
             },
             // A draft's Approve is its first option, and words alone send it back.
-            WaitingSource::Draft => self.settle_verdict(waiting_answer(session_id, &item, approve.then_some(0), words, one.extras.clone()), false).await,
+            WaitingSource::Draft => {
+                let words = as_words(&numbered_in_blocks(&one.notes));
+                self.settle_verdict(waiting_answer(session_id, &item, approve.then_some(0), words, one.extras.clone()), false).await
+            }
             WaitingSource::Walk => self.settle_verdict(waiting_answer(session_id, &item, None, words, one.extras.clone()), approve).await,
             _ => {
                 let label = if approve { APPROVE } else { ASK_FOR_CHANGES };

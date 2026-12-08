@@ -118,6 +118,8 @@ pub enum Notice {
     AccountSignIn,
     /// The Check bay checked a commit the Job pushed: it passed, or the errors it found, each with its file and line.
     CheckBay,
+    /// A standing rule the person or a Job set for every Job, told once on the Job's next turn.
+    StandingRule,
 }
 
 impl Notice {
@@ -159,6 +161,25 @@ impl Notice {
             Notice::Taught
                 | Notice::LimitWake
                 | Notice::SignInWake
+                | Notice::SecretCommands
+                | Notice::UatAsks
+                | Notice::AccountSignIn
+        )
+    }
+
+    /// Whether the notice answers something a person did, such as an approval, a choice, a teaching or
+    /// a sign-in. **The week's pace never holds one**: the turn is his, and a Job that missed it would
+    /// not carry on. Every other notice is Fleet's own word and waits while the week is ahead.
+    pub fn answers_a_person(self) -> bool {
+        matches!(
+            self,
+            Notice::LimitWake
+                | Notice::SignInWake
+                | Notice::PlanApproved
+                | Notice::DeliveryChosen
+                | Notice::Taught
+                | Notice::WorkflowChanged
+                | Notice::ContextHandoff
                 | Notice::SecretCommands
                 | Notice::UatAsks
                 | Notice::AccountSignIn
@@ -226,6 +247,7 @@ impl Notice {
             Notice::UatAsks => "uat_asks",
             Notice::AccountSignIn => "account_sign_in",
             Notice::CheckBay => "check_bay",
+            Notice::StandingRule => "standing_rule",
         }
     }
 }

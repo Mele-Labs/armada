@@ -139,6 +139,9 @@ impl Fleet {
         // Checked before it goes to the first mate, so a start it could never make is refused to the Job at once.
         self.agent_words(&start.title, &start.message)?;
         self.story_kind_workflow(start.kind.as_deref())?;
+        // The agent CLI named is checked here too, so a start naming one this machine lacks is refused to the Job at once
+        // and not told to it later by the first mate's settling.
+        self.harness_checked(start.harness.clone())?;
         if let Some(held) = self.start_held_for_first_mate(&me, &start).await? {
             return Ok(held);
         }
@@ -204,11 +207,12 @@ impl Fleet {
         let held_by_word = self.agent_start_held(project.as_deref(), manifest.as_str()).await;
         let made = self
             .started_hosted(StartSession {
+                harness: start.harness,
                 project,
                 manifest_id: manifest,
                 title: Some(words.title.clone()),
-                model: None,
-                effort: None,
+                model: start.model,
+                effort: start.effort,
                 mode: None,
                 root: None,
                 fork: None,
@@ -330,6 +334,7 @@ impl Fleet {
         };
         let made = self
             .start_session(StartSession {
+                harness: None,
                 project: None,
                 manifest_id: ManifestId::carried(&hosting.manifest_id),
                 title: Some(words.title.clone()),

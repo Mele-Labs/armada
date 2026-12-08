@@ -77,6 +77,7 @@ pub async fn a_project(rig: &Rig) -> String {
 
 pub async fn an_agent_for(rig: &Rig, project: &str) -> SessionId {
     let start = StartSession {
+        harness: None,
         project: Some(project.to_string()),
         manifest_id: rig.manifest.clone(),
         title: Some("Add rank votes".into()),

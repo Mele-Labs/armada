@@ -8,7 +8,7 @@ use gpui::{App, Global, SharedString};
 use ipc::{FleetBuildReport, ModelDownshift};
 
 use super::face::{
-    self, connection_of, Band, Build, Connection, Doctor, Dropped, Face, FleetFace, Limit, Link, Outcome, Place, Power, RestartWhy, Restarting, RunsPlace, RunsPlaceKind, Usage,
+    self, connection_of, Band, Build, Connection, Doctor, Dropped, Face, FleetFace, Harness, Hue, Limit, Link, Outcome, Place, Power, Reading, RestartWhy, Restarting, RunsPlace, RunsPlaceKind, Usage,
 };
 use super::link_panel::Disk;
 use super::{live, StandIn, TitleBar};
@@ -181,6 +181,19 @@ fn limits(five: (u32, Band, &str), week: (u32, Band, &str)) -> Usage {
     Usage::Limits(vec![Limit::five_hour(five.0, five.1, five.2), Limit::weekly(week.0, week.1, week.2)])
 }
 
+/// The usage table on three harnesses: each with its own windows, the proxy's a spend budget with no five-hour window.
+pub(super) fn harnesses_fixture() -> Vec<Harness> {
+    let mut proxy = Reading::new(28, Band::Normal, Some("9d 6h"));
+    proxy.spend = Some("$14.00 of $50.00 spent".into());
+    // The ids the adapter hands over are the shipped marks' own, taken in file order since no source here spells a vendor.
+    let mark = |at: usize| crate::assets::MARKS.get(at).map(|(id, _)| (*id).into()).unwrap_or_default();
+    vec![
+        Harness { name: "Agent CLI".into(), icon: mark(0), hue: Hue::Primary, five: Some(Reading::new(42, Band::Normal, Some("2h 14m"))), week: Some(Reading::new(71, Band::Normal, Some("2d 17h"))), jobs: 4 },
+        Harness { name: "Codex".into(), icon: mark(1), hue: Hue::Second, five: Some(Reading::new(18, Band::Normal, Some("3h 40m"))), week: Some(Reading::new(9, Band::Normal, Some("5d 4h"))), jobs: 2 },
+        Harness { name: "LiteLLM".into(), icon: "train-front".into(), hue: Hue::Proxy, five: None, week: Some(proxy), jobs: 1 },
+    ]
+}
+
 /// Doctor's line follows how Fleet is: all passed while it runs, none read while it is away.
 fn fleet(connection: Connection, power: Power) -> FleetFace {
     let (outcome, modules) = match &connection {
@@ -227,6 +240,8 @@ pub fn rest() -> Face {
     }
     Face {
         usage: limits((42, Band::Normal, "2h 14m"), (71, Band::Normal, "2d 17h")),
+        week_pace: None,
+        harnesses: Vec::new(),
         build: Some(main_aligned()),
         offers: None,
         build_notes: None,
@@ -525,6 +540,12 @@ pub fn apply(name: &str, cx: &mut App) -> Result<(), String> {
             face.usage = limits((42, Band::Normal, "2h 14m"), (71, Band::Normal, "2d 17h"));
             face.downshift = None;
         },
+        // All three harnesses: the machine's own agent and the second on their plans, the proxy on a spend budget.
+        "rings-harnesses" => |face| {
+            face.usage = limits((42, Band::Normal, "2h 14m"), (71, Band::Normal, "2d 17h"));
+            face.downshift = None;
+            face.harnesses = harnesses_fixture();
+        },
         "rings-warning" => |face| face.usage = limits((62, Band::Normal, "1h 40m"), (84, Band::Warning, "2d 17h")),
         "rings-danger" => |face| face.usage = limits((97, Band::Danger, "9m"), (96, Band::Danger, "17h 3m")),
         "rings-off" => |face| face.usage = Usage::Hidden,
@@ -595,12 +616,25 @@ pub fn apply(name: &str, cx: &mut App) -> Result<(), String> {
             face.offers = Some(crate::mock::preview_offers(false));
         },
         "preview-offers-skipped" => |face| face.offers = Some(crate::mock::preview_offers(true)),
+        "scoped-preview-offers" => |face| {
+            face.build = build_live("build-live-main");
+            let mut offers = crate::mock::preview_offers(false);
+            for (app, offer) in ["classic", "fleet", "pocket"].into_iter().zip(&mut offers.offers) {
+                offer.state = ipc::PreviewState::Ready;
+                offer.why = None;
+                offers.app_branches.insert(app.into(), vec![offer.branch.clone()]);
+            }
+            face.offers = Some(offers);
+        },
         // Ten ready offers: more than the panel has room for under the bar, so its lists scroll and its foot stays.
         "preview-offers-many" => |face| {
             face.build = build_live("build-live-main");
             face.offers = Some(many_offers());
         },
-        other => return Err(format!("no scene named {other}")),
+        other => match super::pace_scenes::named(other) {
+            Some(change) => change,
+            None => return Err(format!("no scene named {other}")),
+        },
     };
     let bar = live(cx).ok_or("no title bar is drawn yet")?;
     bar.update(cx, |bar: &mut TitleBar, cx| {

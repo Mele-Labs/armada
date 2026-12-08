@@ -33,6 +33,18 @@ fn a_question_mid_quiz_leaves_the_round_where_he_was() {
     plays("quiz-keeps-its-place");
 }
 
+/// ⌘-click and ⌘ with a number pick more than one option on a one-pick question, and Other types in its own row.
+#[test]
+fn command_picks_add_options_to_a_quiz_question() {
+    plays("quiz-multi-pick");
+}
+
+/// A score vote on the Needs you card: Pick on one take, a part of another kept, and Send.
+#[test]
+fn a_score_vote_picks_a_take_keeps_a_part_of_another_and_sends() {
+    plays("score-takes");
+}
+
 /// A Job whose only wait is its plan: the band has no fold and opens no empty panel, and a press on it
 /// opens the plan to review.
 #[test]
@@ -40,11 +52,37 @@ fn needs_you_with_only_a_plan_opens_the_plan() {
     plays("needs-plan");
 }
 
+/// His retro items ticked, the bar at the pane's foot, Start one Job and what it started, and Resolve alone.
+#[test]
+fn retro_items_ticked_go_to_one_job() {
+    plays("retro-one-job");
+}
+
+/// A Job on Air offers Pause and Snooze from its row's menu, and Snooze for an hour moves it from All Jobs to Snoozed.
+#[test]
+fn a_job_on_another_mac_pauses_and_snoozes_from_its_row() {
+    plays("other-mac-quiet");
+}
+
 /// Two questions in Needs you, each one line that opens the review sheet on it, where a press or a number chooses and
 /// Next holds an answer and Submit sends them.
 #[test]
 fn a_question_in_needs_you_is_one_line_and_the_sheet_answers_it() {
     plays("native-ways-buttons");
+}
+
+/// What the retro says the Job worked with: a suggestion under each row, ticked, talked over and handed to the Job, and
+/// the part empty for a Job that touched nothing catalogued.
+#[test]
+fn retro_suggestions_ticked_go_to_the_job_that_did_the_work() {
+    plays("retro-worked-with");
+}
+
+/// A started Job's question, the Job's own and a handoff stand on the Needs you card in one look, each titled by its question
+/// with no card inside the card, and a number answers the started Job's under that Job.
+#[test]
+fn every_question_on_the_needs_you_card_has_one_look() {
+    plays("needs-you-flat");
 }
 
 /// Switching between Jobs, a thread of six hundred items among them, with its scroll and its box's words
@@ -118,6 +156,13 @@ fn a_pages_own_script_runs_and_cannot_press_for_him() {
     plays("native-page-scripts");
 }
 
+/// Explain on a quiz question, the Needs you card, takes, a walk's card and a started Job's question: each press opens a talk
+/// with his ask and Explaining, and the mock Job's answer comes into it.
+#[test]
+fn explain_opens_a_talk_and_the_answer_comes_into_it() {
+    plays("explain-button");
+}
+
 /// `--check` draws a walk the same each time it is played, so a replay against the pictures he approved
 /// drifts only when the screen did: the merge strip pulses and tells the time, and its second play,
 /// set against its first, reports no step drifted.
@@ -147,4 +192,18 @@ fn a_walk_played_twice_draws_the_same_pictures() {
 #[test]
 fn at_lists_the_design_catalogue_and_the_projects_artifacts() {
     plays("native-at-design-artifacts");
+}
+
+/// A Job's Artifacts, Pull requests and Issues tabs in one layout: groups by their states, a chip on, the sort menu, Find
+/// with words in it, a folded Closed opened, and a heading folded from the keys.
+#[test]
+fn the_side_pane_lists_play_through_their_three_tabs() {
+    plays("side-pane-lists");
+}
+
+/// The New project sheet's walk, to the new Job's row in the list: the list keeps to the project the bar moved to, so the Job
+/// the walk's Fleet starts must stand in that project.
+#[test]
+fn the_new_project_walk_plays_to_its_end() {
+    plays("new-project");
 }

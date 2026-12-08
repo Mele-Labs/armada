@@ -17,6 +17,17 @@ pub(super) const ROUTES: &[Route] = &[
         method: "POST",
         path: "/sessions/:session_id/retro",
     },
+    // The retro's *What it worked with* part, and his hand of its updates to the Job.
+    Route {
+        operation: "get_retro_worked_with",
+        method: "GET",
+        path: "/sessions/:session_id/retro/worked_with",
+    },
+    Route {
+        operation: "hand_retro_worked_with",
+        method: "POST",
+        path: "/sessions/:session_id/retro/worked_with/hand",
+    },
     // Every retro's items across Jobs, for the Lessons page. Not under
     // `/jobs`: an item is about a Job and the list is about none of them.
     Route {
@@ -28,6 +39,11 @@ pub(super) const ROUTES: &[Route] = &[
         operation: "start_lesson_session",
         method: "POST",
         path: "/lessons/:lesson_id/session",
+    },
+    Route {
+        operation: "start_lessons_session",
+        method: "POST",
+        path: "/lessons/session",
     },
     Route {
         operation: "disagree_lesson",
@@ -105,6 +121,22 @@ pub(super) const ROUTES: &[Route] = &[
         operation: "list_word_rules",
         method: "GET",
         path: "/teachings/words",
+    },
+    // Standing rules: kept by a person or a Job, told to each Job once.
+    Route {
+        operation: "add_standing_rule",
+        method: "POST",
+        path: "/standing_rules",
+    },
+    Route {
+        operation: "retire_standing_rule",
+        method: "POST",
+        path: "/standing_rules/retire",
+    },
+    Route {
+        operation: "list_standing_rules",
+        method: "GET",
+        path: "/standing_rules",
     },
     // Two model calls over the open items, neither of which stores anything.
     // `review` is a literal segment beside `:lesson_id`, which axum ranks first.

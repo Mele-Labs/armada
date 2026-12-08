@@ -290,8 +290,14 @@ impl Fleet {
     pub fn project_files(&self) -> &crate::project_files::Held {
         &self.project_files
     }
+    pub fn plugin_answers(&self) -> &crate::session_host::PluginAnswers {
+        &self.plugin_answers
+    }
     pub fn review_going(&self) -> &Mutex<std::collections::BTreeSet<String>> {
         &self.review_going
+    }
+    pub fn review_stops(&self) -> &crate::review_runs::Stops {
+        &self.review_stops
     }
 
     /// What a plain model call needs in order to ask.
@@ -405,6 +411,9 @@ impl Fleet {
     pub fn agent_sign_in(&self) -> &crate::session_host::signed_out::Held {
         &self.agent_sign_in
     }
+    pub fn harness_setup(&self) -> &crate::harness_setup::HarnessHeld {
+        &self.harness_setup
+    }
     /// The model a proposal that names none is given. **Read when it is asked**: `models.default`
     /// is live, so a change reaches the next Job.
     pub fn default_model(&self) -> String {
@@ -475,6 +484,10 @@ impl Fleet {
     }
     pub fn building(&self) -> &crate::building::Building {
         &self.building
+    }
+    /// The build this process is: its commit as read at start, its start and its executable's age.
+    pub fn running_build(&self) -> ipc::FleetBuild {
+        self.running_build.report(&crate::runtime::support_dir(&self.host().home))
     }
     pub fn previewing(&self) -> &crate::previewing::Previewing {
         &self.previewing

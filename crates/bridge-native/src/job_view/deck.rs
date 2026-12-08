@@ -19,8 +19,6 @@ use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look};
 
-/// Fleet's `SESSION_WAITING_UNHELD`: nothing is waiting under the item, it was settled already or the Job stopped waiting.
-const UNHELD: &str = "fleet.session_waiting_unheld";
 
 fn encoded<T: serde::Serialize>(body: &T) -> Result<String, String> {
     ipc::encode(body).map_err(|why| format!("{why:?}"))
@@ -107,6 +105,20 @@ impl JobView {
     /// An option or the Other row: a box that is on or off, in the deck's hue.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn choice_row(&self, id: String, number: usize, label: &str, description: &str, on: bool, multi: bool, chip: Option<&str>, look: &Look) -> gpui::Stateful<gpui::Div> {
+        let words = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .child(div().text_size(look.length(token::TEXT_BASE)).line_height(look.length(token::LEADING_BASE)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(label.to_string())))
+            .children((!description.is_empty()).then(|| div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(description.to_string()))))
+            .into_any_element();
+        self.choice_row_in(id, number, words, on, multi, chip, look)
+    }
+
+    /// The same row with its own content in place of the label and its words, as Other's typing box.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn choice_row_in(&self, id: String, number: usize, body: AnyElement, on: bool, multi: bool, chip: Option<&str>, look: &Look) -> gpui::Stateful<gpui::Div> {
         let hue = look.color(token::STEP_WAITING);
         div()
             .id(SharedString::from(id))
@@ -125,15 +137,7 @@ impl JobView {
             .child(div().flex_none().font_family(mono(look)).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_SUBTLE)).child(format!("{number}")))
             // A several-pick question draws a box on every row, filled once the row is picked.
             .children(multi.then(|| super::deck_quiz::checkbox(look, on)))
-            .child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .flex_col()
-                    .min_w_0()
-                    .child(div().text_size(look.length(token::TEXT_BASE)).line_height(look.length(token::LEADING_BASE)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(label.to_string())))
-                    .children((!description.is_empty()).then(|| div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(description.to_string())))),
-            )
+            .child(body)
             .children(chip.map(|text| kbd(look, text)))
     }
 
@@ -161,7 +165,9 @@ impl JobView {
         let settled: Vec<bool> = (0..total).map(|at| deck.skipped[at] || !answers[at].1.is_empty()).collect();
         let all_settled = settled.iter().all(|one| *one);
         let here_settled = settled[front];
-        let multi = question.multi_select;
+        let asked_multi = question.multi_select;
+        // A question holding two picks draws its boxes as a several-pick question does, whatever it was asked as.
+        let multi = asked_multi || deck.picked[front].len() >= 2;
         let role = if multi { Role::CheckBox } else { Role::RadioButton };
         let page = self.pages.get(id);
         let looking = deck.hover.or(deck.focused).filter(|(at, _)| *at == front).map(|(_, n)| n);
@@ -215,7 +221,14 @@ impl JobView {
             let row_key = format!("answer:{key}:{front}:{n}");
             let mut row = self
                 .choice_row(row_key.clone(), n + 1, &option.label, if folded { "" } else { &option.description }, deck.picked[front].contains(&n), multi, None, look)
-                .on_click(cx.listener(move |this, _, window, cx| this.deck_pick(&deck_key, front, total, n, multi, window, cx)));
+                .tooltip(tip("Hold \u{2318} to pick more than one, by click or by number"))
+                .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                    if event.modifiers().platform {
+                        this.deck_toggle(&deck_key, front, total, n, window, cx)
+                    } else {
+                        this.deck_pick(&deck_key, front, total, n, asked_multi, window, cx)
+                    }
+                }));
             // An option with a preview shows it while the pointer or the keys are on it, as Electron's.
             if let (false, Some(page)) = (option.preview.is_empty(), page) {
                 let spot = page.keys.spot(&row_key, cx);
@@ -253,21 +266,17 @@ impl JobView {
         let stills_of = stills;
         let stills = crate::option_pictures::stills(key, stills_of, deck.picked[front].first().copied(), self.port(cx), hue, look, &|n| {
             let deck_key = key.to_string();
-            Box::new(cx.listener(move |this, _, window, cx| this.deck_pick(&deck_key, front, total, n, multi, window, cx)))
+            Box::new(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                if event.modifiers().platform {
+                    this.deck_toggle(&deck_key, front, total, n, window, cx)
+                } else {
+                    this.deck_pick(&deck_key, front, total, n, asked_multi, window, cx)
+                }
+            }))
         }, cx);
         // A pictured option is its card above; only options in words are rows.
         let pictured = |n: usize| stills_of.get(n).is_some_and(|option| option.picture.is_some());
         let other_on = deck.other[front];
-        let other = (!no_other).then(|| {
-            let deck_key = key.to_string();
-            labelled(
-                self.choice_row(format!("answer:{key}:{front}:other"), question.options.len() + 1, "Other", "", other_on, multi, target.then_some("\u{2325}E"), look)
-                    .on_click(cx.listener(move |this, _, window, cx| this.deck_other(&deck_key, front, total, multi, window, cx))),
-                role,
-                "Other",
-            )
-            .into_any_element()
-        });
         let skip = if quiz.is_some() {
             Skip::Question
         } else if !can_skip {
@@ -317,7 +326,7 @@ impl JobView {
                 page.cards.kept_seen.borrow_mut().push((format!("dnote:{key}:{front}"), SHEET, true, false));
             }
         }
-        let footer = self.deck_buttons(id, key, &source, Buttons { front, total, primary, ready, target, skip, more: deck.more[front], talking: quiz.is_some() && deck.talking == Some(front), answers: answers.clone() }, look, cx);
+        let footer = self.deck_buttons(id, key, &source, Buttons { front, total, primary, ready, target, skip, more: deck.more[front], talking: quiz.is_some() && deck.talking == Some(front), answers: answers.clone(), question: question.question.clone() }, look, cx);
         // Enter in the typed Other box does what the footer's primary press does.
         let typed_box = other_on
             .then(|| self.box_of(&format!("dock:{key}:{front}"), Mode::Note, "Other", look, cx))
@@ -331,9 +340,26 @@ impl JobView {
                     }
                 }))
             });
+        let other = (!no_other).then(|| {
+            let deck_key = key.to_string();
+            // With Other on, its row holds the typing box in place of the word; a press in the box is not a press on the row.
+            let row = match typed_box {
+                Some(boxed) => self
+                    .choice_row_in(format!("answer:{key}:{front}:other"), question.options.len() + 1, div().flex_1().min_w_0().on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(boxed).into_any_element(), other_on, multi, None, look)
+                    .on_click(cx.listener(move |this, _, window, cx| this.deck_other(&deck_key, front, total, multi, window, cx))),
+                None => self
+                    .choice_row(format!("answer:{key}:{front}:other"), question.options.len() + 1, "Other", "", other_on, multi, target.then_some("\u{2325}E"), look)
+                    .on_click(cx.listener(move |this, _, window, cx| this.deck_other(&deck_key, front, total, multi, window, cx))),
+            };
+            labelled(row, role, "Other").into_any_element()
+        });
         let note_box = (!matches!(source, Source::Waiting(_))).then(|| self.box_of(&format!("dnote:{key}:{front}"), Mode::Note, "Note", look, cx)).flatten();
         let talking = quiz.is_some() && deck.talking == Some(front);
-        let talk = quiz.as_ref().and_then(|card| self.quiz_talk(id, key, front, card, talking, look, cx));
+        let talk = match &quiz {
+            Some(card) => self.quiz_talk(id, key, front, card, talking, look, cx),
+            // Any other question has a talk only once Explain asked on it.
+            None => self.explain_talk(&super::explain::deck_key(key, front), look, cx),
+        };
         let said = self.dock_of(id).and_then(|dock| dock.said.get(&format!("question:{key}")).cloned());
         let body = labelled(
             div()
@@ -356,7 +382,6 @@ impl JobView {
                     Role::Group,
                     "Options",
                 ))
-                .children(typed_box)
                 .children(note_box)
                 .children(said.map(|why| refusal(look, key, why)))
                 .children(frame.map(|frame| {
@@ -414,12 +439,7 @@ impl JobView {
         deck.skipped[front] = false;
         deck.talking = None;
         if multi {
-            match deck.picked[front].iter().position(|one| *one == n) {
-                Some(at) => {
-                    deck.picked[front].remove(at);
-                }
-                None => deck.picked[front].push(n),
-            }
+            Self::flip_pick(&mut deck, front, n);
         } else {
             deck.picked[front] = vec![n];
             deck.other[front] = false;
@@ -433,6 +453,32 @@ impl JobView {
         self.aim(&format!("question:{key}"));
         window.focus(&self.dock_focus, cx);
         cx.notify();
+    }
+
+    /// ⌘ and a press, or ⌘ and a number: the option joins the picks of that question, or leaves them, on any question,
+    /// and the question stays in front.
+    pub(super) fn deck_toggle(&mut self, key: &str, front: usize, total: usize, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
+        let mut deck = self.deck_of(&id, key, total);
+        deck.skipped[front] = false;
+        deck.talking = None;
+        deck.front = front;
+        Self::flip_pick(&mut deck, front, n);
+        if let Some(dock) = self.dock_mut() {
+            dock.decks.insert(key.to_string(), deck);
+        }
+        self.aim(&format!("question:{key}"));
+        window.focus(&self.dock_focus, cx);
+        cx.notify();
+    }
+
+    fn flip_pick(deck: &mut Deck, front: usize, n: usize) {
+        match deck.picked[front].iter().position(|one| *one == n) {
+            Some(at) => {
+                deck.picked[front].remove(at);
+            }
+            None => deck.picked[front].push(n),
+        }
     }
 
     pub(super) fn deck_other(&mut self, key: &str, front: usize, total: usize, multi: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -507,11 +553,11 @@ impl JobView {
             })
         };
         let Some((key, questions, no_other)) = found else { return };
-        self.deck_digit(&key, &questions, no_other, n, window, cx);
+        self.deck_digit(&key, &questions, no_other, n, false, window, cx);
     }
 
     /// `n` on the deck under `key`: that option of the front question, Other one past the last, or a choice of a round's end.
-    pub(super) fn deck_digit(&mut self, key: &str, questions: &[AskedQuestion], no_other: bool, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn deck_digit(&mut self, key: &str, questions: &[AskedQuestion], no_other: bool, n: usize, add: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
         let key = key.to_string();
         let deck = self.deck_of(&id, &key, questions.len());
@@ -519,12 +565,17 @@ impl JobView {
         let Some(question) = questions.get(front) else { return };
         // The round-end step of a quiz has the three options, keep going, wrap up and Other, in that order.
         if deck.ending {
-            if n <= 3 {
+            if n <= 3 && !add {
                 self.deck_end_pick(&key, n - 1, window, cx);
             }
             return;
         }
-        if n <= question.options.len() {
+        if add {
+            // ⌘ and a number adds an option to the picks; Other has no number to add.
+            if n <= question.options.len() {
+                self.deck_toggle(&key, front, questions.len(), n - 1, window, cx);
+            }
+        } else if n <= question.options.len() {
             self.deck_pick(&key, front, questions.len(), n - 1, question.multi_select, window, cx);
         } else if n == question.options.len() + 1 && !no_other {
             self.deck_other(&key, front, questions.len(), question.multi_select, window, cx);
@@ -663,7 +714,7 @@ impl JobView {
 
     /// Whether Fleet refused the act just posted because nothing waits under its item any more.
     pub(super) fn refused_unheld(&self) -> bool {
-        self.refused.as_ref().and_then(|refusal| refusal.code.as_deref()) == Some(UNHELD)
+        self.refused.as_ref().and_then(|refusal| refusal.code.as_deref()) == Some("fleet.session_waiting_unheld")
     }
 
     /// Rows of Job `job`'s Needs you off his screen, with their card.

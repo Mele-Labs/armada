@@ -49,6 +49,6 @@ async fn a_job_may_ask_for_a_timeline_with_the_one_field_it_takes() {
     assert_eq!(status, StatusCode::OK);
     let acts = ipc::job_cli::acts(&bytes).expect("the list reads");
     let timeline = acts.iter().find(|act| act.name == "get_job_timeline").expect("listed");
-    assert_eq!(timeline.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["session_id"]);
+    assert_eq!(timeline.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["part_from", "session_id"]);
     assert!(timeline.description.starts_with("One Job's burn from start to finish"), "{}", timeline.description);
 }

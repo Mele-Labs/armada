@@ -14,7 +14,8 @@ use fleet_support::session_host::Rig;
 
 /// What a build writes as the native Bridge: it plays `walks`. For `--shots` it writes one picture of
 /// fixed bytes and the name of the build's folder, and for `--against` it writes a report, drifted where
-/// the file `drift` is. Each `--against` is logged in `log`, so a test can see nothing ran.
+/// the file `drift` is, unless that file says `main` and the pictures are those of the approved look with main's
+/// changes in. Each `--against` is logged in `log`, so a test can see nothing ran.
 fn looking(drift: &Path, log: &Path) -> String {
     let (drift, log) = (drift.display(), log.display());
     format!(
@@ -26,7 +27,7 @@ fn looking(drift: &Path, log: &Path) -> String {
          if [ -n \"$shots\" ]; then mkdir -p \"$shots\"; printf 'PNG:%s' \"$(basename \"$(pwd -P)\")\" > \"$shots/step-01.png\"; fi\n\
          if [ -n \"$against\" ]; then\n\
            echo against >> {log}\n\
-           if [ -f {drift} ]; then\n\
+           if [ -f {drift} ] && ! {{ grep -q main {drift} && case \"$against\" in *.main) true;; *) false;; esac; }}; then\n\
              echo '{{\"walk\":\"sidebar\",\"steps\":[{{\"step\":1,\"file\":\"step-01.png\",\"drifted\":true,\"mean\":0.1,\"cells\":0.25,\"side_by_side\":\"step-01.side.png\",\"difference\":\"step-01.diff.png\"}}],\"drifted\":true}}' > \"$out/report.json\"\n\
              exit 1\n\
            fi\n\
@@ -89,7 +90,7 @@ impl Looking {
     }
 
     async fn pre_pr(&self) -> PrePrChecked {
-        let asked = CheckBeforePr { session_id: Some(self.id.clone()) };
+        let asked = CheckBeforePr { session_id: Some(self.id.clone()), ..CheckBeforePr::default() };
         self.driven(self.rig.fleet.pre_pr_checked(None, asked)).await.expect("answered")
     }
 
@@ -170,6 +171,30 @@ async fn pictures_that_could_not_be_taken_keep_nothing_and_the_job_is_told() {
 }
 
 #[tokio::test]
+async fn two_presses_at_once_take_the_pictures_one_after_the_other_and_both_keep_them() {
+    let it = looking_at_a_walk().await;
+    let commit = it.built_at(URL).await;
+    let binary = kept_at(&it.rig, &commit);
+    let plays = it.log.with_file_name("plays.log");
+    let slow = format!(
+        "#!/bin/sh\nshots=\nwhile [ $# -gt 0 ]; do case \"$1\" in --shots) shots=$2;; esac; shift; done\n\
+         mkdir -p \"$shots\"; sleep 0.3; printf 'PNG' > \"$shots/step-01.png\"; echo played >> {}\n",
+        plays.display()
+    );
+    std::fs::write(&binary, slow).expect("a binary that takes its time");
+
+    it.rig.fleet.look_kept(it.id.as_str(), &format!("Approved: {URL}")).await;
+    it.rig.fleet.look_kept(it.id.as_str(), &format!("Shipped: {URL}")).await;
+
+    let played = || std::fs::read_to_string(&plays).map(|text| text.lines().count()).unwrap_or(0);
+    let staging = Path::new(&it.kept_at("sidebar", &commit).await.folder).with_file_name("sidebar.taking");
+    until(|| async { played() == 2 && !staging.exists() }).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!it.told().iter().any(|line| line.contains("could not be kept")), "{:?}", it.told());
+    assert_eq!(picture(&it.kept_at("sidebar", &commit).await), "PNG");
+}
+
+#[tokio::test]
 async fn the_pre_pr_check_passes_where_the_screen_is_as_he_approved_it() {
     let it = looking_at_a_walk().await;
     let approved = it.built_at(URL).await;
@@ -198,9 +223,38 @@ async fn the_pre_pr_check_fails_where_a_step_drifted_naming_the_pictures_to_look
     assert!(!answered.passed);
     assert!(answered.says.contains("look:sidebar failed:"), "{}", answered.says);
     assert!(answered.says.contains("step 1 (step-01.png)"), "{}", answered.says);
-    assert!(answered.says.contains(".against/step-01.side.png"), "{}", answered.says);
-    assert!(answered.says.contains(".against/step-01.diff.png"), "{}", answered.says);
+    assert!(answered.says.contains("/step-01.side.png"), "{}", answered.says);
+    assert!(answered.says.contains("/step-01.diff.png"), "{}", answered.says);
     assert!(answered.says.contains("show the walk again"), "{}", answered.says);
+}
+
+/// **A change that came from main is not the branch's own.** Bug armada-9lv3: the look he approved is set
+/// against the walk at his commit with main's change merged in, so only what the branch changed can drift.
+#[tokio::test]
+async fn a_drift_that_main_explains_is_not_told_and_one_it_does_not_is() {
+    let it = looking_at_a_walk().await;
+    let approved = it.built_at(URL).await;
+    it.rig.send(&it.id, &format!("Shipped: {URL}")).await;
+    it.kept_at("sidebar", &approved).await;
+    let branch = git(&it.slot, &["symbolic-ref", "--short", "HEAD"]);
+    commit(&it.slot, "moved");
+    git(&it.slot, &["checkout", "--quiet", "--detach", &approved]);
+    let from_main = commit(&it.slot, "from-main");
+    for name in ["refs/heads/main", "refs/remotes/origin/main"] {
+        git(&it.slot, &["update-ref", name, &from_main]);
+    }
+    git(&it.slot, &["checkout", "--quiet", &branch]);
+    std::fs::write(&it.drift, "main").expect("drift");
+
+    let answered = it.pre_pr().await;
+
+    assert!(answered.passed, "{}", answered.says);
+    assert_eq!(it.compared(), 2, "drifted against his pictures, then set against them with main's change in");
+
+    std::fs::write(&it.drift, "own").expect("drift");
+    let answered = it.pre_pr().await;
+
+    assert!(!answered.passed, "a drift main does not explain is the branch's own");
 }
 
 #[tokio::test]
@@ -276,6 +330,24 @@ async fn a_push_whose_diff_holds_the_walk_is_compared_with_it() {
     assert_eq!(it.compared(), 1, "the walk its diff holds was played");
 }
 
+/// A branch whose diff only mentions the walk, in a note or in backticks, does not hold it, so it is not
+/// played on a build that has no such walk (bug armada-u5z5).
+#[tokio::test]
+async fn a_push_whose_diff_only_mentions_the_walk_in_a_note_is_not_compared_with_it() {
+    let it = looking_at_a_walk().await;
+    let approved = it.built_at(URL).await;
+    it.rig.send(&it.id, &format!("Shipped: {URL}")).await;
+    it.kept_at("sidebar", &approved).await;
+    git(&it.slot, &["update-ref", "refs/heads/main", "HEAD"]);
+    git(&it.slot, &["checkout", "--quiet", "-b", "armada/moved"]);
+    std::fs::write(it.slot.join("notes.toml"), "note = \"drawn for the `sidebar` walk, and the sidebar beside it\"\n").expect("a note");
+    let mentions = commit(&it.slot, "mentions");
+
+    pushed_on(&it, "armada/moved", &mentions).await;
+
+    assert_eq!(it.compared(), 0, "a mention is not the walk");
+}
+
 #[tokio::test]
 async fn a_push_that_drifted_is_told_to_the_job_with_the_pictures_and_one_that_did_not_is_not() {
     let it = looking_at_a_walk().await;
@@ -291,7 +363,7 @@ async fn a_push_that_drifted_is_told_to_the_job_with_the_pictures_and_one_that_d
     std::fs::write(&it.drift, "").expect("drift");
     let moved = commit(&it.slot, "moved");
     pushed(&it, &moved).await;
-    until(|| async { it.told().iter().any(|line| line.contains("#7 was pushed") && line.contains(".against/step-01.side.png")) }).await;
+    until(|| async { it.told().iter().any(|line| line.contains("#7 was pushed") && line.contains("/step-01.side.png")) }).await;
 }
 
 #[tokio::test]

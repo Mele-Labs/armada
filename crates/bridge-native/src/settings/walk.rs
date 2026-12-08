@@ -829,6 +829,23 @@ pub static STEPS: &[Step] = &[
     press_on("Create mod starts an empty Mod Job and gets Settings out of the way", "button", "Create mod", "button", "Menu"),
 ];
 
+/// `tracker-setting`: Starting Jobs › Tracker under Storefront is a menu of every tracker Fleet has, then this Mac's
+/// tracker mods with their state, and Jira picked bare says the keys it lacks. On the mock Fleet the forge's own reads
+/// Forge; a real Fleet names it.
+pub const TRACKER: &str = "tracker-setting";
+
+pub static TRACKER_STEPS: &[Step] = &[
+    step("\u{2318}, opens Settings", Verb::Key("cmd-,"), "dialog", "Settings"),
+    step("\u{2318}P opens the picker", Verb::Key("cmd-p"), "menu", "Editing"),
+    step("\u{2193} twice and Enter pick Storefront", Verb::Keys(&["down", "down", "enter"]), "combobox", "Editing Storefront"),
+    press_on("Starting Jobs: Tracker is a menu, on the forge's own", "button", "Starting Jobs", "combobox", "Tracker for Storefront"),
+    press_on("The menu: the forge's own ticked, then Jira and Beads", "combobox", "Tracker for Storefront", "menuitemcheckbox", "Forge"),
+    step("Then the tracker mods: Shortcut ships with Armada and was never tried", Verb::Look, "menuitemcheckbox", "Shortcut, Not tried"),
+    step("acme-issues passed its try; acme-legacy is switched off in Mods, and still pickable", Verb::Look, "menuitemcheckbox", "acme-legacy, Off"),
+    press_on("Jira picked with no keys: one line under the row names the keys it lacks", "menuitemcheckbox", "Jira", "alert", "The jira tracker needs `site`, and `project` or `jql` to say which issues it lists"),
+    step("Esc closes Settings", Verb::Key("escape"), "button", "Menu"),
+];
+
 /// `first-mate-contract`: Settings › First mate under Armada. A kind of change it brings turns on, a file it flags is added,
 /// its example under UI changes is corrected in place, a thing it does on its own moves from Try to On, a daily token cap it passed is raised, Jobs pause at night,
 /// and the whole contract opens as text.

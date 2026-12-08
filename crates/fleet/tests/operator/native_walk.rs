@@ -125,6 +125,32 @@ async fn a_build_that_plays_the_walk_and_its_takes_is_ready_and_keeps_asking_him
     assert!(waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "ready: it asks him");
 }
 
+/// He said on 4 Dec 2026 that a Job read as having a question when it had none: its walk was still building.
+#[tokio::test]
+async fn a_job_whose_only_item_is_a_building_walk_is_working_and_asks_once_the_walk_is_built() {
+    let (rig, id) = walking_slot().await;
+    leased(&rig, &id).await;
+    builds_with(&rig, script(&["sidebar"]));
+    rig.fleet.show_window(None, shown(&id, URL)).await.expect("shown");
+    assert_eq!(state_of(&rig, &id, URL).await, Some(WalkBuildState::Building));
+    assert!(waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "it stands on his list, marked Building");
+    let node = || async {
+        let record = api::HostedSessions::get_session(std::sync::Arc::clone(&rig.fleet), id.clone()).await.expect("the Job").session;
+        let mut root = record.clone();
+        root.id = ipc::SessionId::carried("parent");
+        let below = [fleet::job_map::Below { record, started_by: "parent".into(), steps: Vec::new() }];
+        fleet::job_map::map_of(&root, &below, 1).nodes.into_iter().find(|one| one.id == id.as_str()).expect("its node")
+    };
+
+    let building = node().await;
+    assert_eq!((building.state, building.ask.is_none()), (ipc::JobMapState::Working, true), "a walk still building asks him nothing");
+
+    built_all(&rig).await;
+    let ready = node().await;
+    assert_eq!(ready.state, ipc::JobMapState::Asking, "built, the walk is his to look at");
+    assert_eq!(ready.ask.map(|ask| ask.id), Some(format!("walk:{URL}")));
+}
+
 #[tokio::test]
 async fn a_build_that_does_not_play_the_walk_fails_names_it_to_the_job_and_asks_him_nothing() {
     let (rig, id) = walking_slot().await;
@@ -162,6 +188,10 @@ async fn a_job_that_holds_no_slot_has_nothing_to_build_and_is_told() {
     let mut hosting = rig.fleet.store().lock().await.hosting(id.as_str()).expect("read").expect("hosted");
     hosting.lease_slot = None;
     rig.fleet.store().lock().await.keep_hosting(&hosting).expect("kept");
+    // Nor does the pool lease it one, which the walk would build from in the ledger's place.
+    let mut lease = PathBuf::from(adapter_traits::slot_path(&rig.root, 1)).into_os_string();
+    lease.push(".lease");
+    std::fs::remove_file(&lease).expect("the pool's lease");
 
     rig.fleet.show_window(None, shown(&id, URL)).await.expect("shown");
     rig.fleet.walk_builds_driven().await;
@@ -441,8 +471,12 @@ async fn the_app_goes_when_the_job_ends_and_fleet_stops() {
 
 #[tokio::test]
 async fn ship_it_ends_the_walk_closes_the_first_you_approved_gate_and_tells_the_job_to_land_without_a_preview() {
-    let (rig, id) = walking().await;
+    let (rig, id) = walking_slot().await;
+    leased(&rig, &id).await;
+    builds_with(&rig, script(&["sidebar", "footer"]));
+    // The walk is shown once the plan is recorded: one shown before its gate opened closes none of it (armada-u25a).
     planned_on_his_approve(&rig, &id).await;
+    shown_ready(&rig, &id, URL).await;
     opened(&rig, &id, URL, 1).await;
 
     rig.send(&id, &format!("Shipped: {URL}")).await;
@@ -590,6 +624,22 @@ async fn notes_on_a_walk_read_as_changing_until_the_turn_ends_and_a_build_of_a_n
     assert_eq!(ready.noted.map(|noted| noted.on), Some(first), "his notes stay through the build, on the commit he wrote them on");
 }
 
+/// A batch of one note is sent as a single note, and it marks the walk changing as a batch of two does.
+#[tokio::test]
+async fn one_note_sent_on_a_walk_marks_it_changing() {
+    let (rig, id) = walking().await;
+    let note = br#"{"session_id":"S1","said":"too tight","address":"armada://walk/sidebar",
+        "place":{"selector":"sidebar > row","element":{"tag":"row","text":"Jobs"},"location":"/"},"state":{}}"#;
+    let note: ipc::SendSessionNote = ipc::decode_body("a note", note).expect("the note the app sends");
+    assert_eq!(note.note.address, URL);
+
+    let notes = ipc::SendSessionNotes { session_id: id.clone(), notes: vec![note.note] };
+    api::HostedSessions::send_session_notes(std::sync::Arc::clone(&rig.fleet), notes).await.expect("sent");
+
+    let noted = build_of(&rig, &id, URL).await.and_then(|build| build.noted);
+    assert_eq!(noted.map(|noted| noted.changing), Some(true), "the walk reads as being changed");
+}
+
 /// What pruning leaves: an open walk's build and its Job's tree, and nothing once the walk ends.
 #[tokio::test]
 async fn an_open_walk_holds_its_build_and_its_jobs_tree_until_it_ends() {
@@ -603,4 +653,39 @@ async fn an_open_walk_holds_its_build_and_its_jobs_tree_until_it_ends() {
     rig.fleet.withdraw_window(None, WithdrawWindow { url: URL.into(), session_id: Some(id.clone()) }).await.expect("withdrawn");
     let (commits, _) = rig.fleet.walk_builds_held().await;
     assert!(!commits.contains(&commit), "an ended walk holds nothing: {commits:?}");
+}
+
+/// A Job held two slots on 4 Dec 2026, the walk committed in the second, and its walk was built twice
+/// from the first, which had no walk of that name.
+#[tokio::test]
+async fn a_walk_committed_in_the_jobs_second_slot_is_built_from_that_slot_and_moves_only_with_it() {
+    let (rig, id) = walking_slot().await;
+    let first = leased(&rig, &id).await;
+    let second = adapter_traits::slot_path(&rig.root, 2);
+    std::fs::create_dir_all(&second).expect("a slot");
+    std::fs::write(format!("{second}.lease"), format!("branch sessions/walk\nholder job {}\nsince 1\n", id.as_str())).expect("a lease record");
+    let second = PathBuf::from(second);
+    git(&second, &["init", "--quiet"]);
+    let walk = commit(&second, "sidebar");
+    builds_with(&rig, script(&["sidebar"]));
+    let turn_ended = || async {
+        rig.fleet
+            .report_session(ipc::SessionReport { harness: adapters::HOSTED_HARNESS.into(), session_id: id.clone(), fact: ipc::SessionFact::TurnCompleted { said: None } })
+            .await
+            .expect("the turn ended");
+    };
+
+    rig.fleet.show_window(None, shown(&id, URL)).await.expect("shown");
+    built_all(&rig).await;
+    let ready = build_of(&rig, &id, URL).await.expect("a build");
+    assert_eq!((ready.state, ready.commit.as_str()), (WalkBuildState::Ready, walk.as_str()), "built from the slot that holds the walk: {ready:?}");
+
+    commit(&first, "elsewhere");
+    turn_ended().await;
+    assert_eq!(build_of(&rig, &id, URL).await.map(|build| build.commit), Some(walk), "a commit in the other slot does not move it");
+
+    let moved = commit(&second, "more");
+    turn_ended().await;
+    let building = build_of(&rig, &id, URL).await.expect("a build");
+    assert_eq!((building.state, building.commit.as_str()), (WalkBuildState::Building, moved.as_str()));
 }

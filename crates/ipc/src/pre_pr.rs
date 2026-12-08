@@ -11,6 +11,10 @@ pub struct CheckBeforePr {
     /// Which Job. **Read only where the connection places no hosted Job**, as `ShowWindow`'s is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionId>,
+    /// **The folder `gh pr create` runs in**, as the hook reads it: the Job's held slot holding it is the one
+    /// checked, else the slot its row names. A Job opens a pull request from any slot it holds (armada-jqoe).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
 }
 
 /// One pre-PR Check, run.

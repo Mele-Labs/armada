@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use api::{Admitting, Caller, HostedSessions, Projects};
-use ipc::door::Call;
+use ipc::door::{Call, Parts};
 use ipc::{GateAnswer, ManifestId, NewProject, ProjectMember, SessionGate};
 
 use fleet_support::peer::Placing;
@@ -45,13 +45,13 @@ pub(crate) async fn project_holding(rig: &Rig, name: &str, members: &[&ManifestI
 /// `project`'s session, started and its process up.
 pub(crate) async fn session_of(rig: &Rig, project: &str) -> String {
     let id = rig.fleet.project_session_started(project).await.expect("started");
-    eventually(|| async { rig.stand_in.process_of(&id).is_some() }).await;
+    eventually(|| async { rig.pid_of(&id).is_some() }).await;
     id
 }
 
 /// A caller whose connection `session`'s process holds, as the door places one: port `from` on this Fleet's own.
 pub(crate) fn caller_on(rig: &Rig, peers: &Placing, session: &str, from: u16) -> Caller {
-    let pid = rig.fleet.hosts().of(session).state().process.as_ref().and_then(|process| process.pid()).expect("a running process");
+    let pid = rig.pid_of(session).expect("a running process");
     let relay = 40_000 + u32::from(from);
     peers.holding(relay, from, rig.fleet.host().port);
     peers.started(pid, relay);
@@ -76,7 +76,8 @@ fn said(answer: &GateAnswer) -> String {
 }
 
 pub(crate) fn call(operation: &'static str, method: &'static str, path: String, body: Option<String>) -> Call {
-    Call { operation, method, path, body, manifest_id: None, drone_id: None }
+    let parts = if method == "GET" { Parts::Read { tool: operation, from: 0 } } else { Parts::Command };
+    Call { operation, method, path, body, manifest_id: None, drone_id: None, parts }
 }
 
 fn issues_of(manifest: &ManifestId) -> Call {
@@ -113,6 +114,7 @@ async fn a_repository_two_projects_hold_is_inside_both_and_is_not_held() {
 async fn a_job_of_another_project_is_held_and_so_is_a_file_under_its_repository_at_the_gate() {
     let two = two().await;
     let start = ipc::StartSession {
+        harness: None,
         project: Some(two.b.clone()),
         manifest_id: two.second.clone(),
         title: Some("Beta's Job".into()),
@@ -152,6 +154,7 @@ async fn a_job_of_another_project_is_held_and_so_is_a_file_under_its_repository_
 /// A Job started in `manifest` for `project`, or for none.
 pub(crate) async fn job_in(rig: &Rig, manifest: &ManifestId, project: Option<&str>, title: &str) -> String {
     let start = ipc::StartSession {
+        harness: None,
         project: project.map(str::to_string),
         manifest_id: manifest.clone(),
         title: Some(title.into()),

@@ -23,6 +23,7 @@ import type { LiveChange, PhoneSession } from "../gateway";
 import type { AnswerFleetAsk, FleetAskAnswered } from "../wire";
 import { DESIGN_PAGE, sealedPage, SHOTS } from "./artifacts";
 import { mateAnswered, seedMates } from "./firstMate";
+import { ideasAnswered } from "./ideas";
 import { offersOf, toReviewOf } from "./review";
 import type { FixtureMac } from "./wire";
 
@@ -99,6 +100,8 @@ export function answer(
   seedMates(mac);
   const mate = mateAnswered(mac, posted, method, path, body);
   if (mate !== undefined) return mate;
+  const ideas = ideasAnswered(mac, posted, method, path, body);
+  if (ideas !== undefined) return ideas;
   const id = url.searchParams.get("session_id") ?? "";
   if (method === "GET") {
     switch (path) {
@@ -232,6 +235,20 @@ export function answer(
           type: "text/html",
           body: sealedPage(revision),
         };
+      }
+      case "/api/sessions/artifacts/page/source": {
+        const kept = mac.blocks?.[url.searchParams.get("artifact") ?? ""];
+        const revision = Number(url.searchParams.get("revision") ?? String(kept?.length ?? 1));
+        const held = kept?.[revision - 1];
+        return held === undefined
+          ? json(
+              {
+                code: "fleet.artifact_not_held",
+                message: "that Job holds no such page",
+              },
+              422,
+            )
+          : json(held);
       }
       case "/api/sessions/artifacts/prototype": {
         const answers = mac.prototypes?.[prototypeKey(id, url)];

@@ -184,6 +184,7 @@ async fn a_step_inside_its_time_is_told_nothing_and_leaving_it_keeps_nothing_tol
 /// A Job on the rail workflow made to wait for `on` to land its pull request.
 async fn waits_on(rig: &Rig, on: &SessionId) -> SessionId {
     let start = ipc::StartSession {
+        harness: None,
         project: None,
         manifest_id: rig.manifest.clone(),
         title: None,

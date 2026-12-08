@@ -2,11 +2,15 @@
 //! answers and what follows, and each state it settles in. `crates/ipc/operations/answer_ready_to_try.toml`.
 
 use std::fs;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
-use api::{HostedSessions, Refusal, Sessions};
+use adapters::preview_check::{Broke, Compile, Compiler};
+use api::{HostedSessions, Next, Refusal, Sessions};
 use ipc::{
-    AnswerReadyToTry, AnswerSketch, ArtifactForm, Instant, JobThreadRead, ListTerminals, NoteVerdict, OfferApproved, OfferPreview, PreviewOffered, PreviewStep,
+    AnswerReadyToTry, AnswerSketch, ArtifactForm, Instant, JobThreadRead, ListTerminals, NoteVerdict, OfferApproved, OfferPreview, PreviewOffered, PreviewState, PreviewStep,
     ReadyAnswer, ReadyState, SessionId, ShowSketch, SketchHow, StopSessionRun, ThreadItem, ThreadReadyToTry, TryReadyToTry, TryStep, TryStepState,
     WithdrawPreview,
 };
@@ -61,6 +65,16 @@ async fn an_offered_job(rig: &Rig) -> (String, String) {
     (session, tip)
 }
 
+/// A Job holding the branch, with the plan of `planned_on_his_approve` recorded before its offer: a card raised
+/// before a gate opened closes none of it (armada-u25a).
+async fn a_planned_offered_job(rig: &Rig) -> (String, String) {
+    a_previewable_repository(rig);
+    let (session, tip) = a_job_offering(rig, BRANCH, "crates/x/one.rs", "1").await;
+    planned_on_his_approve(rig, &session).await;
+    offer(rig, offered(&session)).await.expect("offered");
+    (session, tip)
+}
+
 /// An instant `seconds` from Fleet's now.
 fn from_now(rig: &Rig, seconds: i64) -> Instant {
     let now = rig.fleet.now().epoch_millis().expect("a clock");
@@ -93,9 +107,8 @@ async fn an_offer_is_an_open_card_in_its_jobs_thread_at_the_offer() {
 #[tokio::test]
 async fn keep_on_the_build_closes_the_first_open_you_approved_gate_as_looks_good_does() {
     let rig = a_rig();
-    let (session, tip) = an_offered_job(&rig).await;
+    let (session, tip) = a_planned_offered_job(&rig).await;
     holding(&rig, &[(BRANCH, &tip)]);
-    planned_on_his_approve(&rig, &session).await;
     crate::building::kept_in(&rig.support(), &fleet::kept_builds::fleet_label(), &[BRANCH], &[]);
 
     rig.fleet.keep_fleet_build_now().await.expect("kept");
@@ -234,9 +247,8 @@ async fn looks_good_keeps_the_verdict_tells_the_job_to_land_and_answers_the_card
 #[tokio::test]
 async fn skip_answers_the_card_closes_the_first_you_approved_gate_and_tells_the_job_he_skipped_the_preview() {
     let rig = a_rig();
-    let (session, tip) = an_offered_job(&rig).await;
+    let (session, tip) = a_planned_offered_job(&rig).await;
     holding(&rig, &[(BRANCH, &tip)]);
-    planned_on_his_approve(&rig, &session).await;
 
     let answered = answer(&rig, &session, &tip, ReadyAnswer::Skip).await.expect("answered");
 
@@ -273,9 +285,8 @@ pub(super) async fn closed_gates(rig: &Rig, session: &str) -> Vec<Option<String>
 #[tokio::test]
 async fn looks_good_on_a_card_closes_the_first_open_you_approved_gate_once_and_the_next_card_the_next() {
     let rig = a_rig();
-    let (session, tip) = an_offered_job(&rig).await;
+    let (session, tip) = a_planned_offered_job(&rig).await;
     holding(&rig, &[(BRANCH, &tip)]);
-    planned_on_his_approve(&rig, &session).await;
     assert!(rig.fleet.gates_kept(&session).await.is_empty(), "nothing is approved yet");
 
     answer(&rig, &session, &tip, ReadyAnswer::LooksGood).await.expect("answered");
@@ -350,9 +361,8 @@ async fn an_offer_made_while_the_first_open_gate_is_not_a_preview_counts_for_no_
 #[tokio::test]
 async fn needs_rework_and_a_reminder_on_a_card_close_no_you_approved_gate() {
     let rig = a_rig();
-    let (session, tip) = an_offered_job(&rig).await;
+    let (session, tip) = a_planned_offered_job(&rig).await;
     holding(&rig, &[(BRANCH, &tip)]);
-    planned_on_his_approve(&rig, &session).await;
 
     answer(&rig, &session, &tip, ReadyAnswer::Remind { until: from_now(&rig, 3600) }).await.expect("later");
     answer(&rig, &session, &tip, ReadyAnswer::NeedsRework { words: "Move the card".into() }).await.expect("rework");
@@ -470,6 +480,56 @@ async fn tries(rig: &Rig, session: &str) -> Vec<ipc::WaitingItem> {
     items.into_iter().filter(|one| one.source == ipc::WaitingSource::ReadyToTry).collect()
 }
 
+/// Holds every compile until `open` is set, so an offer stays Checking while it is shut.
+struct Gated(Arc<AtomicBool>);
+
+impl Compiler for Gated {
+    fn compile(&self, _tree: &Path, _what: Compile) -> Result<(), Broke> {
+        while !self.0.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Ok(())
+    }
+}
+
+/// He said on 4 Dec 2026 that a build not yet ready for him to do anything with should not be in Needs you.
+#[tokio::test]
+async fn an_offer_still_being_checked_raises_no_ready_to_try_until_its_check_says_ready() {
+    let rig = a_rig();
+    a_previewable_repository(&rig);
+    let open = Arc::new(AtomicBool::new(false));
+    rig.fleet.previewing().compiling_with(Arc::new(Gated(Arc::clone(&open))));
+    let (session, tip) = a_job_offering(&rig, BRANCH, "crates/x/one.rs", "1").await;
+    let offered = Arc::clone(&rig.fleet).offer_preview(None, offered(&session)).await.expect("offered");
+    assert_eq!(offered.state, PreviewState::Checking);
+
+    assert_eq!(card(&rig, &session, &tip).await.state, ReadyState::Open, "the card stands in the thread as it is");
+    assert!(tries(&rig, &session).await.is_empty(), "a build still being checked asks nothing of him");
+
+    let mut watching = rig.fleet.events().subscribe();
+    open.store(true, Ordering::SeqCst);
+    checked(&rig).await;
+
+    assert_eq!(tries(&rig, &session).await.len(), 1, "checked and ready, it waits on him");
+    let item = format!("try:{session}");
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match watching.next().await {
+                Some(api::Next::Send(delivered)) => {
+                    if let ipc::Event::SessionChanged(record) = delivered.event {
+                        if record.id.as_str() == session && record.waiting_for.iter().any(|one| one.id == item) {
+                            return;
+                        }
+                    }
+                }
+                other => panic!("the stream ended or dropped: {other:?}"),
+            }
+        }
+    })
+    .await
+    .expect("the Job's list goes out with the item once the check says ready");
+}
+
 #[tokio::test]
 async fn an_open_card_waits_in_needs_you_until_answered_and_comes_back_with_its_reminder() {
     let rig = a_rig();
@@ -559,6 +619,39 @@ async fn a_card_whose_offer_left_the_list_is_withdrawn_by_fleet() {
 
     assert!(tries(&rig, &session).await.is_empty(), "the Job's row goes with the offer");
     assert_eq!(card(&rig, &session, &tip).await.state, ReadyState::Withdrawn);
+}
+
+/// armada-ck4v: a card the sweep withdraws, of a branch the preview build does not hold (its offer went when it
+/// merged), is told to the thread a client holds and leaves the record's Needs you. Read fresh it always was;
+/// pushed it was not, so Bridge kept the card open and its row's × did nothing.
+#[tokio::test]
+async fn a_card_the_sweep_withdraws_outside_the_build_is_told_to_its_thread_and_leaves_needs_you() {
+    let rig = a_rig();
+    let (session, tip) = an_offered_job(&rig).await;
+    let id = SessionId::carried(session.as_str());
+    Arc::clone(&rig.fleet).job_thread_served(JobThreadRead { session_id: id.clone(), before: None, limit: None, upto: None }).await.expect("the thread, held");
+    let mut watching = rig.fleet.events().subscribe();
+
+    // The offer leaves the list as a merge takes it: no news to the Job, and the build never held the branch.
+    rig.fleet.store().lock().await.remove_preview_offered(&session, BRANCH).unwrap();
+    rig.fleet.previews_watched().await;
+
+    let (mut told, mut published) = (None, None);
+    while let Ok(Some(Next::Send(delivered))) = tokio::time::timeout(Duration::from_secs(1), watching.next()).await {
+        match delivered.event {
+            ipc::Event::JobThreadTail(tail) if tail.session_id == id => {
+                told = tail.items.into_iter().find_map(|item| match item {
+                    ThreadItem::ReadyToTry(card) if card.tip == tip => Some(card.state),
+                    _ => None,
+                });
+            }
+            ipc::Event::SessionChanged(record) if record.id == id => published = Some(record.waiting_for),
+            _ => {}
+        }
+    }
+    assert_eq!(told, Some(ReadyState::Withdrawn), "the held thread is told the card is withdrawn");
+    let waiting = published.expect("the Job's record is published");
+    assert!(!waiting.iter().any(|one| one.source == ipc::WaitingSource::ReadyToTry), "no Ready to try row: {waiting:?}");
 }
 
 #[tokio::test]

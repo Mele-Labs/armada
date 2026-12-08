@@ -14,6 +14,7 @@ import type { JudgeReading } from "./judge";
 import type { InFlight } from "./lifecycles";
 import type { LiveWait } from "./live-waits";
 import type { LoadoutSummary } from "./loadout";
+import type { PaceHeld } from "./plan-usage";
 import type { CheckAsk, CheckLeftovers } from "./pr-checks";
 import type { PullRequestDraft } from "./pull-requests";
 import type { QuizView } from "./quiz";
@@ -133,7 +134,12 @@ export type WaitingActKind =
    * Fleet's own: the merge queue of the repository whose root is `target` is stuck, and the row offers what main's
    * merge card offers for it. `waiting_for` refuses it from an agent.
    */
-  | "queue_stuck";
+  | "queue_stuck"
+  /**
+   * Fleet's own: a component a Job proposed, whose page in the Design place the press opens. `target` is
+   * `<project>/<name>`, the project by its id. `waiting_for` refuses it from an agent.
+   */
+  | "component";
 
 export type WaitingAct = {
   kind: WaitingActKind;
@@ -481,7 +487,14 @@ export type WaitingSource =
    * and `check_ask` the ask. Answered with `run_asked_checks` and `skip_asked_checks`, never with `answer_waiting`.
    * Dismissing it is refused. A blocking check waiting holds the merge. Listed only while the Job is live. Since 3 Dec 2026.
    */
-  | "check_ask";
+  | "check_ask"
+  /**
+   * Fleet: a component the Job proposed with `propose_component` waits on his Approve. Kept in the store, derived on
+   * every read: id `component:<project>/<name>`, text `Approve the <name> component?`, a `message` act that opens the
+   * Job. Answered with `answer_component` on the component's page, never with `answer_waiting`; dismissing it hides it
+   * until the Job proposes it again. Since 5 Dec 2026.
+   */
+  | "component";
 
 /**
  * What a Session is doing, read from what happened and never from what the agent said. One answer,
@@ -596,8 +609,9 @@ export type WaitingItem = {
    */
   holders?: SlotHolder[];
   /**
-   * On a `slot_choice` item only: when Fleet began making the slot *Add a slot* asked for. While it
-   * is present the Job's call stays on the list for the person to see the wait, and asks for nothing.
+   * On a `slot_choice` item, when Fleet began making the slot *Add a slot* asked for; on a `walk` item,
+   * when the build of a native walk still building began. While it is present the item stays on the
+   * list for the person to see the wait, and asks for nothing (`acts_now`).
    */
   creating_since?: Instant;
   /**
@@ -956,6 +970,12 @@ export type SessionRecord = {
    * and the session ending. Absent on a session that is not held.
    */
   held_until?: Instant;
+  /**
+   * The week is ahead of pace and Fleet is holding the notices it would start this Job's turns
+   * with. Cleared when they are told. Absent on a Job that has none held, and on every Job while the
+   * week is on pace. `docs/concepts/machine.md`, *Fleet paces the week*.
+   */
+  pace_held?: PaceHeld;
   /**
    * The person snoozed this Job until this instant. The snooze paused it, and what it raised stays
    * on it with no push, card, banner or sound until then, when it is resumed. Cleared when the time comes and by

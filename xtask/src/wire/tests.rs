@@ -4,7 +4,7 @@ use super::{lex, parse};
 /// The TypeScript for the closure of `roots` over one source file named `x`.
 fn ts(src: &str, roots: &[&str]) -> Result<String, String> {
     let items = parse::items(lex::lex(src)?, "x")?;
-    let reg = Registry { items };
+    let reg = Registry { items, ..Registry::default() };
     let closure = reg.closure(roots)?;
     let files = render(&reg, &closure)?;
     Ok(files.into_iter().map(|(_, text)| text).collect())
@@ -206,4 +206,18 @@ fn the_checked_in_wire_types_are_current() {
         })
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// A name two files define reads as the one the asking file `use`s, as `blocks.rs` names `graph::Spec` beside a sketch's.
+#[test]
+fn a_name_two_files_define_is_the_one_the_file_uses() {
+    let read = |src: &str, file: &str| parse::items(lex::lex(src).unwrap(), file).unwrap();
+    let mut items = read("#[derive(Serialize)] pub struct Spec { pub graph: u8 }", "graph");
+    items.extend(read("#[derive(Serialize)] pub struct Spec { pub screen: u8 }", "sketch/screen"));
+    items.extend(read("#[derive(Serialize)] pub struct Chart { pub spec: Spec }", "blocks"));
+    let uses = std::collections::BTreeMap::from([(String::from("blocks"), std::collections::BTreeMap::from([(String::from("Spec"), String::from("graph"))]))]);
+    let reg = Registry { items, uses };
+    let out: String = render(&reg, &reg.closure(&["Chart"]).unwrap()).unwrap().into_iter().map(|(_, text)| text).collect();
+    assert!(out.contains("graph: number"), "{out}");
+    assert!(!out.contains("screen: number"), "{out}");
 }

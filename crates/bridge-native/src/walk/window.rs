@@ -17,10 +17,11 @@ use std::rc::Rc;
 use gpui::{canvas, point, Anchor, AnimationExt as _, Focusable, Bounds, DismissEvent, Pixels};
 
 use super::bar::{chord, icon_button, Weight};
-use crate::capture::{self, ringed, Capture, CaptureEvent, Held, Words};
+use crate::capture::{self, Capture, CaptureEvent, Held, Words};
+use crate::shared_picture::{self, Spot};
 use crate::dropdown::{Dropdown, Entry, Picked};
 use super::fleet::WalkFleet;
-use super::stage::{find, gone, perform, Stage};
+use super::stage::{caret_in, find, gone, perform, Stage};
 use super::{Verb, Walk};
 use crate::labels::{label_root, labelled};
 use crate::look::{token, ActiveLook};
@@ -365,11 +366,24 @@ impl WalkWindow {
             this.held.splice(0..0, back);
         };
         self.send(cx, done, sent, refused, move || {
+            // The notes of one step of one take were held over one window: it goes once, every ring on it.
+            let (mut placed, mut spots, mut steps) = (Vec::new(), Vec::new(), Vec::new());
+            for (at, note) in held.iter().enumerate() {
+                if let Some((picture, scale)) = note.picture.clone() {
+                    placed.push(at);
+                    spots.push(Spot { picture, scale, ring: note.ring, number: at + 1 });
+                    steps.push((note.take.as_ref().map(|take| take.0.clone()), note.step));
+                }
+            }
+            let mut pictures: Vec<Option<String>> = vec![None; held.len()];
+            for (at, picture) in placed.into_iter().zip(shared_picture::together(&spots, |a, b| steps[a] == steps[b], ink, on_ink)) {
+                pictures[at] = picture;
+            }
             let notes = held
                 .into_iter()
-                .enumerate()
-                .map(|(at, note)| super::fleet::NoteOn {
-                    picture: note.picture.and_then(|(picture, scale)| ringed(&picture, note.ring, scale, at + 1, ink, on_ink)),
+                .zip(pictures)
+                .map(|(note, picture)| super::fleet::NoteOn {
+                    picture,
                     said: note.said,
                     take: note.take,
                     walk: note.walk,
@@ -978,7 +992,8 @@ impl Render for WalkWindow {
         let viewport = window.viewport_size();
         crate::room::set(window, Bounds::new(point(px(0.), barred), gpui::size(viewport.width, viewport.height - barred)), cx);
         let look = cx.look();
-        let ring = if self.playing || self.capture.is_some() { None } else { find(&self.walk.steps[self.at], window, cx).ok() };
+        // Where the caret or his selection stands in what the step aims at, it shows where he works: no ring is drawn round it.
+        let ring = if self.playing || self.capture.is_some() { None } else { find(&self.walk.steps[self.at], window, cx).ok().filter(|aimed| !caret_in(aimed, window, cx)) };
         let gap = look.length(token::FOCUS_RING_WIDTH) * 2.;
         let stage_at = Rc::clone(&self.stage_at);
         let chrome = |element: AnyElement| gpui::deferred(element).with_priority(crate::room::WALK_CHROME);
@@ -1024,6 +1039,7 @@ impl Render for WalkWindow {
                 )
                 // An option's still opened large covers the app below the bar, whichever panel it was pressed in.
                 .children(crate::option_pictures::over(window, cx))
+                .children(crate::file_view::over(window, cx))
                 // A target its pane has scrolled out of sight shows nothing; its clipped bounds turn inside out and would draw as a stray line.
                 .children(ring.filter(|drawn| drawn.shown.size.width > px(0.) && drawn.shown.size.height > px(0.)).map(|drawn| {
                     let shown = drawn.shown;
@@ -1107,5 +1123,126 @@ mod tests {
         cx.simulate_click(end.center(), Modifiers::none());
         cx.run_until_parked();
         assert!(cx.windows().is_empty(), "End walk closes the walk as closing its window does");
+    }
+
+    /// Play `name` step by step as `walk::check` does, in its window size, and say where it stops with what was drawn.
+    fn plays(cx: &mut TestAppContext, name: &str) {
+        plays_through(cx, name, usize::MAX);
+    }
+
+    /// Plays the walk's first `steps` steps, as Fleet's headless check plays them.
+    fn plays_through(cx: &mut TestAppContext, name: &str, steps: usize) {
+        cx.update(crate::init_app);
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let walk = super::super::named(name).expect("the walk");
+        let (walking, cx) = cx.add_window_view(|window, cx| WalkWindow::new(walk, None, Vec::new(), window, cx));
+        cx.simulate_resize(size(px(1100.), px(820.)));
+        for at in 0..walk.steps.len().min(steps) {
+            settle(cx);
+            for _ in 0..600 {
+                if !walking.read_with(cx, |walking, _| walking.playing()) {
+                    break;
+                }
+                cx.executor().advance_clock(std::time::Duration::from_millis(100));
+                settle(cx);
+            }
+            let read = cx.update(|window, cx| {
+                window.draw(cx).clear(cx);
+                walking.read(cx).reading(window, cx)
+            });
+            let why = if read.at != at { Some(format!("stopped at step {}: {:?}", read.at + 1, read.fault)) } else { read.fault.or(read.missing) };
+            if let Some(why) = why {
+                let seen: Vec<String> = cx.update(|window, cx| {
+                    cx.global::<crate::labels::LabelBook>()
+                        .drawn(window.window_handle().window_id())
+                        .iter()
+                        .filter(|one| matches!(one.role, Role::Group | Role::Tree | Role::TabList | Role::Region) || one.name.starts_with("Note for the job"))
+                        .map(|one| format!("{:?} {:?} at {:?} shown {:?}", one.role, one.name, one.bounds, one.shown))
+                        .collect()
+                });
+                panic!("{name} step {}: {why}\ndrawn:\n{}", at + 1, seen.join("\n"));
+            }
+            if at + 1 < walk.steps.len() {
+                cx.update(|window, cx| window.dispatch_action(Box::new(Next), cx));
+            }
+        }
+    }
+
+    #[gpui::test]
+    fn the_pull_request_tab_fixes_walk_plays_up_to_its_search(cx: &mut TestAppContext) {
+        // The test platform does not pass ⌘F on from a text box as the real one does, so the search
+        // steps, from the one that shows the file list's field, are played by Fleet's headless check alone.
+        plays_through(cx, "native-pr-tab-fixes", 39);
+    }
+
+    #[gpui::test]
+    fn the_calmer_reviewers_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-pr-reviewers-calm");
+    }
+
+    #[gpui::test]
+    fn the_review_tools_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-pr-review-tools");
+    }
+
+    #[gpui::test]
+    fn the_retro_failed_why_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "retro-failed-why");
+    }
+
+    #[gpui::test]
+    fn the_harness_picker_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "harness-picker");
+    }
+
+    #[gpui::test]
+    fn the_usage_pacing_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "usage-pacing");
+    }
+
+    #[gpui::test]
+    fn the_usage_pacing_curve_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "usage-pacing-curve");
+    }
+
+    #[gpui::test]
+    fn the_pull_request_panes_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-pr-panes");
+    }
+
+    #[gpui::test]
+    fn the_block_draft_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-blocks-draft");
+    }
+
+    #[gpui::test]
+    fn the_block_review_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-blocks-review");
+    }
+
+    #[gpui::test]
+    fn the_side_job_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-side-job");
+    }
+
+    #[gpui::test]
+    fn the_ready_to_try_work_repo_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-ready-to-try-work-repo");
+    }
+
+    #[gpui::test]
+    fn the_ways_look_walk_opens_its_job_with_a_question_asked_in_pictures(cx: &mut TestAppContext) {
+        // Look and choose is drawn in the waiting amber; a second hover on it panicked as the Job opened.
+        plays(cx, "native-ways-look");
+    }
+
+    #[gpui::test]
+    fn the_withdrawn_build_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "ready-to-try-withdrawn");
+    }
+
+    #[gpui::test]
+    fn the_cockpit_home_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "cockpit-home");
     }
 }

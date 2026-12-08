@@ -15,7 +15,7 @@ fn a_body_reads_every_field_and_marks_the_ones_it_may_leave_out() {
 fn a_nested_list_an_optional_object_and_an_enum_read_whole() {
     assert_eq!(
         shape::of::<SetWaitingFor>(),
-        "{items: [{id: string, text: string, act?: {kind: walk|answer|approve_pr|run|message|queue_stuck, target: string, on?: string}, \
+        "{items: [{id: string, text: string, act?: {kind: walk|answer|approve_pr|run|message|queue_stuck|component, target: string, on?: string}, \
          options?: [{label: string, description?: string, picture?: {image: string, width: number, height: number, \
          parts?: [object]}}], approves?: boolean, steps?: [string], artifact?: string, read?: string, about_jobs?: [string], \
          area?: string}], session_id?: string}"
@@ -84,6 +84,7 @@ fn every_agent_body_reads_as_an_object_of_named_fields() {
         ("weigh_watch", shape::of::<crate::WeighWatch>()),
         ("withdraw_document", shape::of::<crate::WithdrawDocument>()),
         ("withdraw_draft", shape::of::<crate::WithdrawDraft>()),
+        ("withdraw_quiz", shape::of::<crate::WithdrawQuiz>()),
         ("withdraw_graph", shape::of::<crate::WithdrawGraph>()),
         ("withdraw_for_you", shape::of::<crate::WithdrawForYou>()),
         ("withdraw_held", shape::of::<crate::WithdrawHeld>()),
@@ -91,6 +92,7 @@ fn every_agent_body_reads_as_an_object_of_named_fields() {
         ("message_job", shape::of::<crate::MessageJob>()),
         ("withdraw_sketch", shape::of::<crate::WithdrawSketch>()),
         ("withdraw_window", shape::of::<crate::WithdrawWindow>()),
+        ("write_document", shape::of::<crate::WriteDocument>()),
         ("write_feature_sections", shape::of::<crate::WriteFeatureSections>()),
     ];
     for (operation, shape) in shapes {

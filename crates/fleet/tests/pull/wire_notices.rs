@@ -73,11 +73,19 @@ impl Rig {
 
     /// A hosted Job in slot `n`, whose branch has appended `line` to `file`.
     async fn a_job_in_slot(&self, n: u32, file: &str, line: &str) -> String {
+        let id = self.a_job_cut_from(n, "HEAD").await;
+        self.appends(n, file, line);
+        id
+    }
+
+    /// A hosted Job in slot `n`, on a new branch cut from `from`.
+    async fn a_job_cut_from(&self, n: u32, from: &str) -> String {
         let at = self.slot(n);
-        git(self.home.path(), &["worktree", "add", "--quiet", "-b", &format!("branch-{n}"), &at.to_string_lossy()]);
+        git(self.home.path(), &["worktree", "add", "--quiet", "-b", &format!("branch-{n}"), &at.to_string_lossy(), from]);
         let manifest = self.fleet.repositories().first().expect("served").manifest().id().as_str().to_string();
         let id = Arc::clone(&self.fleet)
             .start_session(StartSession {
+                harness: None,
                 project: None,
                 manifest_id: ManifestId::carried(manifest),
                 title: None,
@@ -99,12 +107,16 @@ impl Rig {
             .as_str()
             .to_string();
         lease_record(&self.root(), n, &format!("branch-{n}"), By::Session(&id));
-        let path = at.join(file);
+        id
+    }
+
+    /// `line` appended to `file` in slot `n`, not committed.
+    fn appends(&self, n: u32, file: &str, line: &str) {
+        let path = self.slot(n).join(file);
         let mut text = std::fs::read_to_string(&path).unwrap();
         text.push_str(line);
         text.push('\n');
         std::fs::write(path, text).unwrap();
-        id
     }
 
     /// Whose pull request `number` is: the Job holds it, so it is not told of its own change.
@@ -129,6 +141,17 @@ impl Rig {
                 false,
             )
             .unwrap();
+    }
+
+    /// A queued wire pull request that adds `Cell` and `Tone` to the wire.
+    fn the_forge_adds_cell_and_tone(&self) {
+        let mut queued: FollowedPull = pull(7, Vec::new());
+        queued.queue = PullQueue::Waiting;
+        self.fleet.fake_vcs().main_ci.followed_are(Some(vec![queued]));
+        self.fleet.fake_vcs().now_pull_request_patches(Some(vec![
+            PatchedFile { path: "crates/ipc/src/cells.rs".into(), patch: Some(PATCH.replace("SessionRow", "Cell")), blob: None },
+            PatchedFile { path: "crates/ipc/src/tones.rs".into(), patch: Some(PATCH.replace("SessionRow", "Tone")), blob: None },
+        ]));
     }
 
     fn the_forge_says(&self, queue: PullQueue) {
@@ -198,6 +221,23 @@ async fn a_branch_is_told_of_a_type_only_where_its_own_changed_files_read_it() {
 }
 
 #[tokio::test]
+async fn a_branch_cut_from_anothers_is_not_told_of_a_type_only_the_others_commit_reads() {
+    let rig = a_rig();
+    let first = rig.a_job_in_slot(1, "crates/bridge-native/src/view.rs", "use ipc::SessionRow;").await;
+    git(&rig.slot(1), &["commit", "--quiet", "-am", "the first reads it"]);
+    // Cut from the first's branch, so its commit is in this one's history and is not its write.
+    let second = rig.a_job_cut_from(2, "branch-1").await;
+    rig.appends(2, "docs/notes.md", "more");
+    git(&rig.slot(2), &["commit", "--quiet", "-am", "the second's own"]);
+    rig.the_forge_says(PullQueue::Waiting);
+
+    rig.reads().await;
+
+    assert_eq!(rig.wire_words_to(&first).await.len(), 1, "the branch that wrote the read is told");
+    assert!(rig.wire_words_to(&second).await.is_empty(), "a read carried from another branch is not this one's");
+}
+
+#[tokio::test]
 async fn a_type_named_only_in_a_string_or_a_comment_is_no_read_and_one_used_in_code_is() {
     let rig = a_rig();
     let words = rig
@@ -207,7 +247,7 @@ async fn a_type_named_only_in_a_string_or_a_comment_is_no_read_and_one_used_in_c
             "// SessionRow is what the row shows\n/// SessionRow in a doc line\nfn a() { assert!(ok, \"SessionRow switcher\"); }\n/* SessionRow\n   across lines */\nfn b() { let s = r#\"SessionRow\"#; }",
         )
         .await;
-    let code = rig.a_job_in_slot(3, "crates/bridge-native/src/view.rs", "fn c(\"x\": &str) -> SessionRow { todo!() } // SessionRow").await;
+    let code = rig.a_job_in_slot(3, "crates/bridge-native/src/view.rs", "use ipc::SessionRow;\nfn c(\"x\": &str) -> SessionRow { todo!() } // SessionRow").await;
     rig.the_forge_says(PullQueue::Waiting);
 
     rig.reads().await;
@@ -325,4 +365,36 @@ async fn each_merge_of_the_last_hours_is_asked_of_the_forge_once_however_many_th
         .filter(|one| matches!(one, testkit::Delivered::ReadPullRequestPatches { .. }))
         .count();
     assert_eq!(asked, 40, "a second reading asks again of none");
+}
+
+#[tokio::test]
+async fn a_same_named_type_from_std_or_the_bridge_is_no_read_and_one_the_wire_gives_is() {
+    let rig = a_rig();
+    let std_and_local = rig
+        .a_job_in_slot(
+            2,
+            "crates/bridge-native/src/view.rs",
+            "use std::cell::Cell;\nuse super::acts::Tone;\nfn a(c: Cell<u8>, t: Tone, p: std::cell::Cell<u8>, q: super::acts::Tone) {}",
+        )
+        .await;
+    let shadowed = rig.a_job_in_slot(3, "crates/bridge-native/src/view.rs", "use ipc::*;\nstruct Tone;\nfn a(t: Tone) {}").await;
+    let imported = rig.a_job_in_slot(4, "crates/bridge-native/src/view.rs", "use ipc::Tone;\nfn a(t: Tone) {}").await;
+    let grouped = rig.a_job_in_slot(5, "crates/bridge-native/src/view.rs", "use ipc::{\n    SessionRow,\n    Cell,\n};\nfn a(c: Cell) {}").await;
+    let by_path = rig.a_job_in_slot(6, "crates/bridge-native/src/view.rs", "fn a(c: ipc::Cell) {}").await;
+    rig.the_forge_adds_cell_and_tone();
+
+    rig.reads().await;
+
+    assert!(rig.wire_words_to(&std_and_local).await.is_empty(), "std::cell::Cell and the bridge's own Tone are other types");
+    assert!(rig.wire_words_to(&shadowed).await.is_empty(), "a Tone defined in the file hides the glob's");
+    let told = rig.wire_words_to(&imported).await;
+    let [said] = told.as_slice() else { panic!("one word: {told:?}") };
+    assert!(said.contains("It changes 1 type your branch reads."), "{said}");
+    assert!(said.contains("Tone: ") && !said.contains("Cell: "), "{said}");
+    let told = rig.wire_words_to(&grouped).await;
+    let [said] = told.as_slice() else { panic!("one word: {told:?}") };
+    assert!(said.contains("Cell: ") && !said.contains("Tone: "), "{said}");
+    let told = rig.wire_words_to(&by_path).await;
+    let [said] = told.as_slice() else { panic!("one word: {told:?}") };
+    assert!(said.contains("Cell: "), "{said}");
 }

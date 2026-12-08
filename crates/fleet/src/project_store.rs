@@ -232,19 +232,30 @@ impl Fleet {
         self.store_joined(roots, address, login).await
     }
 
-    /// Every store the projects here name that this Mac joined, in project order, each once. Reads files only.
+    /// Every store the projects here name that this Mac joined, its own projects' first and then the copies' of
+    /// another Mac's, in project order, each once. Blocking: it reads files, and the copies on a connection of its
+    /// own, since the Gateway asks on a path that cannot wait on the store's lock.
     pub fn stores_joined_here(&self) -> Vec<JoinedStore> {
         let held = self.projects_held();
+        let own = held.running().filter_map(core_model::Project::store).map(|store| (store.address.clone(), store.team.is_some()));
+        let copies = self.copy_stores_read().into_iter().filter_map(|store| Some((StoreAddress::new(&store.address).ok()?, store.team.is_some())));
         let mut joined: Vec<JoinedStore> = Vec::new();
-        for store in held.running().filter_map(core_model::Project::store) {
-            if joined.iter().any(|one| one.address == store.address.as_str()) {
+        for (address, team) in own.chain(copies) {
+            if joined.iter().any(|one| one.address == address.as_str()) {
                 continue;
             }
-            if let Some(directory) = self.signing_in().joined_directory(&store.address) {
-                joined.push(JoinedStore { address: store.address.as_str().to_string(), team: store.team.is_some(), directory });
+            if let Some(directory) = self.signing_in().joined_directory(&address) {
+                joined.push(JoinedStore { address: address.as_str().to_string(), team, directory });
             }
         }
         joined
+    }
+
+    /// The store each copy of another Mac's project names, as held. None where the store cannot be read.
+    fn copy_stores_read(&self) -> Vec<ipc::ProjectStore> {
+        let Ok(reading) = store::Store::open_reading(Path::new(self.store().path())) else { return Vec::new() };
+        let held = reading.held_from_macs(store::FromMac::Projects).unwrap_or_default();
+        held.iter().filter_map(|one| ipc::decode::<ipc::Project>("a project from another Mac", one.body.as_bytes()).ok()?.store).collect()
     }
 
     /// **A store written before a project picked a login takes the one profile here that enrolled at it.** Each

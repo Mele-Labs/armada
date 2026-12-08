@@ -87,7 +87,11 @@ async fn run(served: Served, mac: String, act: JobAct) -> Response {
         JobAct::ArtifactRestore(body) => through!(hosted::restore_artifact, &body),
         JobAct::ArtifactPartAnswer(body) => through!(hosted::answer_part, &body),
         JobAct::Stop(body) => through!(hosted::stop_session, &body),
+        JobAct::SendNow(body) => through!(hosted::send_now, &body),
         JobAct::Close(body) => through!(hosted::close_session, &body),
+        JobAct::Pause(body) => through!(hosted::pause_session, &body),
+        JobAct::Resume(body) => through!(hosted::resume_session, &body),
+        JobAct::Snooze(body) => through!(hosted::snooze_session, &body),
         JobAct::ReadyAnswer(body) => through!(crate::building::answer_ready_to_try, &body),
         // Sent without the build gate: this Mac holds the Job, so it knows whether the card has a build to hold.
         JobAct::ReadyAnswerUnread(body) => {

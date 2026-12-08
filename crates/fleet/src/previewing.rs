@@ -257,6 +257,7 @@ impl Fleet {
         let at = self.now().as_str().to_string();
         let mut ready = Vec::new();
         let mut theirs = Vec::new();
+        let mut moved = BTreeSet::new();
         {
             let mut store = self.store().lock().await;
             for (entry, verdict) in order.into_iter().zip(verdicts) {
@@ -275,10 +276,15 @@ impl Fleet {
                     theirs.push((entry, state, why, files));
                     continue;
                 };
-                let _ = match &verdict {
-                    Verdict::Ready => store.keep_preview_checked(session, &entry.branch, &entry.tip, READY, None, &[], &at),
-                    Verdict::Failed(broke) => store.keep_preview_checked(session, &entry.branch, &entry.tip, FAILED, Some(&broke.why), &broke.files, &at),
+                let was = store.preview_offered_of(session, &entry.branch).ok().flatten().map(|offer| offer.state);
+                let (state, written) = match &verdict {
+                    Verdict::Ready => (READY, store.keep_preview_checked(session, &entry.branch, &entry.tip, READY, None, &[], &at)),
+                    Verdict::Failed(broke) => (FAILED, store.keep_preview_checked(session, &entry.branch, &entry.tip, FAILED, Some(&broke.why), &broke.files, &at)),
                 };
+                // Its Ready to try item stands only while the offer is Ready, so a change of state goes out on the Job's list.
+                if matches!(written, Ok(true)) && was.as_deref() != Some(state) {
+                    moved.insert(session.to_string());
+                }
                 if verdict == Verdict::Ready {
                     ready.push((entry.branch, entry.tip));
                 }
@@ -286,6 +292,9 @@ impl Fleet {
         }
         *self.previewing().main_seen.lock().expect("not poisoned") = seen;
         self.partner_verdicts_kept(theirs);
+        for session in &moved {
+            let _ = self.published_hosted(session).await;
+        }
         self.preview_pushed(&checkout, ready).await;
         self.preview_moved().await;
         self.preview_offers_told().await;
@@ -329,15 +338,21 @@ impl Fleet {
             let (branch, tip) = (offer.branch.clone(), offer.tip.clone());
             // A Job that tries in its own slot is measured against its own repository's base; the preview's is `main`.
             let own = row.as_ref().filter(|_| in_slot).and_then(|one| one.manifest_id.as_deref()).and_then(|manifest| self.served_named(Some(&ipc::ManifestId::carried(manifest))).ok());
-            let (now, merged) = tokio::task::spawn_blocking(move || {
+            let (now, merged, only_takes_in_main) = tokio::task::spawn_blocking(move || {
                 let now = adapters::branch_tip(&root.to_string_lossy(), &branch);
                 let base = own.as_ref().map_or_else(|| MAIN.to_string(), |served| base_ref_of(&root, served));
-                (now, adapters::onto_base::is_ancestor(&root, &tip, &base))
+                let merged = adapters::onto_base::is_ancestor(&root, &tip, &base);
+                // **A branch that only took main in is the branch he looked at**, however it got to its new tip.
+                let takes_in = !merged && now.as_ref().is_some_and(|now| *now != tip && adapters::onto_base::only_takes_in_base(&root, &tip, now, &base));
+                (now, merged, takes_in)
             })
             .await
             .unwrap_or_default();
             let gone = now.is_none();
             let moved_to = now.filter(|now| *now != offer.tip);
+            if live && only_takes_in_main {
+                continue;
+            }
             if live && !merged && !gone && moved_to.is_none() {
                 continue;
             }
@@ -345,9 +360,11 @@ impl Fleet {
             if live && !merged && !gone && !in_slot && train {
                 continue;
             }
-            let removed = self.store().lock().await.remove_preview_offered(&offer.session_id, &offer.branch).unwrap_or(false);
+            // **Only the offer the tip was read for goes.** A Job that offered again while it was read holds the branch
+            // at its new tip, so that offer stays and nothing is told.
+            let removed = self.store().lock().await.remove_preview_offered_at(&offer.session_id, &offer.branch, &offer.tip).unwrap_or(false);
             went |= removed;
-            if let (true, false, Some(now)) = (live, merged, moved_to) {
+            if let (true, true, false, Some(now)) = (removed, live, merged, moved_to) {
                 let text = format!(
                     "{} moved to {} since you offered it, so it is off the preview list. Offer it again with offer_preview.",
                     offer.branch,
@@ -367,7 +384,10 @@ impl Fleet {
         let went = self.preview_offers_swept().await;
         // A card whose offer is no longer on the list has nothing to try, so Fleet withdraws it and no Job need.
         let at = self.now().as_str().to_string();
-        let _ = self.store().lock().await.keep_build_notes_withdrawn_without_offer(&at);
+        let withdrawn = self.store().lock().await.keep_build_notes_withdrawn_without_offer(&at).unwrap_or_default();
+        for session in withdrawn {
+            self.ready_cards_moved(&session).await;
+        }
         // Before the early returns: a build holds notes whether or not an offer is left, and a Job ending is seen here.
         self.build_notes_moved().await;
         self.train_watched().await;
@@ -444,9 +464,17 @@ impl Fleet {
             .collect();
         let id = refresh_id(&ready);
         let skipped = store.preview_refresh_skipped().ok().flatten().is_some_and(|skipped| skipped == id);
+        drop(store);
         let refresh = (!new.is_empty() && !skipped).then_some(PreviewRefresh { id, branches: new, keeps });
-        let restarting = restarting_in(&crate::runtime::support_dir(&self.host().home), SystemTime::now());
-        PreviewOffers { offers: rows, refresh, left_out: partners.left_out.clone(), restarting }
+        let support = crate::runtime::support_dir(&self.host().home);
+        let restarting = restarting_in(&support, SystemTime::now());
+        let app_installed = crate::preview_apps::TARGETS.into_iter().filter_map(|app| {
+            let tips = crate::preview_apps::installed(&support, app);
+            (!tips.is_empty()).then(|| (app.to_owned(), tips.into_iter().collect()))
+        }).collect();
+        let routed = crate::preview_apps::branches(self.build_checkout(), &rows).await;
+        PreviewOffers { offers: rows, app_branches: routed.apps, fleet_branches: routed.fleet, mac_view_only: routed.mac_view_only,
+            app_installed, refresh, left_out: partners.left_out.clone(), restarting }
     }
 
     /// `skip_preview_refresh`: keep the id skipped, so the row is hidden until the ready set changes.
@@ -520,6 +548,32 @@ impl Fleet {
             let _ = written_atomically(&path, &wanted);
         }
         let now = self.preview_offers_read_with(partners).await;
+        let withdrawn = self.store().lock().await.preview_withdrawn_all().unwrap_or_default();
+        let support = crate::runtime::support_dir(&self.host().home);
+        for app in crate::preview_apps::TARGETS {
+            let branches = now.app_branches.get(app);
+            let incoming: Vec<_> = wanted.lines().filter(|line| {
+                let Some((branch, _)) = line.split_once('\t') else { return false };
+                branches.is_some_and(|branches| branches.iter().any(|one| one == branch))
+            }).collect();
+            let mut scoped = String::new();
+            for (branch, tip) in crate::preview_apps::installed(&support, app) {
+                let replaced = incoming.iter().any(|line| line.split_once('\t').is_some_and(|(one, _)| one == branch));
+                if !replaced && !withdrawn.iter().any(|(one, old)| one == &branch && old == &tip) {
+                    let needs_fleet = now.app_installed.get("fleet").is_some_and(|tips| tips.get(&branch) == Some(&tip));
+                    scoped.push_str(&format!("{branch}\t{tip}\t\t\t{needs_fleet}\n"));
+                }
+            }
+            for line in incoming {
+                let branch = line.split('\t').next().unwrap_or_default();
+                let needs_fleet = now.fleet_branches.iter().any(|one| one == branch);
+                scoped.push_str(&format!("{line}\t{needs_fleet}\n"));
+            }
+            let path = path.with_file_name(format!("{OFFERED}-{app}"));
+            if std::fs::read_to_string(&path).ok().as_deref() != Some(scoped.as_str()) {
+                let _ = written_atomically(&path, &scoped);
+            }
+        }
         let changed = {
             let mut sent = self.previewing().sent.lock().expect("not poisoned");
             let changed = sent.as_ref() != Some(&now);

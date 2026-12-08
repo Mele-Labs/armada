@@ -121,6 +121,8 @@ pub enum Picking {
     Cell(Key, Column),
     /// A run's model on Models, by its place in `RUNS`.
     Run(usize),
+    /// A run's agent on Models, by its place in `RUNS`.
+    RunAgent(usize),
     /// The project Judges reads its list for, by its place among the projects.
     JudgeProject,
 }
@@ -417,6 +419,8 @@ impl SettingsOverlay {
         let was = self.list.take();
         // A walk's switches are Settings' own list; over a live Fleet the connection has read the same list already.
         crate::switches::set_features(&list);
+        // Every diff draws by Settings › Code, so a save there redraws them all.
+        crate::diff::set_code(&list);
         cx.refresh_windows();
         for one in &list.settings {
             if !entries::drawn(one) && !super::limits::holds(one) {
@@ -729,8 +733,24 @@ impl SettingsOverlay {
     /// Open a choice's list under its control. Picking an option saves it at once, as Classic's select does.
     pub fn open_choice(&mut self, picking: Picking, name: SharedString, options: Vec<(SharedString, bool)>, at: gpui::Point<gpui::Pixels>, from_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
         let entries = options.into_iter().enumerate().take(AT.len()).map(|(n, (label, on))| crate::dropdown::Entry::Choice { id: AT[n], label, on }).collect();
+        self.open_menu(picking, name, entries, Vec::new(), at, from_keys, window, cx);
+    }
+
+    /// The same, with rows of its own: each entry's id is `AT`'s at its place, and `tips` are said by those ids.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_menu(
+        &mut self,
+        picking: Picking,
+        name: SharedString,
+        entries: Vec<crate::dropdown::Entry>,
+        tips: Vec<(&'static str, SharedString)>,
+        at: gpui::Point<gpui::Pixels>,
+        from_keys: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let back = window.focused(cx);
-        let menu = cx.new(|cx| Dropdown::new(name, entries, at, gpui::Anchor::TopLeft, from_keys, cx));
+        let menu = cx.new(|cx| Dropdown::new(name, entries, at, gpui::Anchor::TopLeft, from_keys, cx).tips(tips));
         let picked = cx.subscribe_in(&menu, window, move |this, _, picked: &Picked, window, cx| {
             let Picked::Entry { id, .. } = picked;
             let Some(n) = AT.iter().position(|one| one == id) else { return };
@@ -761,6 +781,7 @@ impl SettingsOverlay {
             }
             Picking::Cell(key, column) => self.chose_cell((*key, *column), n, window, cx),
             Picking::Run(at) => self.chose_run(*at, n, window, cx),
+            Picking::RunAgent(at) => self.chose_run_agent(*at, n, window, cx),
             Picking::JudgeProject => self.chose_judge_project(n, window, cx),
         }
     }
@@ -1117,6 +1138,10 @@ impl SettingsOverlay {
     fn on_keystroke(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
         // The command palette over Settings takes every key, Esc included, until it closes.
         if crate::palette::is_up(cx) {
+            return false;
+        }
+        // So does the file finder, and the file opened over Settings.
+        if crate::file_view::is_up(cx) {
             return false;
         }
         // A project's Delete, asked, takes every key until it is answered.

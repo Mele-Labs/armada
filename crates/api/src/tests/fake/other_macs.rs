@@ -14,6 +14,9 @@ use crate::{ActAnswered, ActBegun, ActTurn, OtherMacs, Refusal};
 /// The Studio whose deletion the fake's share filter holds back.
 pub const THE_PRIVATE_STUDIO: &str = "01PRIVATE";
 
+/// The one Job the phone does not see.
+pub const THE_UNSHARED_JOB: &str = "01UNSHARED";
+
 fn no_such_job(job: &SessionId) -> Refusal {
     Refusal::NotFound(ipc::WireError::raised("fleet.no_such_session", format!("No Job Fleet holds is named {}.", job.as_str()), super::shapes::run_id()))
 }
@@ -24,7 +27,7 @@ impl OtherMacs for FakeDaemon {
     }
 
     async fn share_preview_offers(&self) -> Result<ipc::PreviewOffers, Refusal> {
-        Ok(ipc::PreviewOffers { offers: Vec::new(), refresh: None, left_out: Vec::new(), restarting: false })
+        Ok(ipc::PreviewOffers { offers: Vec::new(), app_branches: Default::default(), fleet_branches: Vec::new(), mac_view_only: Vec::new(), app_installed: Default::default(), refresh: None, left_out: Vec::new(), restarting: false })
     }
 
     async fn share_bug_reports(&self) -> Result<BugReports, Refusal> {
@@ -35,8 +38,8 @@ impl OtherMacs for FakeDaemon {
         Ok(Projects { projects: Vec::new(), loose: Vec::new(), left_out: Vec::new(), left_behind: Vec::new() })
     }
 
-    async fn job_for_phone(&self, _job: &str) -> bool {
-        true
+    async fn job_for_phone(&self, job: &str) -> bool {
+        job != THE_UNSHARED_JOB
     }
 
     async fn run_for_phone(&self, _run_id: &str) -> bool {

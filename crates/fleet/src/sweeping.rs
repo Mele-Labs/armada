@@ -178,7 +178,10 @@ fn keep_sweeping<F: Future<Output = ()> + Send>(
 impl Fleet {
     /// Sweep every served repository, as the module says. **The floor, the interval and the trim's age and ceiling
     /// are read live**, each look, from settings.json as Fleet holds it, so a save applies within a minute.
-    pub fn keep_sweeping(self: &Arc<Self>, said: impl Fn(&str) + Send + 'static) -> JoinHandle<()> {
+    pub fn keep_sweeping(self: &Arc<Self>, said: impl Fn(&str) + Send + Sync + 'static) -> JoinHandle<()> {
+        let said = Arc::new(said);
+        let maintenance = Arc::clone(&said);
+        self.keep_project_artifacts(move |line| maintenance(line));
         let fleet = Arc::clone(self);
         let tuning = Arc::clone(self);
         let machine = Arc::clone(self.machine());
@@ -261,13 +264,12 @@ impl Fleet {
 
     /// How often the sweep trims, and the age and size it trims to, as settings.json holds them now.
     pub fn sweep_tuned(&self) -> (Duration, Trim) {
-        let settings = self.machine_settings().now();
-        let whole = |n: i64| u64::try_from(n).unwrap_or(0);
-        let trim = Trim {
-            older_than: Duration::from_secs(whole(settings.get(config::settings::SLOT_BUILD_TRIM_AFTER_DAYS)) * 24 * 60 * 60),
-            ceiling_bytes: Bytes::gibibytes(whole(settings.get(config::settings::SLOT_BUILD_CEILING_GIB))).count(),
-        };
-        (settings.get(config::settings::BUILD_SWEEP_SECONDS), trim)
+        (self.machine_settings().now().get(config::settings::BUILD_SWEEP_SECONDS), self.slot_trim())
+    }
+
+    /// The age and size a slot's build folders are trimmed to, by the sweep and by a release.
+    pub fn slot_trim(&self) -> Trim {
+        slot_trim_of(&self.machine_settings().now())
     }
 
     fn sweep_reach(&self) -> Reach {
@@ -284,5 +286,15 @@ impl Fleet {
                 })
                 .collect(),
         }
+    }
+}
+
+/// The age and size `settings` trims a slot's build folders to: Fleet's sweep and release, and
+/// `armada worktree release` (armada-i5fa).
+pub fn slot_trim_of(settings: &config::settings::Resolved) -> Trim {
+    let whole = |n: i64| u64::try_from(n).unwrap_or(0);
+    Trim {
+        older_than: Duration::from_secs(whole(settings.get(config::settings::SLOT_BUILD_TRIM_AFTER_DAYS)) * 24 * 60 * 60),
+        ceiling_bytes: Bytes::gibibytes(whole(settings.get(config::settings::SLOT_BUILD_CEILING_GIB))).count(),
     }
 }

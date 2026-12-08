@@ -29,6 +29,7 @@ async fn leading(rig: &Rig, id: &SessionId) {
         started_at: "2026-12-03T10:00:00Z".to_string(),
         not_yet_at: None,
         ended_at: None,
+        release: None,
     };
     rig.fleet.store().lock().await.put_sub_project(&sub).expect("kept");
 }
@@ -79,7 +80,7 @@ async fn a_lead_that_wakes_is_not_leased_a_slot() {
     rig.stand_in.finishes(0, "ready");
     eventually(|| async { rig.turn(&id).await == SessionTurn::Idle }).await;
     rig.fleet
-        .tune_session(TuneSession { session_id: id.clone(), model: None, effort: None, mode: SessionMode::Auto })
+        .tune_session(TuneSession { harness: None, session_id: id.clone(), model: None, effort: None, mode: SessionMode::Auto })
         .await
         .unwrap();
     leading(&rig, &id).await;

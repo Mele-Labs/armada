@@ -12,7 +12,6 @@
 
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, Hsla, KeyDownEvent, Role, SharedString, Window};
 use gpui_component::input::{Enter, Textarea};
-use gpui_component::text::TextView;
 use ipc::{ArtifactBy, ArtifactForm, ArtifactLinkKind, ItemHow};
 
 use super::acts::{kbd, SHEET};
@@ -122,6 +121,10 @@ impl JobView {
         let sheet_on = sheet_item.as_ref().map(|item| item.id.clone());
         let pointer = sheet_item.map(|item| self.ask_pointer(&format!("reader:{}", item.id), &item, super::ask_line::Stands::Thread, look, cx));
         let (head, foot) = self.reader_head(id, &name, held, &subject, earlier, in_sheet, look, cx);
+        // A document written as blocks draws its own contents, head and notes under the band (`blocks`).
+        if tab.kind == super::row_tabs::RowKind::Document && ipc::blocks::is_block_document(&tab.key) {
+            return self.blocks_body(id, &name, held, &subject.title, head, foot, look, cx);
+        }
         let strip = (!room.rail()).then(|| self.reader_strip(id, &name, held, look, cx)).flatten();
         let rail = room.rail().then(|| self.reader_rail(id, &name, held, look, cx));
         let words = self.reader_words(id, &name, held, &subject, room, look, cx);
@@ -215,7 +218,8 @@ impl JobView {
         let last = subject.revisions.last();
         let yours = last.filter(|last| last.by == ArtifactBy::Owner && last.number == subject.newest && !editing).map(|last| format!("r{} is your edit", last.number));
         let picker = self.reader_picker(id, name, shown, look, cx);
-        let switch = (!subject.closed && !earlier && matches!(subject.form, ArtifactForm::Draft | ArtifactForm::Page)).then(|| self.reader_switch(id, name, editing, look, cx));
+        // A document written as blocks has no words to edit in place: the Job rewrites it.
+        let switch = (!subject.closed && !earlier && matches!(subject.form, ArtifactForm::Draft | ArtifactForm::Page) && !ipc::blocks::is_block_document(&held.key)).then(|| self.reader_switch(id, name, editing, look, cx));
         let (words, discard, save) = if editing { self.reader_edit_acts(id, name, held, look, cx) } else { (None, None, None) };
         // A page is answered in the review sheet alone, where its margin stands beside it while it asks: its tab answers nothing.
         let page_tab = held.kind == super::row_tabs::RowKind::Document;
@@ -236,6 +240,21 @@ impl JobView {
         let approve = asking.then(|| go(RAct::Approve, "Approve", "A", "Approve it as it stands, with your notes", Kind::Approve));
         // The answers keep their order, Discard and Save while he edits, then Ask for changes and Approve.
         let answers: Vec<AnyElement> = [discard, save, ask, approve].into_iter().flatten().collect();
+        // A document written as blocks carries its own title: the band keeps only its controls, on one slim row at the right.
+        if ipc::blocks::is_block_document(&held.key) {
+            let away = (!subject.asking && !subject.archived && !earlier && !editing).then(|| go(RAct::Archive, "Archive", "D", "Fold it away from your list", Kind::Ghost));
+            let shared = held.shared.clone().map(|said| {
+                labelled(
+                    div().id(SharedString::from(format!("reader-shared:{name}"))).flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(said.clone()),
+                    Role::Status,
+                    said,
+                )
+            });
+            // The state stands only where it says more than that he is reading it.
+            let chip = (subject.stand != super::band_card::Stand::Reading).then(|| state_chip(look, format!("reader-state:{name}"), subject.stand, subject.words.as_deref(), None));
+            let share = self.reader_share_button(id, name, look, cx);
+            return (self.blocks_controls(id, name, held, picker, chip, away, shared.map(IntoElement::into_any_element), share, look, cx), None);
+        }
         let (picker_at_top, picker_pinned) = if pinned { (None, Some(picker)) } else { (Some(picker), None) };
         let (answers_at_top, answers_pinned) = if pinned { (Vec::new(), answers) } else { (answers, Vec::new()) };
         let title = SharedString::from(subject.title.clone());
@@ -708,22 +727,10 @@ impl JobView {
                 .filter(|(_, note)| held.notes_on && note.block == one.block.id)
                 .map(|(place, note)| self.reader_pin(id, name, place, note, held.on == Some(place), look, cx))
                 .collect();
-            let words = match (editing, &one.block.kind) {
-                (Some(edit), _) => self.reader_edit_block(name, at, edit.areas.get(at), changed.get(at).copied().unwrap_or(false), look),
-                (None, BlockKind::Heading(level)) => heading(look, *level, &one.block.source),
-                (None, _) => match &one.state {
-                    Some(state) => {
-                        let view = TextView::new(state)
-                            .w_full()
-                            .text_size(look.length(token::TEXT_SM))
-                            .line_height(gpui::relative(1.6))
-                            .text_color(look.color(token::FG_DEFAULT))
-                            .selectable(true)
-                            .on_link_click(|address, _, _, cx| cx.open_url(address));
-                        div().w_full().child(view).into_any_element()
-                    }
-                    None => div().into_any_element(),
-                },
+            let words = match editing {
+                Some(edit) => self.reader_edit_block(name, at, edit.areas.get(at), changed.get(at).copied().unwrap_or(false), look),
+                // Drawn as blocks, by the draft's page.
+                None => div().w_full().child(one.slice.clone()).into_any_element(),
             };
             let moved = held.moved.get(at).copied().unwrap_or(false) && editing.is_none();
             let words = if moved {
@@ -1020,30 +1027,6 @@ impl JobView {
             _ => {}
         }
     }
-}
-
-/// A heading as the reader sets it: the page's own `h1` at text-lg, an `h2` in the step colour, the rest muted.
-fn heading(look: &Look, level: u8, source: &str) -> AnyElement {
-    let words = super::reader::heading_words(source);
-    let (size, line, ink) = match level {
-        1 => (token::TEXT_LG, token::LEADING_LG, token::FG_DEFAULT),
-        2 => (token::TEXT_SM, token::LEADING_SM, token::KIND_STEP),
-        _ => (token::TEXT_SM, token::LEADING_SM, token::FG_MUTED),
-    };
-    labelled(
-        div()
-            .id(SharedString::from(format!("reader-heading:{words}")))
-            .w_full()
-            .mt(look.length(token::SPACE_3))
-            .text_size(look.length(size))
-            .line_height(look.length(line))
-            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-            .text_color(look.color(ink))
-            .child(SharedString::from(words.clone())),
-        Role::Heading,
-        words,
-    )
-    .into_any_element()
 }
 
 fn cut(words: &str, most: usize) -> String {

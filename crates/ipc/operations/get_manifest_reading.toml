@@ -11,6 +11,8 @@ A query as well as an event, and that is the point rather than belt-and-braces. 
 
 Refusal is the absent field, not a flag: `refused` present is the read that did not take. That is `job.judging`'s shape, and it is here for the same reason — a boolean beside a reason that means nothing when it is false is two fields for one fact.
 
+`ignored` names the top-level keys the file holds and this build does not read. They are ignored rather than refused, since the build may be older than the file, and were said only on the daemon's console until armada-ei7y.
+
 Every fault crosses, not the first. `config::LoadError` finds them all, and a person correcting a file from a message naming one saves, waits, and meets the next — the same silence one round longer.
 
 `agent_access` is `Yes` on `get_capacity`'s terms: it is one small answer about Fleet's own state, and a Job on your words whose dispatch is running against configuration the repository no longer describes should be able to find that out.

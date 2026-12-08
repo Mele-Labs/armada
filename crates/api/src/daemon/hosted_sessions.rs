@@ -337,6 +337,13 @@ pub trait HostedSessions: Send + Sync + 'static {
         stopped: StopSession,
     ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
 
+    /// `send_now`: cuts the running turn off so his queued messages go as the next turn. Nothing
+    /// is written with no turn running or nothing of his queued.
+    fn send_now(
+        &self,
+        asked: ipc::SendNow,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+
     /// `retry_handoff`: runs the hand off that failed again, and answers the new Job.
     fn retry_handoff(
         self: std::sync::Arc<Self>,
@@ -438,6 +445,26 @@ pub trait HostedSessions: Send + Sync + 'static {
         &self,
         project: String,
     ) -> impl Future<Output = Result<Vec<ipc::ProjectArtifact>, Refusal>> + Send;
+
+    fn search_project_artifacts(
+        &self, _caller: Option<crate::Caller>, _query: ipc::SearchProjectArtifacts,
+    ) -> impl Future<Output = Result<Vec<ipc::ProjectArtifactHit>, Refusal>> + Send {
+        async { Ok(Vec::new()) }
+    }
+
+    fn get_project_asset(
+        &self, caller: Option<crate::Caller>, asset: ipc::ProjectAssetPath,
+    ) -> impl Future<Output = Result<(String, Vec<u8>), Refusal>> + Send;
+
+    fn share_project_file_set(
+        &self, caller: Option<crate::Caller>, share: ipc::ShareProjectFileSet,
+    ) -> impl Future<Output = Result<ipc::ProjectArtifactLink, Refusal>> + Send;
+
+    fn organise_project_artifact(
+        &self, _caller: Option<crate::Caller>, _command: ipc::OrganiseProjectArtifact,
+    ) -> impl Future<Output = Result<ipc::ProjectArtifactTree, Refusal>> + Send {
+        async { Ok(ipc::ProjectArtifactTree { placements: Vec::new() }) }
+    }
 
     /// `archive_artifact`: the agent, or the person where `by` is `Owner`, folds away a stale artifact, taking
     /// one that waits on him off his list with no verdict. `caller` places a hosted session as `withdraw_sketch`'s
@@ -725,6 +752,24 @@ pub trait HostedSessions: Send + Sync + 'static {
         id: SessionId,
         path: String,
     ) -> impl Future<Output = Result<ipc::RepositoryFile, Refusal>> + Send;
+
+    /// `read_file`: a file in his checkout, a Job's copy or anywhere on this Mac, with its version.
+    fn read_file(
+        &self,
+        manifest_id: Option<ipc::ManifestId>,
+        session_id: Option<SessionId>,
+        path: String,
+    ) -> impl Future<Output = Result<ipc::FileRead, Refusal>> + Send;
+
+    /// `save_file`: a file written where it is still the version read. A save in a Job's copy tells its
+    /// agent, which needs the Arc.
+    fn save_file(self: Arc<Self>, save: ipc::SaveFile) -> impl Future<Output = Result<ipc::FileSaved, Refusal>> + Send;
+
+    /// `start_job_with_edit`: an edit in his checkout handed to a new Job, and his file put back to HEAD.
+    fn start_job_with_edit(
+        self: Arc<Self>,
+        start: ipc::StartJobWithEdit,
+    ) -> impl Future<Output = Result<ipc::JobWithEdit, Refusal>> + Send;
 
     /// `get_session_branch_patch`: the Job's worktree against where its branch met the base.
     fn get_session_branch_patch(

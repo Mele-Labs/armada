@@ -194,6 +194,72 @@ async fn an_offer_that_cannot_be_pushed_stays_ready_here_is_not_shared_and_tells
 }
 
 #[tokio::test]
+async fn an_offer_whose_branch_origin_holds_ahead_of_it_counts_as_pushed_and_tells_its_job_nothing() {
+    let rig = a_rig();
+    a_previewable_repository(&rig);
+    let origin = an_origin(&rig);
+    let (session, tip) = a_job_offering(&rig, "armada/one", "crates/x/one.rs", "1").await;
+    offer(&rig, &session, None, Some("Keeps one thing")).await.expect("offered");
+    checked(&rig).await;
+    // The Job merged main into its branch and pushed it after the offer: origin's tip holds the offered one.
+    let ahead = branch_with(&rig, "armada/one-ahead", &tip, "crates/x/two.rs", "2");
+    git(&root(&rig), &["push", "--quiet", "origin", &format!("{ahead}:refs/heads/armada/one")]);
+
+    paired_awake(&rig).await;
+    rig.fleet.preview_check_wanted();
+    checked(&rig).await;
+
+    assert_eq!(on_origin(&origin, "armada/one"), Some(ahead), "origin keeps its newer tip");
+    let told: Vec<String> = rig.thread_of(&session).await.into_iter().filter(|text| text.contains("could not be pushed")).collect();
+    assert!(told.is_empty(), "{told:?}");
+    let shared = rig.fleet.share_preview_offers().await.expect("shared");
+    assert_eq!(shared.offers.iter().map(|one| (one.branch.as_str(), one.tip.as_str())).collect::<Vec<_>>(), [("armada/one", tip.as_str())]);
+}
+
+/// origin refusing every push as GitHub refuses one to a branch whose pull request is in the merge queue, and
+/// counting the pushes it was asked for.
+fn held_for_the_merge_queue(origin: &PathBuf) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let count = origin.join("pushes");
+    let hook = origin.join("hooks").join("pre-receive");
+    let script = format!(
+        "#!/bin/sh\necho push >> '{}'\necho 'error: GH006: Protected branch update failed for refs/heads/armada/one.' >&2\nexit 1\n",
+        count.display()
+    );
+    fs::write(&hook, script).unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    count
+}
+
+fn pushes(count: &PathBuf) -> usize {
+    fs::read_to_string(count).map_or(0, |said| said.lines().count())
+}
+
+#[tokio::test]
+async fn an_offer_origin_holds_for_the_merge_queue_is_not_pushed_again_and_its_job_is_told_once_for_the_branch() {
+    let rig = a_rig();
+    a_previewable_repository(&rig);
+    let origin = an_origin(&rig);
+    let count = held_for_the_merge_queue(&origin);
+    paired_awake(&rig).await;
+    let (session, first) = a_job_offering(&rig, "armada/one", "crates/x/one.rs", "1").await;
+    offer(&rig, &session, None, Some("Keeps one thing")).await.expect("offered");
+    checked(&rig).await;
+    rig.fleet.preview_check_wanted();
+    checked(&rig).await;
+    assert_eq!(pushes(&count), 1, "a tip origin holds is not pushed again on the next check");
+
+    branch_with(&rig, "armada/one", &first, "crates/x/two.rs", "2");
+    offer(&rig, &session, None, Some("Keeps one thing")).await.expect("offered again");
+    checked(&rig).await;
+    assert_eq!(pushes(&count), 2, "a new tip is tried once");
+
+    let told: Vec<String> = rig.thread_of(&session).await.into_iter().filter(|text| text.contains("armada/one is on the preview list here")).collect();
+    assert_eq!(told.len(), 1, "told once for the branch, not for each tip: {told:?}");
+    assert!(told[0].contains("while its pull request is in the merge queue"), "{}", told[0]);
+}
+
+#[tokio::test]
 async fn a_partner_offer_that_clashes_with_an_earlier_own_offer_fails_with_the_files_and_is_not_kept_in_the_file() {
     let rig = a_rig();
     a_previewable_repository(&rig);

@@ -10,10 +10,13 @@ pub const HARNESS_DRONE_PATH: List = List("harness.dronePath");
 /// Whether a hosted Job asks the CLI for its thinking summaries. Off, a print-mode CLI sends every
 /// thinking block empty and the thread shows only that the agent thought.
 pub const HARNESS_THINKING_SUMMARIES: Flag = Flag("harness.thinkingSummaries");
+/// The harnesses whose Jobs Fleet does not nudge, mark Stopped or repair when a turn ends with nothing
+/// running and nothing asked, by the name a person picks them by.
+pub const HARNESS_STOPS_NOT_WATCHED: List = List("harness.stopsNotWatched");
 
 pub const WORDS_CAN_ACT: Flag = Flag("features.onYourWordsCanAct");
 pub const DRAFT_PULL_REQUESTS: Flag = Flag("features.draftPullRequests");
-/// Whether Fleet checks each commit a Job pushes in the shared Check bay, and refuses a Job builds in its own slot.
+/// Whether Fleet checks each commit a Job pushes in the shared Check bay, and refuses a Job builds in its own slot, other than builds of `crates/armada-mac`.
 pub const CHECK_BAY: Flag = Flag("features.checkBay");
 /// Whether the commits the Check bay passes on offered branches board the train, which Fleet builds into a kept snapshot.
 pub const TRAIN: Flag = Flag("features.train");
@@ -91,7 +94,7 @@ pub(super) const HARNESS: &[Entry] = &[
         key: HARNESS_AGENT.0,
         section: Section::Harness,
         title: "Agent",
-        description: "Which agent CLI Drones, the Judge and Jobs run as.",
+        description: "Which agent CLI Jobs run as. Drones, the Judge and the scout run on the first.",
         kind: Kind::Choice(Options::Harnesses),
         shipped: Shipped::Supplied,
         applies: Applies::AtRestart,
@@ -147,6 +150,20 @@ pub(super) const HARNESS: &[Entry] = &[
         env: None,
         tip: None,
     },
+    // A Codex turn ends with nothing asked as its ordinary rhythm, so its Jobs drew a nudge and a repair
+    // for work that was going well (owner, 7 Dec 2026). The name is the one `adapters` picks it by.
+    Entry {
+        key: HARNESS_STOPS_NOT_WATCHED.0,
+        section: Section::Harness,
+        title: "Harnesses left to stop",
+        description: "Jobs on these harnesses are not nudged, marked Stopped or repaired when a turn ends with nothing running and nothing asked. One name a line.",
+        kind: Kind::TextList,
+        shipped: Shipped::TextList(&["Codex"]),
+        applies: Applies::Live,
+        row: Some("harness-stops-not-watched"),
+        env: None,
+        tip: None,
+    },
 ];
 
 pub(super) const FEATURES: &[Entry] = &[
@@ -179,7 +196,7 @@ pub(super) const FEATURES: &[Entry] = &[
         key: CHECK_BAY.0,
         section: Section::Features,
         title: "Check pushes in the Check bay",
-        description: "Each commit a Job pushes is checked once in a shared bay with a warm build, and a Job is refused builds in its own slot. Applies to repositories whose armada.yml names a check_bay.",
+        description: "Each commit a Job pushes is checked once in a shared bay with a warm build, and a Job is refused builds in its own slot, other than builds of crates/armada-mac. Applies to repositories whose armada.yml names a check_bay.",
         kind: Kind::Boolean,
         shipped: Shipped::Boolean(false),
         applies: Applies::Live,

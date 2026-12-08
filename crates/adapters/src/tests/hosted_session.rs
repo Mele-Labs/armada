@@ -84,6 +84,7 @@ fn a_session_has_the_task_tools_so_its_build_ring_has_pieces() {
                 .and(crate::conversing::TASK_TOOLS, "1")
                 .and_then(|env| env.and("CLAUDE_CODE_MCP_STARTUP_WAIT_MS", "0"))
                 .and_then(|env| env.and("MCP_TIMEOUT", "120000"))
+                .and_then(|env| env.and("CLAUDE_CODE_SUBAGENT_MODEL", "sonnet"))
                 .expect("a legal name"),
             crate::browser_shell::found().as_deref(),
         )
@@ -379,7 +380,7 @@ fn the_rules_say_a_followup_is_deferred_through_the_call() {
 #[test]
 fn the_rules_say_which_subagent_and_which_model() {
     let subagents = rules().split("\n\n").find(|block| block.starts_with("Subagents.")).expect("a subagents paragraph");
-    for named in ["`.claude/agents/`", "`armada:`", "built-in", "`model`", "`haiku`", "`sonnet`", "the job's own model"] {
+    for named in ["`.claude/agents/`", "`armada:`", "built-in", "`model`", "`haiku`", "`sonnet`", "`opus`", "Fleet's default"] {
         assert!(subagents.contains(named), "{named}");
     }
 }
@@ -425,12 +426,12 @@ fn the_rules_say_a_wrong_fleet_notice_is_disputed_through_the_call() {
 }
 
 /// A job is told when Armada's own fault is for `report_bug`, what to send with it, that a wrong
-/// Fleet notice and a fault in the repository are not, and that it then asks the person who fixes
-/// it rather than reporting and moving on (3 Dec: reports were made and nothing fixed them).
+/// Fleet notice and a fault in the repository are not, and that it then files it in beads for the Cleanup
+/// Job rather than asking the person who fixes it (4 Dec: Jobs asked him about the same faults again and again).
 #[test]
 fn the_rules_say_when_to_call_report_bug_and_with_what() {
     let bugs = rules().split("\n\n").find(|block| block.starts_with("Bugs in Armada.")).expect("a paragraph on bugs in Armada");
-    for named in ["`report_bug`", "`title`", "`what`", "`steps`", "`errors`", "`logs`", "`dispute_fleet`", "posted nowhere", "ask the person who fixes it", "filed as an issue for later"] {
+    for named in ["`report_bug`", "`title`", "`what`", "`steps`", "`errors`", "`logs`", "`dispute_fleet`", "posted nowhere", "never ask the person who fixes it", "`bd search`", "turn on a Cleanup Job"] {
         assert!(bugs.contains(named), "{named}");
     }
 }
@@ -1066,4 +1067,37 @@ fn the_official_plugin_counts_as_enabled_only_where_the_person_turned_it_on() {
     assert!(!official_enabled_in(b"{}"));
     assert!(!official_enabled_in(b"{not json"));
     assert!(!crate::quiet_analyzer::official_enabled("/nonexistent/home"));
+}
+
+/// The first call of a Job that read a design page with Python leased a slot before it had
+/// written anything.
+#[test]
+fn a_python_script_that_only_reads_is_a_read() {
+    for read in [
+        "python3 -I -c 'import json,re; print(len(open(\"/repo/page.html\").read()))'",
+        "ls docs && wc -l docs/a.html && python3 -c \"import re\nprint(re.findall('a', open('x').read()))\"",
+    ] {
+        assert!(reads_only(read), "{read}");
+    }
+    for write in [
+        "python3 -c 'open(\"x\", \"w\").write(\"y\")'",
+        "python3 -c 'import os; os.remove(\"x\")'",
+        "python3 -c 'import subprocess; subprocess.run([\"rm\", \"x\"])'",
+        "python3 -c 'from pathlib import Path; Path(\"x\").unlink()'",
+        "python3 script.py",
+        "python3 - <<EOF\nprint(1)\nEOF",
+    ] {
+        assert!(!reads_only(write), "{write}");
+    }
+}
+
+/// A subagent dispatched with no model runs on sonnet, not on the Job's own model: Opus subagents were
+/// the largest part of a week's usage (5 Dec 2026). The CLI's spelling is pinned here.
+#[test]
+fn a_session_runs_its_subagents_on_sonnet_unless_a_dispatch_names_another() {
+    let launch = HeadlessAgent::at("/usr/local/bin/agent")
+        .render_hosted_session(&launching(false, SessionMode::Auto))
+        .expect("renders");
+    let vars = launch.environment().vars();
+    assert!(vars.iter().any(|(n, v)| n == "CLAUDE_CODE_SUBAGENT_MODEL" && v == "sonnet"), "{vars:?}");
 }

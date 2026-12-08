@@ -9,9 +9,9 @@ because that combination has already gone wrong once, in v1, and cost real
 debugging time figuring out which side was lying.
 
 Bridge links `crates/ipc`, so it shares Fleet's types. Pocket's types are
-generated from them. **Armada Classic, the Electron Bridge, kept a hand-written
+generated from them. **The Electron Bridge kept a hand-written
 TypeScript copy in `classic-final:packages/protocol` and is deleted.** An entry below that
-names Classic's half cites it at the tag `classic-final`.
+names the Electron Bridge's half cites it at the tag `classic-final`.
 
 If your change touches `crates/ipc`, the route table in
 `crates/api/src/routes/`, or the WebSocket event stream, read this first.
@@ -133,11 +133,13 @@ If your change touches `crates/ipc`, the route table in
 | [The plan's windows, and what the limit holds](protocol/the-plans-windows-and-what-the-limit-holds.md) |
 | [The Job model steps down](protocol/the-job-model-steps-down.md) |
 | [A Job's own default model](protocol/a-jobs-own-default-model.md) |
+| [A Job's harness](protocol/a-jobs-harness.md) |
 | [The Fleet's timeline: kept as it happens, read as a window](protocol/the-fleets-timeline-kept-as-it-happens-read-as-a-window.md) |
 | [When a Job's Drone was last told](protocol/when-a-jobs-drone-was-last-told.md) |
 | [A Job's missing tools](protocol/a-jobs-missing-tools.md) |
 | [A stranded slot's last holder, and whether Fleet told it](protocol/a-stranded-slots-last-holder-and-whether-fleet-told-it.md) |
 | [An agent lists Jobs in a line each](protocol/an-agent-lists-jobs-in-a-line-each.md) |
+| [An agent lists features in a line each](protocol/an-agent-lists-features-in-a-line-each.md) |
 | [What a Job is doing, from its tool calls](protocol/what-a-job-is-doing-from-its-tool-calls.md) |
 | [A Job's build record](protocol/a-jobs-build-record.md) |
 | [A Job's plan and its file touches](protocol/a-jobs-plan-and-its-file-touches.md) |
@@ -170,6 +172,7 @@ If your change touches `crates/ipc`, the route table in
 | [A sketch wireframes a screen: the `screen` node](protocol/a-sketch-wireframes-a-screen-the-screen-node.md) |
 | [A sketch draws HTML in the repository's styles: the `mock` node, `get_style_sources` and `get_kept_styles`](protocol/a-sketch-draws-html-the-mock-node.md) |
 | [A sketch reads the design catalogue: `get_design_catalogue`](protocol/a-sketch-reads-the-design-catalogue.md) |
+| [The Design place reads its library: `get_design_library`, `propose_component` and `answer_component`](protocol/the-design-place-reads-its-library.md) |
 | [Autopilot starts Sessions, not Jobs](protocol/autopilot-starts-sessions-not-jobs.md) |
 | [Sessions absorb Jobs, group 1: the Job arms and piloting a Job leave the wire](protocol/sessions-absorb-jobs-group-1-the-job-arms-and-piloting-a-job-leave-the.md) |
 | [Sessions absorb Jobs, group 2: the Job surface leaves the wire](protocol/sessions-absorb-jobs-group-2-the-job-surface-leaves-the-wire.md) |
@@ -203,6 +206,8 @@ If your change touches `crates/ipc`, the route table in
 | [A Job is judged on demand: `ask_judge`, `send_judge_note`, `dismiss_judge_note`, `mark_judge_read`](protocol/a-job-is-judged-on-demand.md) |
 | [An aside to a Job: `ask_aside`, `list_asides`, `tell_aside`, `session.aside`](protocol/an-aside-to-a-job.md) |
 | [The agents' account signed out: `agent_sign_in.changed`, `get_agent_sign_in`, `start_agent_sign_in`](protocol/the-agents-account-signed-out.md) |
+| [A harness installed and signed in: `get_harness_setup`, `install_harness`, `sign_in_harness`, `harness_setup.changed`](protocol/a-harness-installed-and-signed-in.md) |
+| [Each harness in the plan reading: `PlanUsage.harnesses`](protocol/each-harness-in-the-plan-reading.md) |
 | [A repository's app, run from Bridge: `list_app_runs`, `start_app_run`, `app_run.changed` and four more](protocol/a-repositorys-app-run-from-bridge.md) |
 | [What a workflow lands in: `WorkflowSummary.lands`](protocol/what-a-workflow-lands-in.md) |
 | [How a Job started, and when each step began: `SessionRecord.started`, `SessionRecord.workflow_visits`](protocol/how-a-job-started-and-when-each-step-began.md) |
@@ -267,6 +272,11 @@ If your change touches `crates/ipc`, the route table in
 | [A prototype drawn for the phone: `get_prototype_pictures` and `get_prototype_picture`](protocol/a-prototype-drawn-for-the-phone.md) |
 | [A Job's branch and worktree in its panes: `get_session_branch_patch` and `search_files?session_id=`](protocol/a-jobs-branch-and-worktree-in-its-panes.md) |
 | [One running task stopped from its row: `stop_running`, and `id` and `pid` on `RunningWork`](protocol/stopping-one-running-task.md) |
+| [A review run stopped: `stop_review_run` and `stopped`](protocol/a-review-run-stopped.md) |
+| [A pull request's file, read whole at its head or its base: `get_pull_request_file_content`](protocol/a-pull-request-file-read-whole-at-its-head-or-base.md) |
+| [A thread on several lines](protocol/a-thread-on-several-lines.md) |
+| [A file in any copy, read and saved: `read_file`, `save_file`, `start_job_with_edit`](protocol/a-file-in-any-copy-read-and-saved.md) |
+| [What a Job worked with: `get_retro_worked_with` and `hand_retro_worked_with`](protocol/what-a-job-worked-with.md) |
 | [Open questions](#open-questions) |
 
 ## A pinned note, sent whole: `send_session_note`
@@ -1177,6 +1187,18 @@ Bridge's half is `"withdrawn"` in `DraftHow` in `classic-final:packages/protocol
 **Skew.** As above.
 **The event stream.** No new event: either way of withdrawing publishes `session.changed`, as an answer does. The open risk below is neither better nor worse.
 
+## A quiz round withdrawn: `withdraw_quiz`
+
+`docs/concepts/quiz.md`.
+**One operation**: a new route and its body; no event kind, no enum value and no field on an existing type. The protocol ID moves with `crates/ipc/src`, the operation file and the route table.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `withdraw_quiz` (`POST /sessions/withdraw_quiz`, `agent_access = "Yes"`) | An agent writes | `WithdrawQuiz` `{ round, session_id? }`, `round` the id `quiz` answered with or the item's `quiz:<round>`; answers the `SessionRecord`, or through the door a receipt `{ session_id, withdrawn }`. 422 `fleet.quiz_withdraw_not_open` for another job's round, one answered, dismissed or withdrawn, or an unknown id, with nothing written |
+
+**Skew.** As above.
+**The event stream.** No new event: it publishes `session.changed`, as an answer does.
+
 ## A Job an agent started waits in its parent's Needs you: `held_child`, `queued` and `started`
 
 Since 28 Oct 2026. `docs/concepts/session.md`, *A Job an agent started*.
@@ -1847,6 +1869,85 @@ The native Bridge reads it.
 The view is read, not pushed, so a Bridge that draws it reads it again on `session.changed`.
 The open risk below is neither better nor worse.
 
+## A document written as blocks: `write_document`, and a `.json` revision read as JSON
+
+Since 3 Dec 2026. The schema is `BlockDocument` in `crates/ipc/src/blocks.rs`; `crates/ipc/operations/write_document.toml` is the contract.
+**One new operation and its two types**, `WriteDocument` and `DocumentWritten`, and no field on an existing type: a block document is a `Page` artifact whose id ends in `.json`, kept on the row a page is kept on.
+The native Bridge reads `BlockDocument` off `ipc` and draws it. Pocket's copy is generated.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `write_document` (`POST /sessions/documents/write`, `agent_access = "Yes"`) | The agent sends | `WriteDocument` `{ name, document?, patch?, changes?, review?, session_id? }`, one of `document` and `patch`; answered with `DocumentWritten` `{ path, revision, ids }`, through the door too, never the document |
+| `get_artifact_page_source` | Bridge reads | A `.json` revision as kept, with `Content-Type: application/json`. A page's is HTML as before |
+| `get_artifact_page` | Bridge reads | Refuses a block document with 422 `fleet.page_is_blocks`: it has no HTML to seal |
+| `cast_page_vote` | Bridge sends | On a block document, each takes block of the kept revision is a `pick` vote, its block id the vote's id |
+| `save_artifact_edit` | Bridge sends | Refuses a block document with 422 `fleet.edit_not_words`: a suggested edit in the margin changes one block's words instead |
+
+**Refused with nothing kept**: `write_document` 422 `fleet.document_refused` naming each problem's place, such as `blocks[4].rows[2]` or `patch[2]`, at most twelve and a count of the rest; 422 `fleet.document_unknown` for a patch with no document of that name; 422 `fleet.document_unnamed` for a call that places no Job.
+
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+**The event stream.** No new event: a revision kept publishes `session.changed` as a page's does, and a write that keeps nothing publishes nothing.
+The answer is ids alone, so a Job's write is small on the wire both ways.
+The open risk below is neither better nor worse.
+
+## A plugin's card in a document, and plugin mods
+
+Since 4 Dec 2026. `docs/concepts/mods.md`, *Plugin mods*.
+**Additive only**: one block type, one `ModKind` word and one `ModOrigin` word; no operation, route, event kind or error.
+The protocol ID moves with `crates/ipc/src` and the operation files, and Pocket's copy is generated.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `BlockBody::Plugin`, `type` `plugin` | The agent writes, Fleet reads | `{ plugin, kind, ref, snapshot? }`: a plugin mod's name, a kind its `plugin.toml` names a resolver for, the resolver's arguments as an object of at most 4096 bytes, and a `CardSnapshot` |
+| `get_artifact_page_source` | Bridge reads | **Never a plugin block**: Fleet serves each as the blocks its plugin answered, or as its snapshot or a line naming the plugin, so a Bridge that predates the type draws the document |
+| `ModKind` | Fleet writes | Gains `plugin` |
+| `ModOrigin` | Fleet writes | Gains `project`, for a project's plugin, whose `name` is `project:<project>:<folder>` |
+
+**The native Bridge draws a plugin block as its snapshot's card** where one reaches it, which only its mock serves.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+**The event stream.** No new event: `mods.changed` carries a project's plugin rows as it carries every other.
+The open risk below is neither better nor worse.
+
+## A draft written as blocks: `propose_draft`'s `blocks`, and a `list` block
+
+Since 4 Dec 2026. `crates/ipc/operations/propose_draft.toml` is the contract; the two forms are `crates/ipc/src/blocks/markdown.rs`.
+**Additive only**: one optional field on the call, one on the draft row, and two block types, `list` and `markdown`, which `write_document` takes too.
+Pocket's copy is generated.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `ProposeDraft.blocks` (`POST /sessions/draft`) | The agent sends | The draft as blocks, one of this and `text`: prose, heading, list, markdown, code, table, callout and quote only. Any other is refused 422 `fleet.draft_refused` naming its id |
+| `SessionRow::Draft.blocks` | Fleet sends | The blocks as the Job wrote them, `text` being their Markdown. Absent for a draft sent as text, and once his Edit replaced the words |
+| `BlockBody::List` `{ type: list, items, ordered? }` | Both | Items one under another, each inline markdown |
+| `BlockBody::Markdown` `{ type: markdown, text }` | Both | Markdown with GFM's tables, kept as written and drawn as the blocks `ipc::blocks::markdown::blocks_of` reads it as. A note on its words, a table cell's or a list item's too, names this block. Refused without `text`. Bridge draws a draft sent as text as one of these, `b1`, holding the text byte for byte |
+
+**The text is the Markdown.** `before`, the revisions, a pull request's link and his Approve are all on `text`, so a Job handed its draft back reads Markdown either way.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+**The event stream.** No new event: a draft row publishes `session.changed` as before.
+
+## A table cell reads as inline markdown
+
+Since 5 Dec 2026. **No wire change**: a `Cell` is still a string, or `{ text, tone }`; what changes is what the string means.
+A text cell's words are inline markdown as a prose block's are (`` `code` ``, `**strong**`, `*em*`, `[words](https://...)`), on the Mac and in Pocket.
+A status or a number cell is read as written: a status stays a dot and a word.
+`crates/ipc/operations/write_document.toml` says so to the Job that writes the document.
+
+## A table's row ids, and a quiz's page written as blocks
+
+Since 4 Dec 2026. `crates/ipc/operations/quiz.toml` and `discuss_quiz_question.toml` are the contract; the page is `crates/fleet/src/session_host/quiz_page.rs`.
+**Additive only**: one optional field on the table block, which `write_document` takes too, and no operation, route, event kind or error.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `BlockBody::Table.row_ids` `{ type: table, columns, rows, row_ids? }` | Both | An id for each row, one a row, shaped and unique as a block's. A note on a row anchors on it as `MarginAnchor.block`, and the block reader draws Discuss on a row that has one |
+| `QuizView.page` | Fleet sends | The quiz's page, now a block document `quiz-<title slug>.json`, its Decisions rows `q-<id>`. A quiz whose page was HTML keeps it |
+| `DiscussQuizQuestion` (`POST /sessions/quiz/discuss`) | Bridge sends | Unchanged. The thread it opens anchors on the question's row, `block` `q-<id>`, the one Discuss on the page opens through `comment_margin` |
+
+**More like this on the page is the round's own toggle**, kept in Bridge until he sends the round with `answer_quiz_round`'s `more_like_this`, so nothing new crosses the wire for it.
+On an answered row, which has no round to go with, it sends the Job a message through `send_session_message`, `More questions like "<question>"`, and reads sent while the page is open.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+**The event stream.** No new event: each revision of the page publishes `session.changed` as a page's does.
+
 ## A thread read cut at a row: `get_job_thread`'s `upto`
 
 Since 12 Nov 2026. `docs/practices/protocol/a-jobs-thread-fleet-folds.md`.
@@ -2107,7 +2208,7 @@ An older Fleet's hub has no field, which a newer Bridge reads as no reason given
 Since 25 Nov 2026. `docs/practices/protocol/the-merge-line-fleet-reads.md`.
 **Additive only**: one optional field on two existing types, and the two types it carries; no operation, route, event kind or error.
 The protocol ID moves with `crates/ipc/src`, and there is no number to take.
-It has no TypeScript half: Classic was deleted before it landed, and the native strip is its only reader.
+It has no TypeScript half: the Electron Bridge was deleted before it landed, and the native strip is its only reader.
 The native strip draws an amber band under the red one.
 
 | Where | Side | Carries |
@@ -2167,7 +2268,7 @@ Since 20 Nov 2026. `docs/concepts/artifact.md`, *Parts*; `docs/concepts/session/
 The owner ruled it on 19 Nov 2026: one ask, one item, one place, each titled with its question.
 **Additive only**: optional fields on existing types and two new types; no operation, route or event kind.
 The protocol ID moves with `crates/ipc/src` and `crates/ipc/operations`, and there is no number to take.
-Classic's half was `classic-final:packages/protocol/src/sessions.ts` and `job-artifacts.ts`, written by hand, field for field.
+The Electron Bridge's half was `classic-final:packages/protocol/src/sessions.ts` and `job-artifacts.ts`, written by hand, field for field.
 
 | Where | Side | Carries |
 | --- | --- | --- |
@@ -2242,6 +2343,24 @@ The protocol ID moves with `crates/ipc/src`, the operation files and the route t
 `LimitChange.by` is a `LimitChangedBy`, tagged `by`: `owner`, `job` with `session_id` and `title`, or `agent`.
 `VitalsGate.short` is a `VitalsShort`, tagged `short`: `memory` with `level` and `at`, or `load` with `load`, `limit` and `window_minutes`.
 **Both are `agent_access` `Yes`**, so both are tools at the door and acts of `armada job`: the owner's decision of 28 Nov 2026 that any Job may change a limit, logged with Undo.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+
+## The machine by Job: `VitalsReading.by_job`
+
+Since 4 Dec 2026. `crates/ipc/src/vitals.rs`, `crates/fleet/src/vitals.rs`, `docs/concepts/vitals.md`, *By Job*.
+**Additive only**: fields on an existing type and the types they carry; no operation, route or event kind.
+The protocol ID moves with `crates/ipc/src`, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `VitalsReading` (`get_vitals`, `vitals.changed`) | Fleet writes, Bridge reads | Gains `by_job`, absent when empty: each a `VitalsShare` `{ who, session_id?, title?, cores, memory_gb, doing? }`, each Job with a process up busiest first, then Fleet, then other apps |
+
+`VitalsShare.who` is a `VitalsWho`, tagged `who` and flat beside the figures: `job` with `session_id` and `title`, `fleet`, or `other_apps`.
+`doing` is a `VitalsDoing`: `cargo_check`, `cargo_build`, `tests`, `walk_build` or `agent`, absent while the Job is idle and for Fleet and other apps.
+`VitalsReading` also gains `by_job_ms`, absent where the process table would not read, and `by_job_skipped`, absent unless true (4 Dec 2026).
+`by_job_ms` is the whole milliseconds the per-Job pass took; `by_job_skipped` says it took longer than Fleet's 50 ms budget, so `by_job` is empty on that reading.
+The store keeps both with `by_job`, in the same migration.
+**Why.** An agent's own `cargo` read as bare cargo, so the page could not say which Job loads the Mac.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 
 ## The Vitals page's Cleanup: `clean_disk`
@@ -2578,7 +2697,7 @@ The protocol ID moves with `crates/ipc/src`, and there is no number to take.
 
 | Where | Side | Carries |
 | --- | --- | --- |
-| Notice `check_bay` (thread rows, `set_notice_mute`) | Fleet writes, Bridge and Pocket read | `Check bay passed at <sha>, <time> after the push.`, or `Check bay failed at <sha>, <time> after the push:` with one line `- <path>:<line>: <message>` for each error, ten at most and the rest counted, or the last lines of a command that named no error with a file and line |
+| Notice `check_bay` (thread rows, `set_notice_mute`) | Fleet writes, Bridge and Pocket read | `Check bay passed at <sha> on <branch>, <time> after the push.`, or `Check bay failed at <sha> on <branch>, <time> after the push:` with one line `- <path>:<line>: <message>` for each error, ten at most and the rest counted, or the last lines of a command that named no error with a file and line; ` on <branch>` is left out where the push named no branch |
 
 **Why.**
 While `features.checkBay` is on, a Job builds nothing in its own slot, so the bay's verdict is how it learns whether its commit compiles.
@@ -2607,21 +2726,22 @@ The owner ruled that the test map suggests, the Job decides, and a dropped sugge
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 An older Fleet ignores `tests`.
 
-## A car's test lane, and Looks good waits for it: `BuildNote.lane`, `ThreadReadyToTry.lane`, `fleet.ready_to_try_tests_not_passed`
+## A car's test lane, and the landing waits for it: `BuildNote.lane`, `ThreadReadyToTry.lane`
 
 Since 4 Dec 2026.
 `crates/ipc/src/preview.rs`, `crates/ipc/operations/get_build_notes.toml`, `crates/ipc/operations/answer_ready_to_try.toml`, `crates/ipc/operations/keep_fleet_build.toml`, `crates/fleet/src/train_lane.rs`, `crates/fleet/src/build_noting.rs`, `crates/fleet/src/building.rs`.
-**Two optional fields, two types and one error code**: `BuildNote.lane` and `ThreadReadyToTry.lane`, each a `TrainLane` `{ state, failed?, dropped? }` with `LaneState`, and 409 `fleet.ready_to_try_tests_not_passed`.
+**Two optional fields and two types**: `BuildNote.lane` and `ThreadReadyToTry.lane`, each a `TrainLane` `{ state, failed?, dropped? }` with `LaneState`.
+An earlier cut of this change also refused `looks_good` with 409 `fleet.ready_to_try_tests_not_passed`; the owner ruled on 4 Dec 2026 that his approval is kept at once and only the landing waits, so the code is gone.
 The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
 
 | Where | Side | Carries |
 | --- | --- | --- |
 | `BuildNote.lane` (`get_build_notes`, `build_notes.changed`), `ThreadReadyToTry.lane` (a Ready to try card in the thread) | Fleet writes, Bridge and Pocket read | Where the car stands in the test lane at the note's tip: `state` `waiting`, `running`, `passed` or `failed`, `failed` the tests that failed, `dropped` the suggested tests the Job left out. Absent while the train is off and on a card tried in the Job's slot. A tip the lane has not seen reads `waiting` |
-| `answer_ready_to_try` `looks_good` | Bridge writes, Fleet reads | Refused 409 `fleet.ready_to_try_tests_not_passed` while the train runs and the car's lane at that tip is not `passed`: `that card's tests have not run on the train`, `are waiting`, `are running`, or `failed on the train: <tests>`. Nothing changes |
-| `keep_fleet_build` | Bridge writes, Fleet reads | No new field: while the train runs, a branch whose lane at the tip the running build holds is not `passed` is passed over, with no approval kept and no Job told to land it |
+| `answer_ready_to_try` `looks_good` | Bridge writes, Fleet reads | No refusal: his verdict and approval are kept at once. While the train runs and the car's lane at that tip is not `passed`, the Job is told it lands once the tests pass, and the lane's pass tells it to land |
+| `keep_fleet_build` | Bridge writes, Fleet reads | No new field: while the train runs, a branch whose lane at the tip the running build holds is not `passed` is kept all the same, with its note taking his `good` verdict, and its Job is told it lands once the tests pass |
 
 **Why.**
-The owner ruled that the tests have their own lane and gate Keep and landing.
+The owner ruled that the tests have their own lane and gate landing, not his approval.
 A later Job draws the lane on the card from `lane`.
 `concepts/fleet.md`, *The train*.
 
@@ -2647,3 +2767,119 @@ The owner takes a car off the train without asking its Job to withdraw it.
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 Nothing in Bridge calls it yet.
+
+## One Job for several retro items: `start_lessons_session`
+
+Since 4 Dec 2026.
+`crates/ipc/src/retro_session.rs`, `crates/ipc/operations/start_lessons_session.toml`, `crates/fleet/src/retro/lessons.rs`, `crates/fleet-retro/src/starting.rs`.
+**One operation, two types and three error codes**: `POST /lessons/session`, `StartLessonsSession { lesson_ids }` and `LessonsSessionStarted { lessons, session_id, brief, send_failed? }`, and 422 `fleet.lessons_none_named`, `fleet.lessons_not_open` and `fleet.lessons_in_two_repositories`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `start_lessons_session` | Bridge writes, Fleet reads | The ids of the open items one Job takes, in the order its brief lists them. Answered with each item `agreed` and its `session_proposed` the one Job, and the brief sent as that Job's first message. Pressed again on items that stand with one Job, it answers with that Job and starts nothing |
+
+Added on the same day, before it landed: `LessonsSessionStarted.filed`, a list of `LessonFiled { lesson_id, how, issue?, why? }` with `FiledHow` `filing`, `filed`, `added` or `refused`, and `RetroItem.for_cleanup` and `RetroItem.cleanup_filing`.
+Where the items' repository keeps a cleanup queue the press is answered at once with each item `filing`, starts no Job, and leaves `session_id` and `brief` empty; each item's `cleanup_filing` on the retro read says where it lands.
+
+**Why.**
+The owner ruled that his retro items tick and one press gives them all to one Job, with Resolve alone kept for one item.
+`concepts/retro.md`, *Agree and disagree*.
+He then ruled that ticked items go to the project's Cleanup Job through beads where the repository keeps a queue.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+
+## His message sent now: `send_now`, and `queued` behind any running turn
+
+Since 5 Dec 2026.
+`crates/ipc/src/hosted_sessions.rs`, `crates/ipc/src/mac_acts.rs`, `crates/ipc/operations/send_now.toml`, `crates/api/src/hosted_sessions.rs`, `crates/fleet/src/session_host/sending_now.rs`.
+**One operation, one type and one act across Macs**: `send_now` (`POST /sessions/send_now`), `SendNow { session_id }`, answered with the `SessionRecord`, and `JobAct::SendNow`.
+The protocol ID moves with `crates/ipc/src`, the operation files and the route table, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `send_now` | Bridge writes, Fleet reads | Fleet writes the agent's interrupt control line where a turn has begun and a message of his is `queued` behind it. The turn ends as any turn ends, and the words already on the agent's input are the next turn. The process and its background work keep running. With no turn running, or nothing of his queued, nothing is written and the record is answered |
+| `SessionRow::Message.queued` | Fleet writes, Bridge reads | Now set on any message of his written while a turn has begun, not only behind a foreground subagent. Cleared at the round of tool results that hands it over where the agent reads words mid-turn, and at the turn's end where it does not |
+
+**Why.**
+The owner had no way to make a message sent mid-turn land at once, as Esc then typing does in the CLI.
+`concepts/session.md`, *Send now*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+
+## Whose an event is, for a scoped count: `get_events_since?manifest_id=`, and the door naming no Manifest
+
+Since 6 Dec 2026.
+`crates/ipc/src/event.rs`, `crates/api/src/stream.rs`, `crates/fleet/src/scoping.rs`.
+**One type and one refusal**: `EventReach` (`Machine`, `Manifest`, `Session`, `Unsaid`), read by `Event::reach`, and 422 `fleet.unacceptable_proposal` for a door call that names no Manifest.
+The protocol ID moves with `crates/ipc/src`, and there is no number to take.
+
+A count scoped to one repository keeps the events about its Manifest and the machine's, and leaves out the rest.
+**A kind is the machine's only where `Event::reach` declares it**, so a kind added later is left out of a scoped count until its body names a Manifest or it is declared.
+A body names its Manifest at its top level as `manifest_id`, or inside the one record it carries whole.
+A kind whose `manifest_id` is optional is left out where it is absent.
+
+| Reach | Kinds |
+| --- | --- |
+| Its Manifest, at the top level | `server.starting`, `server.serving`, `server.exited`, `app_run.changed`, `studio.changed`, `studio.deleted`, `studio.job_acted`, `operator.words_sent`, `session.changed`, `autopilot.changed`, `keep_drafts.changed`, `act.failed` |
+| Its Manifest, inside the record | `review_run.changed` (`run`), `review_walk.changed` (`walk`), `timeline.appended` (`event`) |
+| The machine's, counted for every repository | `mods.changed`, `settings.changed`, `vitals.changed`, `plan_usage.changed`, `model_downshift.changed`, `kit.changed`, `home_layout.changed`, `agent_sign_in.changed`, `harness_setup.changed` |
+| Every repository's, whole | `repositories.changed`, `merge_lines.changed`, `merge_line_view.changed`, `write_clashes.changed`, `preview_offers.changed`, `build_notes.changed`, `calls.changed`, `autopilot.decisions_changed`, `projects.changed`, `queued.changed`, `bug_reports.changed`, `fleet_asks.changed` |
+| One Job's, named by `session_id` alone, counted for the Manifest its `session.changed` names | `session.aside`, `session.story`, `session.row`, `session.subagent`, `session.removed`, `session.for_you`, `job_map.changed`, `graphs.changed`, `terminal.opened`, `terminal.exited`, `terminal.shown`, `browser.request`, `browser.ask_answered`, `watches.changed`, `job_lifecycles.changed`, `job_thread.tail`, `job_thread.changed`, `note.claimed` |
+| A repository's, named by a path or a project | `manifest.reread` (`path`), `checkout_run.finished`, `review_lists.changed` (`project`), `librarian.step` (`project`) |
+
+The Broadcaster keeps each Job's Manifest from its last `session.changed`, and reads it when it counts, so a Job's events from before its first `session.changed` since Fleet started are counted once that arrives.
+A Job with no `session.changed` since Fleet started is counted for no repository.
+`armada-fm4j`.
+The "every repository's" and "named by a path or a project" rows are left out of every scoped count.
+A count without `manifest_id`, which is Bridge's, counts every kind.
+
+The door refuses a handshake or a call that names no Manifest, where it had answered inside the first repository served.
+The refusal says the door was called without `?manifest_id=`, names the Manifests served, and points a root with no `armada.yml` at `?without_manifest=true`.
+`ping` and `tools/list` are answered as before.
+
+**Why.**
+A session counted another repository's activity in its own window, and a client that named no Manifest was quietly given the first repository's answers.
+`armada-1026`.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+`armada mcp` names its Manifest on every call, so no shipped client is refused.
+
+## Keys a Manifest holds that Fleet does not read: `ManifestReading.ignored`
+
+Since 6 Dec 2026.
+`crates/ipc/src/reading.rs`, `crates/ipc/operations/get_manifest_reading.toml`, `crates/config/src/live.rs`, `crates/armada/src/watching.rs`.
+**One optional field on an existing type**: `ManifestReading.ignored`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `ManifestReading.ignored` (`get_manifest_reading`, `manifest.reread`) | Fleet writes, Bridge and Jobs read | The top-level keys of `armada.yml` this build does not read, as the file spells them. The rest of the file is adopted. Absent where there are none, and on a refused read |
+
+**Why.**
+An unknown key was said only on the daemon's console, which nobody reading the Manifest's state through Fleet sees (armada-ei7y).
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+An older reader ignores `ignored`.
+
+## The plan a started Job asks its starter to approve: `StartedJob.plan`
+
+Since 7 Dec 2026.
+`crates/ipc/src/started_jobs.rs`.
+**Additive only**: a field on an existing type; no operation, route, event kind or error code.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `StartedJob.plan` (`list_started_sessions`, `command_started_sessions`) | Fleet writes, a Job reads | The `SessionPlan` the Job asks the Job above it, or its first mate, to approve, while `with_parent` or `with_first_mate` holds that `plan:<version>` ask. Absent otherwise |
+
+**Why.**
+A parent asked to approve a child's plan had nothing to read it from: `get_artifact` holds no plan, and it messaged the child to paste it, a round trip per approval (armada-0weu).
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+An older reader ignores `plan`.

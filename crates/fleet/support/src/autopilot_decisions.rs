@@ -119,7 +119,7 @@ pub async fn the_plan_waits(rig: &Rig, id: &ipc::SessionId) {
 /// A permission card held open for `tool`, by a Job on Ask mode.
 pub async fn permission_asked(rig: &Rig, id: &ipc::SessionId, tool: &str, input: &str) -> tokio::task::JoinHandle<()> {
     rig.fleet
-        .tune_session(ipc::TuneSession { session_id: id.clone(), model: None, effort: None, mode: ipc::SessionMode::Ask })
+        .tune_session(ipc::TuneSession { harness: None, session_id: id.clone(), model: None, effort: None, mode: ipc::SessionMode::Ask })
         .await
         .unwrap();
     let (fleet, session) = (Arc::clone(&rig.fleet), id.as_str().to_string());

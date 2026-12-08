@@ -342,7 +342,7 @@ them. The prefix keeps the Rust set and the Bridge set disjoint, so a Rust code
 that took the prefix fails. The failure's class is declared in the same place,
 for the same reason.
 
-**Classic let a control ship ahead of its Fleet route, and pressing it said so;
+**The Electron Bridge let a control ship ahead of its Fleet route, and pressing it said so;
 the native Bridge has no such list.** The route was declared pending in
 `classic-final:packages/protocol/src/pending.ts`, one line naming
 the method, the path and the issue that builds it. Where Fleet answers a command

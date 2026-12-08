@@ -58,7 +58,7 @@ fn waiting(id: &str, text: &str, source: WaitingSource, place: Option<WindowPlac
 }
 
 /// A Session with a long past: forty merged pull requests, each carrying the body the forge gave.
-fn long_lived() -> SessionRecord {
+pub(super) fn long_lived() -> SessionRecord {
     let attachments = (0..40)
         .map(|old| Attachment {
             kind: "pr".to_string(),
@@ -129,6 +129,7 @@ fn long_lived() -> SessionRecord {
         so_far: None,
         standing: None,
         held_until: None,
+        pace_held: None,
         snoozed_until: None,
         prioritised: false,
         context_breakdown: None,
@@ -246,6 +247,7 @@ const DRAFT: &str = r#"{"title":" Pull request description for the label ","text
 const WITHDRAW_SKETCH: &str = r#"{"title":" Request flow "}"#;
 const WITHDRAW_DOCUMENT: &str = r#"{"path":" .armada/documents/lease.html "}"#;
 const WITHDRAW_DRAFT: &str = r#"{"draft":" draft:9 "}"#;
+const WITHDRAW_QUIZ: &str = r#"{"round":" 01abc "}"#;
 const BRIEF: &str = r#"{"brief":"The fix is on branch fix/reader."}"#;
 const WAIT: &str = r#"{"items":[{"id":"merge","text":"Approve the pull request"}]}"#;
 
@@ -400,17 +402,30 @@ async fn record_plan_answers_the_version_and_each_id_fleet_gave() {
     );
 }
 
+/// 6 Dec 2026: a started Job recorded a plan with no page shown, and was told the owner approves it once he has approved
+/// every page, naming none. The plan waited on the Job above (armada-iima).
 #[tokio::test]
-async fn record_plan_says_so_when_the_plan_is_not_put_to_the_owner_yet() {
+async fn record_plan_held_for_the_job_above_names_it_and_no_page() {
     let daemon = FakeDaemon::new(Broadcaster::new());
+    let called = waiting("plan:2", "Plan to approve", WaitingSource::Plan, None);
     *daemon.session_row.lock().expect("session row") =
-        Some(SessionRecord { plan: Some(pending_plan()), waiting_for: Vec::new(), ..long_lived() });
+        Some(SessionRecord { plan: Some(pending_plan()), waiting_for: Vec::new(), with_parent: vec![called], ..long_lived() });
     let app = router(Served::by(daemon, run_id(), Broadcaster::new()));
     let said = through_the_door(&app, "record_plan", PLAN).await;
-    assert!(
-        said.contains(r#""held":"The owner is not asked to approve this plan until he has approved every page you showed. A page you changed after showing it waits until you show it again with show_window.""#),
-        "{said}"
-    );
+    assert!(!said.contains(r#""held""#), "no page holds it: {said}");
+    assert!(said.contains(r#""waits_on":"This plan waits on the Job that started you: it approves it, or passes it up to the owner.""#), "{said}");
+}
+
+#[tokio::test]
+async fn record_plan_held_for_the_first_mate_names_it() {
+    let daemon = FakeDaemon::new(Broadcaster::new());
+    let called = waiting("plan:2", "Plan to approve", WaitingSource::Plan, None);
+    *daemon.session_row.lock().expect("session row") =
+        Some(SessionRecord { plan: Some(pending_plan()), waiting_for: Vec::new(), with_first_mate: vec![called], ..long_lived() });
+    let app = router(Served::by(daemon, run_id(), Broadcaster::new()));
+    let said = through_the_door(&app, "record_plan", PLAN).await;
+    assert!(!said.contains(r#""held""#), "no page holds it: {said}");
+    assert!(said.contains(r#""waits_on":"This plan waits on your project's first mate: it approves it, or passes it up to the owner.""#), "{said}");
 }
 
 /// A plan re-recorded after he approved a walk the step lists stands with no card, so the agent must
@@ -522,6 +537,14 @@ async fn withdraw_draft_answers_the_draft_it_took_back() {
 }
 
 #[tokio::test]
+async fn withdraw_quiz_answers_the_round_it_took_back() {
+    let (app, _) = a_fleet();
+    let said = through_the_door(&app, "withdraw_quiz", WITHDRAW_QUIZ).await;
+    assert!(said.len() < MOST_A_RECEIPT_MAY_WEIGH, "{} bytes: {said}", said.len());
+    assert_eq!(said, r#"{"session_id":"session-1","withdrawn":"01abc"}"#);
+}
+
+#[tokio::test]
 async fn all_done_answers_that_it_is_done() {
     let (app, _) = a_fleet();
     let said = through_the_door(&app, "all_done", "{}").await;
@@ -561,6 +584,7 @@ async fn off_the_door_each_act_answers_the_whole_row_as_it_did() {
         ("/sessions/window/ask", ASK),
         ("/sessions/draft", DRAFT),
         ("/sessions/withdraw_draft", WITHDRAW_DRAFT),
+        ("/sessions/withdraw_quiz", WITHDRAW_QUIZ),
         ("/sessions/handoff_brief", BRIEF),
         ("/sessions/waiting", WAIT),
         ("/sessions/done", "{}"),
@@ -603,7 +627,7 @@ async fn a_body_the_door_refuses_names_its_whole_shape() {
     assert!(said.contains("missing field `text`") || said.contains("invalid type"), "{said}");
     assert!(
         said.contains(
-            "The body is {items: [{id: string, text: string, act?: {kind: walk|answer|approve_pr|run|message|queue_stuck, target: string, on?: string}"
+            "The body is {items: [{id: string, text: string, act?: {kind: walk|answer|approve_pr|run|message|queue_stuck|component, target: string, on?: string}"
         ),
         "{said}"
     );

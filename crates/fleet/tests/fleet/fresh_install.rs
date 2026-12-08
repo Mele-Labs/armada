@@ -78,6 +78,7 @@ async fn a_job_in_a_bare_repository(app: &TempDir) -> (Rig, ipc::SessionId, Rout
         .expect("added");
     let id = Arc::clone(&rig.fleet)
         .start_session(ipc::StartSession {
+            harness: None,
             project: None,
             manifest_id: ipc::ManifestId::carried(added.implicit_id()),
             title: None,
@@ -150,7 +151,7 @@ async fn a_job_with_no_armada_yml_dispatches_into_its_own_repository_and_the_new
     let held = Arc::clone(&rig.fleet)
         .start_another_session(
             Some(caller),
-            ipc::StartAnotherSession { manifest_id: None, title: "Check the reader".into(), message: "Read crates/reader.".into(), group: None, after: None, also_after: Vec::new(), kind: None, workflow: None, plan: None, yields: false, apart: false },
+            ipc::StartAnotherSession { manifest_id: None, title: "Check the reader".into(), message: "Read crates/reader.".into(), group: None, after: None, also_after: Vec::new(), kind: None, workflow: None, plan: None, yields: false, apart: false, harness: None, model: None, effort: None },
         )
         .await
         .expect("started");

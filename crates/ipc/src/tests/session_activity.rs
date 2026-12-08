@@ -37,6 +37,7 @@ pub(super) fn row(activity: Option<SessionActivity>) -> SessionRecord {
         done_sign_off: None,
         so_far: None,
         held_until: None,
+        pace_held: None,
         snoozed_until: None,
         prioritised: false,
         context_breakdown: None,

@@ -349,7 +349,7 @@ impl Fleet {
                 continue;
             };
             let logins = self.mine_in(served.root()).await.logins().to_vec();
-            let (vcs, pool) = (Arc::clone(self.vcs()), crate::leasing::pool_of(&served));
+            let (vcs, pool) = (Arc::clone(self.vcs()), self.slot_pool(&served));
             let mut paths =
                 tokio::task::spawn_blocking(move || vcs.paths_touched_by(&pool, &logins, COMMITS_BACK))
                     .await

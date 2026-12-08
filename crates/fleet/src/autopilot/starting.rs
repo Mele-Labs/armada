@@ -45,6 +45,7 @@ impl Fleet {
         };
         let record = self
             .start_session(StartSession {
+                harness: None,
                 project: project.map(str::to_string),
                 manifest_id: ipc::ManifestId::carried(served.manifest().id().as_str()),
                 title: Some(issue.title.to_string()),

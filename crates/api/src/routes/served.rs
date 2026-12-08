@@ -497,6 +497,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/withdraw_document",
     },
     Route {
+        operation: "write_document",
+        method: "POST",
+        path: "/sessions/documents/write",
+    },
+    Route {
         operation: "comment_margin",
         method: "POST",
         path: "/sessions/margin/comment",
@@ -565,6 +570,21 @@ const ROUTES: &[Route] = &[
         operation: "get_kept_styles",
         method: "GET",
         path: "/sessions/kept_styles",
+    },
+    Route {
+        operation: "get_design_library",
+        method: "GET",
+        path: "/sessions/design_library",
+    },
+    Route {
+        operation: "propose_component",
+        method: "POST",
+        path: "/sessions/component",
+    },
+    Route {
+        operation: "answer_component",
+        method: "POST",
+        path: "/sessions/component/answer",
     },
     Route {
         operation: "show_file",
@@ -640,6 +660,11 @@ const ROUTES: &[Route] = &[
         operation: "withdraw_draft",
         method: "POST",
         path: "/sessions/withdraw_draft",
+    },
+    Route {
+        operation: "withdraw_quiz",
+        method: "POST",
+        path: "/sessions/withdraw_quiz",
     },
     Route {
         operation: "handoff_brief",

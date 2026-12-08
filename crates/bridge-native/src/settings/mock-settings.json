@@ -1468,6 +1468,46 @@
    "overridden_by_env": null
   },
   {
+   "key": "plan.paceShare",
+   "group": "Agents",
+   "section": "Plan",
+   "title": "Weekly share",
+   "description": "How much of the weekly plan window Armada may use. Past this share of the time elapsed, Fleet holds what it starts in lower Jobs until the week is back on pace.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 100,
+    "unit": "percent"
+   },
+   "default": 100,
+   "value": 100,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "plan.paceMargin",
+   "group": "Agents",
+   "section": "Plan",
+   "title": "Pace margin",
+   "description": "How far past the pace the weekly window may run before it counts as ahead.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 0,
+    "max": 50,
+    "unit": "percent"
+   },
+   "default": 5,
+   "value": 5,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
    "key": "plan.contextHandoff",
    "group": "Agents",
    "section": "Plan",
@@ -1889,6 +1929,66 @@
    },
    "default": "default",
    "value": "default",
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "code.textSize",
+   "group": "Appearance",
+   "section": "Code",
+   "title": "Text size",
+   "description": "How large code in a diff is drawn.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 10,
+    "max": 18,
+    "unit": "px"
+   },
+   "default": 12,
+   "value": 12,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "code.lineHeight",
+   "group": "Appearance",
+   "section": "Code",
+   "title": "Line height",
+   "description": "How tall each line of code in a diff stands, the room between lines included.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 14,
+    "max": 32,
+    "unit": "px"
+   },
+   "default": 20,
+   "value": 20,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "code.tabWidth",
+   "group": "Appearance",
+   "section": "Code",
+   "title": "Tab width",
+   "description": "How many columns a tab in code takes, so an indent made of tabs draws that wide.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 8,
+    "unit": "columns"
+   },
+   "default": 4,
+   "value": 4,
    "saved": null,
    "applies": "live",
    "pending_restart": false,

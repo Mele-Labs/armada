@@ -12,10 +12,10 @@ fn lines(records: &[&str]) -> Vec<String> {
 #[test]
 fn a_thread_is_its_first_comment_and_the_replies_after_it() {
     let threads = threads_folded(&lines(&[
-        "thread\tPRRT_1\tfalse\tfalse\tsrc/a.rs\t42\tRIGHT",
+        "thread\tPRRT_1\tfalse\tfalse\tsrc/a.rs\t42\t\tRIGHT",
         "tc\tPRRC_1\tada\tUser\t2026-10-15T09:00:00Z\t\twhy?\\nreally",
         "tc\tPRRC_2\tgrace\tUser\t2026-10-15T09:05:00Z\t\tbecause",
-        "thread\tPRRT_2\ttrue\tfalse\tsrc/b.rs\t7\tLEFT",
+        "thread\tPRRT_2\ttrue\tfalse\tsrc/b.rs\t7\t\tLEFT",
         "tc\tPRRC_3\tada\tUser\t2026-10-15T10:00:00Z\t\tgone",
     ]));
     assert_eq!(threads.len(), 2);
@@ -31,9 +31,9 @@ fn a_thread_is_its_first_comment_and_the_replies_after_it() {
 #[test]
 fn an_outdated_thread_and_a_file_thread_have_no_line() {
     let threads = threads_folded(&lines(&[
-        "thread\tPRRT_1\tfalse\ttrue\tsrc/a.rs\t42\tRIGHT",
+        "thread\tPRRT_1\tfalse\ttrue\tsrc/a.rs\t42\t\tRIGHT",
         "tc\tPRRC_1\tada\tUser\t2026-10-15T09:00:00Z\t\tmoved",
-        "thread\tPRRT_2\tfalse\tfalse\tsrc/b.rs\t\t",
+        "thread\tPRRT_2\tfalse\tfalse\tsrc/b.rs\t\t\t",
         "tc\tPRRC_2\tada\tUser\t2026-10-15T09:00:00Z\t\twhole file",
     ]));
     assert_eq!(threads[0].line, None, "the line has changed under it");
@@ -42,9 +42,24 @@ fn an_outdated_thread_and_a_file_thread_have_no_line() {
 }
 
 #[test]
+fn a_thread_on_a_range_names_its_first_line_and_one_on_one_line_or_outdated_names_none() {
+    let threads = threads_folded(&lines(&[
+        "thread\tPRRT_1\tfalse\tfalse\tsrc/a.rs\t19\t15\tRIGHT",
+        "tc\tPRRC_1\tada\tUser\t2026-10-15T09:00:00Z\t\ton these",
+        "thread\tPRRT_2\tfalse\tfalse\tsrc/a.rs\t16\t16\tRIGHT",
+        "tc\tPRRC_2\tada\tUser\t2026-10-15T09:00:00Z\t\ton one",
+        "thread\tPRRT_3\tfalse\ttrue\tsrc/a.rs\t19\t15\tRIGHT",
+        "tc\tPRRC_3\tada\tUser\t2026-10-15T09:00:00Z\t\tmoved",
+    ]));
+    assert_eq!((threads[0].start_line, threads[0].line), (Some(15), Some(19)));
+    assert_eq!(threads[1].start_line, None, "a range of one line is that line");
+    assert_eq!((threads[2].start_line, threads[2].line), (None, None), "an outdated range names no lines");
+}
+
+#[test]
 fn a_comment_by_an_account_that_is_gone_is_by_ghost() {
     let threads = threads_folded(&lines(&[
-        "thread\tPRRT_1\tfalse\tfalse\tsrc/a.rs\t1\tRIGHT",
+        "thread\tPRRT_1\tfalse\tfalse\tsrc/a.rs\t1\t\tRIGHT",
         "tc\tPRRC_1\t\t\t2026-10-15T09:00:00Z\t\tstill here",
     ]));
     assert_eq!(threads[0].comments[0].author, "ghost");
@@ -53,7 +68,7 @@ fn a_comment_by_an_account_that_is_gone_is_by_ghost() {
 #[test]
 fn a_comment_says_when_it_was_edited_and_whether_an_app_wrote_it() {
     let threads = threads_folded(&lines(&[
-        "thread\tPRRT_1\tfalse\tfalse\tsrc/a.rs\t1\tRIGHT",
+        "thread\tPRRT_1\tfalse\tfalse\tsrc/a.rs\t1\t\tRIGHT",
         "tc\tPRRC_1\tada\tUser\t2026-10-15T09:00:00Z\t2026-10-15T09:20:00Z\tsaid again",
         "tc\tPRRC_2\tlint-app\tBot\t2026-10-15T09:30:00Z\t\tfound one",
         "tc\tPRRC_3\tdeploy[bot]\t\t2026-10-15T09:40:00Z\t\tdeployed",
@@ -71,8 +86,8 @@ fn a_thread_with_nothing_said_and_a_notice_are_left_out() {
     let threads = threads_folded(&lines(&[
         "a notice the tool printed",
         "tc\tPRRC_0\tada\tUser\t2026-10-15T08:00:00Z\t\tbefore any thread",
-        "thread\tPRRT_1\tfalse\tfalse\tsrc/a.rs\t1\tRIGHT",
-        "thread\tPRRT_2\tfalse\tfalse\tsrc/b.rs\t1\tRIGHT",
+        "thread\tPRRT_1\tfalse\tfalse\tsrc/a.rs\t1\t\tRIGHT",
+        "thread\tPRRT_2\tfalse\tfalse\tsrc/b.rs\t1\t\tRIGHT",
         "tc\tPRRC_2\tada\tUser\t2026-10-15T09:00:00Z\t\tonly one",
     ]));
     assert_eq!(threads.len(), 1);

@@ -335,6 +335,15 @@ impl TrackerChoice {
     }
 }
 
+/// A tracker this build has: the `provider` word a Manifest names it by, and its name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BuiltInTracker {
+    pub provider: &'static str,
+    pub name: &'static str,
+    /// The forge's own, which a Manifest that names no tracker means.
+    pub forge: bool,
+}
+
 /// The tracker and the link reader for a repository's choice. **Fleet holds one
 /// of these and asks it per repository**, so no code above the composition root
 /// learns which tracker is behind a Manifest.
@@ -347,6 +356,19 @@ pub trait Trackers {
     fn tracker(&self, choice: &TrackerChoice) -> Arc<dyn Tracker + Send + Sync>;
 
     fn links(&self, choice: &TrackerChoice) -> Arc<dyn LinkLookup + Send + Sync>;
+
+    /// The trackers this build has, the forge's own first, as Settings offers them. Tracker mods
+    /// are not among them: Fleet lists those. None by default.
+    fn built_in(&self) -> Vec<BuiltInTracker> {
+        Vec::new()
+    }
+
+    /// Why `choice` cannot be honoured, in the words every call to its tracker would refuse with.
+    /// `None` where it can, and for a provider word only a tracker mod could answer. None by default.
+    fn refused(&self, choice: &TrackerChoice) -> Option<String> {
+        let _ = choice;
+        None
+    }
 
     /// The words the tracker `choice` names uses for a [`TicketState`], as [`ReadIssue`]'s `Status`
     /// writes them: what an issue reads as, and what a move to that state writes back. **None by
@@ -362,6 +384,13 @@ pub trait Trackers {
     /// `None` for every other: a forge and Jira are read only.
     fn backlog(&self, choice: &TrackerChoice) -> Option<Arc<dyn crate::Backlog + Send + Sync>> {
         let _ = choice;
+        None
+    }
+
+    /// The cleanup queue of the repository checked out at `in_repo`, **where it keeps one**, whichever tracker its
+    /// Manifest names. `None` by default, and for a repository with none: a retro's ticked items then go to one Job.
+    fn cleanup_queue(&self, in_repo: &str) -> Option<Arc<dyn crate::CleanupQueue + Send + Sync>> {
+        let _ = in_repo;
         None
     }
 

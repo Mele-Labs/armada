@@ -21,7 +21,7 @@ A design, an investigation, a report or a set of findings is a document. The Job
 | Save as web page and Save as PDF | Built |
 | Share in the native reader, with Export to a document tool the Job has connected | Built in native; walk `native-reader-page` |
 | Each revision asking his approval, `answer_document`, the `document` item and the `document_approved` end | Built in Fleet; Bridge's wiring owed |
-| A page for reading unless it asks, by its mark or a `document_approved` gate | Built in Fleet; Classic draws no Approve on a reading page; native owed |
+| A page for reading unless it asks, by its mark or a `document_approved` gate | Built in Fleet; the Electron Bridge draws no Approve on a reading page; native owed |
 
 ## What a document is
 
@@ -307,7 +307,7 @@ Why: the person who opens it has neither Armada nor a network the Job could have
 
 **Rule.** Save as PDF prints that same file in a window that is never shown, with scripts off and nothing but the file loadable.
 Both ask where to save in the system's save dialog, named for the page title.
-Native lays the page out at A4's width and makes it one PDF page as tall as the page, where Classic prints A4 pages.
+Native lays the page out at A4's width and makes it one PDF page as tall as the page, where the Electron Bridge prints A4 pages.
 
 **Rule.** Add to the repo sends the Job one line naming the page as `.armada/documents/<name>`, in its own checkout, and saying it is gitignored, so the Job adds it with `git add -f`.
 

@@ -11,7 +11,7 @@ use axum::extract::{MatchedPath, Request, State};
 use axum::http::{header, Method, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use ipc::{AnswerFleetAsk, AnswerItems, DispatchOn, FirstMateNotes, FleetAsk, JobDispatched, ManifestSummary, PreviewOffers, Projects, SessionList, StartSession, SubProjects, ToReview};
+use ipc::{AnswerFleetAsk, AnswerItems, DispatchOn, FirstMateNotes, FleetAsk, JobDispatched, JobMap, ManifestSummary, PreviewOffers, Projects, SessionList, StartSession, SubProjects, ToReview};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
@@ -33,6 +33,8 @@ enum Ruling {
     Passes,
     /// The Job is the query's `session_id`.
     JobInQuery,
+    /// A Job's map, the query's `session_id`, cut to the Jobs below it that the phone sees.
+    JobMap,
     /// The Job is the body's `session_id`, or `waiting_session`.
     JobInBody,
     /// A terminal run of a Job, the body's `run_id`.
@@ -59,6 +61,10 @@ enum Ruling {
     Dispatch,
     /// A project's first mate, the path's `:project`: one the phone does not see is answered as not there.
     ProjectInPath,
+    /// A project's page, the path's `:project` in `/projects/:project/pages/:page`.
+    PageInPath,
+    /// A new idea, the body's `project`, answered with the projects cut as [`Ruling::Projects`] cuts them.
+    TaskInBody,
     /// The notes held for the first mates, cut to those of a project it sees or of none.
     Notes,
     /// The sub projects, cut to those of a project it sees.
@@ -78,6 +84,7 @@ const ACTS: &[&str] = &[
     "/sessions/message",
     "/sessions/begin",
     "/sessions/stop",
+    "/sessions/send_now",
     "/sessions/stop_running",
     "/sessions/pause",
     "/sessions/resume",
@@ -126,8 +133,9 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
         "/projects" if get => Some(Ruling::Projects),
         "/features" | "/sessions/project_artifacts" if get => Some(Ruling::ProjectInQuery),
         "/sessions/design_catalogue" if get => Some(Ruling::JobInQuery),
-        "/sessions/one" | "/sessions/thread" | "/sessions/shown" | "/sessions/terminal/list" | "/sessions/repository_file" | "/sessions/job_map" if get => Some(Ruling::JobInQuery),
-        "/sessions/artifacts" | "/sessions/artifacts/page" | "/sessions/artifacts/prototype" | "/sessions/artifacts/prototype/picture" if get => Some(Ruling::JobInQuery),
+        "/sessions/one" | "/sessions/thread" | "/sessions/shown" | "/sessions/terminal/list" | "/sessions/repository_file" if get => Some(Ruling::JobInQuery),
+        "/sessions/job_map" if get => Some(Ruling::JobMap),
+        "/sessions/artifacts" | "/sessions/artifacts/page" | "/sessions/artifacts/page/source" | "/sessions/artifacts/prototype" | "/sessions/artifacts/prototype/picture" if get => Some(Ruling::JobInQuery),
         "/sessions/run/write" if post => Some(Ruling::RunInBody),
         "/sessions/run/:run_id/observe" if get => Some(Ruling::RunInPath),
         "/sessions/start" if post => Some(Ruling::Start),
@@ -144,6 +152,9 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
         {
             Some(Ruling::ProjectInPath)
         }
+        // A project's ideas: the list rides on `/projects`, an idea's page is read, and a new one added.
+        "/projects/:project/pages/:page" if get => Some(Ruling::PageInPath),
+        "/projects/tasks" if post => Some(Ruling::TaskInBody),
         "/first_mate/notes" if get => Some(Ruling::Notes),
         "/sub_projects" if get => Some(Ruling::SubProjects),
         act if post && ACTS.contains(&act) => Some(Ruling::JobInBody),
@@ -194,6 +205,35 @@ async fn fleet_for_phone(served: &Served, asks: Vec<FleetAsk>) -> Vec<FleetAsk> 
     seen
 }
 
+/// A Job's map cut to the Jobs the phone sees: a Job it does not see goes, with every node nested below it, so its
+/// title and state reach the phone through no child of a Job it does see, and every edge to or from a node that went.
+async fn map_for_phone(served: &Served, mut map: JobMap) -> JobMap {
+    let mut gone: Vec<String> = Vec::new();
+    for node in &map.nodes {
+        if let Some(job) = &node.session_id {
+            if !served.other_macs().job_for_phone(job.as_str()).await {
+                gone.push(node.id.clone());
+            }
+        }
+    }
+    // A node nests under its `parent`, a Job's id, which is its node's id; a grandchild under a hidden child goes too.
+    loop {
+        let below: Vec<String> = map
+            .nodes
+            .iter()
+            .filter(|node| !gone.contains(&node.id) && gone.iter().any(|one| one == node.parent.as_str()))
+            .map(|node| node.id.clone())
+            .collect();
+        if below.is_empty() {
+            break;
+        }
+        gone.extend(below);
+    }
+    map.nodes.retain(|node| !gone.contains(&node.id));
+    map.edges.retain(|edge| !gone.iter().any(|one| one == edge.from.as_str() || *one == edge.to));
+    map
+}
+
 /// The layer: a call the Gateway makes as the phone goes on as its route's ruling says, and every other passes.
 pub(crate) async fn to_the_phone(State(served): State<Served>, request: Request, next: Next) -> Response {
     let phone = request.headers().get(CALLER_HEADER).is_some_and(|said| said.as_bytes() == PHONE.as_bytes());
@@ -215,6 +255,20 @@ pub(crate) async fn to_the_phone(State(served): State<Served>, request: Request,
                     as_no_job(next.run(Request::from_parts(parts, body)).await, &job).await
                 }
                 _ => next.run(request).await,
+            }
+        }
+        Ruling::JobMap => {
+            if let Some(job) = query_job(request.uri()) {
+                if !served.other_macs().job_for_phone(&job).await {
+                    let (mut parts, body) = request.into_parts();
+                    parts.uri = without_job(&parts.uri);
+                    return as_no_job(next.run(Request::from_parts(parts, body)).await, &job).await;
+                }
+            }
+            match read::<JobMap>(next.run(request).await).await {
+                Some(Ok(map)) => answer(StatusCode::OK, &map_for_phone(&served, map).await, served.run_id()),
+                Some(Err(as_said)) => as_said,
+                None => StatusCode::BAD_GATEWAY.into_response(),
             }
         }
         Ruling::ProjectInQuery => {
@@ -341,6 +395,14 @@ pub(crate) async fn to_the_phone(State(served): State<Served>, request: Request,
                     }
                 }
                 let seen = |branch: &str| offers.iter().any(|offer| offer.branch == branch);
+                for branches in list.app_branches.values_mut() {
+                    branches.retain(|branch| seen(branch));
+                }
+                list.fleet_branches.retain(|branch| seen(branch));
+                list.mac_view_only.retain(|branch| seen(branch));
+                for tips in list.app_installed.values_mut() {
+                    tips.retain(|branch, _| seen(branch));
+                }
                 list.refresh = list.refresh.take().and_then(|mut refresh| {
                     refresh.branches.retain(|branch| seen(branch));
                     refresh.keeps.retain(|kept| seen(&kept.branch));
@@ -409,6 +471,29 @@ pub(crate) async fn to_the_phone(State(served): State<Served>, request: Request,
                 return next.run(request).await;
             }
             refused(Refusal::NotFound(ipc::WireError::raised("fleet.no_such_project", format!("there is no project {project}"), served.run_id().clone())))
+        }
+        Ruling::PageInPath => {
+            // `/projects/<project>/pages/<page>`: the project is the third segment.
+            let project = request.uri().path().split('/').nth(2).unwrap_or_default().to_string();
+            if !project.is_empty() && served.other_macs().project_for_phone(&project).await {
+                return next.run(request).await;
+            }
+            refused(Refusal::NotFound(ipc::WireError::raised("fleet.no_such_project", format!("there is no project {project}"), served.run_id().clone())))
+        }
+        Ruling::TaskInBody => {
+            let (parts, body) = request.into_parts();
+            let Ok(bytes) = to_bytes(body, MOST_READ).await else {
+                return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+            };
+            let project = ipc::decode::<NamesAProject>("a new idea's project", &bytes).ok().and_then(|named| named.project).unwrap_or_default();
+            if project.is_empty() || !served.other_macs().project_for_phone(&project).await {
+                return refused(Refusal::NotFound(ipc::WireError::raised("fleet.no_such_project", format!("there is no project {project}"), served.run_id().clone())));
+            }
+            match read::<Projects>(next.run(Request::from_parts(parts, Body::from(bytes))).await).await {
+                Some(Ok(projects)) => answer(StatusCode::OK, &served.other_macs().projects_for_phone(projects).await, served.run_id()),
+                Some(Err(as_said)) => as_said,
+                None => StatusCode::BAD_GATEWAY.into_response(),
+            }
         }
         Ruling::Notes => match read::<FirstMateNotes>(next.run(request).await).await {
             Some(Ok(mut list)) => {
@@ -548,6 +633,9 @@ mod tests {
         assert_eq!(ruling(&Method::GET, "/features"), Some(Ruling::ProjectInQuery));
         assert_eq!(ruling(&Method::GET, "/projects/project/:project/first_mate"), Some(Ruling::ProjectInPath));
         assert_eq!(ruling(&Method::POST, "/projects/project/:project/first_mate/acts/:act/undo"), Some(Ruling::ProjectInPath));
+        assert_eq!(ruling(&Method::GET, "/projects/:project/pages/:page"), Some(Ruling::PageInPath));
+        assert_eq!(ruling(&Method::POST, "/projects/tasks"), Some(Ruling::TaskInBody));
+        assert_eq!(ruling(&Method::POST, "/projects/:project/pages/:page"), None, "the phone reads a page and writes none");
         assert_eq!(ruling(&Method::GET, "/first_mate/notes"), Some(Ruling::Notes));
         assert_eq!(ruling(&Method::GET, "/sub_projects"), Some(Ruling::SubProjects));
         assert_eq!(ruling(&Method::POST, "/sessions/waiting/later"), Some(Ruling::JobInBody));

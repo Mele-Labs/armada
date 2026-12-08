@@ -215,9 +215,9 @@ fn a_manifest_that_will_not_parse_is_a_refusal_and_not_a_guess() {
     std::fs::create_dir_all(&inner).expect("a subdirectory");
     std::fs::write(
         inner.join("armada.yml"),
-        "version: 1\nid: 01FIXTURE\nnonsense: true\n",
+        "version: 1\nid: 01FIXTURE\nreview_gate: not-a-gate\n",
     )
-    .expect("a Manifest with a key nothing reads");
+    .expect("a Manifest with a value nothing reads");
 
     let said = standing_in(&inner).expect_err("this one is refused");
 

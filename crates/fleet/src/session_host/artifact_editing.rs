@@ -14,7 +14,7 @@ use store::{AttachmentState, Holder, KeptOwnerRevision};
 
 use super::documents::{folder_of, keep, revisions_named};
 use super::drafting::{DRAFT_PREFIX, DRAFT_ROW, PR_DRAFT, PR_DRAFT_TEXT};
-use super::page_words::words_changed;
+use super::page_words::{ticks_changed, words_changed};
 use super::sketching::titled_folder;
 use crate::daemon::Fleet;
 
@@ -97,6 +97,10 @@ impl Fleet {
         if artifact.form == ArtifactForm::Sketch || artifact.id.starts_with(super::sketching::TARGET_PREFIX) {
             return Err(self.hosted_refusal(EDIT_NOT_WORDS, "a sketch takes notes, not edits"));
         }
+        // An Edit diffs a page's HTML, and a block document has none.
+        if ipc::blocks::is_block_document(&artifact.id) {
+            return Err(self.hosted_refusal(EDIT_NOT_WORDS, "a document written as blocks takes notes in the margin, not edits"));
+        }
         if artifact.archived.is_some() {
             return Err(self.hosted_refusal(EDIT_ARCHIVED, &format!("`{}` is archived. Restore it to edit it", artifact.title)));
         }
@@ -146,17 +150,21 @@ impl Fleet {
             .ok_or_else(|| self.unkept("the revision he edited could not be read"))?;
         let number = artifact.revisions.len() as u32;
         let changes = words_changed(&base, &html, number).map_err(|why| self.hosted_refusal(EDIT_NOT_WORDS, &why))?;
-        if changes.is_empty() {
+        let ticked = ticks_changed(&base, &html);
+        if changes.is_empty() && !ticked {
             return Ok(());
         }
-        let lines: Vec<String> =
-            changes.iter().map(|one| format!("- {}: \"{}\" → \"{}\"", one.section, quoted(&one.old), quoted(&one.new))).collect();
-        let then = format!("The page at {} holds his words. Build on them.", super::documents::shown_page(&path));
-        self.told_of_edit(id, edited_told(&artifact.title, number + 1, &lines, &then)).await?;
+        // A tick is his and is read from the page, so a save that only ticks sends the job nothing.
+        if !changes.is_empty() {
+            let lines: Vec<String> =
+                changes.iter().map(|one| format!("- {}: \"{}\" → \"{}\"", one.section, quoted(&one.old), quoted(&one.new))).collect();
+            let then = format!("The page at {} holds his words. Build on them.", super::documents::shown_page(&path));
+            self.told_of_edit(id, edited_told(&artifact.title, number + 1, &lines, &then)).await?;
+        }
         let kept = self
             .page_rewritten(id, &path, written.clone(), &html)
             .await
-            .ok_or_else(|| self.unkept("his Edit was sent to the job, and his page could not be written"))?;
+            .ok_or_else(|| self.unkept(if changes.is_empty() { "his tick was not kept" } else { "his Edit was sent to the job, and his page could not be written" }))?;
         self.his_revision(id, &path, kept.len() as u32).await?;
         // Problems with its sketches were the agent's to hear about on its own revision, and his Edit changed none.
         let home = self.page_home(id, &path);
@@ -193,7 +201,7 @@ impl Fleet {
     async fn draft_edit_kept(self: Arc<Self>, id: &str, artifact: &JobArtifact, item: &str, text: String) -> Result<(), Refusal> {
         let row_id = item.strip_prefix(DRAFT_PREFIX).unwrap_or(item).to_string();
         let open = self.rows_of(id).await?.into_iter().find(|row| matches!(row, SessionRow::Draft { id, settled: None, .. } if *id == row_id));
-        let Some(SessionRow::Draft { id: row, at, title, text: base, before, settled, change, for_line }) = open else {
+        let Some(SessionRow::Draft { id: row, at, title, text: base, before, settled, change, for_line, .. }) = open else {
             return Err(self.hosted_refusal(EDIT_SETTLED, &format!("the draft `{}` is settled already", artifact.title)));
         };
         let text = text.trim().to_string();
@@ -225,7 +233,8 @@ impl Fleet {
             link.detail.insert(PR_DRAFT_TEXT.to_string(), text.clone());
             let _ = self.store().lock().await.attach(&link, false);
         }
-        self.row_put(id, SessionRow::Draft { id: row, at, title, text, before, settled, change, for_line }).await;
+        // His words are Markdown: the blocks the Job wrote no longer say them.
+        self.row_put(id, SessionRow::Draft { id: row, at, title, text, blocks: None, before, settled, change, for_line }).await;
         if let Some(mut attachment) = attachment {
             attachment.detail.insert("revisions".to_string(), ipc::encode(&names).map_err(|_| self.unkept("his Edit was sent to the job, and the draft's revisions could not be named"))?);
             let attachment = AttachmentReport { kind: attachment.kind, target: attachment.target, detail: attachment.detail };

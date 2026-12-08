@@ -24,8 +24,13 @@ fn conversation_kept(home: &str, id: &SessionId, bytes: &[u8]) {
 }
 
 /// Mac `other` as `mac`'s Fleet knows it. On a Mac the Gateway and Fleet share one store, so Fleet reads the
-/// names the Gateway paired; here each has its own, so the pairing is copied across.
+/// names the Gateway paired; here each has its own, so the pairing is copied across, with the wire its hello named.
 pub(super) async fn known_to(mac: &OneMac, other: &OneMac, name: &str) {
+    known_on(mac, other, name, &ipc::ProtocolId::current().to_string()).await;
+}
+
+/// Mac `other` as `mac`'s Fleet knows it, linked on a build that speaks `wire`.
+async fn known_on(mac: &OneMac, other: &OneMac, name: &str, wire: &str) {
     let paired = store::PairedMac {
         id: other.id.clone(),
         name: name.into(),
@@ -39,7 +44,7 @@ pub(super) async fn known_to(mac: &OneMac, other: &OneMac, name: &str) {
         last_heard_at: None,
         asleep_since: None,
         why: None,
-        wire: None,
+        wire: Some(wire.into()),
         built_at: None,
         source: None,
         pin: None,
@@ -186,4 +191,28 @@ async fn a_job_in_an_unshared_project_cannot_move_and_is_answered_as_one_that_is
     let row = work.rig.fleet.store().lock().await.session(private.as_str()).expect("read").expect("the private Job");
     assert_eq!(row.state, store::SessionState::Live, "the refused move changed the Job");
     assert!(work.rig.fleet.hosts().of(private.as_str()).state().to_mac.is_none());
+}
+
+/// **A Mac frozen on another build is refused before anything is paused or pushed**: the link carries nothing to it
+/// but an update, so the move is said as one that cannot happen, and the Job runs on where it is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_move_to_a_mac_on_a_build_of_another_wire_is_refused_and_the_job_runs_on() {
+    let clock = Arc::new(Ticking::from_nine());
+    let (home, work) = (OneMac::new("Home", "01HMAC", &clock).await, OneMac::new("Work", "01WMAC", &clock).await);
+    let shop = project(&work.rig, "Shop").await;
+    shared(&work.rig, &shop, true).await;
+    let job = job_in(&work.rig, Some(&shop)).await;
+    paired(&home, &work).await;
+    let on_home = job.clone();
+    until("Home lists Work's shared Job", || async { from(&home.sessions().await.1, &on_home).is_some() }).await;
+    known_on(&work, &home, "Home", "armada-wire-0").await;
+
+    let refused = Arc::clone(&work.rig.fleet).move_job_to_mac(move_to(&job, Some(&home.id))).await.expect_err("refused");
+    assert_eq!(refused.error().code, "fleet.session_not_movable", "{refused:?}");
+    assert_eq!(refused.error().message, "Home runs a build this Mac cannot read. Nothing crosses until one of them updates.");
+    assert!(work.rig.fleet.hosts().of(job.as_str()).state().to_mac.is_none(), "the refused move was marked");
+    let record = work.rig.fleet.published_hosted(job.as_str()).await.expect("Work's row");
+    assert!(record.hosted.expect("hosted").paused.is_none(), "the refused move paused the Job");
+    let pushed = work.rig.fleet.fake_vcs().delivered();
+    assert!(!pushed.iter().any(|one| matches!(one, Delivered::Pushed { .. })), "the refused move pushed: {pushed:?}");
 }

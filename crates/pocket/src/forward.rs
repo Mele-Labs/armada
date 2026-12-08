@@ -49,6 +49,8 @@ pub const FORWARDED: &[(Method, &str)] = &[
     // A Job's artifacts, drawn and answered on the phone. The page is sealed `text/html`, and `forward` hands its type back.
     (Method::GET, "/api/sessions/artifacts"),
     (Method::GET, "/api/sessions/artifacts/page"),
+    // A page written as blocks, as the Job wrote it, which the phone draws itself.
+    (Method::GET, "/api/sessions/artifacts/page/source"),
     // A prototype the Mac drew as a PNG a state: whether it is drawn, then each picture, its `image/png` handed back as it came.
     (Method::GET, "/api/sessions/artifacts/prototype"),
     (Method::GET, "/api/sessions/artifacts/prototype/picture"),
@@ -95,6 +97,10 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::GET, "/api/projects/project/:project/first_mate/acts"),
     (Method::POST, "/api/projects/project/:project/first_mate/acts/:act/undo"),
     (Method::GET, "/api/projects/project/:project/first_mate/starts"),
+    // A project's ideas: the projects that carry them, an idea's page, and a new one added.
+    (Method::GET, "/api/projects"),
+    (Method::GET, "/api/projects/:project/pages/:page"),
+    (Method::POST, "/api/projects/tasks"),
     (Method::GET, "/api/first_mate/notes"),
     (Method::POST, "/api/sessions/waiting/later"),
 ];

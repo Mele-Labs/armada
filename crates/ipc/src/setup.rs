@@ -467,6 +467,28 @@ pub struct ModelChoices {
     /// Whether `offered` was read from the harness, or is the built-in names.
     #[serde(default)]
     pub read: ModelsRead,
+    /// Every agent CLI a Job may run on, the machine's own first, each with its models
+    /// and whether this machine has it installed. Absent from a Fleet before 5 Dec 2026.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runs_on: Vec<HarnessChoice>,
+}
+
+/// One agent CLI a Job may name in `StartSession::harness`, and the models it offers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HarnessChoice {
+    /// What a Job names, and what a picker shows.
+    pub name: String,
+    /// Whether this machine can start it. A Job naming one that is not is refused.
+    pub installed: bool,
+    /// Whether it is `harness.agent`: what a Job naming none runs on.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub default: bool,
+    /// The models it takes, by the name a Job gives `model`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<OfferedModel>,
+    /// Whether `models` was read from the CLI, or is the built-in names.
+    #[serde(default)]
+    pub read: ModelsRead,
 }
 
 /// One model the harness offers, named without a version.

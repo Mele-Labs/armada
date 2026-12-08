@@ -49,7 +49,8 @@ A watch that gave up before any reading says `QA deploy gave up after 2h without
 Each is told once for each change in what failed, so the same failure read again is not news, and a restart repeats nothing.
 A Job that cannot take one now is offered it again a minute later.
 
-**A Job is told when what it wrote would conflict.** When Fleet finds that the files a Job wrote conflict with another Job's, or with the base after it moved, it sends that Job one message: the files git says both write and the branch that holds the other's writes, with no instruction.
+**A Job is told when what it wrote would conflict.** When Fleet finds that the files a Job wrote conflict with another Job's, or with the base after it moved, it sends that Job one message: the files git finds a conflict in and the branch that holds the other's writes, with no instruction.
+The message says git read the worktrees as they stand, uncommitted changes included, so a Job that merges its committed branch clean knows why the two differ (armada-0nlu).
 Where the other Job is paused, it says so.
 The Job is not paused and the message is sent once per set of files, a restart included.
 `docs/concepts/fleet.md`, *Write clashes*.

@@ -621,10 +621,12 @@ impl Fleet {
         let (Ok(Some(session)), Ok(Some(mut hosting))) = (store.session(id), store.hosting(id)) else {
             return None;
         };
-        let model = hosting
-            .model
-            .clone()
-            .unwrap_or_else(|| self.session_model());
+        // The Session model is the agent CLI's: a Codex Job naming none runs on Codex's own, which
+        // has no name to tell, so it is kept as an empty one.
+        let model = match self.harness_of(&hosting) {
+            adapters::HostedHarness::AgentCli => hosting.model.clone().unwrap_or_else(|| self.session_model()),
+            harness => self.model_for(harness, &hosting).unwrap_or_default(),
+        };
         let effort = hosting.effort.clone();
         let was = (hosting.turn_model.clone(), hosting.turn_effort.clone());
         if was.0.as_deref() == Some(model.as_str()) && was.1 == effort {
@@ -637,13 +639,18 @@ impl Fleet {
         // The first turn's values are where the Session begins, not a change.
         let was_model = was.0?;
         let mut said = Vec::new();
-        if was_model != model {
+        // A move to Codex's own model has none to tell.
+        if was_model != model && !model.is_empty() {
+            let before = Some(was_model.as_str()).filter(|was| !was.is_empty());
             self.session_noted(
                 &session,
                 TimelineKind::SessionModel,
-                format!("model: {was_model} → {model}"),
+                format!("model: {} → {model}", shown(before)),
             );
-            said.push(format!("your model is {model}, not {was_model}"));
+            said.push(match before {
+                Some(before) => format!("your model is {model}, not {before}"),
+                None => format!("your model is {model}"),
+            });
         }
         if was.1 != effort {
             self.session_noted(

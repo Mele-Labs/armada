@@ -35,6 +35,11 @@ pub(super) fn is_step_done(job: &ipc::SessionRecord, row: &str) -> bool {
     ends_on_it && job.waiting_for.iter().any(|item| item.id == row && item.source == WaitingSource::Agent && item.approves)
 }
 
+/// The key a question on the card keeps its Explain under.
+fn explain_key(row: &str) -> String {
+    format!("needs:{row}")
+}
+
 /// The question `by` steps from `at` among `count`, held at either end.
 pub(super) fn stepped(at: usize, by: isize, count: usize) -> usize {
     (at as isize + by).clamp(0, count.saturating_sub(1) as isize) as usize
@@ -132,7 +137,7 @@ impl JobView {
     }
 
     /// The artifact the question names, as a chip at the card's head that opens it, or says it is no longer held.
-    fn question_names(&self, id: &str, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn question_names(&self, id: &str, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let named = self.row_artifact(id, &row.id, cx)?;
         let title = self.artifact_of(id, &named).map_or_else(|| named.clone(), |one| one.title.clone());
         let element = div().id(SharedString::from(format!("needs-card-artifact:{}", row.id))).flex_none();
@@ -154,8 +159,8 @@ impl JobView {
         )
     }
 
-    /// The card's foot: Fleet's way of putting the question away, where it gives one, and Discuss.
-    fn question_foot(&self, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Vec<AnyElement> {
+    /// The card's foot: Fleet's way of putting the question away, where it gives one, Discuss, and Explain beside it.
+    fn question_foot(&self, id: &str, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Vec<AnyElement> {
         let item = row.id.clone();
         let away = match row.dismiss {
             NeedsYouDismiss::Plain | NeedsYouDismiss::Skip | NeedsYouDismiss::Reason => {
@@ -186,7 +191,17 @@ impl JobView {
             Role::Button,
             "Discuss",
         );
-        away.into_iter().chain([discuss.into_any_element()]).collect()
+        // A row a started Job raised is that Job's to explain: `row.from`, as `under_owner` reads it.
+        let owner = row.from.as_ref().map_or_else(|| id.to_string(), |from| from.session_id.as_str().to_string());
+        let ask = self.explain_ask(explain_key(&row.id), row.text.clone(), owner, Some(row.id.clone()), cx);
+        let explain = labelled(
+            pressed(press(format!("needs-card-explain:{}", row.id), "Explain".into(), Some(super::explain::GLYPH), None, Weight::Plain, look).tooltip(tip(super::explain::TIP)), cx, move |this, window, cx| {
+                this.explain(ask.clone(), window, cx)
+            }),
+            Role::Button,
+            "Explain",
+        );
+        away.into_iter().chain([discuss.into_any_element(), explain.into_any_element()]).collect()
     }
 
     /// A question on the card. `stepper` puts where it stands among the others at its head, as the list draws the one in
@@ -218,13 +233,15 @@ impl JobView {
             offers,
             keyed: self.keyed_row(id, cx).is_some_and(|(item, _)| item == row.id),
             refused: self.dock_of(id).and_then(|dock| dock.said.get(&format!("item:{}", row.id)).cloned()),
-            foot: self.question_foot(row, look, cx),
+            foot: self.question_foot(id, row, look, cx),
         }
         .draw(look, cx);
-        match self.row_box_under(id, &row.id, look, cx) {
-            Some(reason) => div().flex().flex_col().gap(look.length(token::SPACE_2)).child(card).child(reason).into_any_element(),
-            None => card,
+        let reason = self.row_box_under(id, &row.id, look, cx);
+        let talk = self.explain_talk(&explain_key(&row.id), look, cx);
+        if reason.is_none() && talk.is_none() {
+            return card;
         }
+        div().flex().flex_col().gap(look.length(token::SPACE_2)).child(card).children(reason).children(talk).into_any_element()
     }
 }
 

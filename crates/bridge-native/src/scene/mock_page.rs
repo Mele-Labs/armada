@@ -19,8 +19,8 @@ use markup5ever_rcdom::{Handle, Node, NodeData, RcDom, SerializableHandle};
 
 use crate::assets::{icon_path, Assets};
 
-/// `MOCK_POLICY` of `export-svg.ts`, with the `data:` fonts the page carries allowed and nothing else.
-const POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; font-src data:";
+/// `MOCK_POLICY` of `export-svg.ts`, with inline fonts and raster images and no network access.
+const POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:";
 /// Dropped from the markup with everything inside them: nothing that runs, loads or reaches outside the page is drawn.
 const DROPPED: [&str; 11] = ["script", "style", "link", "iframe", "frame", "object", "embed", "base", "meta", "noscript", "template"];
 /// Attributes that carry an address; a fragment alone is kept for an SVG's `use`.
@@ -268,7 +268,10 @@ fn clean(at: &Handle) {
                     let local = a.name.local.to_string().to_ascii_lowercase();
                     let qualified = a.name.prefix.as_ref().map_or_else(|| local.clone(), |prefix| format!("{prefix}:{local}"));
                     let address = ADDRESSES.contains(&&*qualified) || ADDRESSES.contains(&&*local);
-                    !(local.starts_with("on") || local == "style" || (address && !a.value.trim().starts_with('#')))
+                    let raster = &*name.local == "img" && &*name.ns == HTML_NS && local == "src"
+                        && a.value.trim().strip_prefix("data:").and_then(|data| data.split_once(";base64,"))
+                            .is_some_and(|(kind, _)| ipc::inline_project_image(kind));
+                    !(local.starts_with("on") || local == "style" || (address && !raster && !a.value.trim().starts_with('#')))
                 });
                 if &*name.local == "i" && &*name.ns == HTML_NS {
                     if let Some(drawn) = glyph(&attrs.borrow()) {
@@ -537,4 +540,13 @@ mod tests {
         let out = page(r#"<span class="armada-chip">2 behind</span>"#, None, Some(&kept), true);
         assert!(out.contains(".armada-chip") && out.contains("2 behind"));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_mock_keeps_inline_raster_images_and_drops_active_or_remote_sources() {
+    let html = sanitise(r#"<img src="data:image/webp;base64,AAAA"><img src="data:image/svg+xml;base64,AAAA"><img src="https://example.invalid/a.png">"#);
+    assert!(html.contains("data:image/webp;base64,AAAA"));
+    assert!(!html.contains("image/svg+xml"));
+    assert!(!html.contains("example.invalid"));
 }

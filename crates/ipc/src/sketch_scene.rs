@@ -228,3 +228,18 @@ mod tests {
         assert!(raw(r#"{"nodes":[{"id":"a","kind":"box","x":0,"y":0},{"id":"a","kind":"box","x":1,"y":1}],"edges":[]}"#).scene().is_none());
     }
 }
+
+/// Replace just the named mock nodes' HTML, leaving the scene's other fields
+/// in their original wire shape.
+pub fn scene_with_html(scene: &str, html: &[(String, String)]) -> Option<String> {
+    let mut wire: serde_json::Value = crate::decode("artifact scene", scene.as_bytes()).ok()?;
+    let nodes = wire.get_mut("nodes")?.as_array_mut()?;
+    for node in nodes {
+        let Some(node) = node.as_object_mut() else { continue };
+        let Some(id) = node.get("id").and_then(serde_json::Value::as_str) else { continue };
+        if let Some((_, replacement)) = html.iter().find(|(name, _)| name == id) {
+            node.insert("html".into(), serde_json::Value::String(replacement.clone()));
+        }
+    }
+    crate::encode(&wire).ok()
+}

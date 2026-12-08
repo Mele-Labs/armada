@@ -2,7 +2,8 @@
 //! pull request thrown out for a test another Mac's Job is fixing waits naming that Job and is
 //! queued again once the fix merges and main is green; a test the change cannot reach is claimed
 //! and gets one fix Job; one the change does reach is the Job's to answer, and is claimed only once
-//! it calls the test flaky; and two Fleets racing for one red main end with one fix Job.
+//! it calls the test flaky; two Fleets racing for one red main end with one fix Job; and a red held by a
+//! Mac whose agents stay signed out is given back to the awake one.
 //! `docs/concepts/fleet.md`, *A test that fails the merge queue*.
 
 use std::sync::Arc;
@@ -271,4 +272,35 @@ async fn two_fleets_racing_for_one_red_main_end_with_one_fix_job() {
     let held = shared.read_claim(&repository, ClaimKind::Red, &key).expect("read").expect("claimed");
     assert_eq!(&held.holder.id, *fixer);
     assert_eq!(home.rig.fleet.reds_fixed().await + work.rig.fleet.reds_fixed().await, 0, "nobody starts a second");
+}
+
+#[tokio::test]
+async fn a_red_held_by_a_mac_signed_out_too_long_is_given_back_and_the_awake_mac_takes_it() {
+    let shared = FakeStore::new();
+    let (home, work) = (mac("home", &shared, &[]).await, mac("work", &shared, &[]).await);
+    let red = "b".repeat(40);
+    home.main_reads(MainState::Red, &red).await;
+    work.main_reads(MainState::Red, &red).await;
+    let repository = fleet::red_claim::repository_key_of(SLUG).expect("a key");
+    let (_, key) = fleet::red_claim::keys_of(SLUG, &red).expect("keys");
+    let holder = || shared.read_claim(&repository, ClaimKind::Red, &key).expect("read").map(|held| (held.holder.machine, held.holder.id));
+    assert_eq!(home.rig.fleet.reds_fixed().await, 1);
+    let [fixer] = home.live_titled("Fix main").await.try_into().expect("one fix Job on home");
+    assert_eq!(work.rig.fleet.reds_fixed().await, 0, "home holds it");
+
+    // Home's agents sign out: its Fleet keeps renewing the claim, and its Job can do nothing.
+    home.rig.fleet.signed_out_heard(&home.rig.fleet.hosts().of(&fixer));
+    home.clock.on(fleet::red_claim::GIVEN_BACK_SIGNED_OUT as u64 - 60);
+    home.rig.fleet.noticed_elsewhere(&home.rig.root).await;
+    assert_eq!(holder(), Some(("home".to_string(), fixer.clone())), "a sign-in he is making keeps it");
+    assert_eq!(work.rig.fleet.reds_fixed().await, 0);
+
+    home.clock.on(60);
+    home.rig.fleet.noticed_elsewhere(&home.rig.root).await;
+    assert_eq!(holder(), None, "given back");
+    assert_eq!(home.rig.fleet.reds_fixed().await, 0, "a signed-out Mac starts no fix");
+
+    assert_eq!(work.rig.fleet.reds_fixed().await, 1, "the awake Mac takes it");
+    let [taker] = work.live_titled("Fix main").await.try_into().expect("one fix Job on work");
+    assert_eq!(holder(), Some(("work".to_string(), taker)));
 }

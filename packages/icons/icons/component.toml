@@ -1,0 +1,7 @@
+[icons.component]
+  means = "Four diamonds set as one: a piece made once and used again"
+  group = "Retro"
+  size = "12px"
+  status = "Proposed"
+  reserved = "A house pattern the repository keeps in .armada/catalogue/patterns.html, suggested or kept. Never a mod, which is `puzzle`, and never a feature, which is `blocks`."
+  notes = "Proposed 4 Dec 2026 for the walk `retro-worked-with`, for the owner to rule on: the House pattern chip under a row of the retro's What it worked with, in --tool-run. Refused: `puzzle`, reserved to mods; `layout-template`, the Sketch tool; `stamp`, the plan approval gate."

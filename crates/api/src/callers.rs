@@ -81,6 +81,8 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("save_preferences", "changes settings"),
     ("set_phone", "changes settings"),
     ("set_up_mac", "changes settings"),
+    ("install_harness", "installs software"),
+    ("sign_in_harness", "changes settings"),
     ("set_repository_profile", "changes settings"),
     ("set_notice_mute", "changes settings"),
     ("accept_downshift", "changes settings"),
@@ -118,6 +120,7 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("draft_module_features", "keeps the feature catalog"),
     ("start_sub_project", "groups his Jobs"),
     ("ungroup_sub_project", "groups his Jobs"),
+    ("set_sub_project_release", "groups his Jobs"),
     ("turn_into_orchestrator", "groups his Jobs"),
     ("start_autopilot", "runs the Autopilot"),
     ("stop_autopilot", "runs the Autopilot"),
@@ -138,6 +141,7 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("answer_ready_to_try", "answers the notes of his preview build"),
     ("try_ready_to_try", "runs the steps of a Ready to try card"),
     ("switch_off_car", "switches a car off the train"),
+    ("hand_retro_worked_with", "hands a retro's updates to its Job"),
     ("start_sign_in", "signs this Mac in and out"),
     ("register_sign_in_app", "signs this Mac in and out"),
     ("sign_out", "signs this Mac in and out"),
@@ -163,6 +167,9 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("set_kit_link_kind", "changes what his Kit sends his other Macs"),
     ("set_kit_link_item", "changes what his Kit sends his other Macs"),
     ("settle_kit_clash", "changes what his Kit sends his other Macs"),
+    // A Job writing a file of his checkout around the door would edit what he is working on.
+    ("save_file", "saves a file of his"),
+    ("start_job_with_edit", "saves a file of his"),
 ];
 
 /// The operation a matched route serves and what its refusal says, where it is the person's.

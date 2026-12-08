@@ -26,6 +26,7 @@ Doctor stays readable when Fleet dies through `armada doctor --json`, a short-li
 
 - **Startup.** Bridge bootstraps a **launchd job**, plist kept at `~/Library/Application Support/Armada/` — deliberately **outside** `~/Library/LaunchAgents`. launchd only auto-loads from the LaunchAgents directories, so a plist elsewhere is never seen at login: **"does not start at boot" becomes structural rather than configured off**.
   `KeepAlive={SuccessfulExit:false}`, `ThrottleInterval` 2, mode 644. launchd parents Fleet to PID 1 at spawn.
+  `SoftResourceLimits` gives it 10240 open files, macOS's `OPEN_MAX`: launchd's own soft limit is 256, and every Check, build and sccache server Fleet starts inherits Fleet's.
 - **Quitting the app.** Does **not** kill Fleet. Jobs keep running, independent of Bridge, because Fleet is not Bridge's descendant.
 - **Bridge stops without a quit, by a crash or a kill.** launchd reopens it.
   `scripts/restart` runs it through `scripts/bridge-launch`, under `KeepAlive={SuccessfulExit:false}` and `ThrottleInterval` 10.
@@ -300,15 +301,17 @@ Decided by the owner, 3 Dec 2026.
 
 | What happens | What Fleet keeps |
 |---|---|
-| The two agree by message, and one calls `settle_clash` with `with`, `files`, `first` (`me`, `them` or `both_go_on`) and `why` | The pair's clash, `agreed`. Neither Job is told of those files again, a folder covering the files under it. The other Job is sent nothing |
-| They cannot agree, and one calls `raise_conflict` naming files | The pair's clash, `waiting`, and a `clash_order` item on that Job's Needs you asking `Which lands first, "<A>" or "<B>"?`. Its `job_conflict` item is not listed: one ask, one item |
-| He chooses one | The clash, `ruled`, with the one he chose first. Both Jobs are told his choice as a claims notice |
-| Either Job was started with `yields: true`, to land last by design | The pair's clash, `agreed`, the other Job first, kept as the yielding Job's `settle_clash` with `first: them` would keep it. Neither Job is told |
+| The two agree by message, and one calls `settle_clash` with `with`, `files`, `first` (`me`, `them` or `both_go_on`) and `why` | The pair's order for those files, `agreed`. Neither Job is told of those files again, a folder covering the files under it. The other Job is sent nothing |
+| They cannot agree, and one calls `raise_conflict` naming files | Those files, `waiting`, and a `clash_order` item on that Job's Needs you asking `Which lands first, "<A>" or "<B>"?`. Its `job_conflict` item is not listed: one ask, one item |
+| He chooses one | Those files, `ruled`, with the one he chose first. Both Jobs are told his choice as a claims notice |
+| Either Job was started with `yields: true`, to land last by design | The pair's order for those files, `agreed`, the other Job first, kept as the yielding Job's `settle_clash` with `first: them` would keep it. Neither Job is told |
 
 **A Job started to land last settles its own clashes.** Approved by the owner, 30 Nov 2026: a broad sweep that rebases on fresh main has nothing to agree, so `start_another_job` with `yields: true` marks it on its `started_by` row, and the claims pass keeps the order itself instead of telling the two.
 A clash he ruled, or one waiting on him, stands, and the pair is told as before.
 
-**One clash a pair**, in Fleet's store (`job_clashes`): a later settling or raise between the same two replaces it, its files joined.
+**An order a file**, in Fleet's store (`job_clash_orders`): a pair keeps one row for each order it has, the Job that lands first, both go on, or waiting on him, and a file is in one of them.
+A later settling or raise between the same two moves its files to its order, joined to the files that order holds, and an order left with none goes.
+Two Jobs that agreed one order for one file and the other order for another keep both (armada-y9u6).
 Both Jobs' records carry it in `clashes`, and a feature's board draws a row for each clash among its Jobs: `Two Jobs write <files>`, then `They agreed: "<A>" waits until "<B>" lands.`, `They agreed: both go on.`, `You chose: ...` or `Waiting on you`, with the why in its tooltip.
 Only a Job this Mac keeps can be named: a clash with a Job on another Mac is refused as `raise_conflict` refuses it.
 `crates/fleet/src/session_host/clash_order.rs`.
@@ -611,12 +614,25 @@ It reads the pull request's patches from the forge when it enters the merge queu
 The changed types are the `pub struct`, `pub enum` and `pub type` items under `crates/ipc/src` with an added or removed line in their body; a patch under `crates/ipc/src/tests` and a changed comment are not the wire.
 Where the lines are fields or variants, the notice names them as added, removed or changed.
 A Job reads a type when a file its branch changes, against its merge base with main, under `crates/bridge-native`, `apps/pocket` or `classic-final:packages/protocol` names the type as a whole word.
+In a Rust file the word must be the wire's type: a path through `ipc::`, a `use ipc::{..}` or `use ipc::*` import, or an import through a `pub use ipc::..` re-export.
+`std::cell::Cell`, a local type of the same name, or another module's path is not a read.
 A file the branch did not change is not read, however many times it names the type.
 The notice gives at most three `path:line` for each type.
 **The pull request's own Jobs are not told.**
 **Each notice is told once a pull request, cause and Job**, kept in the store beside the pull request notices.
 A Job told at the queue is told in one line at the merge; a Job the queue did not reach is told in full at the merge.
 The notice kind is `wire_changed`, and a person mutes it as any other.
+
+### Standing rules
+
+**A standing rule is a sentence the person or a Job wants every Job to follow, and Fleet keeps it in its own store.**
+`add_standing_rule` keeps one, `retire_standing_rule` ends it, and `list_standing_rules` reads the active ones.
+Fleet tells each live Job each rule once, on its next turn, as a notice of kind `standing_rule`.
+**A rule is told once for each (rule, Job)**, kept in the store beside the pull request notices.
+Every new Job is given the active list as it starts, and is not told again the rules that list held.
+A retired rule is never told.
+Nothing is built and no message is sent per Job.
+The first rule held is that a Job searches beads before it reports a fault, attaches or files, and never asks who fixes it.
 
 ### Watches
 
@@ -732,6 +748,17 @@ Fleet never starts a restart the owner did not press for.
 
 **Each notice is told once per build, and a restart does not repeat it.** The store keeps (build commit, job).
 A job that cannot be told now is asked again at the next reading and nothing is kept for it, and its wait stands until it is.
+
+### Telling a job which build answered
+
+**A job can ask which build of Fleet it is talking to.**
+`get_health` carries `build` with the commit, when the process started, and when the executable on disk was last modified.
+The debug report prints the same three lines in its `Install` block, as `commit`, `started` and `binary built`.
+The commit is what `restart-commit` held when the process started, kept while the file's modified time has not moved.
+`scripts/restart` writes that file after the new Fleet answers, so a file rewritten after the start is the restart that began this process and is read again.
+The commit is absent where the file is missing or is not a full object name.
+A `binary_built_at` later than `started_at` means the binary on disk is newer than the process, and a restart would run it.
+Connected Bridges are not listed with a build, since neither the handshake nor the connected-client record carries one.
 
 ### Telling jobs a preview did not build
 
@@ -877,8 +904,12 @@ Nothing here swaps: the owner swaps onto the snapshot as he swaps onto any.
   A car with no test chosen and none suggested passes.
   The verdict, `waiting`, `running`, `passed` or `failed`, is kept on the build note of the car's (branch, tip), with the tests that failed and the suggested ones the Job left out, and its note and card carry it as `lane`.
   The Job is told once a verdict at a tip: the tests that failed, and the suggested tests it left out.
-- **His Keep waits for the tests.** His Looks good on a car's Ready to try card is refused until the lane passed the car at that tip, and a car the lane has not seen is refused too.
-  Keep on a build he swapped onto passes over a branch whose tests have not passed at the tip the build holds: no approval is kept and its Job is not told to land.
+- **His approval does not wait for the tests, the landing does.**
+  His Looks good on a car's Ready to try card is kept at once, and closes the Job's `you_approved` gate, whether or not the lane has passed the car at that tip.
+  The Job lands only once the lane passed the car at that tip.
+  Where it had not, the Job is told he approved the look and it lands once its tests pass, and is told to land when the lane passes the car.
+  A failed lane tells it nothing to land.
+  Keep on a build he swapped onto does the same for a branch whose tests have not passed at the tip the build holds: its approval is kept and its note takes his verdict.
 - **He switches a car off the train**, with `switch_off_car`, which a Job cannot call.
   It takes the car off as its Job's `withdraw_preview` would: the offer goes, its open cards are withdrawn, and its tips are kept withdrawn, so the next build leaves it out.
   Its Job is told, and offers the branch again to put it back.
@@ -1002,6 +1033,7 @@ It leaves a profile alone where any binary cannot be read, where it has no binar
 At start and every minute after, Fleet reads free space under each served root, and under `limits.diskReclaimFloorGib` (100 GiB) it drops, until free space is twenty gibibytes over the floor: incremental caches of folders not built in the last hour, oldest first; whole folders of checkouts whose HEAD the base already has; whole folders of free slots; whole folders of held slots unbuilt for six hours.
 The main checkout's and the preview's folders lose only their incremental caches, since the running Fleet and Bridge come from them, and a folder a build holds the lock of is never touched.
 The hold floor, `limits.diskFloorGib`, is thirty gibibytes: measured on 13 Nov 2026, free space fell 50 GB an hour at the peak, and ten was ten minutes of runway.
+When free space falls under it, Fleet tells the Job holding the most slots which of them are clean and pushed, once a shortage, so it gives back the ones it is done with; nothing is given back for it (armada-mo5v).
 The owner's decision of 13 Nov 2026, `.armada/documents/disk-reclaim-policy.html`.
 
 > **Rule.** A slot whose holder is gone is taken back only when its tree is

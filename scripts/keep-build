@@ -120,11 +120,13 @@ PY
     native_recipe="$here/native-app"
     [[ ! -x "$src/scripts/native-app" ]] || native_recipe="$src/scripts/native-app"
     NATIVE_APP_TREE="$src" "$native_recipe" "$native_bin" "$making" "$icon" >/dev/null
+  elif [[ -d "${ARMADA_KEEP_NATIVE_FROM:-}/Armada.app" ]]; then
+    cp -R "$ARMADA_KEEP_NATIVE_FROM/Armada.app" "$making/Armada.app"
   fi
   cp "$src/scripts/bridge-launch" "$making/bridge-launch"
 
   python3 - "$making" "$built_at" "$commit" "$source" "$protocol_id" "$src" "$support" "$native_bin" "${icon:-}" <<'PY'
-import hashlib, json, os, sys
+import hashlib, json, os, re, sys
 
 making, built_at, commit, source, protocol_id, src, support, native_bin, icon = sys.argv[1:10]
 
@@ -154,6 +156,11 @@ if native_bin:
         with open(path, "rb") as f:
             h.update(hashlib.sha256(f.read()).digest())
     rows.append(("native", h.hexdigest()[:16]))
+elif os.path.isdir(os.path.join(making, "Armada.app")):
+    with open(os.path.join(os.environ["ARMADA_KEEP_NATIVE_FROM"], "build.toml")) as f:
+        native = re.search(r'^native = "([0-9a-f]+)"$', f.read(), re.MULTILINE)
+    if native:
+        rows.append(("native", native[1]))
 text = "".join(f"{key} = {json.dumps(value)}\n" for key, value in rows)
 for branch, tip in jobs:
     text += f"\n[[job]]\nbranch = {json.dumps(branch)}\ntip = {json.dumps(tip)}\n"

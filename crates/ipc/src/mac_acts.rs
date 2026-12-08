@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AnswerDocument, AnswerSessionAsk, AnswerSketch, AnswerWaiting, AnswerWaitingParts, ApprovePlan, DispatchJob, SendPlanChanges,
-    SendSessionMessageBody, SessionId, StartSession, StopSession,
+    SendNow, SendSessionMessageBody, SessionId, StartSession, StopSession,
 };
 
 /// One act on a Job. Adjacently tagged, since `DispatchJob` has a `kind` of its own that an internal tag would clash with.
@@ -24,6 +24,8 @@ pub enum JobAct {
     SketchAnswer(AnswerSketch),
     DocumentAnswer(AnswerDocument),
     Stop(StopSession),
+    /// His Send now on a message queued behind the running turn. Since 5 Dec 2026.
+    SendNow(SendNow),
     /// The pull request `repository` `number`, which Job `session_id` owns.
     Merge { session_id: SessionId, repository: String, number: u64 },
     Start(StartSession),
@@ -74,6 +76,12 @@ pub enum JobAct {
     /// What the first mate on the sending Mac did with a note this Mac sent it, or that it stopped waiting there.
     /// Since 3 Dec 2026.
     NoteBack(NoteBack),
+    /// His Pause. Since 5 Dec 2026.
+    Pause(crate::PauseSession),
+    /// His Resume. Since 5 Dec 2026.
+    Resume(crate::ResumeSession),
+    /// His Snooze, or his Wake now, which has no `until`. Since 5 Dec 2026.
+    Snooze(crate::SnoozeSession),
 }
 
 /// A note crossing to the Mac whose first mate it waits on: what that first mate is told of it, and when it was made.
@@ -176,7 +184,11 @@ impl JobAct {
             JobAct::SketchAnswer(one) => Some(&one.session_id),
             JobAct::DocumentAnswer(one) => Some(&one.session_id),
             JobAct::Stop(one) => Some(&one.session_id),
+            JobAct::SendNow(one) => Some(&one.session_id),
             JobAct::Close(one) => Some(&one.session_id),
+            JobAct::Pause(one) => Some(&one.session_id),
+            JobAct::Resume(one) => Some(&one.session_id),
+            JobAct::Snooze(one) => Some(&one.session_id),
             JobAct::Merge { session_id, .. } => Some(session_id),
             JobAct::JobMessage(one) => Some(&one.to),
             JobAct::Move { session_id } => Some(session_id),
@@ -218,6 +230,7 @@ impl JobAct {
             JobAct::SketchAnswer(_) => "sketch_answer",
             JobAct::DocumentAnswer(_) => "document_answer",
             JobAct::Stop(_) => "stop",
+            JobAct::SendNow(_) => "send_now",
             JobAct::Close(_) => "close",
             JobAct::Merge { .. } => "merge",
             JobAct::Start(_) => "start",
@@ -241,6 +254,9 @@ impl JobAct {
             JobAct::MarginAct(_) => "margin_act",
             JobAct::HoldNote(_) => "hold_note",
             JobAct::NoteBack(_) => "note_back",
+            JobAct::Pause(_) => "pause",
+            JobAct::Resume(_) => "resume",
+            JobAct::Snooze(_) => "snooze",
         }
     }
 }

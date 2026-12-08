@@ -1,6 +1,6 @@
 //! Which of two Jobs that write the same files lands first. **The two settle it between them** with `settle_clash`;
 //! where they cannot, `raise_conflict` naming files puts the question on the raising Job's Needs you,
-//! and his choice is the order. Kept per pair, read on both Jobs' records. `docs/concepts/fleet.md`,
+//! and his choice is the order. Kept per pair for each file, read on both Jobs' records. `docs/concepts/fleet.md`,
 //! *Claims a Job holds*.
 
 use std::sync::Arc;
@@ -23,11 +23,17 @@ const YIELDED: &str = "It was started to land last, and rebases on main once the
 /// What a clash's item id begins with, then the two addresses sorted.
 pub const CLASH: &str = "clash:";
 
-/// The pair's id: [`CLASH`], then the two addresses sorted.
+/// The order's id: [`CLASH`], then the two addresses sorted. One settled says its order after them, the address of the
+/// Job that lands first or `both`, as a pair keeps one for each.
 fn clash_id(clash: &KeptClash) -> String {
     let mut addresses = clash.pair.clone().map(|one| address_of(&one));
     addresses.sort();
-    format!("{CLASH}{}:{}", addresses[0], addresses[1])
+    let pair = format!("{CLASH}{}:{}", addresses[0], addresses[1]);
+    match (clash.standing.as_str(), clash.first.as_deref()) {
+        (standing::WAITING, _) => pair,
+        (_, Some(first)) => format!("{pair}:{}", address_of(first)),
+        (_, None) => format!("{pair}:both"),
+    }
 }
 
 /// The other of the pair, and its title, from `session`'s side.
@@ -135,15 +141,9 @@ fn paths(sent: Vec<String>) -> Vec<String> {
     kept
 }
 
-/// `before`'s files, then those of `more` it does not hold.
-fn joined(before: Option<&KeptClash>, more: &[String]) -> Vec<String> {
-    let mut files = before.map(|one| one.files.clone()).unwrap_or_default();
-    files.extend(more.iter().filter(|one| !files.contains(one)).cloned().collect::<Vec<_>>());
-    files
-}
-
 impl Fleet {
-    /// `settle_clash`: the order two Jobs agreed, kept for the pair in place of what it held, its files joined.
+    /// `settle_clash`: the order two Jobs agreed for its files, joined to the files the pair kept in that order. Its
+    /// files leave the pair's other orders, which hold the rest as they were.
     pub async fn clash_settled(self: &Arc<Self>, caller: Option<api::Caller>, settle: SettleClash) -> Result<JobClash, Refusal> {
         let (session, title, _) = self.asking_job(caller, settle.session_id.as_ref(), CLASH_REFUSED).await?;
         let refuse = |why: &str| self.hosted_refusal(CLASH_REFUSED, why);
@@ -163,38 +163,31 @@ impl Fleet {
             ClashFirst::BothGoOn => None,
         };
         let clash = {
-            let mut store = self.store().lock().await;
-            let before = store.job_clash(&session, &other).map_err(|why| self.ledger_fault(why))?;
-            let clash = self.clash_kept(&session, &title, &other, &other_title, joined(before.as_ref(), &files), standing::AGREED, first, why);
-            store.put_job_clash(&clash).map_err(|why| self.ledger_fault(why))?;
-            clash
+            let clash = self.clash_kept(&session, &title, &other, &other_title, files, standing::AGREED, first, why);
+            self.store().lock().await.put_job_clash(&clash).map_err(|why| self.ledger_fault(why))?
         };
         self.clash_published(&clash).await;
         Ok(clash_wire(&clash))
     }
 
-    /// A `raise_conflict` naming files: the pair's clash waits on him, its files joined.
+    /// A `raise_conflict` naming files: those files wait on him, out of any order the pair kept them in.
     pub(super) async fn clash_raised(&self, ask: &KeptJobAsk) -> Result<(), store::WriteError> {
         let Some(other) = ask.other_session_id.as_deref() else { return Ok(()) };
-        let clash = {
-            let mut store = self.store().lock().await;
-            let before = store.job_clash(&ask.session_id, other)?;
-            let files = joined(before.as_ref(), &paths(ask.files.clone()));
-            let clash = self.clash_kept(&ask.session_id, &ask.job_title, other, ask.other_title.as_deref().unwrap_or_default(), files, standing::WAITING, None, &ask.breaks);
-            store.put_job_clash(&clash)?;
-            clash
-        };
+        let files = paths(ask.files.clone());
+        let clash = self.clash_kept(&ask.session_id, &ask.job_title, other, ask.other_title.as_deref().unwrap_or_default(), files, standing::WAITING, None, &ask.breaks);
+        let clash = self.store().lock().await.put_job_clash(&clash)?;
         self.clash_published(&clash).await;
         Ok(())
     }
 
     /// A pair one of which, `yielder`, was started to land last: its clash on `files` as the yielder's `settle_clash`
-    /// with `first: them` would keep it, `agreed` with `other` first, or `files` joined to what the two agreed `before`,
-    /// whose order stands. Each of the two is its id and title.
-    pub fn clash_yielded(&self, before: Option<&KeptClash>, yielder: (&str, &str), other: (&str, &str), files: &[String]) -> KeptClash {
-        match before {
-            Some(before) => KeptClash { files: joined(Some(before), files), at: self.now().as_str().to_string(), ..before.clone() },
-            None => self.clash_kept(yielder.0, yielder.1, other.0, other.1, files.to_vec(), standing::AGREED, Some(other.0.to_string()), YIELDED),
+    /// with `first: them` would keep it, `agreed` with `other` first, or joined to the order the pair `held` with
+    /// `other` first, whose why stands. Each of the two is its id and title.
+    pub fn clash_yielded(&self, held: &[KeptClash], yielder: (&str, &str), other: (&str, &str), files: &[String]) -> KeptClash {
+        let yields = self.clash_kept(yielder.0, yielder.1, other.0, other.1, files.to_vec(), standing::AGREED, Some(other.0.to_string()), YIELDED);
+        match held.iter().find(|before| before.order() == yields.order()) {
+            Some(before) => KeptClash { files: files.to_vec(), at: yields.at, ..before.clone() },
+            None => yields,
         }
     }
 
@@ -230,6 +223,7 @@ impl Fleet {
             _ => return Err(self.hosted_refusal(SESSION_WAITING_EMPTY, "that is answered by choosing one of its buttons")),
         };
         let ruled = KeptClash { standing: standing::RULED.to_string(), first: Some(first.clone()), at: self.now().as_str().to_string(), ..clash };
+        // Its files leave the waiting order, which goes with none left, for the order he chose. Both are told those files.
         self.store().lock().await.put_job_clash(&ruled).map_err(|why| self.ledger_fault(why))?;
         for job in &ruled.pair {
             // A Job that has ended, or that muted the notice, is told nothing: his choice stands.

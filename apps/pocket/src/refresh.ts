@@ -42,13 +42,18 @@ export function useRefreshing(origin: string): boolean {
   return at !== undefined && Date.now() - at < SHOWN_FOR_MS;
 }
 
-export const refreshPreview = async (machine: Machine): Promise<void> => {
+export const refreshPreview = async (machine: Machine, app?: "pocket"): Promise<void> => {
   set(machine.origin, Date.now());
   try {
     await call(machine, "/api/fleet/build/change", {
       method: "POST",
       body: {
         build: "preview",
+        ...(app === undefined
+          ? {}
+          : {
+              app,
+            }),
         adopt: true,
       },
     });

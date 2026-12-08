@@ -13,6 +13,8 @@
 mod aa;
 mod acts;
 mod artifacts_tab;
+mod side_card;
+mod side_list;
 mod ask_card;
 mod ask_line;
 mod first_card;
@@ -33,9 +35,11 @@ mod cards;
 pub(crate) mod composer;
 mod deck;
 mod deck_quiz;
+mod quiz_focus;
 mod delivery_line;
 mod draft_doc;
 mod dock;
+mod explain;
 mod stuck_row;
 mod needs_card;
 mod leftovers_card;
@@ -43,6 +47,7 @@ mod check_ask_card;
 mod done;
 mod goal_card;
 mod retro_pane;
+mod retro_worked;
 mod now;
 mod open;
 mod deferred;
@@ -95,6 +100,7 @@ mod prototype_tab;
 mod row_tabs;
 mod web_pages;
 mod page_tab;
+mod page_ticks;
 mod parts_card;
 mod parts_fold;
 mod typing;
@@ -102,6 +108,8 @@ mod parts_reader;
 mod live_pill;
 mod page_graphs;
 mod page_sketches;
+mod blocks;
+pub(crate) use blocks::{miniature, rank};
 mod reader;
 mod margin;
 mod reader_draw;
@@ -151,10 +159,15 @@ mod job_map;
 mod job_map_draw;
 mod now_acts;
 mod pr_files;
+mod pr_hues;
+mod pr_search;
 mod pr_notes;
 mod pr_panel;
 mod pr_review;
+mod pr_reviewers;
+mod pr_thread;
 mod pr_tools;
+mod pr_whole;
 mod report_brief;
 mod side;
 mod step_tabs;
@@ -484,10 +497,13 @@ pub struct JobView {
     mock: HashMap<String, HeldThread>,
     /// What the mock's Needs you says for each Job, as Fleet's view would: grouped from the record.
     mock_needs: HashMap<String, ipc::NeedsYou>,
+    /// Acts on a row a Job below raised, waiting for that Job's Needs you to be held, and the one watch of Fleet that runs them.
+    owner_acts: Vec<dock::OwnerAct>,
+    owner_wait: Option<Subscription>,
     /// The sends the mock keeps for a Mac asleep, as Fleet's `GET /queued` would answer.
     mock_queued: ipc::QueuedList,
-    /// Which pull requests the Pull Requests pane draws: open, merged or closed.
-    pull_filter: pulls::PullFilter,
+    /// What the Artifacts, Pull requests and Issues lists keep for each Job: chip, sort, folds and cursor, and their Find boxes.
+    lists: side_list::Lists,
     /// Every answer to a Ready to try card the mock Fleet took, oldest first.
     mock_ready: Vec<ipc::AnswerReadyToTry>,
     /// Every act the mock Fleet was posted, as its path and body, oldest first, for a test to read.
@@ -551,6 +567,8 @@ pub struct JobView {
     side_chats: HashMap<String, Entity<side_chat::SideChat>>,
     /// The tabs beside each Job's thread: a draft, a document or a walk.
     row_tabs: HashMap<SharedString, row_tabs::RowTabs>,
+    /// The documents written as blocks open in a tab or the review sheet, each drawn natively (`blocks`).
+    block_pages: blocks::Held,
     /// Each Job's Job browser pages, and the acts running on them.
     browsers: job_browser::Browsers,
     /// The body of the tab beside the thread in front, which takes the keys when it opens.
@@ -568,6 +586,8 @@ pub struct JobView {
     find: Option<find::Find>,
     /// The Needs you panel, so its keys work once focus is in it.
     dock_focus: FocusHandle,
+    /// The dim over the rest of the window while he works in a quiz round (`quiz_focus.rs`).
+    quiz_focus: quiz_focus::QuizFocus,
     /// The options of a question asked in pictures, open over the thread (`choose.rs`).
     choose_focus: FocusHandle,
     /// A thread scroll key ran in the frame now drawing: a row it carries out of the list keeps the keys nearby.
@@ -795,7 +815,7 @@ impl JobView {
             mock,
             mate,
             mock_needs: HashMap::new(),
-            pull_filter: Default::default(),
+            lists: Default::default(),
             mock_queued: if mock_on { crate::mock::queued() } else { Default::default() },
             mock_ready: Vec::new(),
             #[cfg(test)]
@@ -803,6 +823,8 @@ impl JobView {
             #[cfg(test)]
             mock_refusing: Vec::new(),
             mock_refusals: crate::mock::refusals(),
+            owner_acts: Vec::new(),
+            owner_wait: None,
             mock_changes,
             shown: None,
             compact_refused: HashMap::new(),
@@ -831,6 +853,7 @@ impl JobView {
             view_tabs: Default::default(),
             side_chats: HashMap::new(),
             row_tabs: HashMap::new(),
+            block_pages: Default::default(),
             browsers: Default::default(),
             row_focus: cx.focus_handle(),
             sheet: std::cell::Cell::new(gpui::Size::default()),
@@ -839,6 +862,7 @@ impl JobView {
             focus: cx.focus_handle(),
             pop: None,
             dock_focus: cx.focus_handle(),
+            quiz_focus: Default::default(),
             choose_focus: cx.focus_handle(),
             scroll_keys: false,
             refused_code: None,
@@ -1123,6 +1147,7 @@ impl JobView {
     fn sync(&mut self, id: &SharedString, cx: &mut Context<Self>) {
         self.want_needs(id, cx);
         self.want_older_build(id, cx);
+        self.want_started_builds(id, cx);
         self.want_looks(id, cx);
         self.want_retro(id, cx);
         self.want_watches(id, cx);
@@ -1597,6 +1622,7 @@ impl Render for JobView {
         popups.extend(self.render_sketch());
         popups.extend(self.render_picture(window, cx).map(IntoElement::into_any_element));
         popups.extend(self.render_sketch_reading(window, cx).map(IntoElement::into_any_element));
+        popups.extend(self.review_tuner());
         let panes = self.render_panes(&id, thread_body, popups, window, cx);
         // The time from the press that opened the Job to this frame's paint, once per switch.
         let timing = self.switched.take();

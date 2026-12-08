@@ -238,6 +238,10 @@ fn surface(served: Served) -> Router {
             get(crate::pull_request_panel::get_pull_request_patches),
         )
         .route(
+            "/pull_request_file_contents/:repository/:number",
+            get(crate::pull_request_panel::get_pull_request_file_content),
+        )
+        .route(
             "/pull_request_commit_patches/:repository/:number/:commit",
             get(crate::pull_request_panel::get_pull_request_commit_patches),
         )
@@ -262,6 +266,10 @@ fn surface(served: Served) -> Router {
         .route(
             "/review_runs/:repository/:number",
             get(crate::pull_request_panel::get_review_runs),
+        )
+        .route(
+            "/review_stops/:repository",
+            post(crate::pull_request_panel::stop_review_run),
         )
         .route("/review_checks/waive", post(crate::pull_request_panel::waive_check_finding))
         .route("/review_checks/send_back", post(crate::pull_request_panel::send_back_check_finding))
@@ -373,6 +381,7 @@ fn surface(served: Served) -> Router {
         )
         .route("/sessions/withdraw_sketch", post(crate::sessions::withdraw_sketch))
         .route("/sessions/withdraw_document", post(crate::sessions::withdraw_document))
+        .route("/sessions/documents/write", post(crate::sessions::write_document))
         .route("/sessions/margin/comment", post(crate::margins::comment_margin))
         .route("/sessions/margin/send_held", post(crate::margins::send_held_margin))
         .route("/sessions/margin/act", post(crate::margins::act_on_margin_thread))
@@ -391,6 +400,9 @@ fn surface(served: Served) -> Router {
         .route("/sessions/lead_picture", get(crate::sessions::get_lead_picture))
         .route("/sessions/style_sources", get(crate::styles::get_style_sources))
         .route("/sessions/design_catalogue", get(crate::styles::get_design_catalogue))
+        .route("/sessions/design_library", get(crate::design_library::get_design_library))
+        .route("/sessions/component", post(crate::design_library::propose_component))
+        .route("/sessions/component/answer", post(crate::design_library::answer_component))
         .route("/sessions/kept_styles", get(crate::styles::get_kept_styles))
         .route("/sessions/plan", post(crate::sessions::record_plan))
         .route("/sessions/plan/approve", post(crate::sessions::approve_plan))
@@ -423,6 +435,7 @@ fn surface(served: Served) -> Router {
         )
         .route("/sessions/draft", post(crate::sessions::propose_draft))
         .route("/sessions/withdraw_draft", post(crate::sessions::withdraw_draft))
+        .route("/sessions/withdraw_quiz", post(crate::sessions::withdraw_quiz))
         .route("/sessions/handoff_brief", post(crate::sessions::handoff_brief))
         .route(
             "/sessions/window/closed",
@@ -676,6 +689,10 @@ fn surface(served: Served) -> Router {
             post(crate::hosted_sessions::stop_session),
         )
         .route(
+            "/sessions/send_now",
+            post(crate::hosted_sessions::send_now),
+        )
+        .route(
             "/sessions/handoff/retry",
             post(crate::hosted_sessions::retry_handoff),
         )
@@ -732,6 +749,38 @@ fn surface(served: Served) -> Router {
         .route(
             "/sessions/project_artifacts",
             get(crate::artifact_reads::get_project_artifacts),
+        )
+        .route(
+            "/projects/artifacts/content/*asset",
+            get(crate::artifact_reads::get_project_asset),
+        )
+        .route(
+            "/projects/artifacts/search",
+            get(crate::artifact_reads::search_project_artifacts),
+        )
+        .route(
+            "/projects/artifacts/share_file_set",
+            post(crate::artifact_reads::share_project_file_set),
+        )
+        .route(
+            "/projects/artifacts/organise",
+            post(crate::artifact_reads::organise_project_artifact),
+        )
+        .route(
+            "/projects/artifacts/tree",
+            get(crate::artifact_reads::get_project_artifact_tree),
+        )
+        .route(
+            "/projects/artifacts/tree/place",
+            post(crate::artifact_reads::place_project_artifact),
+        )
+        .route(
+            "/projects/artifacts/tree/move",
+            post(crate::artifact_reads::move_project_artifact),
+        )
+        .route(
+            "/projects/artifacts/tree/remove",
+            post(crate::artifact_reads::remove_project_artifact_placement),
         )
         .route(
             "/sessions/artifacts/archive",
@@ -963,6 +1012,9 @@ fn surface(served: Served) -> Router {
         .route("/settings/save", post(crate::settling::save_settings))
         .route("/phone", get(crate::settling::get_phone).post(crate::settling::set_phone))
         .route("/phone/setup", get(crate::settling::get_mac_setup).post(crate::settling::set_up_mac))
+        .route("/harness/setup", get(crate::settling::get_harness_setup))
+        .route("/harness/install", post(crate::settling::install_harness))
+        .route("/harness/sign_in", post(crate::settling::sign_in_harness))
         .route("/accounts", get(crate::accounting::get_accounts))
         .route("/accounts/start_sign_in", post(crate::accounting::start_sign_in))
         .route("/accounts/sign_in_app", post(crate::accounting::register_sign_in_app))
@@ -1012,6 +1064,7 @@ fn surface(served: Served) -> Router {
         .route("/features/start/draft", post(crate::features::draft_module_features))
         .route("/sub_projects", get(crate::features::list_sub_projects).post(crate::features::start_sub_project))
         .route("/sub_projects/ungroup", post(crate::features::ungroup_sub_project))
+        .route("/sub_projects/:id/release", post(crate::features::set_sub_project_release))
         .route("/sub_projects/orchestrator", post(crate::features::turn_into_orchestrator))
         .route("/features/seed", post(crate::features::seed_features))
         .route("/features/librarian", post(crate::features::run_librarian))
@@ -1104,6 +1157,17 @@ fn surface(served: Served) -> Router {
         .route("/projects/rows/:row/move", post(crate::projects::move_project_row))
         .route("/projects/rows/:row/repository", post(crate::projects::move_project_task_repository))
         .route("/projects/rows/:row/tick", post(crate::projects::tick_project_task))
+        .route("/projects/rows/:row/stage", post(crate::projects::move_idea))
+        .route("/projects/ideas", post(crate::projects::add_idea))
+        .route("/projects/rows/:row/stage/propose", post(crate::projects::propose_idea_stage))
+        .route("/projects/rows/:row/stage/confirm", post(crate::projects::confirm_idea_proposal))
+        .route("/projects/rows/:row/moves", get(crate::projects::get_idea_moves))
+        .route("/projects/rows/:row/moves/undo", post(crate::projects::undo_idea_move))
+        .route("/projects/rows/:row/links", post(crate::projects::link_idea))
+        .route("/projects/rows/:row/links/remove", post(crate::projects::unlink_idea))
+        .route("/projects/notes", post(crate::projects::add_project_note))
+        .route("/projects/:project/pages/:page", get(crate::projects::get_project_page).post(crate::projects::write_project_page))
+        .route("/projects/:project/pages/:page/remove", post(crate::projects::remove_project_page))
         .route("/health", get(get_health))
         .route("/debug_report", get(crate::fleetwide::get_debug_report))
         .route("/manifests/:manifest_id", get(get_manifest))
@@ -1218,10 +1282,19 @@ fn surface(served: Served) -> Router {
         .route("/kit/pieces/open", post(crate::kit_files::open_kit_piece))
         .route("/kit/file", get(crate::kit_files::get_kit_file))
         .route("/kit/file/save", post(crate::kit_files::save_kit_file))
+        .route("/files/read", get(crate::file_copies::read_file))
+        .route(
+            "/files/save",
+            post(crate::file_copies::save_file)
+                .layer(axum::extract::DefaultBodyLimit::max(crate::file_copies::MOST_A_SAVE_MAY_BE)),
+        )
+        .route("/files/start_job", post(crate::file_copies::start_job_with_edit))
         .route(
             "/sessions/:session_id/retro",
             get(crate::retros::get_session_retro).post(crate::retros::write_session_retro),
         )
+        .route("/sessions/:session_id/retro/worked_with", get(crate::retros::get_retro_worked_with))
+        .route("/sessions/:session_id/retro/worked_with/hand", post(crate::retros::hand_retro_worked_with))
         .route("/logbook", get(crate::logbook::get_logbook))
         .route("/logbook/entries", post(crate::logbook::teach_logbook_entry))
         .route("/logbook/entries/:entry_id/edit", post(crate::logbook::edit_logbook_entry))
@@ -1234,8 +1307,11 @@ fn surface(served: Served) -> Router {
         .route("/teachings", post(crate::teaching::save_teaching))
         .route("/teachings/read", post(crate::teaching::read_teaching))
         .route("/teachings/words", get(crate::teaching::list_word_rules))
+        .route("/standing_rules", get(crate::standing_rules::list_standing_rules).post(crate::standing_rules::add_standing_rule))
+        .route("/standing_rules/retire", post(crate::standing_rules::retire_standing_rule))
         .route("/lessons", get(crate::retros::list_lessons))
         .route("/lessons/review", post(crate::retros::review_lessons))
+        .route("/lessons/session", post(crate::retros::start_lessons_session))
         .route(
             "/lessons/:lesson_id/ask",
             post(crate::retros::ask_lesson),

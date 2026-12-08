@@ -21,6 +21,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use adapter_traits::{Ask, Reading};
+use adapters::HostedHarness;
 use api::{JudgeReadings, Refusal};
 use config::judge_types::ADVERSARIAL;
 use core_model::{Component, Envelope, FieldValue, Level};
@@ -91,6 +92,8 @@ impl Fleet {
         };
         let project = self.project_of_job(&id).await;
         let chosen = self.judge_type_chosen(root.as_deref(), project.as_deref(), ask.judge.as_deref())?;
+        // `models.judgeHarness`, refused here where it is not installed, so a press spends nothing.
+        let harness = self.judge_harness()?;
         let (kind, artifact) = (kind_word(ask.artifact.kind), ask.artifact.id.trim().to_string());
         let key = going_key(&id, kind, &artifact, &chosen.id);
         let kept = self.store().lock().await.judge_reading_of(&id, kind, &artifact, &chosen.id).map_err(|why| self.ledger_fault(why))?;
@@ -126,7 +129,7 @@ impl Fleet {
         };
         self.judge_kept(&id, &reading).await;
         let answer = reading_of(&reading);
-        tokio::spawn(async move { self.judge_driven(id, reading, key, chosen.prompt).await });
+        tokio::spawn(async move { self.judge_driven(id, reading, key, chosen.prompt, harness).await });
         Ok(Judged::Started(answer))
     }
 
@@ -197,8 +200,8 @@ impl Fleet {
 
     /// The call, from the brief to the kept answer. **Whatever happens the reading ends**, so nothing is
     /// left reading.
-    async fn judge_driven(self: Arc<Self>, id: String, mut reading: KeptJudgeReading, key: String, looks_for: String) {
-        match self.judge_read(&id, &reading, &looks_for).await {
+    async fn judge_driven(self: Arc<Self>, id: String, mut reading: KeptJudgeReading, key: String, looks_for: String, harness: HostedHarness) {
+        match self.judge_read(&id, &reading, &looks_for, harness).await {
             Ok((notes, cost)) => {
                 reading.state = DONE.to_string();
                 reading.notes = notes;
@@ -215,10 +218,10 @@ impl Fleet {
         self.review_going().lock().await.remove(&key);
     }
 
-    /// One call on `models.review`, shown the person's words, the artifact's and the repository's rules.
-    async fn judge_read(&self, id: &str, reading: &KeptJudgeReading, looks_for: &str) -> Read {
+    /// One call on `models.review`, on `harness`, shown the person's words, the artifact's and the repository's rules.
+    async fn judge_read(&self, id: &str, reading: &KeptJudgeReading, looks_for: &str, harness: HostedHarness) -> Read {
         let spent = |said: &str| (said.to_string(), None);
-        let reviewing = self.reviewing().map_err(|why| (format!("no agent could be asked: {why:?}"), None))?;
+        let reviewing = self.reviewing_on(harness).map_err(|why| (why, None))?;
         let (session, hosting) = self.judged_job(id).await.map_err(|_| spent("the Job is gone"))?;
         // A Job in a folder with no Manifest is read in that folder, with no base and no standing rules.
         let served = match hosting.manifest_id.is_empty() {
@@ -250,8 +253,9 @@ impl Fleet {
         let standing = standing.told(&crate::prompts::wording(&self.prompts()));
         let asked = brief(&Shown { request: &request, later: &later, artifact: &content, looks_for, prompt: &reading.prompt, standing: &standing });
 
-        // The model the Job froze for a review, else `models.review`.
-        let model = match self.review_model_of_job(id).await {
+        // The model the Job froze for a review where the harness takes it, else the harness's own.
+        let frozen = self.review_model_of_job(id).await;
+        let model = match crate::review_harness::model_on(harness, frozen, &self.models_on()) {
             Some(frozen) => adapter_traits::Model::named(&frozen).map_err(|why| (format!("the Job's review model is not one: {why:?}"), None))?,
             None => reviewing.model.clone(),
         };

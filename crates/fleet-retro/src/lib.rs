@@ -23,6 +23,7 @@ pub mod session_writing;
 pub mod starting;
 pub mod streamed;
 pub mod timing_read;
+pub mod worked;
 pub mod writing;
 
 use fleet_context::Context;
@@ -39,10 +40,23 @@ pub use writing::{LANDS_IN, TEXTS};
 /// Fleet holds one over the same [`Context`] it holds.
 pub struct RetroBook {
     ctx: Context,
+    /// Where each item a press sent to the cleanup queue stands, by item. In memory: what lands is kept as the
+    /// item's issue, and only filed or added is lost to a restart.
+    filing: std::sync::Mutex<std::collections::HashMap<String, ipc::LessonFiled>>,
 }
 
 impl RetroBook {
     pub fn new(ctx: Context) -> RetroBook {
-        RetroBook { ctx }
+        RetroBook { ctx, filing: Default::default() }
+    }
+
+    /// Where an item stands in the cleanup queue now.
+    pub fn note_filing(&self, filed: ipc::LessonFiled) {
+        self.filing.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(filed.lesson_id.clone(), filed);
+    }
+
+    /// Where an item a press sent to the cleanup queue stands, while this Fleet runs.
+    pub fn filing_of(&self, lesson_id: &str) -> Option<ipc::LessonFiled> {
+        self.filing.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(lesson_id).cloned()
     }
 }

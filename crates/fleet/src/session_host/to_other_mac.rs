@@ -64,6 +64,18 @@ impl Fleet {
         paired.into_iter().find(|one| one.id == mac).map(|one| one.name).filter(|name| !name.trim().is_empty()).unwrap_or_else(|| "the other Mac".to_string())
     }
 
+    /// Why nothing crosses to Mac `mac`, where it is linked on a build whose wire this one's cannot read. The Gateway
+    /// freezes that link (`pocket`'s `macs::frozen`), so a move would pause and push the Job for a send it refuses.
+    async fn mac_frozen(&self, mac: &str) -> Option<String> {
+        let paired = self.store().lock().await.paired_macs().unwrap_or_default();
+        let row = paired.into_iter().find(|one| one.id == mac && one.state == store::MacState::Linked)?;
+        let wire = ipc::ProtocolId::current().to_string();
+        (row.wire.as_deref() != Some(wire.as_str())).then(|| {
+            let name = Some(row.name).filter(|name| !name.trim().is_empty()).unwrap_or_else(|| "The other Mac".to_string());
+            format!("{name} runs a build this Mac cannot read. Nothing crosses until one of them updates.")
+        })
+    }
+
     fn not_here(&self, job: &str) -> Refusal {
         Refusal::NotFound(WireError::raised(NO_SUCH_SESSION, format!("No Job has the id {job}."), self.run_id()))
     }
@@ -117,6 +129,9 @@ impl Fleet {
         if !self.mac_known(&mac).await {
             let name = self.mac_called(&mac).await;
             return Err(Refusal::NotFound(WireError::raised(MAC_NOT_LINKED, format!("This Mac is not linked to {name}."), self.run_id())));
+        }
+        if let Some(why) = self.mac_frozen(&mac).await {
+            return Err(self.not_movable(why));
         }
         if session.state == store::SessionState::Ended {
             return Err(self.not_movable("This Job has ended.".to_string()));
@@ -424,6 +439,7 @@ impl Fleet {
                 .map_err(|why| self.ledger_fault(why))?;
             store
                 .keep_hosting(&KeptHosting {
+                    harness: None,
                     session_id: id.clone(),
                     manifest_id: manifest.clone(),
                     model: hosted.as_ref().and_then(|one| one.model.clone()),

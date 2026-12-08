@@ -521,8 +521,17 @@ impl JobView {
                         view.update(cx, |this, cx| this.open_job(id, cx)).ok();
                     }
                     None if super::refs::Refs::file_of(address).is_some() => {
-                        let path = super::refs::Refs::file_of(address).unwrap_or_default();
-                        view.update(cx, |this, cx| this.open_file(path, window, cx)).ok();
+                        // On mock data the file opens in the viewer, as a tab of this Job at its line.
+                        let viewer = view.update(cx, |this, cx| this.file_viewer_of(cx)).ok().flatten();
+                        match (viewer, super::refs::Refs::file_at(address)) {
+                            (Some((job, repository)), Some((path, lines))) => {
+                                crate::file_view::open(crate::file_view::Root::Repository(repository), &path, lines, crate::file_view::Placement::Tab(job), window, cx);
+                            }
+                            _ => {
+                                let path = super::refs::Refs::file_of(address).unwrap_or_default();
+                                view.update(cx, |this, cx| this.open_file(path, window, cx)).ok();
+                            }
+                        }
                     }
                     None => {
                         if !view.update(cx, |this, cx| this.open_pull_address(address, window, cx)).unwrap_or(false) {

@@ -13,7 +13,7 @@ type Posted = { url: string; body: any }
 
 function world(
   on: On,
-  options: { running?: () => boolean; slowReports?: boolean; heldGate?: Promise<void>; held?: string[]; heldCommands?: { command: string; args: string }[]; heldEnd?: boolean; model?: () => string; onCommand?: () => void; transcript?: string; tasksOnDisk?: Record<string, string>; env?: Record<string, string>; cwd?: () => string; polls?: (string | Promise<string> | Error)[]; asks?: string; reach?: string; quiet?: string; permission?: Record<string, unknown>; limits?: { kind: string; percentUsed: number; resetsAt?: string }[]; breakdown?: unknown; stopBlock?: string; thread?: unknown; logbook?: 'down' | 'slow' | 'refused' | string; handoff?: 'down' | 'slow' | 'refused' | string; commit?: 'down' | 'slow' | 'refused' | string; staged?: string; prePrDownFor?: number; prePr?: 'passed' | 'failed' | 'down' | 'slow' | 'refused' | 'unrun' | 'garbled' } = {},
+  options: { running?: () => boolean; slowReports?: boolean; heldGate?: Promise<void>; held?: string[]; heldCommands?: { command: string; args: string }[]; heldEnd?: boolean; model?: () => string; onCommand?: () => void; transcript?: string; tasksOnDisk?: Record<string, string>; env?: Record<string, string>; cwd?: () => string; polls?: (string | Promise<string> | Error)[]; asks?: string; reach?: string; quiet?: string; permission?: Record<string, unknown> | ((e: { permission_suggestions?: unknown }) => unknown); limits?: { kind: string; percentUsed: number; resetsAt?: string }[]; breakdown?: unknown; stopBlock?: string; thread?: unknown; logbook?: 'down' | 'slow' | 'refused' | string; handoff?: 'down' | 'slow' | 'refused' | string; commit?: 'down' | 'slow' | 'refused' | string; staged?: string; prePrDownFor?: number; prePr?: 'passed' | 'failed' | 'down' | 'slow' | 'refused' | 'unrun' | 'garbled' } = {},
 ) {
   const running = options.running ?? (() => true)
   const posts: Posted[] = []
@@ -181,7 +181,7 @@ function world(
   on('turn.complete', () => ({ text: '' }))
   on('session.measure', (_$, e) => ({ changed: e.changed }))
   on('classic.StopFailure', () => ({}))
-  on('classic.PermissionRequest', () => options.permission ?? {})
+  on('classic.PermissionRequest', (_$, e) => (typeof options.permission === 'function' ? options.permission(e as never) : options.permission ?? {}) as never)
   on('session.usage', (_$, e) => {
     usages.push(e.breakdown)
     return {
@@ -784,11 +784,10 @@ test('the session id is told again at every session start, and not to a Drone', 
   }
 })
 
-test('the first-message note says a question is kept whole for him during a walk, and one about the page is asked in the window', async ($, on) => {
+test('the first-message note says a question about a page he was shown is asked in the window', async ($, on) => {
   world(on)
   const out = await $.classic.SessionStart({ source: 'startup' })
   const note = out.additionalContext?.[0] ?? ''
-  expect(note).toContain('never add it to waiting_for')
   expect(note).toContain('call ask_in_window')
 })
 
@@ -1549,28 +1548,35 @@ test('a prompt still open when Fleet comes back is told again, and one the next 
 })
 
 /**
- * The engine beneath the mod for a call the terminal asks permission for. The first run waits on the
- * terminal's prompt, which answers only where `terminal` says how; a run after it is the one Bridge
- * allowed, held until `release` where a test reads `tool.check` meanwhile.
+ * The engine beneath the mod for a call the terminal asks permission for. The engine raises the
+ * prompt as `classic.PermissionRequest`, which stays open until `terminal` answers it; the settings
+ * hook the test raises itself (`BASH`, which carries `permission_suggestions`) answers nothing at
+ * once, as a settings hook that only tells. A run past the prompt is held until `release`, where a
+ * test reads `tool.check` meanwhile.
  */
-function prompting(on: Parameters<Parameters<typeof test>[1]>[1], terminal?: Promise<{ result: unknown; text: string }>, release?: Promise<void>) {
+function prompting(on: Parameters<Parameters<typeof test>[1]>[1], terminal?: Promise<void>, release?: Promise<void>) {
   const seen = { runs: 0 }
   on('tool.check', () => ({ decision: 'ask' as const }))
   on('tool.call', async () => {
     seen.runs += 1
-    if (seen.runs === 1) return terminal ?? new Promise<never>(() => undefined)
     await release
-    return { result: {}, text: 'built' }
+    return { result: {}, text: terminal === undefined ? 'built' : 'built in the terminal' }
   })
-  return seen
+  // Given to `world` as its `classic.PermissionRequest` answer.
+  const permission = async (e: { permission_suggestions?: unknown }) => {
+    if (e.permission_suggestions !== undefined) return {}
+    await (terminal ?? new Promise<never>(() => undefined))
+    return { decision: { behavior: 'allow' as const } }
+  }
+  return { seen, permission }
 }
 
-const BASH = { tool_name: 'Bash', tool_input: { command: 'cargo build' } }
+const BASH = { tool_name: 'Bash', tool_input: { command: 'cargo build' }, permission_suggestions: [] }
 
 test('a permission allowed in Bridge runs the call again without the prompt, and the first run is dropped', async ($, on) => {
-  const { questions, clock } = world(on, { polls: ['{"outcome":"answered","updated_input":{"command":"cargo build"}}'] })
   let release: () => void = () => undefined
-  const seen = prompting(on, undefined, new Promise<void>(resolve => (release = resolve)))
+  const { seen, permission } = prompting(on, undefined, new Promise<void>(resolve => (release = resolve)))
+  const { questions, clock } = world(on, { polls: ['{"outcome":"answered","updated_input":{"command":"cargo build"}}'], permission })
   await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
   await clock.settle()
 
@@ -1583,14 +1589,15 @@ test('a permission allowed in Bridge runs the call again without the prompt, and
   release()
   const ran = await call
 
+  // The first run never got past the terminal's prompt, so only the one Bridge allowed ran.
   expect(ran.text).toBe('built')
-  expect(seen.runs).toBe(2)
+  expect(seen.runs).toBe(1)
   expect((await $.tool.check({ tool: 'Bash', input: { command: 'cargo build' } })).decision).toBe('ask')
 })
 
 test('a permission refused in Bridge is denied with what Fleet said', async ($, on) => {
-  const { clock } = world(on, { polls: ['{"outcome":"refused","message":"The person refused this."}'] })
-  prompting(on)
+  const { seen, permission } = prompting(on)
+  const { clock } = world(on, { polls: ['{"outcome":"refused","message":"The person refused this."}'], permission })
   await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
   await clock.settle()
 
@@ -1599,19 +1606,20 @@ test('a permission refused in Bridge is denied with what Fleet said', async ($, 
   const ran = await call
 
   expect(ran.deny).toContain('The person refused this.')
+  expect(seen.runs).toBe(0)
 })
 
 test('a permission answered in the terminal first tells Fleet it was settled', async ($, on) => {
-  const { questions, clock } = world(on)
-  let answer: (ran: { result: unknown; text: string }) => void = () => undefined
-  prompting(on, new Promise(resolve => (answer = resolve)))
+  let answer: () => void = () => undefined
+  const { permission } = prompting(on, new Promise<void>(resolve => (answer = resolve)))
+  const { questions, clock } = world(on, { permission })
   await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
   await clock.settle()
 
   const call = $.tool.call({ tool: 'Bash', command: 'cargo build' })
   await $.classic.PermissionRequest(BASH)
   await clock.settle()
-  answer({ result: {}, text: 'built in the terminal' })
+  answer()
   const ran = await call
   await clock.settle()
 
@@ -2330,7 +2338,19 @@ test('gh pr create is refused with the failing Check\'s log tail, and not run', 
 
   expect(ran()).toBe(0)
   expect(JSON.stringify(out)).toContain('src/a.ts needs formatting')
-  expect(prePrAsks.map(one => one.body)).toEqual([{ session_id: 'S1' }])
+  expect(prePrAsks.map(one => one.body)).toEqual([{ session_id: 'S1', dir: '/repos/armada' }])
+})
+
+test('the pre-PR ask names the folder gh pr create runs in, after a cd to another slot', async ($, on) => {
+  const seen = world(on, { prePr: 'passed' })
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: '', stderr: '', interrupted: false }, text: '' }))
+  await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
+  const call = $.tool.call({ tool: 'Bash', command: 'cd ../slot-2 && gh pr create --base main --title t --body b' })
+  await seen.clock.advance(60_000)
+  await call
+  await seen.clock.settle()
+
+  expect(seen.prePrAsks.map(one => one.body)).toEqual([{ session_id: 'S1', dir: '/repos/slot-2' }])
 })
 
 test('gh pr create runs once the pre-PR Checks have passed', async ($, on) => {
@@ -2675,7 +2695,8 @@ test('a commit Fleet allows runs, and a line that stages more asks about what it
   on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: '', stderr: '', interrupted: false }, text: '' }))
   const out = await $.tool.call({ tool: 'Bash', command: COMMIT })
   expect(out.deny).toBeUndefined()
-  expect(processes.map(one => one.argv.slice(1, 3))).toEqual([['diff', '--cached']])
+  // A commit may move the branch, so the branch is read again once it ran.
+  expect(processes.map(one => one.argv.slice(1, 3))).toEqual([['diff', '--cached'], ['rev-parse', '--abbrev-ref']])
 
   await $.tool.call({ tool: 'Bash', command: 'git add -A && git commit -m "Add rank votes"' })
   expect(commitAsks.at(-1)?.body.files).toEqual(['a/one.rs', 'b/changed.rs', 'c/new.rs'])

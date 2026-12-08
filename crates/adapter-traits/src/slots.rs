@@ -20,6 +20,16 @@ pub struct SlotPool {
     slots: u32,
     base: String,
     keep: Vec<String>,
+    /// How a release trims the slot's build folders, as settings.json says now. `None` is what ships.
+    trim: Option<SlotTrim>,
+}
+
+/// How a release trims a slot's build folders: a file no build wrote for `older_than` goes, and a
+/// folder still past `ceiling_bytes` goes whole. `adapters::leasing::Trim`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SlotTrim {
+    pub older_than: core::time::Duration,
+    pub ceiling_bytes: u64,
 }
 
 impl SlotPool {
@@ -32,7 +42,18 @@ impl SlotPool {
             slots: slots.max(1),
             base: String::from(base),
             keep,
+            trim: None,
         }
+    }
+
+    /// This pool, its releases trimming as `trim` says (armada-i5fa).
+    pub fn trimming(mut self, trim: SlotTrim) -> SlotPool {
+        self.trim = Some(trim);
+        self
+    }
+
+    pub fn trim(&self) -> Option<SlotTrim> {
+        self.trim
     }
 
     pub fn repo_root(&self) -> &str {

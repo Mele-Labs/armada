@@ -59,12 +59,17 @@ fn a_launchctl_or_system_query_reads() {
         "sleep 3 &\nps -o pid,ppid,pri,command -p $!; wait; launchctl print gui/502/com.armada.fleet 2>/dev/null",
         "diskutil list",
         "systemctl status ssh",
+        // 6 Dec 2026: `launchctl limit` only prints launchd's limits, and was refused as a write (armada-05ld).
+        "launchctl limit maxfiles",
+        "launchctl limit",
+        "launchctl getenv PATH",
     ]);
     refused(
         &[
             "launchctl unload /repo/x.plist",
             "launchctl bootout gui/502/com.armada.fleet",
             "launchctl kickstart -k gui/502/com.armada.fleet",
+            "launchctl limit maxfiles 65536 200000",
             "diskutil eraseDisk JHFS+ x disk2",
             "systemctl stop ssh",
         ],
@@ -372,9 +377,14 @@ fn a_sed_that_prints_is_a_read_and_one_that_edits_in_place_is_a_write() {
         r#"G=/Users/user/Documents/plan.md; n=$(grep -n "^## 4" $G | cut -d: -f1); sed -n "${n},$((n+45))p" $G"#,
         "sed -n 1,5p /Users/user/Documents/plan.md",
         "sed -e 's/a/b/' /Users/user/Documents/plan.md | head",
+        // A `>` inside a quoted pattern is text, not a redirect (armada-su3m).
+        "grep -n 'a > b' /Users/user/Documents/plan.md",
     ] {
         assert_eq!(reaching(line), Some(ipc::ReachesTo::Read), "{line} should ask to read");
     }
+    // The line that asked the owner to write: a read of the cargo registry, which runs.
+    let registry = r#"G=/Users/user/.cargo/registry/src/gpui/src; grep -n "impl From<Hsla> for Rgba\|pub fn opacity(&self" $G/color.rs | head -12"#;
+    assert_eq!(reaching(registry), None, "{registry} should run");
     for line in [
         "sed -i 's/a/b/' /Users/user/Documents/plan.md",
         "sed -ni 1,5p /Users/user/Documents/plan.md",

@@ -334,6 +334,7 @@ async fn what_the_terminal_runs_on_is_what_its_mod_said_and_a_model_is_run_there
     assert_eq!(facts.commands.len(), 1);
 
     let tune = |model: &str| ipc::TuneSession {
+        harness: None,
         session_id: SessionId::carried(ID),
         model: Some(model.into()),
         effort: Some("low".into()),
@@ -1279,4 +1280,45 @@ async fn a_terminal_jobs_sent_message_names_the_job() {
             ipc::MessagePeer { name: "stranger".into(), session_id: None, title: None },
         ]
     );
+}
+
+impl Rig {
+    /// The row as kept, last heard from long ago.
+    async fn heard_long_ago(&self) {
+        let mut store = self.fleet.store().lock().await;
+        let mut row = store.session(ID).unwrap().expect("kept");
+        row.last_seen_at = "2026-01-01T00:00:00Z".into();
+        store.keep_session(&row).unwrap();
+    }
+
+    async fn kept(&self) -> store::KeptSession {
+        self.fleet.store().lock().await.session(ID).unwrap().expect("kept")
+    }
+}
+
+/// **A terminal whose agent went without a `session.end` stops reading live** once its mod has
+/// neither reported nor asked for a day. One whose mod is asking is left, and a resume makes the
+/// ended row live again (armada-2ftn).
+#[tokio::test]
+async fn a_terminal_session_unheard_for_a_day_with_its_mod_not_asking_ends_and_a_resume_brings_it_back() {
+    let asking = rig();
+    asking.started().await;
+    asking.heard_long_ago().await;
+    assert!(asking.mod_asks().await.is_empty());
+    asking.fleet.terminals_unheard_ended().await;
+    assert_eq!(asking.kept().await.state, store::SessionState::Live, "its mod is asking");
+
+    let rig = rig();
+    rig.started().await;
+    rig.fleet.terminals_unheard_ended().await;
+    assert_eq!(rig.kept().await.state, store::SessionState::Live, "heard from just now");
+
+    rig.heard_long_ago().await;
+    rig.fleet.terminals_unheard_ended().await;
+    let ended = rig.kept().await;
+    assert_eq!(ended.state, store::SessionState::Ended, "unheard for a day");
+    assert_eq!(ended.end_reason.as_deref(), Some("unheard"));
+
+    rig.started().await;
+    assert_eq!(rig.kept().await.state, store::SessionState::Live, "resumed");
 }

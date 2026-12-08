@@ -117,7 +117,7 @@ async fn a_second_press_on_either_mac_is_refused_while_a_claim_stands_but_the_pr
     };
     let again = pair.pressed().await;
     busy(again.0, &again.1, "Studio, Refresh both again");
-    let preview = ipc::encode(&ipc::ChangeFleetBuild { build: BuildSource::Preview, adopt: false, clear: None }).expect("encodes");
+    let preview = ipc::encode(&ipc::ChangeFleetBuild { build: BuildSource::Preview, app: None, adopt: false, clear: None }).expect("encodes");
     let on_studio = post(&pair.studio, "/fleet/build/change", preview.clone()).await;
     busy(on_studio.0, &on_studio.1, "Studio, plain Refresh");
     let on_air = post(&pair.air, "/fleet/build/change", preview).await;
@@ -161,8 +161,10 @@ async fn air_is_told_the_commit_studio_just_pushed_and_not_the_build_studio_runs
         reference: Some(reference.clone()),
         ..UpdateMac::default()
     };
+    // Written before the post: rewriting it after would truncate the script Air may already be running.
+    let ran_at = wrapper_on(&pair.air);
     let (status, answered) = post(&pair.studio, "/macs/update", ipc::encode(&tell).expect("encodes")).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{answered}");
-    let started = ran(&wrapper_on(&pair.air)).await;
+    let started = ran(&ran_at).await;
     assert_eq!(started, format!("preview --adopt --at {pushed} --ref {reference}"), "Air builds the pushed commit, not Studio's running build {running}");
 }

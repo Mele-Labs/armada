@@ -165,6 +165,37 @@ async fn a_merge_with_a_mac_that_sleeps_lists_one_project_at_once_and_the_mac_is
 }
 
 #[tokio::test]
+async fn a_give_up_the_woken_mac_refuses_before_it_holds_the_kept_project_waits_and_is_sent_again() {
+    let rig = rig_placing(None);
+    let shop = own_shop(&rig).await;
+    let link = linked(&rig);
+    hold(&rig, vec![work_shop(&rig)]).await;
+    link.sleeps();
+    rig.fleet.merge_projects(merge(&shop, THEIRS, &[])).await.expect("merged");
+
+    // It wakes before the copy of Shop has reached it, and refuses: the give-up stays, and so does one project here.
+    let said = WireError::raised("fleet.merge_kept_not_held", "Shop is not on this Mac yet.", ipc::RunId::carried("01THEIRRUN"));
+    link.answers(422, &said);
+    hold(&rig, vec![work_shop(&rig)]).await;
+    for _ in 0..100 {
+        if !link.calls().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(matches!(link.calls().last().expect("sent").act, ProjectAct::GiveUp { .. }));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let queued = rig.fleet.store().lock().await.queued_project_acts(Some(WORK)).expect("reads");
+    assert_eq!(queued.len(), 1, "the give-up waits");
+    assert_eq!(listed(&rig).await.projects.iter().filter(|one| one.name == "Shop").count(), 1, "never both");
+
+    // Once it holds the copy it gives its project up.
+    link.answers(200, &nothing_left());
+    hold(&rig, vec![work_shop(&rig)]).await;
+    assert!(queue_empty(&rig).await, "sent again when the Mac spoke");
+}
+
+#[tokio::test]
 async fn keeping_the_copy_sends_this_macs_tasks_and_values_and_then_moves_its_jobs_and_deletes_its_project_and_synced_file() {
     let rig = rig_placing(None);
     let sync = TempDir::new();

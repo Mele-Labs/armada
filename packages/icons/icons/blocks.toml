@@ -5,3 +5,10 @@
   status = "Proposed"
   reserved = "Features, the Armada tool a message asks the agent for: its row in the list the message box's + opens and its chip in the words. Never a mod, a package or a dependency."
   notes = "Proposed 19 Nov 2026 for the message box's Ask the agent for list, for the owner to rule on. The tool asks the agent to answer from the project's feature catalog, the parts the product is made of, one at a time. Refused: `library`, reserved to a Job's Artifacts view; `library-big`, the same shelf; `layers`, how many places a Job writes and a Session's Loadout; `book-marked`, a standing Logbook entry."
+
+  [[icons.blocks.usage]]
+    means = "A feature of the catalog a Job read or changed, on its row of the retro's What it worked with, and a feature section suggested under one"
+    group = "Retro"
+    size = "12 and 14px"
+    status = "Proposed"
+    notes = "Proposed 4 Dec 2026 for the walk `retro-worked-with`, for the owner to rule on. The same feature catalog the Ask tool answers from, so the same parts. On a tile of --accent; tooltip: Feature."

@@ -246,17 +246,18 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     // ephemeral floor, so nothing here hands out a port the kernel will also
     // assign. See `fleet::ports`.
     let port_range = port_range_of(&at_start);
-    let claimed = fleet::claimed_listener_port(
+    // Bound at the port just claimed, and claimed again where something took
+    // it first. The port written into the file is still read back from the
+    // listener rather than taken from the claim, so it is a port something is
+    // listening on by construction.
+    let listener = fleet::bound_listener(
         &mut store,
         port_range,
         &BindConnectProbe,
         SystemClock::new().now(),
     )?;
-
-    // Bound at the port just claimed. The port written into the file is still
-    // read back from the listener rather than taken from the claim, so it is a
-    // port something is listening on by construction.
-    let listener = tokio::net::TcpListener::bind(runtime::listener_address(claimed)).await?;
+    listener.set_nonblocking(true)?;
+    let listener = tokio::net::TcpListener::from_std(listener)?;
     let bound = listener.local_addr()?;
 
     let published = RuntimeFile::publish(vacancy, bound.port(), ProtocolId::current())?;
@@ -317,6 +318,13 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     tokio::spawn({
         let fleet = Arc::clone(&fleet);
         async move { fleet.models_asked().await }
+    });
+    // Where the second harness's proxy key is kept, and where its sign-in stands, read the same way:
+    // after the listener is up, said on the stream once it is in.
+    fleet.keeping_proxy_keys_with(Arc::new(adapters::CodexProxyKeys));
+    tokio::spawn({
+        let fleet = Arc::clone(&fleet);
+        async move { fleet.harness_sign_in_read().await }
     });
     // The browser the Playwright tool drives, installed once per start where this Mac has none. A
     // Job started after it ends is told the shell; one started before is told how to install it.
@@ -581,6 +589,10 @@ struct MachineFacts {
     /// The headless agent CLI. The settings default unless
     /// [`AGENT_BINARY`] names one — **an override, not a requirement.**
     agent: HeadlessAgent,
+    /// The Codex CLI, where it is installed: a Job may name it whatever `harness.agent` says.
+    codex: Option<String>,
+    /// What a Job naming no harness runs on.
+    harness: adapters::HostedHarness,
     /// The models a Job may name, and the one it gets when it names none. The
     /// same shape as `agent`, and the second half of the same missing piece:
     /// until this was read, a proposal with no model was stored and died at
@@ -612,6 +624,7 @@ fn machine_facts(settings: &Resolved) -> Result<MachineFacts, Box<dyn Error>> {
     // question only the vendor answers, and asking it would put a network call
     // before the bind.
     let models = ipc::ModelChoices {
+        runs_on: Vec::new(),
         models: settings.models(),
         default: settings.get(keys::MODELS_DEFAULT),
         session: settings.get(keys::MODELS_SESSION),
@@ -619,11 +632,15 @@ fn machine_facts(settings: &Resolved) -> Result<MachineFacts, Box<dyn Error>> {
         offered: Vec::new(),
         read: ipc::ModelsRead::default(),
     };
+    let codex = crate::agent::codex_on_path(&path);
+    let harness = crate::agent::harness_chosen(&settings.get(keys::HARNESS_AGENT), codex.as_deref());
     Ok(MachineFacts {
         home,
         user,
         path,
         agent,
+        codex,
+        harness,
         models,
     })
 }
@@ -656,8 +673,20 @@ fn assemble(
         user,
         path,
         agent,
+        codex,
+        harness,
         models,
     } = facts;
+    // The proxy the second harness signs in through, kept in the Keychain by a sign-in before this
+    // start. Asked only where that harness is installed, so a Mac without it never asks the Keychain.
+    let codex_proxy = match codex.as_ref().map(|_| adapters::CodexProxyKeys.proxy()) {
+        Some(Ok(proxy)) => proxy,
+        Some(Err(why)) => {
+            eprintln!("  the harness's proxy was not read from the Keychain: {why}");
+            None
+        }
+        None => None,
+    };
 
     // The machine directory was created before the store was opened in it.
     // Where Fleet keeps its own copy of a Job's attachments, outside every
@@ -734,6 +763,9 @@ fn assemble(
             // `judge_binary`'s reason: the same override reaches the Jobs' host.
             // `#943`.
             agent_binary: judge_binary.clone(),
+            codex_binary: codex,
+            codex_proxy,
+            harness,
             // The port the listener actually bound, which is the same one
             // written into `mcp.json` above — one value, so a Drone's
             // connection to the address it was given is the connection Fleet

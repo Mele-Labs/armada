@@ -253,6 +253,10 @@ pub enum Event {
     // `docs/concepts/session/a-job-whose-sign-in-expired.md`.
     #[serde(rename = "agent_sign_in.changed")]
     AgentSignInChanged(AgentSignIn),
+    // A harness Fleet installs and signs in moved: an install or sign-in started or ended, whole.
+    // `docs/practices/protocol/a-harness-installed-and-signed-in.md`.
+    #[serde(rename = "harness_setup.changed")]
+    HarnessSetupChanged(crate::HarnessSetup),
     // A run of an agent about one pull request moved: queued, running, done or failed, whole.
     // `docs/concepts/pull-review.md`, *Agent runs*.
     #[serde(rename = "review_run.changed")]
@@ -318,10 +322,67 @@ impl Event {
             .unwrap_or_default()
     }
 
-    /// The Manifest this event's body names at its top level, where it names
-    /// one. Read out of the serialisation for [`Event::kind`]'s reason.
+    /// The Manifest this event's body names, where it names one: at its top
+    /// level, read out of the serialisation for [`Event::kind`]'s reason, or
+    /// inside the one record a kind carries whole.
     pub fn about(&self) -> Option<String> {
-        let value = serde_json::to_value(self).ok()?;
-        value.get("manifest_id")?.as_str().map(str::to_string)
+        let inside = match self {
+            Event::ReviewRunChanged { run } => Some(&run.manifest_id),
+            Event::ReviewWalkChanged { walk } => Some(&walk.manifest_id),
+            Event::TimelineAppended(appended) => appended.event.manifest_id.as_ref(),
+            _ => {
+                let value = serde_json::to_value(self).ok()?;
+                return value.get("manifest_id")?.as_str().map(str::to_string);
+            }
+        };
+        inside.map(|manifest_id| manifest_id.as_str().to_string())
     }
+
+    /// Whose this event is, for a count scoped to one repository.
+    /// `docs/practices/protocol.md`, *Whose an event is*.
+    pub fn reach(&self) -> EventReach {
+        if self.is_the_machines() {
+            return EventReach::Machine;
+        }
+        if let Some(manifest) = self.about() {
+            return EventReach::Manifest(manifest);
+        }
+        serde_json::to_value(self)
+            .ok()
+            .and_then(|value| value.get("session_id")?.as_str().map(str::to_string))
+            .map_or(EventReach::Unsaid, EventReach::Session)
+    }
+
+    /// The kinds about the machine and no repository's work. **Declared, never
+    /// inferred**: a kind left off this list is one repository's.
+    fn is_the_machines(&self) -> bool {
+        matches!(
+            self,
+            Event::ModsChanged(_)
+                | Event::SettingsChanged(_)
+                | Event::VitalsChanged(_)
+                | Event::PlanUsageChanged(_)
+                | Event::ModelDownshiftChanged(_)
+                | Event::KitChanged(_)
+                | Event::HomeLayoutChanged(_)
+                | Event::AgentSignInChanged(_)
+                | Event::HarnessSetupChanged(_)
+        )
+    }
+}
+
+/// Whose an event is, for a count scoped to one repository.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EventReach {
+    /// The machine's, which every repository's caller counts.
+    Machine,
+    /// The work of the Manifest named, counted for that repository's caller alone.
+    Manifest(String),
+    /// One Job's, named by its session id alone: counted for the Manifest that Job's
+    /// `session.changed` names. `armada-fm4j`.
+    Session(String),
+    /// Some repository's work with nothing in its body to say whose. **Left
+    /// out of every scoped count, and where a kind added later falls**, so a
+    /// new kind cannot show one repository's activity to another.
+    Unsaid,
 }

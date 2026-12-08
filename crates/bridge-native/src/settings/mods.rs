@@ -22,7 +22,7 @@ use crate::labels::labelled;
 use crate::look::{token, Look};
 
 /// A mod Armada ships is named `built-in:` and its folder's name; its title is the folder's name.
-const BUILT_IN: &str = "built-in:";
+pub(super) const BUILT_IN: &str = "built-in:";
 pub const BUILT_IN_SAID: &str = "Ships with Armada";
 
 /// What the mod changes, in words (`MOD_KIND_SAID`).
@@ -37,6 +37,7 @@ pub fn kind_said(kind: ModKind) -> &'static str {
         ModKind::Commands => "Commands",
         ModKind::Tab => "Tab",
         ModKind::Instrument => "Instrument",
+        ModKind::Plugin => "Plugin",
     }
 }
 
@@ -52,12 +53,13 @@ fn kind_glyph(kind: ModKind) -> &'static str {
         ModKind::Commands => "command",
         ModKind::Tab => "panel-top",
         ModKind::Instrument => "gauge",
+        ModKind::Plugin => "plug",
     }
 }
 
 /// All sorts its rows by kind in this order (`KIND_ORDER`).
 fn kind_rank(kind: ModKind) -> usize {
-    [ModKind::Theme, ModKind::Tweak, ModKind::Layout, ModKind::Words, ModKind::Fleet, ModKind::Tracker, ModKind::Tab, ModKind::Instrument].iter().position(|one| *one == kind).unwrap_or(0)
+    [ModKind::Theme, ModKind::Tweak, ModKind::Layout, ModKind::Words, ModKind::Fleet, ModKind::Tracker, ModKind::Tab, ModKind::Instrument, ModKind::Plugin].iter().position(|one| *one == kind).unwrap_or(0)
 }
 
 /// Which list a page draws.
@@ -169,7 +171,7 @@ fn day_of(at: &str) -> String {
 }
 
 /// A tracker mod's marks off its row: a row with no try is stale where its file was edited after one.
-fn tracked(row: &ModSummary, tried: Option<&TrackerTry>) -> Tracked {
+pub(super) fn tracked(row: &ModSummary, tried: Option<&TrackerTry>) -> Tracked {
     let (tried, words) = match tried {
         None if row.stale => (Tried::Stale, "Stale".to_string()),
         None => (Tried::Never, "Not tried".to_string()),

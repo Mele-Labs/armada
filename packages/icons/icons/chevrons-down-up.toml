@@ -1,0 +1,7 @@
+[icons.chevrons-down-up]
+  means = "Two chevrons pointing in toward each other: every section folded to its head"
+  group = "Chrome"
+  size = "16px"
+  status = "Proposed"
+  reserved = "Fold all, on a list of sections that each fold to a head, such as a pull request's files. Never one section's own fold, which is `chevron-down` and `chevron-right`, and never the Session's Compact, which is `fold-vertical`."
+  notes = "Proposed 4 Dec 2026 with folding files on a pull request's Files, an icon button in the Files list's head. Tooltip `Fold all files`. Paired with `chevrons-up-down`."

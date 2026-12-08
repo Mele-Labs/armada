@@ -335,7 +335,8 @@ impl Fleet {
 
     /// Keep how the Job starts, as it stands as its process first runs: the first write stands, so a
     /// later change of model, effort or mode leaves what the Job began with. The model is the one the
-    /// process runs on, the machine's own where none was picked.
+    /// process runs on, the machine's own where none was picked: the Session model on the agent CLI,
+    /// and none on Codex, which runs on its own default.
     pub async fn started_kept(&self, id: &str, hosting: &KeptHosting) {
         let rows = self.rows_of(id).await.unwrap_or_default();
         let delivery = rows.iter().find_map(|row| match row {
@@ -345,7 +346,11 @@ impl Fleet {
         let started = store::KeptStarted {
             workflow: hosting.workflow.as_deref().map(|workflow| self.workflow_name(&hosting.manifest_id, workflow)),
             delivery,
-            model: hosting.model.clone().or_else(|| Some(self.session_model())),
+            model: match self.harness_of(hosting) {
+                adapters::HostedHarness::AgentCli => hosting.model.clone().or_else(|| Some(self.session_model())),
+                // The Session model is the agent CLI's: a Codex Job naming none ran on Codex's own.
+                harness => self.model_for(harness, hosting),
+            },
             effort: hosting.effort.clone(),
             mode: hosting.mode.clone(),
         };

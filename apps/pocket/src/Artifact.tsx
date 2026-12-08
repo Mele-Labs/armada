@@ -4,8 +4,8 @@
 // opened full screen on a tap; buttons act when pressed. A page is the sealed page Fleet serves, so its own votes and
 // actions work here too. `ArtifactCard` is the card at the foot of the thread while it asks.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BadgeCheck, Check, MessageSquare, Reply } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { BadgeCheck, Check, Maximize2, MessageSquare, Reply } from "lucide-react";
 import { ApprovalAnswers } from "./kit/components/compositions/SessionThread/SketchRow";
 import { Button } from "./kit/components/primitives/Button/Button";
 import { CardFooter } from "./kit/components/primitives/Card/Card";
@@ -51,13 +51,16 @@ import { artifactPath, go, jobPath } from "./router";
 import { Trouble } from "./ui";
 import {
   BandCard,
+  LINK_GLYPH,
   revisionSaid,
   Well,
   type BandFacts,
+  type ForLine,
 } from "./kit/components/compositions/BandCard/BandCard";
 import { DraftText } from "./kit/components/compositions/SessionThread/DraftRow";
 import { Reader } from "./Reader";
 import { ScoreTakes } from "./ScoreTakes";
+import { SendBack, SentBack } from "./SendBack";
 import { actsOn, attempt, useJob } from "./jobState";
 import { draftsOf, sessionOfThread } from "./thread";
 
@@ -203,34 +206,37 @@ export function PrototypeStates({
   );
 }
 
-/** A prototype's first state in a card's well, as wide as the card. */
+/** A prototype's first state in a card's well, as wide as the card. `bare` draws the state alone, for a press of its own. */
 function PrototypeWell({
   machine,
   id,
   artifact,
   part,
+  bare = false,
 }: {
   machine: Machine;
   id: string;
   artifact: JobArtifact;
   part: PrototypeHeld;
+  bare?: boolean;
 }) {
   const read = usePrototypePictures(machine, prototypeAt(id, artifact, part));
   if (read.drawn === "trouble") return <Trouble says={read.says} />;
   const first = read.drawn === "drawn" ? read.states[0] : undefined;
   const one = first === undefined || read.drawn !== "drawn" ? undefined : read.pictures[first.id];
   if (read.drawn === "drawn" && first === undefined) return null;
+  const shot =
+    one?.kind === "refused" ? (
+      <Trouble says={one.says} />
+    ) : one?.kind === "drawn" ? (
+      <img className="pk-art__shot" src={one.url} alt={first!.title} />
+    ) : (
+      <Waiting state={first} />
+    );
+  if (bare) return shot;
   return (
     <Well cut={false} sketch>
-      <div className="pk-bc__sketch">
-        {one?.kind === "refused" ? (
-          <Trouble says={one.says} />
-        ) : one?.kind === "drawn" ? (
-          <img className="pk-art__shot" src={one.url} alt={first!.title} />
-        ) : (
-          <Waiting state={first} />
-        )}
-      </div>
+      <div className="pk-bc__sketch">{shot}</div>
     </Well>
   );
 }
@@ -418,7 +424,9 @@ function TakesPart({
         })}
       </ol>
       {!open ? (
-        picked === undefined ? null : (
+        part.state === "sent_back" ? (
+          <SentBack part={part} />
+        ) : picked === undefined ? null : (
           <p className="pk-art__settled" data-how="picked">
             <BadgeCheck size={16} strokeWidth={2} aria-hidden="true" />
             Picked {pickedTitle(part)}
@@ -437,9 +445,21 @@ function TakesPart({
             onChange={(event) => setWords(event.currentTarget.value)}
           />
           <CardFooter role="group" aria-label="Answers">
-            <Button size="sm" variant="primary" disabled={chosen === undefined} onClick={send}>
-              Send pick
-            </Button>
+            <SendBack
+              keep={keep}
+              pick={
+                <Button size="sm" variant="primary" disabled={chosen === undefined} onClick={send}>
+                  Send pick
+                </Button>
+              }
+              onSend={(said) =>
+                void acts
+                  .answer(part, "sent_back", {
+                    words: said,
+                  })
+                  .then((refused) => onSaid(refused ?? ""))
+              }
+            />
           </CardFooter>
         </>
       )}
@@ -959,8 +979,97 @@ export function prototypeWellOf(
   );
 }
 
-/** The card of an artifact that asks, at the foot of the thread, as the Band card draws it: its title and what it is for in the band, its first picture in the well, and Open, which its parts are answered from. */
-export function ArtifactCard({
+/** What it is for, as a line of plain text under the question: two lines, and the rest on a press where it runs on. */
+export function ForText({ line }: { line: ForLine | undefined }) {
+  const text = line?.text?.trim() ?? "";
+  const [whole, setWhole] = useState(false);
+  const [runsOn, setRunsOn] = useState(false);
+  const box = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const at = box.current;
+    if (at !== null && !whole) setRunsOn(at.scrollHeight > at.clientHeight + 1);
+  }, [
+    text,
+    whole,
+  ]);
+  if (line === undefined || (text === "" && line.links.length === 0)) return null;
+  const said = (
+    <>
+      {text}
+      {line.links.map((link) => {
+        const Glyph = LINK_GLYPH[link.kind];
+        return (
+          <span key={link.target} className="pk-bc__link">
+            <Glyph size={12} strokeWidth={2} aria-hidden />
+            <span>{link.label}</span>
+          </span>
+        );
+      })}
+    </>
+  );
+  return runsOn || whole ? (
+    <button
+      type="button"
+      className="pk-ask-art__for"
+      data-whole={whole || undefined}
+      aria-expanded={whole}
+      onClick={() => setWhole((was) => !was)}
+    >
+      <span ref={box}>{said}</span>
+    </button>
+  ) : (
+    <p className="pk-ask-art__for">
+      <span ref={box}>{said}</span>
+    </p>
+  );
+}
+
+/** One picture the first card shows, as wide as the card at its own shape; a press opens the artifact, whose parts answer it. */
+function AskPicture({
+  title,
+  label,
+  onOpen,
+  children,
+  shape,
+}: {
+  title: string;
+  /** A take's name over its picture, where the card shows more than one. */
+  label?: string;
+  onOpen: () => void;
+  children: ReactNode;
+  shape?: number;
+}) {
+  return (
+    <figure className="pk-ask-art__shot">
+      {label === undefined ? null : <figcaption className="pk-art__take-title">{label}</figcaption>}
+      <button
+        type="button"
+        className="pk-ask-art__press"
+        aria-label={`Open ${title}`}
+        onClick={onOpen}
+        {...(shape === undefined
+          ? {}
+          : {
+              style: {
+                aspectRatio: String(shape),
+              },
+            })}
+      >
+        {children}
+        <span className="pk-ask-art__open" aria-hidden="true">
+          <Maximize2 size={16} strokeWidth={2} />
+        </span>
+      </button>
+    </figure>
+  );
+}
+
+/**
+ * An artifact that asks, inside the first card, which holds its question already: what it is for under the question, then
+ * the pictures themselves as wide as the card, with nothing round them. Its takes where it asks for a pick, each under its
+ * name; otherwise its first picture. Its parts are answered where a press on a picture opens it, or Open where it has none.
+ */
+function ArtifactAsk({
   machine,
   id,
   artifact,
@@ -969,6 +1078,85 @@ export function ArtifactCard({
   id: string;
   artifact: JobArtifact;
 }) {
+  const open = () => go(artifactPath(machine.origin, id, artifact.id));
+  const takes = partsOf(artifact).find((part) => part.kind === "takes" && opensAsk(part));
+  const first = firstPicture(artifact);
+  const scenes =
+    takes?.kind === "takes"
+      ? takes.takes.flatMap((take) => {
+          const scene = sceneOfPart(take.scene);
+          return scene === undefined
+            ? []
+            : [
+                {
+                  id: take.id,
+                  title: take.title,
+                  scene,
+                },
+              ];
+        })
+      : first !== undefined && "scene" in first
+        ? [
+            first,
+          ]
+        : [];
+  return (
+    <div className="pk-ask-art">
+      <ForText line={artifact.for_line} />
+      {scenes.length > 0 ? (
+        scenes.map((one) => (
+          <AskPicture
+            key={one.id}
+            title={one.title}
+            {...(scenes.length > 1
+              ? {
+                  label: one.title,
+                }
+              : {})}
+            shape={aspectOf(one.scene)}
+            onOpen={open}
+          >
+            <SketchScene scene={one.scene} title={one.title} preview />
+          </AskPicture>
+        ))
+      ) : first !== undefined && "prototype" in first ? (
+        <AskPicture title={artifact.title} onOpen={open}>
+          <PrototypeWell
+            machine={machine}
+            id={id}
+            artifact={artifact}
+            part={first.prototype}
+            bare
+          />
+        </AskPicture>
+      ) : (
+        <Tooltip label="Read it on its own">
+          <Button variant="secondary" onClick={open}>
+            Open
+          </Button>
+        </Tooltip>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The card of an artifact that asks, at the foot of the thread, as the Band card draws it: its title and what it is for in
+ * the band, its first picture in the well, and Open, which its parts are answered from. `headed` where the first card holds
+ * its question, which draws it with no card of its own (`ArtifactAsk`).
+ */
+export function ArtifactCard({
+  machine,
+  id,
+  artifact,
+  headed = false,
+}: {
+  machine: Machine;
+  id: string;
+  artifact: JobArtifact;
+  headed?: boolean;
+}) {
+  if (headed) return <ArtifactAsk machine={machine} id={id} artifact={artifact} />;
   const picture = firstPicture(artifact);
   const open = () => go(artifactPath(machine.origin, id, artifact.id));
   const last = artifact.revisions[artifact.revisions.length - 1];

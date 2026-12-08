@@ -19,6 +19,7 @@ const NOTE: &str = "mfz1-abc";
 /// A Job on `project` called `title`, live and holding a slot, and the stand-in process it runs in.
 async fn a_job_called(rig: &Rig, project: &str, title: &str) -> (SessionId, usize) {
     let start = StartSession {
+        harness: None,
         project: Some(project.to_string()),
         manifest_id: rig.manifest.clone(),
         title: Some(title.into()),

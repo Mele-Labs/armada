@@ -149,7 +149,7 @@ impl Entry {
 
 /// The registered acts this build answers. The rest belong to screens the native app does not have yet, and the
 /// palette leaves them out rather than draw a row that does nothing. `command_palette` is the act that opened it.
-const ANSWERED: [&str; 11] = ["open_kit", "open_vitals", "message_job", "needs_you", "needs_you_fold", "thread_yes", "thread_change", "thread_send_back", "thread_no", "deck_search", "new_terminal_job"];
+const ANSWERED: [&str; 12] = ["open_kit", "open_vitals", "open_design", "message_job", "needs_you", "needs_you_fold", "thread_yes", "thread_change", "thread_send_back", "thread_no", "deck_search", "new_terminal_job"];
 
 fn act_entry(row: &Registered, section: Section) -> Entry {
     Entry {
@@ -283,8 +283,9 @@ pub(crate) fn project_entries(cx: &App) -> Vec<Entry> {
     projects.chain(lone).chain(loose).collect()
 }
 
-/// Go to, in the title bar's order: Kit and Vitals are their own acts, and Usage and Vitals are offered only where the app holds them.
-const GO_TO: [&str; 7] = ["nav:place:jobs", "nav:place:reviews", "act:open_kit", "nav:place:project", "nav:usage", "act:open_vitals", "nav:settings"];
+/// Go to, in the title bar's order: Kit, Vitals and Design are their own acts, and Usage, Vitals and Design are offered only where the
+/// app holds them.
+const GO_TO: [&str; 8] = ["nav:place:jobs", "nav:place:reviews", "act:open_kit", "nav:place:project", "nav:usage", "act:open_vitals", "act:open_design", "nav:settings"];
 
 /// The Jobs list's fold commands, offered where a Job has sub-Jobs. Electron's list does not fold, so the registry
 /// has no row for them. Root Jobs only reads On while the switch is.
@@ -926,6 +927,11 @@ impl Palette {
         if let Some(vitals) = entries.iter_mut().find(|entry| entry.id == "act:open_vitals") {
             vitals.aliases = ["load", "memory", "limits", "machine", "cpu", "disk"].map(String::from).to_vec();
         }
+        // Design only where the app holds the place, found by what it holds as well.
+        entries.retain(|entry| entry.id != "act:open_design" || crate::design::offered(cx));
+        if let Some(design) = entries.iter_mut().find(|entry| entry.id == "act:open_design") {
+            design.aliases = ["components", "library", "blocks", "cards"].map(String::from).to_vec();
+        }
         entries.extend(kit_entries());
         entries.extend(usage_entry(cx));
         entries.extend(place_entries());
@@ -1186,8 +1192,8 @@ impl Palette {
                 let list = self.list.read(cx);
                 let Some(job) = list.record(id) else { return Vec::new() };
                 let mut acts = job_acts(is_paused(job), is_snoozed(job), pinned, held_pull(job).is_some(), &without_of(job));
-                // A Job on another Mac is read here: the acts that go to Fleet are listed, off, with why, but for Stop and
-                // Merge, which Fleet carries to that Mac.
+                // A Job on another Mac is read here: the acts that go to Fleet are listed, off, with why, but for Stop, Pause,
+                // Resume, Snooze, Wake now and Merge, which Fleet carries to that Mac.
                 for one in acts.iter_mut() {
                     let route = match one.id {
                         "pause" => "/sessions/pause",
@@ -1729,6 +1735,7 @@ impl Palette {
                 // refusal of a live Job without a row is said in the panel.
                 Some(manifest_id) => {
                     let start = StartSession {
+                        harness: None,
                         manifest_id,
                         title: None,
                         model: None,

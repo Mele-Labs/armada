@@ -62,6 +62,7 @@ struct Begin {
     project: Option<String>,
     /// The workflow the sentence's kind starts on, empty for a talk Job; none for plain words.
     workflow: Option<String>,
+    harness: Option<String>,
     model: Option<String>,
     effort: Option<String>,
     held: bool,
@@ -462,7 +463,11 @@ impl DispatchScreen {
         let here = here_name(cx);
         let voice = self.jobs.read(cx).area().map_or(crate::voice::Engine::Apple, |area| area.voice(cx));
         let live = self.jobs.read(cx).list.read(cx).fleet().is_some();
-        self.sheet.update(cx, |sheet, _| sheet.set_voice(voice, live));
+        let fleet = self.jobs.read(cx).list.read(cx).fleet();
+        self.sheet.update(cx, |sheet, _| {
+            sheet.set_voice(voice, live);
+            sheet.fleet = fleet;
+        });
         self.sheet.update(cx, |sheet, cx| sheet.set_here(here, cx));
         self.sheet.update(cx, |sheet, cx| sheet.show(add, window, cx));
         cx.notify();
@@ -505,8 +510,8 @@ impl DispatchScreen {
             match asked {
                 Asked::ReadRepository(words) => self.read_repository(words.clone(), window, cx),
                 Asked::ReadWait { job, words } => self.read_wait(job.clone(), words.clone(), window, cx),
-                Asked::Start { words, repository, project, workflow, model, effort, held } => {
-                    let begin = Begin { words: words.clone(), repository: repository.clone(), project: project.clone(), workflow: workflow.clone(), model: model.clone(), effort: effort.clone(), held: *held };
+                Asked::Start { words, repository, project, workflow, harness, model, effort, held } => {
+                    let begin = Begin { words: words.clone(), repository: repository.clone(), project: project.clone(), workflow: workflow.clone(), harness: harness.clone(), model: model.clone(), effort: effort.clone(), held: *held };
                     self.start_job(begin, window, cx)
                 }
                 Asked::Queue { .. } | Asked::JobHere(_) | Asked::ReadFeatures(_) | Asked::ReadDesign(_) | Asked::ReadArtifacts(_) | Asked::ReadMeaning { .. } | Asked::Closed => {}
@@ -785,6 +790,7 @@ impl DispatchScreen {
         // A wait's request is the brief it starts on, and nothing is sent to it.
         let send = after.is_none();
         let start = ipc::StartSession {
+            harness: begin.harness,
             manifest_id,
             title: None,
             model: begin.model,
@@ -862,6 +868,7 @@ impl DispatchScreen {
             return;
         }
         let start = ipc::StartSession {
+            harness: None,
             manifest_id,
             title: None,
             model: idea.model.clone(),

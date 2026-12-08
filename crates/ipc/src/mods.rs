@@ -34,6 +34,8 @@ pub enum ModKind {
     Tab,
     /// An `instrument.js`: an instrument Bridge seats in a bay of the Cockpit console, loaded as a tab is.
     Instrument,
+    /// A `plugin.toml`: an MCP server whose tools go to Jobs and whose resolvers fill a document's plugin blocks.
+    Plugin,
 }
 
 /// Where a mod comes from. Ordered so a local mod is listed ahead of the built-in one of its name.
@@ -45,6 +47,9 @@ pub enum ModOrigin {
     Local,
     /// A folder under the repository's `packages/mods/`, compiled into this Fleet.
     BuiltIn,
+    /// A plugin kept with one project, in Kit's folder under `projects/<id>/plugins/`. Its `name` is
+    /// `project:<id>:<folder>`, which no directory's can be.
+    Project,
 }
 
 impl ModOrigin {

@@ -166,14 +166,11 @@ impl JobView {
         }
     }
 
-    /// Edit and Add note on words selected in an open draft: each offered where the draft has it.
+    /// Add note on words selected in an open draft, where the draft has it. Its words are edited where Open shows its page.
     fn draft_menu(&mut self, at: Point<Pixels>, from_keys: bool, row: String, words: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(key) = draft_row(&row) else { return };
         let Some(card) = self.shown.as_ref().and_then(|job| self.pages.get(job)).and_then(|page| page.keys.get(key)) else { return };
         let mut entries = Vec::new();
-        if card.change.is_some() {
-            entries.push(Entry::Act { id: "edit", label: "Edit".into(), icon: Some("pencil"), danger: false });
-        }
         if card.send_back.is_some() {
             entries.push(Entry::Act { id: "note", label: "Add note".into(), icon: Some("message-square-plus"), danger: false });
         }
@@ -190,7 +187,7 @@ impl JobView {
         let Some(key) = draft_row(row) else { return };
         let Some(job) = self.shown.clone() else { return };
         let card = self.pages.get(&job).and_then(|page| page.keys.get(key));
-        let run = card.and_then(|card| if choice == "edit" { card.change } else { card.send_back }).map(|(_, run)| run);
+        let run = card.and_then(|card| card.send_back).map(|(_, run)| run);
         let Some(run) = run else { return };
         run(self, window, cx);
         if choice == "note" {
@@ -262,6 +259,7 @@ impl JobView {
             return;
         };
         let start = StartSession {
+            harness: None,
             manifest_id: manifest,
             title: None,
             model: None,

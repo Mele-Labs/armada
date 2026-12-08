@@ -98,6 +98,7 @@ impl Rig {
         let manifest = self.fleet.repositories().first().expect("served").manifest().id().as_str().to_string();
         let id = Arc::clone(&self.fleet)
             .start_session(StartSession {
+                harness: None,
                 project: None,
                 manifest_id: ManifestId::carried(manifest),
                 title: None,
@@ -204,8 +205,10 @@ async fn a_file_is_named_to_both_sides_once_and_a_later_file_is_named_alone() {
     let told_a = rig.the_mod_asks("sess-a").await;
     let told_b = rig.the_mod_asks("sess-b").await;
     let [said] = told_a.as_slice() else { panic!("one message: {told_a:?}") };
-    assert!(said.starts_with("Fleet: Git says your changes and "), "{said}");
-    assert!(said.contains("Job s-sess-b") && said.contains("write the same lines of `f.txt`"), "{said}");
+    assert!(said.starts_with("Fleet: Git finds a conflict in `f.txt` between your changes and "), "{said}");
+    assert!(said.contains("Job s-sess-b"), "{said}");
+    // The writes are uncommitted, and the words say git read them (armada-0nlu).
+    assert!(said.ends_with("Git read the worktrees as they stand, uncommitted changes included."), "{said}");
     assert!(!said.contains("SendMessage"), "no instruction: {said}");
     let [said] = told_b.as_slice() else { panic!("one message: {told_b:?}") };
     assert!(said.contains("Job s-sess-a") && !said.contains("SendMessage"), "{said}");
@@ -231,6 +234,27 @@ async fn a_file_is_named_to_both_sides_once_and_a_later_file_is_named_alone() {
     let last = rig.the_mod_asks("sess-a").await;
     let [said] = last.as_slice() else { panic!("told again: {last:?}") };
     assert!(said.contains("`h.txt`") && !said.contains("`f.txt`") && !said.contains("`g.txt`"), "{said}");
+}
+
+/// **A reading older than a rebase names no file the holder no longer changes**: the notice is
+/// built from what each side's worktree changes now, not from what the last check found.
+#[tokio::test]
+async fn a_file_a_rebase_dropped_is_not_named_from_an_older_reading() {
+    let rig = a_rig();
+    rig.a_session_in_slot("sess-a", 1).await;
+    rig.a_session_in_slot("sess-b", 2).await;
+    rig.writes("sess-a", 1, "g.txt", 1, "a's g").await;
+    rig.writes("sess-b", 2, "g.txt", 1, "b's g").await;
+    // The last check also found `f.txt`, which neither side's head changes any more.
+    let pair = Opposed::pair(&Who::Session("sess-a".into()), &Who::Session("sess-b".into()));
+    let found = ["f.txt", "g.txt"].map(String::from).into_iter().collect();
+    rig.fleet.writes().found(&pair, Some(found), None, &Timestamp::from_rfc3339("2026-12-04T00:00:00Z"));
+
+    rig.fleet.clash_announced(&pair).await;
+
+    let told = rig.the_mod_asks("sess-a").await;
+    let [said] = told.as_slice() else { panic!("one message: {told:?}") };
+    assert!(said.contains("`g.txt`") && !said.contains("`f.txt`"), "{said}");
 }
 
 /// **The clash a hosted Session is told is a write clash on its thread**, so a person can name it.

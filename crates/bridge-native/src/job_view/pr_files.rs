@@ -3,13 +3,17 @@
 //! head. A judge note on a drawn line stands under that line, beside his own notes; one that names no
 //! line stands at the top, above every file.
 
+use std::rc::Rc;
+
 use chrono::Local;
-use gpui::{div, point, prelude::*, px, AnyElement, Context, FontWeight, KeyDownEvent, Pixels, Role, SharedString, Window};
+use gpui::{div, point, prelude::*, px, AnyElement, Bounds, Context, FontWeight, KeyDownEvent, Pixels, Role, SharedString, Window};
 use ipc::{JudgeKind, JudgeNote, PullRequestFile, PullRequestFileStatus, PullRequestFilePatches, PullRequestPage, PullReviewThread};
 
+use super::head::icon_button;
 use super::pr_panel::{diff_size, mark, stand_ins, PullPanel, Tone};
 use super::rows::{glyph, mono, tip, Size};
 use super::judge::Pinned;
+use super::pr_whole::{Content, EMPTY_SAID, WHOLE_SAID};
 use super::JobView;
 use crate::diff;
 use crate::labels::labelled;
@@ -83,8 +87,13 @@ pub(super) struct Branch {
 /// The files as a tree: folders first, each kind by name, a folder holding one folder alone folded
 /// into it (`treeOf`).
 pub(super) fn tree_of(paths: &[&str]) -> Vec<Branch> {
+    tree_kept(paths, &|_| true)
+}
+
+/// [`tree_of`] with only the files `keep` takes by their place in `paths`, each keeping that place.
+pub(super) fn tree_kept(paths: &[&str], keep: &dyn Fn(usize) -> bool) -> Vec<Branch> {
     let mut root: Vec<Branch> = Vec::new();
-    for (at, path) in paths.iter().enumerate() {
+    for (at, path) in paths.iter().enumerate().filter(|(at, _)| keep(*at)) {
         let parts: Vec<&str> = path.split('/').collect();
         let mut level = &mut root;
         for (depth, part) in parts.iter().enumerate() {
@@ -191,12 +200,39 @@ pub(super) struct Landing {
     pub path: String,
     pub start: u64,
     pub end: u64,
+    /// The lines are the removed side's numbers, as a note on a removed line has.
+    pub old: bool,
     pub due: std::rc::Rc<std::cell::Cell<bool>>,
 }
 
-/// The diff's rows that show lines `start` to `end` of the head.
-fn rows_landed(lines: &[diff::DiffLine], start: u64, end: u64) -> Vec<usize> {
-    diff::places(lines).into_iter().enumerate().filter_map(|(at, place)| place.filter(|(line, old)| !old && (start..=end).contains(line)).map(|_| at)).collect()
+/// One file's patch split into lines, kept while the patch is the same, so a frame does not split it again.
+pub(super) struct Parsed {
+    pub patch: Option<String>,
+    pub said: Option<String>,
+    pub drawn: Rc<diff::Drawn>,
+    pub places: Rc<Vec<Option<(u64, bool)>>>,
+    /// Each line's coloured code, once it is read off the main thread (`pr_hues`); plain until then.
+    pub hues: Option<Rc<Vec<Option<crate::syntax::Pieces>>>>,
+}
+
+/// Where a file's runs of lines stood in the last frame, and the body's scroll then.
+pub(super) struct Placed {
+    scrolled: Pixels,
+    runs: Vec<Bounds<Pixels>>,
+}
+
+/// The rows drawn before a file's runs have been laid out once: about a tall window's worth.
+const FIRST_ROWS: usize = 96;
+
+/// Whether a run at `top`..`bottom` is near the view: within a view's height above or below it.
+fn near(view: Bounds<Pixels>, top: Pixels, bottom: Pixels) -> bool {
+    let reach = view.size.height;
+    bottom > view.top() - reach && top < view.bottom() + reach
+}
+
+/// The diff's rows that show lines `start` to `end` of the head, or of the base where `old`.
+fn rows_landed(lines: &[diff::DiffLine], start: u64, end: u64, old: bool) -> Vec<usize> {
+    diff::places(lines).into_iter().enumerate().filter_map(|(at, place)| place.filter(|(line, left)| *left == old && (start..=end).contains(line)).map(|_| at)).collect()
 }
 
 impl JobView {
@@ -207,7 +243,7 @@ impl JobView {
         self.pull_tab(super::pr_panel::PullTab::Files, window, cx);
         if let Some(panel) = self.pull_panel_mut() {
             panel.current = Some(path.to_string());
-            panel.land = Some(Landing { path: path.to_string(), start, end: end.max(start), due: std::rc::Rc::new(std::cell::Cell::new(true)) });
+            panel.land = Some(Landing { path: path.to_string(), start, end: end.max(start), old: false, due: std::rc::Rc::new(std::cell::Cell::new(true)) });
         }
         self.want_pull_patches(window, cx);
         cx.notify();
@@ -355,12 +391,15 @@ impl JobView {
         }
         let Some(key) = panel.patches_key() else { return };
         if self.panes.patches.contains_key(&key) {
+            self.want_pull_wholes(window, cx);
             return;
         }
         let (Some(manifest), number) = (panel.pull.manifest.clone(), panel.pull.number) else { return };
         if self.fleet.is_none() {
             if let Some(patches) = crate::mock::patches(&key) {
+                self.colour_pull_patches(&key, &patches, cx);
                 self.panes.patches.insert(key, Ok(patches));
+                self.want_pull_wholes(window, cx);
             }
             return;
         }
@@ -368,9 +407,13 @@ impl JobView {
             format!("/pull_request_patches/{}/{number}", super::wire::encoded(&manifest)),
             window,
             cx,
-            Box::new(move |this, answer, _, cx| {
+            Box::new(move |this, answer, window, cx| {
                 let read = answer.and_then(|bytes| ipc::decode::<PullRequestFilePatches>("PullRequestFilePatches", &bytes).map_err(|why| why.to_string()));
+                if let Ok(patches) = &read {
+                    this.colour_pull_patches(&key, patches, cx);
+                }
                 this.panes.patches.insert(key, read);
+                this.want_pull_wholes(window, cx);
                 cx.notify();
             }),
         );
@@ -387,6 +430,9 @@ impl JobView {
         }
         if self.fleet.is_none() {
             let read = crate::mock::commit_patches(&key).ok_or_else(|| "The forge did not answer for this commit".to_string());
+            if let Ok(patches) = &read {
+                self.colour_pull_patches(&key, patches, cx);
+            }
             self.panes.patches.insert(key.clone(), read);
             self.narrow_to_commit(&key, cx);
             return;
@@ -397,6 +443,9 @@ impl JobView {
             cx,
             Box::new(move |this, answer, _, cx| {
                 let read = answer.and_then(|bytes| ipc::decode::<PullRequestFilePatches>("PullRequestFilePatches", &bytes).map_err(|why| why.to_string()));
+                if let Ok(patches) = &read {
+                    this.colour_pull_patches(&key, patches, cx);
+                }
                 this.panes.patches.insert(key.clone(), read);
                 this.narrow_to_commit(&key, cx);
             }),
@@ -436,10 +485,67 @@ impl JobView {
         Some(div().border_b(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).child(diff::lines(format!("pull-thread-code:{}", thread.id), &lines, look)).into_any_element())
     }
 
+    /// A file's patch split into lines, the split kept while the patch is the same.
+    /// A file the forge sent no patch for is the file read whole at the head, once it is read.
+    pub(super) fn parsed_file(&self, key: &str, path: &str, one: Option<&ipc::PullRequestFilePatch>) -> (Rc<diff::Drawn>, Rc<Vec<Option<(u64, bool)>>>) {
+        let (drawn, places, _) = self.parsed_coloured(key, path, one);
+        (drawn, places)
+    }
+
+    /// [`Self::parsed_file`] with each line's colours, where they have been read.
+    pub(super) fn parsed_coloured(&self, key: &str, path: &str, one: Option<&ipc::PullRequestFilePatch>) -> (Rc<diff::Drawn>, Rc<Vec<Option<(u64, bool)>>>, Option<Rc<Vec<Option<crate::syntax::Pieces>>>>) {
+        let whole = one.filter(|one| one.patch.is_none()).and_then(|_| self.whole_of(key, path));
+        let (patch, said) = match whole.as_deref() {
+            Some(whole) => (Some(whole), None),
+            None => (one.and_then(|one| one.patch.as_deref()), one.and_then(|one| one.said.as_deref())),
+        };
+        let at = format!("{key}\0{path}");
+        if let Some(kept) = self.panes.parsed.borrow().get(&at).filter(|kept| kept.patch.as_deref() == patch && kept.said.as_deref() == said) {
+            return (kept.drawn.clone(), kept.places.clone(), kept.hues.clone());
+        }
+        let drawn = diff::file_diff_of(path, patch, said);
+        let places = Rc::new(drawn.files.first().map(|file| diff::places(&file.lines)).unwrap_or_default());
+        let drawn = Rc::new(drawn);
+        self.panes.parsed.borrow_mut().insert(at, Parsed { patch: patch.map(str::to_string), said: said.map(str::to_string), drawn: drawn.clone(), places: places.clone(), hues: None });
+        (drawn, places, None)
+    }
+
+    /// Which runs of a file's `rows` lines are drawn: those near the view as they stood last frame, moved by the
+    /// scroll since; before the file was laid out, the first rows of the tab while `first` lasts.
+    fn lazy_lines(panel: &PullPanel, path: &str, rows: usize, first: &std::cell::Cell<usize>) -> diff::Lazy {
+        let runs = rows.div_ceil(diff::CHUNK);
+        let (view, now) = (panel.scroll.bounds(), panel.scroll.offset().y);
+        let live: Vec<bool> = match panel.placed.borrow().get(path).filter(|placed| placed.runs.len() == runs) {
+            Some(placed) => placed.runs.iter().map(|run| near(view, run.top() + now - placed.scrolled, run.bottom() + now - placed.scrolled)).collect(),
+            None => (0..runs)
+                .map(|_| {
+                    let left = first.get();
+                    first.set(left.saturating_sub(diff::CHUNK));
+                    left > 0
+                })
+                .collect(),
+        };
+        let (store, scroll, key) = (panel.placed.clone(), panel.scroll.clone(), path.to_string());
+        diff::Lazy {
+            live: Rc::new(move |run| live.get(run).copied().unwrap_or(false)),
+            placed: Rc::new(move |runs, drawn, window, cx| {
+                let view = scroll.bounds();
+                // A blank that came near the view is drawn in the next frame.
+                let wanted = runs.iter().zip(drawn).any(|(run, drawn)| !drawn && near(view, run.top(), run.bottom()));
+                store.borrow_mut().insert(key.clone(), Placed { scrolled: scroll.offset().y, runs: runs.to_vec() });
+                if wanted {
+                    let view = window.current_view();
+                    window.defer(cx, move |_, cx| cx.notify(view));
+                }
+            }),
+        }
+    }
+
     /// A file pressed in the list: it is marked, and the body scrolls to its section.
-    fn pull_file_pressed(&mut self, at: usize, path: String, cx: &mut Context<Self>) {
+    pub(super) fn pull_file_pressed(&mut self, at: usize, path: String, cx: &mut Context<Self>) {
         if let Some(panel) = self.pull_panel_mut() {
             panel.land = None;
+            panel.shut.remove(&path);
             panel.current = Some(path);
             if let Some(item) = panel.sections.bounds_for_item(at) {
                 let body = panel.scroll.bounds();
@@ -448,6 +554,96 @@ impl JobView {
                 panel.scroll.set_offset(point(offset.x, y.min(px(0.))));
             }
         }
+        cx.notify();
+    }
+
+    /// A file folded to its head, or opened again: `shut` folds it, `Some(false)` opens it and None turns it over.
+    pub(super) fn fold_pull_file(&mut self, path: &str, shut: Option<bool>, cx: &mut Context<Self>) {
+        let Some(panel) = self.pull_panel_mut() else { return };
+        if shut.unwrap_or(!panel.shut.contains(path)) {
+            panel.shut.insert(path.to_string());
+        } else {
+            panel.shut.remove(path);
+        }
+        cx.notify();
+    }
+
+    /// Fold all or Unfold all, from the file list's head.
+    pub(super) fn fold_pull_files(&mut self, shut: bool, cx: &mut Context<Self>) {
+        let Some(panel) = self.pull_panel_mut() else { return };
+        let all: std::collections::HashSet<String> = if shut { panel.files_page().map(|page| page.files.iter().map(|file| file.path.clone()).collect()).unwrap_or_default() } else { Default::default() };
+        panel.shut = all;
+        cx.notify();
+    }
+
+    /// The file list's head: its name with Fold all and Unfold all, then the search over the files. Where the list
+    /// stands over the files its name is the press that folds it, and a folded list is its name alone.
+    fn files_list_head(&self, panel: &PullPanel, page: &PullRequestPage, over: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let open = !over || panel.list_open;
+        let all_shut = page.files.iter().all(|file| panel.shut.contains(&file.path));
+        let none_shut = !page.files.iter().any(|file| panel.shut.contains(&file.path));
+        let fold = labelled(
+            icon_button(look, "pull-files-fold-all", "chevrons-down-up", "Fold all files".into(), false, all_shut).when(!all_shut, |button| button.on_click(cx.listener(|this, _, _, cx| this.fold_pull_files(true, cx)))),
+            Role::Button,
+            "Fold all files",
+        );
+        let unfold = labelled(
+            icon_button(look, "pull-files-unfold-all", "chevrons-up-down", "Unfold all files".into(), false, none_shut).when(!none_shut, |button| button.on_click(cx.listener(|this, _, _, cx| this.fold_pull_files(false, cx)))),
+            Role::Button,
+            "Unfold all files",
+        );
+        let name = if over {
+            self.files_list_toggle(open, look, cx)
+        } else {
+            div().flex_1().min_w_0().text_size(look.length(token::TEXT_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("Files").into_any_element()
+        };
+        let title = div().flex().items_center().gap(look.length(token::SPACE_1)).child(name).children(open.then_some(fold)).children(open.then_some(unfold));
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .px(look.length(token::SPACE_3))
+            .py(look.length(token::SPACE_2))
+            .when(open, |head| head.border_b(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_DEFAULT)))
+            .child(title)
+            .children(open.then(|| self.files_search_bar(panel, look, cx)))
+            .into_any_element()
+    }
+
+    /// The name of the file list where it stands over the files: a press folds it or opens it, as Enter or Space does with the
+    /// keys on it. A narrow pane starts it folded.
+    fn files_list_toggle(&self, open: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let (muted, lit) = (look.color(token::FG_MUTED), look.color(token::BG_HOVER));
+        labelled(
+            div()
+                .id("pull-files-list-toggle")
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_1))
+                .h(look.length(token::H_CONTROL_SM))
+                .rounded(look.length(token::RADIUS_MD))
+                .cursor_pointer()
+                .hover(move |style| style.bg(lit))
+                .focusable()
+                .tab_stop(true)
+                .focus_visible(move |style| style.bg(lit))
+                .tooltip(tip(if open { "Hide the file list" } else { "Show the file list" }))
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_files_list(cx)))
+                .child(glyph(look, if open { "chevron-down" } else { "chevron-right" }, Size::Small, muted))
+                .child(div().text_size(look.length(token::TEXT_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("Files")),
+            Role::Button,
+            "Files",
+        )
+        .into_any_element()
+    }
+
+    /// The file list standing over the files opens or folds.
+    pub(super) fn toggle_files_list(&mut self, cx: &mut Context<Self>) {
+        let Some(panel) = self.pull_panel_mut() else { return };
+        panel.list_open = !panel.list_open;
         cx.notify();
     }
 
@@ -465,7 +661,9 @@ impl JobView {
         let pinned: Vec<Pinned> = readings.iter().filter_map(|reading| Pinned::whole_job(super::acts::SHEET, &key, *reading)).collect();
         let top: Vec<AnyElement> = pinned.iter().filter_map(|at| self.notes_list(at, lineless(at, &page.files), "Notes from the judge".into(), job_page, look, cx)).collect();
         let now = Local::now();
-        let read = panel.shown_patches_key().and_then(|key| self.panes.patches.get(&key));
+        let read_key = panel.shown_patches_key();
+        let read = read_key.as_ref().and_then(|key| self.panes.patches.get(key));
+        let first_rows = std::cell::Cell::new(FIRST_ROWS);
         let sections: Vec<AnyElement> = page
             .files
             .iter()
@@ -473,7 +671,17 @@ impl JobView {
             .map(|(at, file)| {
                 let (icon, said, tone) = status_look(file.status);
                 let current = panel.current.as_deref() == Some(file.path.as_str());
+                // A picture draws as one, and a Markdown file may draw as its Preview, where Files shows the whole pull request.
+                let whole_pull = panel.commit.is_none();
+                let picture = whole_pull && super::pr_whole::picture_format(&file.path).is_some();
+                let previewable = whole_pull && file.status != PullRequestFileStatus::Removed && super::pr_whole::is_markdown(&file.path);
+                let previewing = previewable && panel.previews.contains(&file.path);
+                // A file folds to its head: a press on the head, or ← and → while it holds the keys.
+                let shut = panel.shut.contains(&file.path);
+                let (pressed, keyed) = (file.path.clone(), file.path.clone());
+                let (hover, lit) = (look.color(token::BG_HOVER), look.color(token::ACCENT).opacity(0.14));
                 let head = div()
+                    .id(SharedString::from(format!("pull-file-head:{at}")))
                     .flex()
                     .items_center()
                     .gap(look.length(token::SPACE_2))
@@ -481,34 +689,74 @@ impl JobView {
                     .px(look.length(token::SPACE_3))
                     .py(look.length(token::SPACE_2))
                     .bg(look.color(token::BG_RAISED))
-                    .border_b(look.length(token::BORDER_WIDTH))
-                    .border_color(look.color(token::BORDER_SUBTLE))
+                    .when(!shut, |head| head.border_b(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
+                    .cursor_pointer()
+                    .hover(move |style| style.bg(hover))
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(move |style| style.bg(lit))
+                    .tooltip(tip(if shut { "Unfold the file" } else { "Fold the file" }))
+                    .on_click(cx.listener(move |this, _, _, cx| this.fold_pull_file(&pressed, None, cx)))
+                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                        if event.keystroke.modifiers.modified() {
+                            return;
+                        }
+                        let shut = match event.keystroke.key.as_str() {
+                            "left" => Some(true),
+                            "right" => Some(false),
+                            "enter" | "space" => None,
+                            _ => return,
+                        };
+                        cx.stop_propagation();
+                        this.fold_pull_file(&keyed, shut, cx);
+                    }))
+                    .child(div().flex_none().flex().items_center().child(glyph(look, if shut { "chevron-right" } else { "chevron-down" }, Size::Small, look.color(token::FG_SUBTLE))))
                     .child(mark(look, format!("pull-file-status:{at}"), icon, said, tone))
-                    .child(div().flex_1().min_w_0().truncate().font_family(mono(look)).text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).child(SharedString::from(file.path.clone())))
+                    .child(div().flex_1().min_w_0().truncate().font_family(mono(look)).text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).child({
+                        // A search's matches in the path are marked in it.
+                        let marks = panel.search.path_marks(&file.path, look);
+                        gpui::StyledText::new(file.path.clone()).with_highlights(marks)
+                    }))
+                    .children(previewable.then(|| self.preview_switch(&file.path, at, previewing, look, cx)))
                     .child(diff_size(look, format!("pull-file-size:{at}"), file.additions, file.deletions));
-                let threads: Vec<AnyElement> = page
-                    .threads
-                    .iter()
-                    .filter(|thread| thread.path == file.path)
-                    .map(|thread| self.pull_thread(panel, &panel.pull, thread, look, now, cx))
-                    .collect();
+                let head = labelled(head, Role::Button, format!("{} {}", if shut { "Unfold" } else { "Fold" }, file.path));
                 let mine: Vec<(&Pinned, Vec<&JudgeNote>)> = pinned.iter().map(|at| (at, on_file(at, &file.path))).collect();
                 // A judge's note on a drawn line stands under it, after his own (`useDiffUnder`); one
                 // on a line the diff does not draw stays under the file's head.
                 let mut drawn_lines: Vec<u64> = Vec::new();
-                let body: AnyElement = match read {
+                // A forge thread on a drawn line stands in the diff under the last line it is on, its lines
+                // outlined; one on a line the diff does not draw, or on the file, stays under the file's head.
+                let mut placed_threads: Vec<&str> = Vec::new();
+                let findings = super::pr_tools::file_findings(panel, &file.path);
+                let mut placed_findings: Vec<(&str, usize)> = Vec::new();
+                // A folded file draws no lines, and spends none of the first rows on them.
+                let body: Option<AnyElement> = (!shut).then(|| match read {
+                    _ if picture => self.pull_picture(read_key.as_deref().unwrap_or(""), file, at, look),
+                    _ if previewing => self.pull_preview(read_key.as_deref().unwrap_or(""), &file.path, at, look, cx),
                     None => div().p(look.length(token::SPACE_3)).child(stand_ins(look, &format!("pull-file-reading:{at}"), &[0.9, 0.7, 0.8])).into_any_element(),
                     Some(Err(why)) => quiet(look, why),
                     Some(Ok(patches)) => {
                         let one = patches.files.iter().find(|one| one.path == file.path);
-                        let drawn = diff::file_diff_of(&file.path, one.and_then(|one| one.patch.as_deref()), one.and_then(|one| one.said.as_deref()));
+                        // A file the forge sent no patch for is read whole at the head, and drawn under a sentence that says so.
+                        let whole = one.filter(|one| one.patch.is_none()).and_then(|_| self.whole_read(read_key.as_deref().unwrap_or(""), &file.path));
+                        let (drawn, places, hues) = self.parsed_coloured(read_key.as_deref().unwrap_or(""), &file.path, one);
+                        let whole_said = matches!(whole, Some(Content::Text { .. })).then(|| noted(look, format!("pull-file-whole:{at}"), WHOLE_SAID));
                         match drawn.files.first() {
+                            _ if matches!(whole, Some(Content::Reading)) => div().p(look.length(token::SPACE_3)).child(stand_ins(look, &format!("pull-file-reading:{at}"), &[0.9, 0.7, 0.8])).into_any_element(),
+                            None if matches!(whole, Some(Content::Text { text, .. }) if text.is_empty()) => noted(look, format!("pull-file-whole:{at}"), EMPTY_SAID),
                             Some(lines) => {
-                                let mut slots = self.note_slots(panel, &file.path, &lines.lines, look, cx);
+                                let mut slots = self.note_slots(panel, &file.path, &drawn, &places, look, cx);
+                                // Added and removed lines keep their ground; the words take their language's hues.
+                                slots.hues = hues.as_deref().cloned().unwrap_or_default();
+                                slots.lazy = Some(Self::lazy_lines(panel, &file.path, lines.lines.len(), &first_rows));
+                                slots.found = panel.search.found(&file.path, &panel.scroll, look);
+                                // The old and new numbers stand in two columns before each line's sign.
+                                slots.numbers = diff::numbers(&lines.lines);
+                                let inset = diff::past_numbers(&slots.numbers, look);
                                 slots.marked = panel.land.as_ref().filter(|land| land.path == file.path).map(|land| {
                                     let (scroll, sections, due, above) = (panel.scroll.clone(), panel.sections.clone(), land.due.clone(), look.length(token::SPACE_3));
                                     let name = if land.end > land.start { format!("Lines {} to {} of {}", land.start, land.end, land.path) } else { format!("Line {} of {}", land.start, land.path) };
-                                    let rows = rows_landed(&lines.lines, land.start, land.end);
+                                    let rows = rows_landed(&lines.lines, land.start, land.end, land.old);
                                     let count = rows.len().max(1) as f32;
                                     diff::Marked {
                                         lines: rows,
@@ -528,7 +776,9 @@ impl JobView {
                                         }),
                                     }
                                 });
-                                for (index, place) in diff::places(&lines.lines).into_iter().enumerate() {
+                                // Only a file a judge noted has lines to look for notes on.
+                                let noted = mine.iter().any(|(_, notes)| !notes.is_empty());
+                                for (index, place) in places.iter().copied().enumerate().filter(|_| noted) {
                                     let Some((line, false)) = place else { continue };
                                     drawn_lines.push(line);
                                     let judged: Vec<AnyElement> = mine
@@ -548,12 +798,46 @@ impl JobView {
                                     };
                                     slots.under.insert(index, stood);
                                 }
-                                div().flex().flex_col().children(drawn.cut.clone().map(|cut| quiet(look, &cut))).child(diff::lines_with(format!("pull-file-lines:{at}"), &lines.lines, look, slots)).into_any_element()
+                                for thread in page.threads.iter().filter(|thread| thread.path == file.path) {
+                                    let Some((first, last)) = super::pr_thread::rows_of(&places, thread) else { continue };
+                                    placed_threads.push(thread.id.as_str());
+                                    if let Some(said) = super::pr_thread::lines_said(thread) {
+                                        slots.outlined.push(diff::Outline { first, last, name: format!("{said} of {}", file.path).into() });
+                                    }
+                                    let card = div().ml(inset).mr(look.length(token::SPACE_3)).my(look.length(token::SPACE_2)).child(self.pull_thread(panel, &panel.pull, thread, true, look, now, cx)).into_any_element();
+                                    let stood = match slots.under.remove(&last) {
+                                        Some(before) => div().flex().flex_col().child(before).child(card).into_any_element(),
+                                        None => card,
+                                    };
+                                    slots.under.insert(last, stood);
+                                }
+                                // A review tool's finding stands under the last of its lines the diff draws, its lines outlined, as a thread does.
+                                for one in &findings {
+                                    let (start, end, left) = (one.finding.at.start, one.finding.at.end.max(one.finding.at.start), one.finding.at.side == ipc::DiffSide::Left);
+                                    let rows: Vec<usize> = places.iter().enumerate().filter(|(_, place)| place.is_some_and(|(line, on_left)| on_left == left && (start..=end).contains(&line))).map(|(row, _)| row).collect();
+                                    let (Some(&first), Some(&last)) = (rows.first(), rows.last()) else { continue };
+                                    placed_findings.push((one.run, one.at));
+                                    let said = if end > start { format!("Lines {start} to {end}") } else { format!("Line {start}") };
+                                    slots.outlined.push(diff::Outline { first, last, name: format!("{said} of {}, found by {}", file.path, one.tool).into() });
+                                    let card = div().ml(inset).mr(look.length(token::SPACE_3)).my(look.length(token::SPACE_2)).child(super::pr_tools::file_finding_card(one, look, cx)).into_any_element();
+                                    let stood = match slots.under.remove(&last) {
+                                        Some(before) => div().flex().flex_col().child(before).child(card).into_any_element(),
+                                        None => card,
+                                    };
+                                    slots.under.insert(last, stood);
+                                }
+                                div().flex().flex_col().children(whole_said).children(drawn.cut.clone().map(|cut| quiet(look, &cut))).child(diff::lines_with(format!("pull-file-lines:{at}"), &lines.lines, look, slots)).into_any_element()
                             }
                             None => quiet(look, drawn.empty.as_deref().unwrap_or("")),
                         }
                     }
-                };
+                });
+                let threads: Vec<AnyElement> = page
+                    .threads
+                    .iter()
+                    .filter(|thread| thread.path == file.path && !placed_threads.contains(&thread.id.as_str()))
+                    .map(|thread| self.pull_thread(panel, &panel.pull, thread, true, look, now, cx))
+                    .collect();
                 let file_notes: Vec<AnyElement> = mine
                     .iter()
                     .filter_map(|(at_, notes)| {
@@ -561,8 +845,10 @@ impl JobView {
                         self.notes_list(at_, unplaced, format!("Notes from the judge on {}", file.path), job_page, look, cx)
                     })
                     .collect();
-                let under = (!file_notes.is_empty() || !threads.is_empty())
-                    .then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).p(look.length(token::SPACE_2)).border_b(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).children(file_notes).children(threads));
+                // A finding on lines the diff does not draw stands under the file's head.
+                let unplaced: Vec<AnyElement> = findings.iter().filter(|one| !placed_findings.contains(&(one.run, one.at))).map(|one| super::pr_tools::file_finding_card(one, look, cx)).collect();
+                let under = (!shut && (!file_notes.is_empty() || !threads.is_empty() || !unplaced.is_empty()))
+                    .then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).p(look.length(token::SPACE_2)).border_b(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).children(file_notes).children(threads).children(unplaced));
                 labelled(
                     div()
                         .id(SharedString::from(format!("pull-file:{at}")))
@@ -575,7 +861,7 @@ impl JobView {
                         .border_color(if current { look.color(token::ACCENT) } else { look.color(token::BORDER_SUBTLE) })
                         .child(head)
                         .children(under)
-                        .child(body),
+                        .children(body),
                     Role::Group,
                     file.path.clone(),
                 )
@@ -583,15 +869,21 @@ impl JobView {
             })
             .collect();
         // Where the window has no room for the list beside the panel, it stands above the files.
+        // It starts folded to its name, and the name opens it.
         let tree = tree_inside.then(|| {
-            let paths: Vec<&str> = page.files.iter().map(|file| file.path.as_str()).collect();
             let mut rows: Vec<AnyElement> = Vec::new();
-            self.file_rows(panel, page, &tree_of(&paths), 0, "", look, cx, &mut rows);
-            labelled(
-                self.files_keyed(div().id("pull-file-tree").track_focus(&panel.files_focus), cx).flex().flex_col().p(look.length(token::SPACE_1)).rounded(look.length(token::RADIUS_MD)).border(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).children(rows),
-                Role::Tree,
-                "Files",
-            )
+            if panel.list_open {
+                let paths: Vec<&str> = page.files.iter().map(|file| file.path.as_str()).collect();
+                self.file_rows(panel, page, &tree_kept(&paths, &|at| panel.search.lists(paths[at])), 0, "", look, cx, &mut rows);
+            }
+            div()
+                .flex()
+                .flex_col()
+                .rounded(look.length(token::RADIUS_MD))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .child(self.files_list_head(panel, page, true, look, cx))
+                .children(panel.list_open.then(|| labelled(self.files_keyed(div().id("pull-file-tree").track_focus(&panel.files_focus), cx).flex().flex_col().p(look.length(token::SPACE_1)).children(rows), Role::Tree, "Files")))
         });
         Some(
             div()
@@ -609,7 +901,7 @@ impl JobView {
     pub(super) fn pull_file_list(&self, panel: &PullPanel, page: &PullRequestPage, wide: Pixels, look: &Look, cx: &Context<Self>) -> AnyElement {
         let paths: Vec<&str> = page.files.iter().map(|file| file.path.as_str()).collect();
         let mut rows: Vec<AnyElement> = Vec::new();
-        self.file_rows(panel, page, &tree_of(&paths), 0, "", look, cx, &mut rows);
+        self.file_rows(panel, page, &tree_kept(&paths, &|at| panel.search.lists(paths[at])), 0, "", look, cx, &mut rows);
         labelled(
             div()
                 .id("pull-file-list")
@@ -625,17 +917,7 @@ impl JobView {
                 .border_color(look.color(token::BORDER_DEFAULT))
                 .bg(look.color(token::BG_OVERLAY))
                 .shadow(look.shadows(token::SHADOW_OVERLAY))
-                .child(
-                    div()
-                        .flex_none()
-                        .px(look.length(token::SPACE_4))
-                        .py(look.length(token::SPACE_3))
-                        .border_b(look.length(token::BORDER_WIDTH))
-                        .border_color(look.color(token::BORDER_DEFAULT))
-                        .text_size(look.length(token::TEXT_SM))
-                        .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                        .child("Files"),
-                )
+                .child(self.files_list_head(panel, page, false, look, cx))
                 .child(labelled(self.files_keyed(div().id("pull-file-tree").track_focus(&panel.files_focus), cx).track_scroll(&panel.files_scroll).flex_1().min_h_0().overflow_y_scroll().p(look.length(token::SPACE_2)).flex().flex_col().children(rows), Role::Tree, "Files")),
             Role::Complementary,
             "Files",
@@ -688,7 +970,7 @@ impl JobView {
         let Some(page) = panel.files_page() else { return false };
         let paths: Vec<&str> = page.files.iter().map(|file| file.path.as_str()).collect();
         let mut nav = Vec::new();
-        self.file_nav(panel, page, &tree_of(&paths), "", &mut nav);
+        self.file_nav(panel, page, &tree_kept(&paths, &|at| panel.search.lists(paths[at])), "", &mut nav);
         let here = panel.files_at.clone().filter(|at| nav.contains(at));
         let placed = here.as_ref().and_then(|at| nav.iter().position(|one| one == at));
         let path_of = |at: usize| page.files[at].path.clone();
@@ -856,8 +1138,13 @@ impl JobView {
     }
 }
 
+/// [`quiet`] that VoiceOver reads as a note, for a fact about the lines under it.
+fn noted(look: &Look, id: String, said: &'static str) -> AnyElement {
+    labelled(div().id(SharedString::from(id)).child(quiet(look, said)), Role::Note, said).into_any_element()
+}
+
 /// A sentence in the place of a file's lines: why it has none, or where they were cut.
-fn quiet(look: &Look, said: &str) -> AnyElement {
+pub(super) fn quiet(look: &Look, said: &str) -> AnyElement {
     div()
         .p(look.length(token::SPACE_3))
         .bg(look.color(token::BG_SUNKEN))
@@ -871,6 +1158,157 @@ fn quiet(look: &Look, said: &str) -> AnyElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #2214 open on Files: the mock gives it an added file the forge sent no patch for.
+    fn files_of_2214(cx: &mut gpui::TestAppContext) -> (gpui::Entity<JobView>, &mut gpui::VisualTestContext) {
+        use super::super::parts_fold::{redraw, rooted_job};
+        let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| {
+            let pull = view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == 2214).expect("the Job holds #2214");
+            view.open_pull(pull, window, cx);
+            view.pull_tab(super::super::pr_panel::PullTab::Files, window, cx);
+        });
+        redraw(cx);
+        (view, cx)
+    }
+
+    #[gpui::test]
+    fn an_added_file_the_forge_sent_no_patch_for_is_drawn_whole_from_the_head(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::drawn;
+        let (view, cx) = files_of_2214(cx);
+        let added = crate::mock_pull_files::ADDED;
+        view.update_in(cx, |view, _, cx| {
+            let at = view.pull_panel().and_then(|panel| panel.page()).and_then(|page| page.files.iter().position(|file| file.path == added)).expect("#2214 lists the added file");
+            view.pull_file_pressed(at, added.to_string(), cx);
+        });
+        super::super::parts_fold::redraw(cx);
+        assert!(drawn(cx, Role::Note, WHOLE_SAID), "the sentence says the forge sent no diff");
+        assert!(drawn(cx, Role::Button, "Note for the job on +//! Reading the forge again when it answers with nothing."), "the file's first line is drawn as added, with its gutter");
+        assert!(!drawn(cx, Role::Button, "Note for the job on +pub fn reread_39(read: impl Fn() -> Option<String>) -> Option<String> {"), "its far lines wait until they come near the view");
+    }
+
+    #[gpui::test]
+    fn files_lines_are_coloured_by_their_language_once_read_off_the_main_thread(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = files_of_2214(cx);
+        let hued = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext, path: &str| {
+            view.read_with(cx, |view, _| view.panes.parsed.borrow().get(&format!("armada#2214\0{path}")).and_then(|kept| kept.hues.clone()).map(|hues| hues.iter().filter(|one| one.is_some()).count()))
+        };
+        let coloured = hued(&view, cx, crate::mock_pull_files::ADDED).expect("the file read whole is coloured");
+        assert!(coloured > 100, "most of its lines take hues: {coloured}");
+        let patched = hued(&view, cx, crate::mock_pull_files::FORGE).expect("a file the forge sent a patch for is coloured");
+        assert!(patched > 3, "its lines take hues: {patched}");
+    }
+
+    #[gpui::test]
+    fn a_picture_draws_its_base_beside_its_head_and_a_markdown_file_previews_as_prose(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, redraw};
+        use super::super::pr_panel::PullTab;
+        use crate::mock_pull_files::{MARKDOWN, PICTURE};
+        let (view, cx) = files_of_2214(cx);
+        assert!(drawn(cx, Role::Image, &format!("{PICTURE} at the base")), "the changed picture's base is drawn");
+        assert!(drawn(cx, Role::Image, &format!("{PICTURE} at the head")), "and its head beside it");
+        assert!(drawn(cx, Role::RadioGroup, &format!("Show {MARKDOWN} as")), "a Markdown file's head offers Diff or Preview");
+        assert!(!drawn(cx, Role::Article, &format!("Preview of {MARKDOWN}")), "it opens on its diff");
+        view.update_in(cx, |view, window, cx| view.preview_pull_file(MARKDOWN, true, window, cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Article, &format!("Preview of {MARKDOWN}")), "Preview draws its head as prose");
+        view.update_in(cx, |view, window, cx| {
+            view.pull_tab(PullTab::Overview, window, cx);
+            view.pull_tab(PullTab::Files, window, cx);
+        });
+        redraw(cx);
+        assert!(drawn(cx, Role::Article, &format!("Preview of {MARKDOWN}")), "the panel keeps the Preview while it is open");
+    }
+
+    #[gpui::test]
+    fn a_search_counts_matches_in_paths_and_lines_narrows_the_list_and_steps_with_enter(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, redraw};
+        use crate::mock_pull_files::{ADDED, PANEL};
+        let (view, cx) = files_of_2214(cx);
+        assert!(drawn(cx, Role::TreeItem, PANEL), "the list holds every file before a word is typed");
+        view.update_in(cx, |view, window, cx| {
+            let files = view.pull_panel().expect("the panel is open").files_focus.clone();
+            window.focus(&files, cx);
+            view.open_find(window, cx);
+        });
+        let focused = view.update_in(cx, |view, window, cx| gpui::Focusable::focus_handle(view.pull_panel().expect("open").search.input.read(cx), cx).is_focused(window));
+        assert!(focused, "⌘F in the panel puts the keys in its search");
+        let bounds = |cx: &mut gpui::VisualTestContext, role: Role, name: &str| {
+            cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds)).unwrap_or_else(|| panic!("{name} was not drawn"))
+        };
+        let (field, list) = (bounds(cx, Role::SearchInput, "Search files"), bounds(cx, Role::Complementary, "Files"));
+        assert!(field.origin.x >= list.origin.x && field.right() <= list.right() && field.bottom() <= list.bottom(), "the search stands in the file list's head: {field:?} in {list:?}");
+        assert!(field.bottom() <= bounds(cx, Role::Tree, "Files").origin.y, "above the files it lists");
+        cx.simulate_input("reread");
+        redraw(cx);
+        // forge.rs's lines hold two, the Markdown file's path and a line one each, the added file's path one and its lines forty.
+        assert!(drawn(cx, Role::Status, "1 of 45"), "the count reads the place among every match: {:?}", super::super::parts_fold::drawn_like(cx, Role::Status, ""));
+        assert!(!drawn(cx, Role::TreeItem, PANEL), "a file with no match leaves the list");
+        assert!(drawn(cx, Role::TreeItem, ADDED), "a file with a match stays");
+        cx.simulate_keystrokes("enter");
+        redraw(cx);
+        assert!(drawn(cx, Role::Status, "2 of 45"), "Enter steps to the next match");
+        cx.simulate_keystrokes("shift-enter shift-enter");
+        redraw(cx);
+        assert!(drawn(cx, Role::Status, "45 of 45"), "⇧Enter steps back, round the start");
+        let (bar, clear, previous, next) = (bounds(cx, Role::Toolbar, "Search files"), bounds(cx, Role::Button, "Clear search"), bounds(cx, Role::Button, "Previous match"), bounds(cx, Role::Button, "Next match"));
+        assert!(clear.origin.x >= bar.origin.x && clear.right() <= previous.origin.x, "the clear stands inside the field, before the step buttons: {clear:?}, {previous:?}");
+        assert!(next.origin.x - previous.right() <= px(2.) && previous.size.width <= px(24.), "the step buttons are compact and a hairline apart: {previous:?}, {next:?}");
+        let pressed = clear.center();
+        cx.simulate_click(pressed, gpui::Modifiers::none());
+        redraw(cx);
+        assert!(drawn(cx, Role::TreeItem, PANEL), "the clear empties the search and the list holds every file again");
+        assert!(!drawn(cx, Role::Button, "Clear search"), "an empty field has no clear");
+        view.update_in(cx, |view, window, cx| {
+            let input = view.pull_panel().expect("open").search.input.clone();
+            input.update(cx, |input, cx| input.focus(window, cx));
+        });
+        cx.simulate_input("reread");
+        redraw(cx);
+        cx.simulate_keystrokes("escape");
+        redraw(cx);
+        assert!(drawn(cx, Role::TreeItem, PANEL), "Esc clears the search and the list holds every file again");
+        assert!(drawn(cx, Role::Region, "Pull request #2214"), "and the panel stays open");
+    }
+
+    #[gpui::test]
+    fn a_file_folds_to_its_head_and_a_press_in_the_list_or_unfold_all_opens_it(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, drawn_like, redraw, rooted_job};
+        use super::super::pr_panel::PullTab;
+        const SETTINGS: &str = "crates/config/settings.toml";
+        const FORGE: &str = "apps/desktop/src/main/forge.ts";
+        let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(2400.)), |_| {});
+        view.update_in(cx, |view, window, cx| {
+            let pull = view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == 2209).expect("the Job holds #2209");
+            view.open_pull(pull, window, cx);
+            view.pull_tab(PullTab::Files, window, cx);
+        });
+        redraw(cx);
+        let lines = |cx: &mut gpui::VisualTestContext| drawn_like(cx, Role::Button, "Note for the job on ").len();
+        assert!(lines(cx) > 0, "open, the files draw their lines");
+        assert!(drawn(cx, Role::Article, "Thread on crates/config/settings.toml:16"), "and the threads under their heads");
+        view.update_in(cx, |view, _, cx| view.fold_pull_file(SETTINGS, None, cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Button, &format!("Unfold {SETTINGS}")), "its head stays, and offers to open it");
+        assert!(drawn(cx, Role::Group, SETTINGS), "the file keeps its section");
+        assert!(!drawn(cx, Role::Article, "Thread on crates/config/settings.toml:16"), "folded, it draws nothing under its head");
+        assert!(drawn(cx, Role::Button, &format!("Fold {FORGE}")), "the other files stay open");
+        view.update_in(cx, |view, _, cx| view.fold_pull_file(SETTINGS, None, cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Article, "Thread on crates/config/settings.toml:16"), "a second press opens it");
+        view.update_in(cx, |view, _, cx| view.fold_pull_files(true, cx));
+        redraw(cx);
+        assert_eq!(lines(cx), 0, "Fold all leaves no file's lines drawn");
+        assert!(drawn(cx, Role::Button, &format!("Unfold {FORGE}")) && drawn(cx, Role::Button, &format!("Unfold {SETTINGS}")));
+        let at = view.read_with(cx, |view, _| view.pull_panel().and_then(|panel| panel.page()).and_then(|page| page.files.iter().position(|file| file.path == SETTINGS)).expect("#2209 changes settings.toml"));
+        view.update_in(cx, |view, _, cx| view.pull_file_pressed(at, SETTINGS.to_string(), cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Article, "Thread on crates/config/settings.toml:16"), "a press in the list opens a folded file");
+        assert!(drawn(cx, Role::Button, &format!("Unfold {FORGE}")), "and leaves the rest folded");
+        view.update_in(cx, |view, _, cx| view.fold_pull_files(false, cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Button, &format!("Fold {FORGE}")) && lines(cx) > 0, "Unfold all opens every file");
+    }
 
     #[test]
     fn a_note_names_a_line_only_with_digits_after_its_last_colon() {

@@ -24,7 +24,7 @@ use gpui::{
 use serde_json::Value;
 
 use super::{keyed, Layer};
-use crate::features::of_path::{self, Mapped, Place, Wanted};
+use crate::features::of_path::{self, Mapped, Place, Resolved, Wanted};
 use crate::features::overlay::{FeatureOverlay, OverlayEvent, Source};
 use crate::labels::{labelled, LabelBook};
 use crate::look::{token, ActiveLook, Look};
@@ -206,7 +206,7 @@ impl Beside {
         }
         let place: Place = of_path::place_of(&subject.raw, subject.root.as_deref());
         if place.files.is_empty() && place.components.is_empty() && place.named.is_empty() {
-            return self.got(subject.key, Vec::new(), cx);
+            return self.got(subject.key, Resolved::default(), cx);
         }
         match source {
             Source::Mock => {
@@ -231,10 +231,11 @@ impl Beside {
         }
     }
 
-    fn got(&mut self, key: String, found: Vec<Mapped>, cx: &mut Context<Self>) {
+    fn got(&mut self, key: String, found: Resolved, cx: &mut Context<Self>) {
         self.reading.remove(&key);
-        remember(&key, found.iter().map(|feature| feature.slug.clone()).collect());
-        let chips = found.into_iter().map(|feature| Chip { feature, focus: cx.focus_handle().tab_stop(true) }).collect();
+        // The note's text names the spot's features alone; those the open Job writes to only route it.
+        remember(&key, found.spot.iter().map(|feature| feature.slug.clone()).collect());
+        let chips = found.all().into_iter().map(|feature| Chip { feature, focus: cx.focus_handle().tab_stop(true) }).collect();
         self.reads.insert(key, Read::Done(chips));
         cx.notify();
     }

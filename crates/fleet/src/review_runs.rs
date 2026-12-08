@@ -37,7 +37,8 @@ use adapter_traits::{
 use api::Refusal;
 use ipc::{
     ManifestId, COMMENT_AT_MOST, COMMENT_SENTENCES_AT_MOST, ReviewFinding, ReviewImpact, ReviewLink, ReviewPlace, ReviewResult, ReviewRun,
-    ReviewRunKind, ReviewRunState, ReviewRuns, ReviewStep, ReviewStepSource, ReviewTheme, ReviewTourStop, StartReviewRun, WalkPlace,
+    ReviewRunKind, ReviewRunState, ReviewRuns, ReviewStep, ReviewStepSource, ReviewTheme, ReviewTourStop, StartReviewRun, StopReviewRun,
+    WalkPlace,
 };
 use serde::Deserialize;
 use store::KeptReviewRun;
@@ -63,6 +64,8 @@ pub const REPOSITORY_NOT_ADDED: &str = "fleet.repository_not_added";
 const RANGE_INVALID: &str = "fleet.review_range_invalid";
 /// A range from a commit the forge no longer has, as after a force-push. A 409.
 const RANGE_BASE_GONE: &str = "fleet.review_range_base_gone";
+/// A stop for a kind and name no run was ever kept under. A 422.
+const RUN_UNKNOWN: &str = "fleet.review_run_unknown";
 /// How the store's `head` column holds a ranged run's key: `<since>..<head>`. A range is then a
 /// key of its own beside the whole pull request's at the same head, with no column added.
 const RANGE: &str = "..";
@@ -83,6 +86,12 @@ const STOPS_AT_MOST: usize = 10;
 /// makes before it gives up: ten minutes.
 const BAY_PAUSE: Duration = Duration::from_secs(1);
 const BAY_ASKS: u32 = 600;
+/// How long a stop waits for the run's own task to end it, a tenth of a second at a time.
+const STOP_WAITS: u32 = 50;
+
+/// The stop each going run listens for, by [`key_of`]. Set by `stop_review_run`; the run's own
+/// task takes it out when the run ends, so a stop never outlives what it stops.
+pub type Stops = tokio::sync::Mutex<std::collections::BTreeMap<String, tokio::sync::watch::Sender<bool>>>;
 
 /// What a run needs in order to ask. See `Fleet::reviewing`.
 #[derive(Clone)]
@@ -173,6 +182,7 @@ fn state_word(state: ReviewRunState) -> &'static str {
         ReviewRunState::Running => "running",
         ReviewRunState::Done => "done",
         ReviewRunState::Failed => "failed",
+        ReviewRunState::Stopped => "stopped",
     }
 }
 
@@ -181,6 +191,7 @@ fn state_of(word: &str) -> ReviewRunState {
         "queued" => ReviewRunState::Queued,
         "running" => ReviewRunState::Running,
         "done" => ReviewRunState::Done,
+        "stopped" => ReviewRunState::Stopped,
         _ => ReviewRunState::Failed,
     }
 }
@@ -301,10 +312,15 @@ struct Plan {
     diff: Option<PullRequestDiff>,
     /// What a change-set run stands on, and nothing else's.
     sets: Option<crate::review_change_sets::SetsAsked>,
-    /// The model a tool's front matter names. Absent runs it on `models.review`.
+    /// The model the run or its tool's front matter names, where its agent takes it. Absent runs it on
+    /// the agent's own: `models.review`, or Codex's first.
     model: Option<String>,
     /// The effort a tool's front matter names. Absent thinks at the model's own.
     effort: Option<String>,
+    /// The agent asked: the run's, the tool's, else `models.reviewHarness`. `crate::review_harness`.
+    harness: adapters::HostedHarness,
+    /// True once a person pressed Stop: `stop_review_run`.
+    stop: tokio::sync::watch::Receiver<bool>,
 }
 
 impl Fleet {
@@ -369,7 +385,7 @@ impl Fleet {
         let served = self.served_for_review(&manifest_id)?;
         let unacceptable = |code: &'static str, said: String| Refusal::Unacceptable(self.pr_refusal(code, said));
         // What is asked, as a key and a label, before anything is read or spent.
-        let (mut model, mut effort) = (None, None);
+        let (mut model, mut effort, mut tool_harness) = (None, None, None);
         let (name, label, asking, shape) = match start.kind {
             ReviewRunKind::Ask => {
                 let question = start.name.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -436,11 +452,14 @@ impl Fleet {
                         format!("`{}` names the harness `{harness}`, and Fleet runs {}", def.id, harnesses.join(", ")),
                     ));
                 }
+                tool_harness = def.harness.clone();
                 model = def.model.clone().filter(|named| !named.trim().is_empty());
                 effort = def.effort.clone();
                 (def.id.clone(), def.id.clone(), def.prompt.clone(), shape_of(kind, &def.id))
             }
         };
+        let harness = self.review_harness(start.harness.as_deref(), tool_harness.as_deref(), served.manifest().id())?;
+        let model = crate::review_harness::model_on(harness, start.model.clone().or(model), &self.models_on());
         let place = match shape {
             Shape::Walk => Some(self.walk_place_required(start.place.as_ref())?),
             _ => None,
@@ -454,8 +473,8 @@ impl Fleet {
             }
         }
         self.review_runs_swept(&served, &manifest_id, start.number).await;
-        // A kept result answers, with no run, unless a press said again.
-        if !start.again {
+        // A kept result answers, with no run, unless a press said again or named its own agent.
+        if !(start.again || start.harness.is_some() || start.model.is_some()) {
             let rows = self
                 .store()
                 .lock()
@@ -568,13 +587,15 @@ impl Fleet {
             }
             return Ok(going);
         }
+        let (stop, stopping) = tokio::sync::watch::channel(false);
+        self.review_stops().lock().await.insert(key.clone(), stop);
         self.review_run_moved(&run, &label, None).await;
         // Kept before the run is spawned, so no end of it comes before the set that tells it.
         if by_hand {
             self.check_sets_kept_for_hand_run(&run).await;
         }
         let plan = Plan {
-            pool: crate::leasing::pool_of(&served),
+            pool: self.slot_pool(&served),
             label,
             asking,
             shape,
@@ -586,11 +607,52 @@ impl Fleet {
             sets,
             model,
             effort,
+            harness,
+            stop: stopping,
         };
         let fleet = Arc::clone(&self);
         let started = run.clone();
         tokio::spawn(async move { fleet.review_run_driven(started, key, plan).await });
         Ok(run)
+    }
+
+    /// Stop the run of this kind and name going on the pull request, at any head, and answer it as
+    /// it ended. **The run's own task ends it**, so its bay goes back the way every run's does; this
+    /// waits for that, and answers a run that ended first as it stands.
+    pub async fn review_run_stopped(&self, manifest_id: ManifestId, stop: StopReviewRun) -> Result<ReviewRun, Refusal> {
+        self.served_named(Some(&manifest_id))?;
+        let rows = || async {
+            self.store()
+                .lock()
+                .await
+                .review_runs(manifest_id.as_str(), stop.number)
+                .map_err(|why| self.refusal(crate::adrift::Adrift::Writing(why)))
+        };
+        let kind = kind_word(stop.kind);
+        let ours = |row: &&KeptReviewRun| (row.kind.as_str(), row.name.as_str()) == (kind, stop.name.as_str());
+        let mut stopping = Vec::new();
+        for row in rows().await?.iter().filter(ours).filter(|row| matches!(row.state.as_str(), "queued" | "running")) {
+            let key = key_of(&run_of(row));
+            if let Some(stop) = self.review_stops().lock().await.get(&key) {
+                stop.send_replace(true);
+                stopping.push(key);
+            }
+        }
+        for _ in 0..STOP_WAITS {
+            let going = self.review_going().lock().await;
+            if stopping.iter().all(|key| !going.contains(key)) {
+                break;
+            }
+            drop(going);
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        // Newest first, so the first of ours is the run he pressed Stop on.
+        rows().await?.iter().find(ours).map(run_of).ok_or_else(|| {
+            Refusal::Unacceptable(self.pr_refusal(
+                RUN_UNKNOWN,
+                format!("no {kind} `{}` was run on pull request {}", stop.name, stop.number),
+            ))
+        })
     }
 
     /// Keep a run and tell everybody who is listening. **A store that will not take it does not
@@ -616,7 +678,7 @@ impl Fleet {
                 continue;
             }
             if let (Some(slot), Some(holder)) = (row.slot, row.holder.clone()) {
-                let (pool, vcs) = (crate::leasing::pool_of(served), Arc::clone(self.vcs()));
+                let (pool, vcs) = (self.slot_pool(served), Arc::clone(self.vcs()));
                 let _ = tokio::task::spawn_blocking(move || vcs.release_review_bay(&pool, slot, &holder)).await;
             }
             run.state = ReviewRunState::Failed;
@@ -630,10 +692,16 @@ impl Fleet {
     /// ends**, so nothing is left going.
     async fn review_run_driven(self: Arc<Self>, mut run: ReviewRun, key: String, plan: Plan) {
         let outcome = self.review_run_worked(&mut run, &plan).await;
+        let stopped = *plan.stop.borrow();
         match outcome {
             Ok((result, cost)) => {
                 run.state = ReviewRunState::Done;
                 run.result = Some(result);
+                run.cost_micros = cost;
+            }
+            // Whatever it ended on once Stop was pressed, a person decided, and nothing failed.
+            Err((_, cost)) if stopped => {
+                run.state = ReviewRunState::Stopped;
                 run.cost_micros = cost;
             }
             Err((said, cost)) => {
@@ -644,6 +712,7 @@ impl Fleet {
         }
         run.finished_at = Some(self.clock().now().as_str().to_string());
         self.review_run_moved(&run, &plan.label, None).await;
+        self.review_stops().lock().await.remove(&key);
         self.review_going().lock().await.remove(&key);
         self.check_sets_settled_by(&run).await;
     }
@@ -655,7 +724,7 @@ impl Fleet {
         plan: &Plan,
     ) -> Result<(ReviewResult, Option<u64>), (String, Option<u64>)> {
         let spent = |said: String| (said, None);
-        let reviewing = self.reviewing().map_err(|why| spent(format!("no agent could be asked: {why:?}")))?;
+        let reviewing = self.reviewing_on(plan.harness).map_err(spent)?;
         let root = plan.pool.repo_root().to_string();
         let number = run.number;
         let diff = match plan.diff.clone() {
@@ -667,7 +736,8 @@ impl Fleet {
         };
 
         let holder = format!("review-{}", self.mint().ulid().as_str().to_lowercase());
-        let (slot, path, bay_head) = self.review_bay_taken(&plan.pool, run.number, &holder).await.map_err(spent)?;
+        let stopped = || *plan.stop.borrow();
+        let (slot, path, bay_head) = self.review_bay_taken_unless(&plan.pool, run.number, &holder, stopped).await.map_err(spent)?;
         run.state = ReviewRunState::Running;
         let bay = (slot, holder.clone());
         self.review_run_moved(run, &plan.label, Some(&bay)).await;
@@ -695,7 +765,7 @@ impl Fleet {
             let thinking = plan.effort.as_deref().and_then(crate::tuning::effort_of);
             let model = match (&plan.model, thinking) {
                 (Some(named), _) => adapter_traits::Model::named_at(named, thinking)
-                    .map_err(|why| spent(format!("the tool's model `{named}` is not one: {why:?}")))?,
+                    .map_err(|why| spent(format!("the model `{named}` is not one: {why:?}")))?,
                 (None, Some(_)) => adapter_traits::Model::named_at(reviewing.model.as_str(), thinking)
                     .map_err(|why| spent(format!("the review model is not one: {why:?}")))?,
                 (None, None) => reviewing.model.clone(),
@@ -703,7 +773,14 @@ impl Fleet {
             let ask = Ask::put(model, &prompt, reviewing.environment.clone())
                 .and_then(|ask| Ok(ask.reading(Reading::checkout(&path, READ_TURNS)?)))
                 .map_err(|why| spent(format!("the question could not be put: {why:?}")))?;
-            let (answered, micros) = asked_and_costed(&reviewing, &ask).await;
+            let mut stop = plan.stop.clone();
+            let stopping = async move {
+                // A sender gone is a run already ended, never a stop.
+                if stop.wait_for(|stopped| *stopped).await.is_err() {
+                    std::future::pending::<()>().await;
+                }
+            };
+            let (answered, micros) = asked_and_costed_until(&reviewing, &ask, stopping).await;
             let answer = answered.map_err(|why| (format!("the agent did not answer: {why}"), micros))?;
             let result = match &told {
                 Some(told) => {
@@ -739,7 +816,22 @@ impl Fleet {
         number: u64,
         holder: &str,
     ) -> Result<(u32, String, String), String> {
+        self.review_bay_taken_unless(pool, number, holder, || false).await
+    }
+
+    /// [`Self::review_bay_taken`], giving up between asks once `stopped` says so. **Never during
+    /// an ask**: a lease dropped half way would hold a bay nobody gives back.
+    async fn review_bay_taken_unless(
+        &self,
+        pool: &SlotPool,
+        number: u64,
+        holder: &str,
+        stopped: impl Fn() -> bool + Send + Sync,
+    ) -> Result<(u32, String, String), String> {
         for _ in 0..BAY_ASKS {
+            if stopped() {
+                return Err("it was stopped before a bay was free".to_string());
+            }
             let (vcs, pool, holding) = (Arc::clone(self.vcs()), pool.clone(), holder.to_string());
             let leased = tokio::task::spawn_blocking(move || vcs.lease_review_bay(&pool, number, &holding))
                 .await
@@ -759,6 +851,15 @@ pub async fn asked_and_costed(
     reviewing: &Reviewing,
     ask: &Ask,
 ) -> (Result<String, crate::judging::CallFailed>, Option<u64>) {
+    asked_and_costed_until(reviewing, ask, std::future::pending::<()>()).await
+}
+
+/// [`asked_and_costed`], ended with its process when `stopping` resolves.
+async fn asked_and_costed_until(
+    reviewing: &Reviewing,
+    ask: &Ask,
+    stopping: impl std::future::Future<Output = ()> + Send,
+) -> (Result<String, crate::judging::CallFailed>, Option<u64>) {
     let cost: Arc<StdMutex<Option<f64>>> = Arc::default();
     let told = Arc::clone(&cost);
     let telling = move |progress: CallProgress| {
@@ -771,7 +872,7 @@ pub async fn asked_and_costed(
         ask,
         reviewing.budget,
         &telling,
-        std::future::pending::<()>(),
+        stopping,
     )
     .await;
     let micros = cost

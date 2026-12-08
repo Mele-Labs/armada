@@ -213,7 +213,7 @@ async fn wait_for(path: &Path) -> String {
 async fn a_change_starts_the_wrapper_with_the_build_and_adopt_and_marks_it_running() {
     let (checkout, support) = rig();
     let building = Building::default();
-    let asked = ChangeFleetBuild { build: BuildSource::Preview, adopt: true, clear: None };
+    let asked = ChangeFleetBuild { build: BuildSource::Preview, app: None, adopt: true, clear: None };
     let changing = building
         .change(Some(checkout.path()), support.path(), &asked, &[], SystemTime::now())
         .await
@@ -229,7 +229,7 @@ async fn a_change_starts_the_wrapper_with_the_build_and_adopt_and_marks_it_runni
 #[tokio::test]
 async fn a_change_without_adopt_passes_none() {
     let (checkout, support) = rig();
-    let asked = ChangeFleetBuild { build: BuildSource::Main, adopt: false, clear: None };
+    let asked = ChangeFleetBuild { build: BuildSource::Main, app: None, adopt: false, clear: None };
     Building::default()
         .change(Some(checkout.path()), support.path(), &asked, &[], SystemTime::now())
         .await
@@ -242,7 +242,7 @@ async fn a_second_change_while_one_is_under_way_is_refused() {
     let (checkout, support) = rig();
     let building = Building::default();
     fs::write(support.path().join("restart-build.status"), "running\nmain\n").unwrap();
-    let asked = ChangeFleetBuild { build: BuildSource::Preview, adopt: false, clear: None };
+    let asked = ChangeFleetBuild { build: BuildSource::Preview, app: None, adopt: false, clear: None };
     let refused = building.change(Some(checkout.path()), support.path(), &asked, &[], SystemTime::now()).await;
     assert_eq!(refused, Err(NotChanged::Restarting(BuildSource::Main)));
     assert!(!checkout.path().join("ran").exists(), "nothing was started");
@@ -251,7 +251,7 @@ async fn a_second_change_while_one_is_under_way_is_refused() {
 #[tokio::test]
 async fn a_change_with_no_wrapper_to_run_is_refused() {
     let support = TempDir::new();
-    let asked = ChangeFleetBuild { build: BuildSource::Main, adopt: false, clear: None };
+    let asked = ChangeFleetBuild { build: BuildSource::Main, app: None, adopt: false, clear: None };
     let refused = Building::default().change(None, support.path(), &asked, &[], SystemTime::now()).await;
     assert_eq!(refused, Err(NotChanged::NotOffered(NotOffered::NoWrapper)));
 }
@@ -261,7 +261,7 @@ async fn a_wrapper_that_will_not_start_leaves_no_status_behind() {
     let (checkout, support) = rig();
     let wrapper = checkout.path().join("scripts/restart-build");
     Command::new("chmod").arg("-x").arg(&wrapper).status().expect("chmod");
-    let asked = ChangeFleetBuild { build: BuildSource::Main, adopt: false, clear: None };
+    let asked = ChangeFleetBuild { build: BuildSource::Main, app: None, adopt: false, clear: None };
     let refused = Building::default().change(Some(checkout.path()), support.path(), &asked, &[], SystemTime::now()).await;
     assert!(matches!(refused, Err(NotChanged::NotStarted(_))), "{refused:?}");
     assert!(!support.path().join("restart-build.status").exists());
@@ -279,7 +279,7 @@ echo 'usage: restart-build main|preview [--adopt]' >&2
 exit 1
 ").unwrap();
     let building = Building::default();
-    let asked = ChangeFleetBuild { build: BuildSource::Preview, adopt: false, clear: None };
+    let asked = ChangeFleetBuild { build: BuildSource::Preview, app: None, adopt: false, clear: None };
     let extra = [String::from("--push-as"), String::from("mac-1")];
     building.change(Some(checkout.path()), support.path(), &asked, &extra, SystemTime::now()).await.expect("started");
     for _ in 0..100 {
@@ -305,7 +305,7 @@ printf 'running\\nmain\\nfetching_main\\n' > '{}'
 echo 'it broke' >&2
 exit 1
 ", status.display())).unwrap();
-    let asked = ChangeFleetBuild { build: BuildSource::Main, adopt: false, clear: None };
+    let asked = ChangeFleetBuild { build: BuildSource::Main, app: None, adopt: false, clear: None };
     Building::default().change(Some(checkout.path()), support.path(), &asked, &[], SystemTime::now()).await.expect("started");
     let log = support.path().join("restart-build.start.log");
     wait_for(&log).await;

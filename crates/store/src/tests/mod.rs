@@ -5,6 +5,7 @@
 
 mod corrupt;
 mod claims_told;
+mod standing_rules;
 mod job_clashes;
 mod check_sets;
 mod uat_rounds;
@@ -28,6 +29,8 @@ mod first_mate_notes;
 mod first_mate_reminders;
 mod first_mate_starts;
 mod project_holds;
+mod project_ideas;
+mod project_idea_facts;
 mod first_mate_errands;
 mod first_mate_brings_examples;
 mod held_notices;
@@ -148,5 +151,6 @@ pub fn open(dir: &TempDir) -> Store {
 mod autopilot_boxes;
 mod autopilot_decisions;
 mod slot_line;
+mod check_bay_cars;
 mod sleep_folded;
 mod vitals;

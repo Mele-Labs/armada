@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use adapter_traits::FollowedPull;
 
-use crate::clashing::{base_of, changed_since_base, Who};
+use crate::clashing::{base_of, own_since_base, Who};
 use crate::daemon::Fleet;
 use crate::pull_owners::Owner;
 use crate::repositories::Served;
@@ -66,13 +66,18 @@ impl Fleet {
         let mut owners: Vec<Owner> = self.owners_of(served, number, branch, merged).await;
         owners.extend(self.holders_told_of(served, number, branch, merged).await);
         let mut waiting: Vec<(String, bool)> = Vec::new();
+        let mut hosted: Vec<String> = Vec::new();
         {
             let store = self.store().lock().await;
             let live = store::SessionSearch { manifest_id: None, state: Some(store::SessionState::Live), text: None };
             for one in store.find_sessions(&live).unwrap_or_default() {
                 let recipient = Owner::Session(one.id.clone());
                 let hosted_here = store.hosting(&one.id).ok().flatten().is_some_and(|hosting| hosting.manifest_id == manifest);
-                if owners.contains(&recipient) || !hosted_here {
+                if !hosted_here {
+                    continue;
+                }
+                hosted.push(one.id.clone());
+                if owners.contains(&recipient) {
                     continue;
                 }
                 let kept = |cause: &str| store.pull_notice_kept(&root, number, "", cause, &recipient.key()).unwrap_or(true);
@@ -101,9 +106,15 @@ impl Fleet {
                 let Some(standing) = self.writing_in(&Who::Session(id.clone())).await.filter(|one| one.manifest == manifest) else {
                     continue;
                 };
+                let mut under = Vec::new();
+                for other in hosted.iter().filter(|other| **other != id) {
+                    if let Some(theirs) = self.writing_in(&Who::Session(other.clone())).await.filter(|one| one.manifest == manifest) {
+                        under.extend(theirs.worktrees);
+                    }
+                }
                 let (worktrees, looked, since) = (standing.worktrees, types.to_vec(), base.clone());
                 let had = commit.map(str::to_string);
-                let reads = tokio::task::spawn_blocking(move || readers_of(&worktrees, &since, &looked, had.as_deref()))
+                let reads = tokio::task::spawn_blocking(move || readers_of(&worktrees, &under, &since, &looked, had.as_deref()))
                     .await
                     .unwrap_or_default();
                 let reads: Vec<Read<'_>> = reads
@@ -151,13 +162,14 @@ impl Fleet {
 
 /// For each changed type the worktrees name, where: only in the files a worktree's branch changed
 /// under the wire's readers, since a file it did not change is not its to adjust, and in no
-/// worktree that already has `merged`.
-fn readers_of(worktrees: &[PathBuf], base: &str, types: &[TypeChange], merged: Option<&str>) -> Vec<(String, Vec<String>)> {
+/// worktree that already has `merged`. **Its own**: a commit a branch carries from another Job's is
+/// that Job's write, so the changed files start above the heads of the `under` worktrees.
+fn readers_of(worktrees: &[PathBuf], under: &[PathBuf], base: &str, types: &[TypeChange], merged: Option<&str>) -> Vec<(String, Vec<String>)> {
     let reading: Vec<(&PathBuf, Vec<String>)> = worktrees
         .iter()
         .filter(|worktree| !merged.is_some_and(|commit| adapters::clash::has_in_history(worktree, commit)))
         .filter_map(|worktree| {
-            let changed = changed_since_base(worktree, base).ok()?;
+            let changed = own_since_base(worktree, base, under).ok()?;
             let theirs: Vec<String> = changed
                 .into_iter()
                 .filter(|path| READERS.iter().any(|dir| path.starts_with(&format!("{dir}/"))))
@@ -171,7 +183,7 @@ fn readers_of(worktrees: &[PathBuf], base: &str, types: &[TypeChange], merged: O
         let mut at: Vec<String> = Vec::new();
         for (worktree, changed) in &reading {
             let under: Vec<&str> = changed.iter().map(String::as_str).collect();
-            for place in adapters::clash::named_in(worktree, &change.name, &under, PLACES).unwrap_or_default() {
+            for place in adapters::clash::named_in(worktree, &change.name, "ipc", &under, PLACES).unwrap_or_default() {
                 if !at.contains(&place) {
                     at.push(place);
                 }

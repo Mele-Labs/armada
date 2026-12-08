@@ -3,13 +3,19 @@
 
 use ipc::{Instant, MarginAct, MarginAnchor, MarginMessage, MarginOn, MarginState, MarginThread, MarginThreads, MarginVoice, SessionId, SuggestionDecided, SuggestionHow};
 
-/// The threads the mock Fleet holds on page `page` of Job `job`: the quiet hours page's, and none on any other.
+/// The threads the mock Fleet holds on page `page` of Job `job`: the quiet hours page's, the block findings' and the quiz
+/// page's, and none on any other.
 pub fn threads(job: &str, page: &str) -> MarginThreads {
     let none = || MarginThreads { session_id: SessionId::carried(job), document: page.to_string(), threads: Vec::new() };
-    if crate::job_parts::words::page_file(page) != "quiet" {
-        return none();
-    }
-    match ipc::decode::<MarginThreads>("MarginThreads", include_bytes!("../fixtures/planning-quiet-margin.json")) {
+    let held: &[u8] = match crate::job_parts::words::page_file(page) {
+        "quiet" => include_bytes!("../fixtures/planning-quiet-margin.json"),
+        // The findings written as blocks: a request held on the lead's words, and a comment the agent answered.
+        "check-bay.json" => include_bytes!("../fixtures/blocks-margin.json"),
+        // A quiz's page: the talk on one question of the open round, on its row.
+        "quiz-first-mate.json" => include_bytes!("../fixtures/blocks-quiz-margin.json"),
+        _ => return none(),
+    };
+    match ipc::decode::<MarginThreads>("MarginThreads", held) {
         Ok(mut read) => {
             read.session_id = SessionId::carried(job);
             read
@@ -39,7 +45,8 @@ pub fn comment(kept: &mut MarginThreads, on: &MarginOn, text: &str, hold: bool) 
     let thread = match on {
         MarginOn::Passage { anchor } => {
             let quote = anchor.quote.trim();
-            if quote.is_empty() {
+            // As Fleet: a note on a whole chart names its block and quotes nothing.
+            if quote.is_empty() && anchor.block.is_none() {
                 return Err("a comment is on words of the page: the quote is empty".into());
             }
             let id = format!("m{}", kept.threads.len() + 1);

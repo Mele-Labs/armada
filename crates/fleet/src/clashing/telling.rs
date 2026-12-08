@@ -30,7 +30,13 @@ enum About {
     Main { base: String, landed: Option<String> },
 }
 
-/// A Session's message: the words are Fleet's, the reach is the other side's.
+/// Said after every clash: what git read, so a Job that checks its committed branch and finds it
+/// clean does not take the notice for a false one (armada-0nlu).
+const AS_THEY_STAND: &str = "Git read the worktrees as they stand, uncommitted changes included.";
+
+/// A Session's message: the words are Fleet's, the reach is the other side's. **A conflict, not
+/// "the same lines"**: `git merge-tree` also conflicts on adjacent lines, a delete against an edit
+/// and two adds of one path.
 fn session_says(about: &About, paths: &[String]) -> String {
     match about {
         About::Peer(Peer::Session { address, branch, .. }) => {
@@ -38,19 +44,55 @@ fn session_says(about: &About, paths: &[String]) -> String {
                 Some(branch) => format!("branch {branch} (Job {address})"),
                 None => format!("Job {address}"),
             };
-            format!("Git says your changes and {with} write the same lines of {}.", listed(paths))
+            format!("Git finds a conflict in {} between your changes and {with}. {AS_THEY_STAND}", listed(paths))
         }
         About::Main { base, landed } => {
             let landed = landed
                 .as_ref()
                 .map(|landed| format!(", landed in {landed}"))
                 .unwrap_or_default();
-            format!("Git says {base} and your changes write the same lines of {}{landed}.", listed(paths))
+            format!("Git finds a conflict in {} between your changes and {base}{landed}. {AS_THEY_STAND}", listed(paths))
         }
     }
 }
 
 impl Fleet {
+    /// `paths` less any `who` no longer changes since it left the base, as its worktrees stand now.
+    /// Kept whole where that cannot be read.
+    async fn still_written(&self, who: &Who, paths: Vec<String>) -> Vec<String> {
+        let Some(standing) = self.clashing_in(who).await else {
+            return paths;
+        };
+        let Some(served) = self.repositories().serving(&standing.manifest) else {
+            return paths;
+        };
+        let base = super::checking::base_of(&served);
+        let mut all = Vec::new();
+        for (holder, held_in, _) in self.writes().holders() {
+            if held_in == standing.manifest {
+                if let Some(other) = self.clashing_in(&holder).await {
+                    all.push((holder, other.worktrees));
+                }
+            }
+        }
+        let under = super::checking::beside(&all, who);
+        let worktrees = standing.worktrees;
+        let now = tokio::task::spawn_blocking(move || {
+            let mut written = std::collections::BTreeSet::new();
+            for worktree in &worktrees {
+                written.extend(super::checking::own_since_base(worktree, &base, &under).ok()?);
+            }
+            Some(written)
+        })
+        .await
+        .ok()
+        .flatten();
+        match now {
+            Some(written) => paths.into_iter().filter(|path| written.contains(path)).collect(),
+            None => paths,
+        }
+    }
+
     /// A clash is new, or its files changed: tell each holder in it.
     pub async fn clash_announced(self: &Arc<Self>, opposed: &Opposed) {
         self.clash_told(opposed, &opposed.0).await;
@@ -80,7 +122,17 @@ impl Fleet {
         let Some(reading) = self.writes().reading(opposed) else {
             return;
         };
-        let paths: Vec<String> = reading.paths.iter().cloned().collect();
+        // **The reading may be older than a rebase**: a file the holder's rebased head no longer
+        // changes is not a clash, whatever the check said before (retro of s-604620e7).
+        let mut paths: Vec<String> = reading.paths.iter().cloned().collect();
+        paths = self.still_written(to, paths).await;
+        if let Side::Holder(other) = &opposed.1 {
+            let from = if *to == opposed.0 { other } else { &opposed.0 };
+            paths = self.still_written(from, paths).await;
+        }
+        if paths.is_empty() {
+            return;
+        }
         let about = match &opposed.1 {
             Side::Main => {
                 let base = match self.writes().manifest_of(to) {

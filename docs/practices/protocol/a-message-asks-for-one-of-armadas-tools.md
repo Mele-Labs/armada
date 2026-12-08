@@ -12,4 +12,4 @@ Bridge's half is `classic-final:packages/protocol/src/hosted-sessions.ts`, writt
 | `TagKind::Tool` (`tool`) on a `SessionTag` | Bridge sends, Fleet reads | `id` is `sketch`, `diagram`, `takes`, `document`, `browser`, `terminal` or `features`, and `title` the tool's name. Fleet adds one line for each after the line that names the rest, `The person asked for Takes: put the options to them with add_part of kind takes, one scene each, your pick first.` An `id` Fleet does not know adds no line; the person's words still say what they meant |
 
 The thread keeps the tag on his row, so the native Bridge draws the chip again in its hue.
-Classic and Pocket read the tag and draw no chip for it, so the row shows the words as typed.
+The Electron Bridge and Pocket read the tag and draw no chip for it, so the row shows the words as typed.

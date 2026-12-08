@@ -26,7 +26,7 @@ pub struct Focus {
 
 /// The walks about the view button, which open the Jobs list grouped by state as a first start does. The rest were
 /// written against the list grouped by project, where each Job they press stands in view.
-const BY_STATE: [&str; 4] = ["jobs-screens", "native-snooze", "jobs-ended-glyph", "jobs-view"];
+const BY_STATE: [&str; 5] = ["jobs-screens", "native-snooze", "jobs-ended-glyph", "jobs-view", "other-mac-quiet"];
 
 /// The walks that ask him to judge what mocks look like, which draw them in the hidden web view and not as the fixture.
 const REAL_PAGES: [&str; 1] = ["needs-quiz-and-takes"];
@@ -51,6 +51,7 @@ impl Stage {
         cx.set_global(crate::jobs::WalkGroup(if BY_STATE.contains(&walk.name) { crate::jobs::Group::State } else { crate::jobs::Group::Project }));
         crate::job_view::keep_walk_arrangements(walk.scenario, cx);
         match walk.screen {
+            Screen::VoyageRowParity => super::voyage_row_parity::make(window, cx),
             Screen::Dispatch => {
                 super::strip_marks::leave(cx);
                 crate::titlebar::scenes::begin(cx);
@@ -248,6 +249,18 @@ impl Stage {
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: screen.into(), focus })
             }
+            Screen::Ideas => {
+                super::strip_marks::leave(cx);
+                let screen = cx.new(|cx| crate::project_board::ProjectScreen::mock(None, window, cx));
+                screen.update(cx, |screen, cx| {
+                    screen.enter(window, cx);
+                    screen.open_ideas(window, cx);
+                });
+                let (keys, within) = screen.read(cx).ideas_focus(cx);
+                let focus = Focus { keys, within };
+                window.focus(&focus.keys, cx);
+                Ok(Stage { view: screen.into(), focus })
+            }
             Screen::Marks => {
                 crate::titlebar::scenes::begin(cx);
                 super::strip_marks::enter(cx);
@@ -313,6 +326,13 @@ pub fn find(step: &Step, window: &Window, cx: &App) -> Result<Drawn, Missed> {
         })
 }
 
+/// Whether the caret, or words he selected, are drawn inside `aimed`: a step aimed at the words he works on, where the
+/// caret or the selection alone shows where.
+pub fn caret_in(aimed: &Drawn, window: &Window, cx: &App) -> bool {
+    let working = |drawn: &Drawn| drawn.role == gpui::Role::Caret || (drawn.role == gpui::Role::Mark && drawn.name == "Selection");
+    cx.try_global::<LabelBook>().is_some_and(|book| book.drawn(window.window_handle().window_id()).iter().any(|drawn| working(drawn) && aimed.bounds.contains(&drawn.bounds.center())))
+}
+
 /// Do what reaching `step` does. A press needs its target drawn first; a key goes to the screen.
 pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) -> Result<(), Missed> {
     match step.verb {
@@ -344,14 +364,14 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
         Verb::NoteKey => perform(&Step { verb: Verb::Key("alt-cmd-a"), ..*step }, focus, window, cx),
         Verb::Key(key) => {
             let keystroke = Keystroke::parse(key).map_err(|why| Missed(format!("the key {key} does not parse: {why}")))?;
-            if !focus.within.contains_focused(window, cx) && !crate::option_pictures::holds_keys(window, cx) {
+            if !focus.within.contains_focused(window, cx) && !crate::option_pictures::holds_keys(window, cx) && !crate::file_view::holds_keys(window, cx) {
                 window.focus(&focus.keys, cx);
             }
             strike(keystroke, window, cx);
             Ok(())
         }
         Verb::Keys(keys) => {
-            if !focus.within.contains_focused(window, cx) && !crate::option_pictures::holds_keys(window, cx) {
+            if !focus.within.contains_focused(window, cx) && !crate::option_pictures::holds_keys(window, cx) && !crate::file_view::holds_keys(window, cx) {
                 window.focus(&focus.keys, cx);
             }
             for key in keys {
@@ -497,14 +517,25 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
         }
         Verb::Wheel(role, on, by) => {
             let role = role_named(role).ok_or_else(|| Missed(format!("no role named {role}")))?;
-            let drawn = cx
+            let at = cx
                 .try_global::<LabelBook>()
-                .and_then(|book| book.drawn(window.window_handle().window_id()).iter().rev().find(|drawn| drawn.role == role && drawn.name == on).cloned())
+                .and_then(|book| {
+                    let page = book.drawn(window.window_handle().window_id());
+                    let mut drawn = page.iter().rev().find(|drawn| drawn.role == role && drawn.name == on)?;
+                    // One scrolled wholly out of a short pane is pointed at where what holds it shows.
+                    while !shows(drawn) {
+                        match drawn.parent.and_then(|at| page.get(at)) {
+                            Some(holder) => drawn = holder,
+                            None => break,
+                        }
+                    }
+                    Some(drawn.shown.center())
+                })
                 .ok_or_else(|| Missed(format!("nothing named \"{on}\" to scroll")))?;
             window.dispatch_event(
                 PlatformInput::Scroll(gpui::ScrollEvent {
                     // The part a person can point at: a long list's middle can be under its pane's clip.
-                    position: drawn.shown.center(),
+                    position: at,
                     delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-(by as f32)))),
                     modifiers: Modifiers::default(),
                     touch_phase: gpui::TouchPhase::Moved,
@@ -565,7 +596,10 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
                 .try_global::<LabelBook>()
                 .and_then(|book| book.drawn(window.window_handle().window_id()).iter().rev().find(|drawn| drawn.role == role && drawn.name == on).cloned())
                 .ok_or_else(|| Missed(format!("nothing named \"{on}\" to press in")))?;
-            let at = point(drawn.bounds.left() + px(12.), drawn.bounds.top() + px(12.));
+            let drawn = reveal(drawn, window, cx);
+            // A table cell's words start past its 12 point padding, so a press there aims a little further in.
+            let inset = if role == gpui::Role::Cell { px(16.) } else { px(12.) };
+            let at = point(drawn.bounds.left() + inset, drawn.bounds.top() + inset);
             window.dispatch_event(
                 PlatformInput::MouseDown(MouseDownEvent { button: MouseButton::Left, position: at, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }),
                 cx,
@@ -1161,5 +1195,53 @@ fn strike(keystroke: Keystroke, window: &mut Window, cx: &mut App) {
     window.dispatch_keystroke(keystroke.clone(), cx);
     if lifts {
         window.dispatch_event(PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke }), cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{point, px, size, Bounds, Context, IntoElement, ParentElement, Render, Role, Styled, TestAppContext, Window};
+
+    use super::*;
+
+    /// Words he types in, with the caret drawn in them or beside them, or words selected there in its place.
+    struct Host {
+        caret_at: f32,
+        selected: bool,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (caret_at, selected) = (self.caret_at, self.selected);
+            crate::labels::label_root(gpui::div().size_full().child(
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |_, _, window, cx| {
+                        crate::labels::note(Role::TextInput, "Draft words", Bounds::new(point(px(10.), px(10.)), size(px(200.), px(40.))), None, window, cx);
+                        if selected {
+                            crate::labels::note(Role::Mark, "Selection", Bounds::new(point(px(caret_at), px(20.)), size(px(60.), px(16.))), None, window, cx);
+                        } else {
+                            crate::labels::note(Role::Caret, "Caret", Bounds::new(point(px(caret_at), px(20.)), size(px(2.), px(16.))), None, window, cx);
+                        }
+                    },
+                )
+                .size_full(),
+            ))
+        }
+    }
+
+    /// The walk draws no ring round the words the caret stands in, or words selected in them: they show where he works.
+    #[gpui::test]
+    fn the_caret_in_what_a_step_aims_at_is_found(cx: &mut TestAppContext) {
+        for (caret_at, selected, inside) in [(50., false, true), (400., false, false), (50., true, true), (400., true, false)] {
+            let (_, cx) = cx.add_window_view(|_, _| Host { caret_at, selected });
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            let found = cx.update(|window, cx| {
+                let aimed = cx.global::<LabelBook>().drawn(window.window_handle().window_id()).iter().find(|one| one.role == Role::TextInput).cloned().expect("the words");
+                caret_in(&aimed, window, cx)
+            });
+            assert_eq!(found, inside, "caret at {caret_at}, selected {selected}");
+        }
     }
 }

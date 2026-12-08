@@ -34,13 +34,13 @@ Setup is in [Set up the phone app](../journeys/set-up-the-phone-app.md).
 
 ## What the app keeps in its own folder
 
-Pocket imports nothing from Bridge Classic's packages, `classic-final:packages/components` and `classic-final:packages/screens`.
+Pocket imports nothing from the Electron Bridge's packages, `classic-final:packages/components` and `classic-final:packages/screens`.
 The components and screen modules it draws are in `apps/pocket/src/kit/`, copied from those packages and trimmed to what Pocket calls.
 `kit/components/` holds the components with their stylesheets, and `kit/screens/` holds the wire mapping, the page reader for a Job's document and the copy.
 Pocket still shares `@armada/tokens` and `@armada/brand`, which are no one surface's.
 Its wire types in `apps/pocket/src/wire/` are generated from the Rust types in `crates/ipc` ([Pocket's wire types are generated](../practices/protocol/pockets-wire-types-are-generated.md)).
-Classic can be deleted without breaking Pocket.
-A change to a Classic component does not reach Pocket's copy, and a change to the copy does not reach Classic.
+The Electron Bridge can be deleted without breaking Pocket.
+A change to an Electron Bridge component does not reach Pocket's copy, and a change to the copy does not reach the Electron Bridge.
 
 ## The way in
 
@@ -185,6 +185,7 @@ The phone asks once more for an address when one lapses, and the video keeps its
 | A file | A file the Job showed: its text, or a picture, drawn in the thread | `GET /api/sessions/shown?session_id=&path=` |
 | A video | A video the Job showed, played in the thread, with its place kept | `GET /api/sessions/shown/address?session_id=&path=`, signed, then `GET /shown/<ticket>`, unsigned |
 | A document | A revision the Job kept of its page, as text | `GET /api/sessions/shown?session_id=&path=`, `path` one its record's `revisions` names |
+| A walk's step picture | A picture a build of the Job's walk took of one step, drawn in the walk card's strip | `GET /api/sessions/shown?session_id=&path=`, `path` one its `window` row's `build.shots` names |
 | This Mac | The name its dot's tooltip and the menu give it: the first label of its address, or its host name | `GET /api/machine` |
 | A project's features | What `@` in a Job's message box offers after the other Jobs: the features of the Job's project, each with its area. A project the phone does not share is asked as one that does not exist | `GET /api/features?project=` |
 
@@ -210,14 +211,14 @@ A row carries what native's Jobs-list row reads: its mark, project, last turn, p
 
 | The phone gets | The phone never gets |
 |---|---|
-| A Job's whole thread and its record, its folder on the Mac among it | A walk's window: its row says to open it on the Mac |
+| A Job's whole thread and its record, its folder on the Mac among it, and each walk's card with its step pictures | A walk's window: its card says it opens on the Mac |
 | A file the Job showed: text up to 1 MiB, or a picture's bytes up to 8 MiB | A file the Job did not show, or text over 1 MiB or a picture over 8 MiB (413) |
 | A video the Job showed, of any size, in ranges from the Mac's disk | A video the Job did not show, or one through an address that has lapsed or whose phone is unpaired |
 | A revision the Job kept of its document, up to 1 MiB, as text | The page in the worktree, or a revision another Job kept |
 | A sketch the Job drew, from the scene its record carries | A terminal the phone opens, resizes or stops: it follows the ones the Mac opened |
 | The terminals the Mac opened in a Job, what they printed so far and what they print next, and keys typed into them | A run Fleet has ended and forgotten (422), or keys the Gateway could not deliver, which are never queued |
 
-**`/api/sessions/shown`** is Fleet's `get_shown_file`, which reads only a path the Job's record holds as an artifact of form `file` it showed, or one a `document` artifact's `revisions` names.
+**`/api/sessions/shown`** is Fleet's `get_shown_file`, which reads only a path the Job's record holds as an artifact of form `file` it showed, one a `document` artifact's `revisions` names, or one a build of its walk took as a step's picture, as its `window` row's `build.shots` names it.
 **The phone asks for a revision by its kept path**, as the record names it, oldest first, so a page has no route of its own.
 A picture (`png`, `jpg`, `jpeg`, `gif`, `webp`, `heic`, `svg`) comes as its bytes under its type, up to 8 MiB, since a retina screenshot often passes 1 MiB and whatever `show_file` accepts should open.
 A video (`mp4`, `mov`, `webm`) is never read: it comes as `{ path, media_type, bytes }`, whatever its size, and plays through the address above.

@@ -1,0 +1,469 @@
+{
+ "title": "Sample: a living document",
+ "kind": "findings",
+ "changes": [
+  "Numbers updated from 104 to 151 cars.",
+  "Red path from Check back to the Job.",
+  "New Decide section."
+ ],
+ "blocks": [
+  {
+   "id": "lead",
+   "type": "prose",
+   "size": "lead",
+   "text": "The Check bay passed 142 of 151 cars in its first week, and a red car now goes back to its Job in a median of 48 seconds."
+  },
+  {
+   "id": "queue",
+   "type": "heading",
+   "text": "Queue, live"
+  },
+  {
+   "id": "queue-says",
+   "type": "prose",
+   "text": "Cars waiting in the Check bay, one point a second. A car that waits longer than a minute is [in the table](#runs)."
+  },
+  {
+   "id": "queue-chart",
+   "type": "chart",
+   "spec": {
+    "data": {
+     "values": [
+      {
+       "second": 1,
+       "cars": 1
+      },
+      {
+       "second": 2,
+       "cars": 0.6
+      },
+      {
+       "second": 3,
+       "cars": 1
+      },
+      {
+       "second": 4,
+       "cars": 0.2
+      },
+      {
+       "second": 5,
+       "cars": 0.1
+      },
+      {
+       "second": 6,
+       "cars": 0.3
+      },
+      {
+       "second": 7,
+       "cars": 0.8
+      },
+      {
+       "second": 8,
+       "cars": 1.2
+      },
+      {
+       "second": 9,
+       "cars": 1
+      },
+      {
+       "second": 10,
+       "cars": 0.6
+      },
+      {
+       "second": 11,
+       "cars": 0.3
+      },
+      {
+       "second": 12,
+       "cars": 0.1
+      },
+      {
+       "second": 13,
+       "cars": 0.4
+      },
+      {
+       "second": 14,
+       "cars": 0.2
+      },
+      {
+       "second": 15,
+       "cars": 0.6
+      },
+      {
+       "second": 16,
+       "cars": 1.6
+      },
+      {
+       "second": 17,
+       "cars": 2.4
+      },
+      {
+       "second": 18,
+       "cars": 3.1
+      },
+      {
+       "second": 19,
+       "cars": 3.6
+      },
+      {
+       "second": 20,
+       "cars": 3.4
+      },
+      {
+       "second": 21,
+       "cars": 3.9
+      },
+      {
+       "second": 22,
+       "cars": 4.4
+      },
+      {
+       "second": 23,
+       "cars": 4
+      },
+      {
+       "second": 24,
+       "cars": 3.6
+      },
+      {
+       "second": 25,
+       "cars": 3.7
+      },
+      {
+       "second": 26,
+       "cars": 3.4
+      },
+      {
+       "second": 27,
+       "cars": 3.9
+      },
+      {
+       "second": 28,
+       "cars": 3.5
+      },
+      {
+       "second": 29,
+       "cars": 3.4
+      },
+      {
+       "second": 30,
+       "cars": 3.9
+      },
+      {
+       "second": 31,
+       "cars": 3.1
+      },
+      {
+       "second": 32,
+       "cars": 2.9
+      },
+      {
+       "second": 33,
+       "cars": 3
+      },
+      {
+       "second": 34,
+       "cars": 3.6
+      },
+      {
+       "second": 35,
+       "cars": 4
+      },
+      {
+       "second": 36,
+       "cars": 3.2
+      },
+      {
+       "second": 37,
+       "cars": 2.6
+      },
+      {
+       "second": 38,
+       "cars": 2.4
+      },
+      {
+       "second": 39,
+       "cars": 2.9
+      },
+      {
+       "second": 40,
+       "cars": 1.6
+      }
+     ]
+    },
+    "layer": [
+     {
+      "mark": {
+       "type": "area",
+       "opacity": 0.18
+      },
+      "encoding": {
+       "x": {
+        "field": "second",
+        "type": "quantitative",
+        "title": "Seconds"
+       },
+       "y": {
+        "field": "cars",
+        "type": "quantitative",
+        "title": "Cars waiting"
+       }
+      }
+     },
+     {
+      "mark": {
+       "type": "line"
+      },
+      "encoding": {
+       "x": {
+        "field": "second",
+        "type": "quantitative",
+        "title": "Seconds"
+       },
+       "y": {
+        "field": "cars",
+        "type": "quantitative",
+        "title": "Cars waiting"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "train",
+   "type": "heading",
+   "text": "Jobs on the train"
+  },
+  {
+   "id": "train-says",
+   "type": "prose",
+   "text": "Each card is the Job as Fleet has it now: its state, how far along it is and what it last did."
+  },
+  {
+   "id": "train-cards",
+   "type": "grid",
+   "blocks": [
+    {
+     "id": "card-schema",
+     "span": 6,
+     "type": "job",
+     "ref": {
+      "job": "blocks-schema"
+     },
+     "snapshot": {
+      "title": "Block schema",
+      "state": "working",
+      "line": "3 of 5 tasks"
+     }
+    },
+    {
+     "id": "card-bay",
+     "span": 6,
+     "type": "job",
+     "ref": {
+      "job": "check-bay"
+     },
+     "snapshot": {
+      "title": "Check bay",
+      "state": "working",
+      "line": "car 4 of 6"
+     }
+    },
+    {
+     "id": "card-manifest",
+     "span": 6,
+     "type": "job",
+     "ref": {
+      "job": "plugin-manifest"
+     },
+     "snapshot": {
+      "title": "Plugin manifest",
+      "state": "waiting",
+      "line": "waiting on a question"
+     }
+    }
+   ]
+  },
+  {
+   "id": "runs",
+   "type": "heading",
+   "text": "Every check run"
+  },
+  {
+   "id": "runs-says",
+   "type": "prose",
+   "text": "The newest ten runs. A failed run goes back to its Job with the Check's own words."
+  },
+  {
+   "id": "runs-table",
+   "type": "table",
+   "columns": [
+    "Car",
+    "Job",
+    {
+     "label": "Result",
+     "kind": "status"
+    },
+    {
+     "label": "Check time",
+     "kind": "number"
+    }
+   ],
+   "rows": [
+    [
+     "`armada/blocks-schema`",
+     "**Block schema**",
+     {
+      "text": "Failed",
+      "tone": "danger"
+     },
+     "55 s"
+    ],
+    [
+     "`armada/check-bay-hook`",
+     "Check bay",
+     {
+      "text": "Running",
+      "tone": "info"
+     },
+     "27 s"
+    ],
+    [
+     "`armada/plugin-manifest`",
+     "[Plugin manifest](https://example.com/plugin-manifest)",
+     {
+      "text": "Running",
+      "tone": "info"
+     },
+     "51 s"
+    ],
+    [
+     "armada/design-place",
+     "Design place",
+     {
+      "text": "Passed",
+      "tone": "success"
+     },
+     "37 s"
+    ],
+    [
+     "armada/hot-window",
+     "Hot window",
+     {
+      "text": "Passed",
+      "tone": "success"
+     },
+     "47 s"
+    ],
+    [
+     "armada/pocket-offline",
+     "Pocket offline",
+     {
+      "text": "Passed",
+      "tone": "success"
+     },
+     "62 s"
+    ],
+    [
+     "armada/train-board",
+     "Block schema",
+     {
+      "text": "Passed",
+      "tone": "success"
+     },
+     "50 s"
+    ],
+    [
+     "armada/test-lane",
+     "Check bay",
+     {
+      "text": "Passed",
+      "tone": "success"
+     },
+     "53 s"
+    ],
+    [
+     "armada/gallery-props",
+     "Plugin manifest",
+     {
+      "text": "Passed",
+      "tone": "success"
+     },
+     "57 s"
+    ],
+    [
+     "armada/theme-keys",
+     "Design place",
+     {
+      "text": "Passed",
+      "tone": "success"
+     },
+     "34 s"
+    ]
+   ]
+  },
+  {
+   "id": "method",
+   "type": "heading",
+   "text": "How it was measured"
+  },
+  {
+   "id": "method-says",
+   "type": "prose",
+   "text": "Times are wall clock, from the push to the result reaching the Job. A car that waited for a slot counts its wait."
+  },
+  {
+   "id": "method-note",
+   "type": "callout",
+   "tone": "caution",
+   "title": "One slow night",
+   "text": "On 1 Dec the bay shared the Mac with a release build, and nine runs took over two minutes. They are left in."
+  },
+  {
+   "id": "method-quote",
+   "type": "quote",
+   "text": "A red car should be back with its Job before I have switched windows.",
+   "cite": "From the brief"
+  },
+  {
+   "id": "method-code",
+   "type": "code",
+   "lang": "sh",
+   "text": "armada check crates/bridge-native:test --changed",
+   "run": true
+  },
+  {
+   "id": "decide",
+   "type": "heading",
+   "text": "Decide"
+  },
+  {
+   "id": "decide-says",
+   "type": "prose",
+   "text": "How many bays should check cars at once?"
+  },
+  {
+   "id": "bays",
+   "type": "takes",
+   "question": "How many check bays?",
+   "takes": [
+    {
+     "id": "one",
+     "title": "One bay",
+     "text": "Cars queue at busy times. Lowest load."
+    },
+    {
+     "id": "two",
+     "title": "Two bays",
+     "text": "Half the wait. Two checks at once."
+    },
+    {
+     "id": "scale",
+     "title": "Scale with load",
+     "text": "Two when your Mac is idle, one otherwise."
+    }
+   ]
+  }
+ ]
+}

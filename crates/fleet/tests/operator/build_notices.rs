@@ -138,6 +138,7 @@ impl Rig {
     pub(super) async fn a_hosted_session(&self) -> String {
         self.fleet
             .start_session(StartSession {
+                harness: None,
                 project: None,
                 manifest_id: ManifestId::carried(self.manifest()),
                 title: None,
@@ -477,6 +478,26 @@ async fn sessions_holding_the_branches_a_failed_round_names_are_each_told_once_w
     rig.fleet.broken_builds_told().await;
     assert_eq!(rig.thread_of(&one).await.len(), 1, "told once");
     assert_eq!(rig.thread_of(&two).await.len(), 1, "told once");
+}
+
+#[tokio::test]
+async fn a_paused_job_is_not_named_as_one_to_message_about_a_failed_round() {
+    let rig = a_rig();
+    let (one, two) = (rig.a_hosted_session().await, rig.a_hosted_session().await);
+    rig.holds_branch(&one, "armada/work").await;
+    rig.holds_branch(&two, "armada/other").await;
+    let hosting = rig.fleet.store().lock().await.hosting(&two).expect("read");
+    let mut hosting = hosting.expect("hosted");
+    hosting.paused_at = Some(String::from("2026-12-03T09:00:00Z"));
+    rig.fleet.store().lock().await.keep_hosting(&hosting).expect("kept");
+    rig.broke(&"d".repeat(40), ERROR, &[("armada/work", "was in it"), ("armada/other", "was in it")]);
+
+    rig.fleet.broken_builds_told().await;
+
+    let said = rig.thread_of(&one).await;
+    let [said] = said.as_slice() else { panic!("one notice: {said:?}") };
+    assert!(said.contains("armada/work: was in it."), "{said}");
+    assert!(!said.contains("Also told"), "a paused Job is never one to message: {said}");
 }
 
 #[tokio::test]

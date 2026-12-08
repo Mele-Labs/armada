@@ -51,6 +51,21 @@ pub(crate) async fn get_pull_request_file(
     }
 }
 
+pub(crate) async fn get_pull_request_file_content(
+    State(served): State<Served>,
+    Path((repository, number)): Path<(String, u64)>,
+    Query(of): Query<ipc::PullRequestFileContentOf>,
+) -> Response {
+    match served
+        .pull_request_panel()
+        .get_pull_request_file_content(ManifestId::carried(repository), number, of.path, of.side)
+        .await
+    {
+        Ok(file) => answer(StatusCode::OK, &file, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn get_pull_request_patches(
     State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,
@@ -182,6 +197,26 @@ pub(crate) async fn start_review_run(
     match served
         .pull_request_panel_shared()
         .start_review_run(ManifestId::carried(repository), start)
+        .await
+    {
+        Ok(run) => answer(StatusCode::OK, &run, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// 422 `fleet.review_run_unknown` where no run of that kind and name was ever kept.
+pub(crate) async fn stop_review_run(
+    State(served): State<Served>,
+    Path(repository): Path<String>,
+    body: Bytes,
+) -> Response {
+    let stop: ipc::StopReviewRun = match ipc::decode_body("a review run to stop", &body) {
+        Ok(stop) => stop,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served
+        .pull_request_panel()
+        .stop_review_run(ManifestId::carried(repository), stop)
         .await
     {
         Ok(run) => answer(StatusCode::OK, &run, served.run_id()),

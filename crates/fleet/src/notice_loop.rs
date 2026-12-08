@@ -28,6 +28,7 @@ pub fn keep_noticing(
         waits.slot_waits_ended_at_boot().await;
         waits.gate_runs_lost_at_boot().await;
         waits.slot_lines_restored().await;
+        waits.check_bay_restored().await;
     });
     // Away for longer than a few missed beats is an outage, which a stop says it was lost to.
     let started = Arc::clone(&fleet);
@@ -64,6 +65,7 @@ pub fn keep_noticing(
         let mut reminders_read: Option<tokio::time::Instant> = None;
         let mut alive = tokio::time::Instant::now();
         let mut turns_looked = tokio::time::Instant::now();
+        let mut unheard_looked = tokio::time::Instant::now();
         loop {
             ticker.tick().await;
             if alive.elapsed() >= crate::session_host::stopping::BEAT {
@@ -100,6 +102,11 @@ pub fn keep_noticing(
             if turns_looked.elapsed() >= crate::build_turns::EVERY {
                 turns_looked = tokio::time::Instant::now();
                 fleet.builds_taken_in_turns().await;
+            }
+            // A terminal Job whose agent went without saying so: its row ends rather than reading live for ever.
+            if unheard_looked.elapsed() >= crate::session_host::ending::UNHEARD_EVERY {
+                unheard_looked = tokio::time::Instant::now();
+                fleet.terminals_unheard_ended().await;
             }
             // A native walk's build from its Job's commit: the next one started, a failure told.
             Box::pin(fleet.walk_builds_driven()).await;
@@ -146,6 +153,8 @@ pub fn keep_noticing(
             fleet.sources_handed().await;
             // What each live Job holds, claimed in its project's store, renewed and waited on.
             fleet.claims_kept().await;
+            // A standing rule not yet told to a live Job, told once.
+            fleet.standing_rules_told().await;
             // Who wrote the same file as whom, once the wait after a write is over.
             fleet.clashes_checked().await;
             // A catalog under a gone project or another project's repository, put right once per store before any seed.

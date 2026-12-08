@@ -511,7 +511,7 @@ impl ReviewsScreen {
     #[allow(clippy::too_many_arguments)]
     fn start_run(&mut self, number: u64, kind: ReviewRunKind, name: String, since: Option<String>, again: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(manifest) = self.manifest_of(number) else { return };
-        let body = ipc::encode(&ipc::StartReviewRun { number, kind, name: name.clone(), again, place: None, finding: None, since }).ok();
+        let body = ipc::encode(&ipc::StartReviewRun { number, kind, name: name.clone(), again, place: None, finding: None, since, harness: None, model: None }).ok();
         let key = format!("run:{number}:{kind:?}:{name}");
         self.call(key, Verb::Post, runs_route(&manifest), body, "ReviewRun", window, cx, move |this, answer: Result<ReviewRun, String>, window, cx| {
             let Some(pull) = this.live.as_mut().and_then(|live| live.pulls.get_mut(&number)) else { return };

@@ -278,6 +278,16 @@ pub trait Sessions: Send + Sync + 'static {
         withdraw: ipc::WithdrawDocument,
     ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
 
+    /// `write_document` — a session writes a document as blocks, whole or as a patch by block id, kept as its next
+    /// revision. `caller` places a hosted session as `show_window`'s does. Answers with the ids alone, never the
+    /// document. [`Refusal::Unacceptable`] naming each problem's place, a patch with no document to change, or a call
+    /// that places no session.
+    fn write_document(
+        &self,
+        caller: Option<crate::Caller>,
+        write: ipc::WriteDocument,
+    ) -> impl Future<Output = Result<ipc::DocumentWritten, Refusal>> + Send;
+
     /// `show_sketch` — a session draws the person a diagram, kept on its ledger. `caller` places a
     /// hosted session as `show_window`'s does. Answers with the row. [`Refusal::Unacceptable`]
     /// with every rule the scene breaks, or for a call that places no session.
@@ -384,6 +394,28 @@ pub trait Sessions: Send + Sync + 'static {
     /// hash Fleet does not hold.
     fn get_kept_styles(&self, hash: String) -> impl Future<Output = Result<ipc::KeptStyles, Refusal>> + Send;
 
+    /// `get_design_library` — a project's components, the library file's and the proposed ones, with the merged
+    /// pull requests that changed each. An empty library for a project Fleet does not know.
+    /// [`Refusal::Unacceptable`] for a library file that does not read.
+    fn get_design_library(&self, project: String) -> impl Future<Output = Result<ipc::DesignLibrary, Refusal>> + Send;
+
+    /// `propose_component` — a Job puts a component to the person for its project's library. `caller` places a
+    /// hosted session as `propose_draft`'s does. Answers with the row, its `component:<project>/<name>` item
+    /// waiting. [`Refusal::Unacceptable`] for no name or a Job in no project, [`Refusal::IllegalMove`] for a name
+    /// the library holds or another Job proposed.
+    fn propose_component(
+        &self,
+        caller: Option<crate::Caller>,
+        proposed: ipc::ProposeComponent,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+
+    /// `answer_component` — the person approves a proposed component, or asks for changes, and the proposing Job
+    /// is told as his message. [`Refusal::Unacceptable`] for a name no Job proposed, or changes asked with no words.
+    fn answer_component(
+        self: std::sync::Arc<Self>,
+        answer: ipc::AnswerComponent,
+    ) -> impl Future<Output = Result<(), Refusal>> + Send;
+
     /// `report_session_check` — `armada check` tells Fleet a run began or ended in a directory.
     /// Answers the run, or none where no Session holds the slot that directory is in.
     /// [`Refusal::Unacceptable`] for a start with no name or an end with no run or outcome.
@@ -459,6 +491,15 @@ pub trait Sessions: Send + Sync + 'static {
         &self,
         caller: Option<crate::Caller>,
         withdraw: ipc::WithdrawDraft,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+
+    /// `withdraw_quiz` — a session takes back a round of a quiz it opened, so it waits on him no more. `caller` places a
+    /// hosted session as `show_window`'s does. Answers with the row. [`Refusal::Unacceptable`] for a round that is not
+    /// this session's or not open, or a call that places no session.
+    fn withdraw_quiz(
+        &self,
+        caller: Option<crate::Caller>,
+        withdraw: ipc::WithdrawQuiz,
     ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
 
     /// `window_closed` — the person closed a session's window, which ends its walk. Answers with

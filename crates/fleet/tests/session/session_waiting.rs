@@ -23,6 +23,7 @@ fn the_agents_items_come_first_and_fleets_own_follow_with_stable_ids() {
         url: "http://localhost:5173/".into(),
         title: "Findings".into(),
         since: "2026-10-09T00:02:00Z".into(),
+        building_since: None,
     }];
     let items = merged(vec![kept("a1", "run", "cargo test")], Some((&asked, &[][..])), &windows, &[], false);
     let ids: Vec<_> = items.iter().map(|one| one.id.as_str()).collect();
@@ -154,7 +155,7 @@ async fn a_permission_takes_a_choice_and_a_mode_alone_refuses_it_with_the_line()
     let rig = rig_placing(None);
     let id = rig.start().await;
     rig.fleet
-        .tune_session(TuneSession { session_id: id.clone(), model: None, effort: None, mode: SessionMode::Ask })
+        .tune_session(TuneSession { harness: None, session_id: id.clone(), model: None, effort: None, mode: SessionMode::Ask })
         .await
         .unwrap();
     let ask = r#"{"tool_name":"Bash","input":{"command":"rm -rf build"}}"#;

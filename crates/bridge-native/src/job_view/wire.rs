@@ -69,6 +69,9 @@ impl JobView {
 
     fn ask(&mut self, verb: Verb, path: String, body: Option<String>, window: &mut Window, cx: &mut Context<Self>, done: Done) {
         self.refused_code = None;
+        // The answer lands on the pull request that asked, whichever of its tabs is held when it comes.
+        let at = self.held_pull_at();
+        let done: Done = Box::new(move |this, answer, window, cx| this.with_pull(at, |this| done(this, answer, window, cx)));
         // An act on a Job on another Mac that Fleet does not carry there never leaves: it is answered here with the
         // same sentence every control on that Job wears.
         if !matches!(verb, Verb::Get) {

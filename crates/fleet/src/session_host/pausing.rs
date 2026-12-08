@@ -26,7 +26,6 @@ use super::gate::Taken;
 use super::proposing::Held;
 use super::start_card::{first_turn_of, FirstTurn};
 use crate::daemon::Fleet;
-use crate::leasing::pool_of;
 
 /// A Session that cannot be paused or resumed as it stands: ended, or holding no slot.
 /// A 409.
@@ -71,7 +70,7 @@ impl Fleet {
             return self.published_hosted(&id).await;
         }
         let served = self.served_named(Some(&ManifestId::carried(&hosting.manifest_id)))?;
-        let pool = pool_of(&served);
+        let pool = self.slot_pool(&served);
         // Asked before the turn is ended: a slot another holds, or one gone, changes nothing.
         if let Some(slot) = hosting.lease_slot {
             let standing = {

@@ -174,6 +174,8 @@ pub enum NeedsYouAct {
     ApprovePr { target: String },
     /// Open the Job whose id this is.
     OpenJob { id: String },
+    /// Open the page of the component of this name in the Design place of the project whose id this is.
+    OpenComponent { project: String, name: String },
     /// Go to the Job's message box.
     Message,
     /// The merge queue of the repository at `root` is stuck: the row offers main's merge card's acts for it, read off

@@ -115,6 +115,8 @@ impl Fleet {
     /// keeps the last reading**, rather than drawing every pull request as gone.
     /// Says whether the forge answered, as the next two do.
     pub async fn notice_pulls(&self, served: &Served) -> bool {
+        // A held checkout's pull request sent before this listing began is on it while it is open.
+        let sent_before = self.sweeping().lock().await.checkout_sent.get(served.root()).copied();
         let gate = served.manifest().ci_gate().to_string();
         let listed = self
             .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| {
@@ -170,11 +172,16 @@ impl Fleet {
                 pull,
             })
             .collect();
-        self.sweeping()
-            .lock()
-            .await
-            .pulls
-            .insert(served.root().to_string(), read);
+        let mut sweep = self.sweeping().lock().await;
+        // **Closed without merging, it leaves the card**, which offers the press again. One sent
+        // while this listing was read is kept, and so is a merge: the hold clears by itself.
+        if let Some(sent) = sent_before.filter(|sent| !read.iter().any(|open| u64::from(sent.number) == open.pull.number)) {
+            let merged = sweep.merged.get(served.root()).is_some_and(|merged| merged.iter().any(|it| it.pull.number == u64::from(sent.number)));
+            if !merged && sweep.checkout_sent.get(served.root()) == Some(&sent) {
+                sweep.checkout_sent.remove(served.root());
+            }
+        }
+        sweep.pulls.insert(served.root().to_string(), read);
         true
     }
 
@@ -533,7 +540,15 @@ impl Fleet {
                 let fixing = main.as_ref().and_then(|main| self.fixing_of(&store, main));
                 hub.fixing_session = fixing.as_ref().map(|by| session_titled(by.session()));
                 hub.fixing_elsewhere = elsewhere.get(&root).map(fixing_elsewhere);
-                hub.checkout = held_back.get(&root).map(|held| held_checkout(held, checkout_sent.get(&root).copied()));
+                hub.checkout = held_back.get(&root).map(|held| {
+                    // Only a hold with files on the base has a pull request, as `catching_up` keeps it.
+                    let sendable = held.on.is_none() && !held.uncommitted.is_empty();
+                    let sent = checkout_sent
+                        .get(&root)
+                        .copied()
+                        .or_else(|| sendable.then(|| crate::sending_checkout::sent_on_the_forge(pulls.get(&root))).flatten());
+                    held_checkout(held, sent)
+                });
                 let instant = |at: &core_model::Timestamp| ipc::Instant::carried(at.as_str());
                 hub.forge_read_at = visits.get(&root).and_then(|it| it.read_at.as_ref()).map(instant);
                 hub.quiet_since = visits.get(&root).and_then(|it| it.quiet_since.as_ref()).map(instant);

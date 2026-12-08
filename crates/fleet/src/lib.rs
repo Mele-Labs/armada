@@ -105,6 +105,7 @@ mod build_notices;
 /// The build Fleet runs on and the detached restart onto another. `scripts/restart-build`.
 mod build_start;
 mod building;
+pub mod running_build;
 /// On a loaded machine, one Job's builds run and the others wait stopped, in turns.
 mod build_turns;
 /// Every build Fleet has run, kept for the Usage page.
@@ -112,6 +113,7 @@ mod builds_run;
 /// The branches Jobs offer for the owner's preview: checked, told, watched and served.
 mod previewing;
 mod preview_carried;
+mod preview_apps;
 mod preview_macs;
 /// The notes of the build the owner runs: read, marked looked at, and answered.
 mod build_noting;
@@ -215,6 +217,8 @@ mod model_downshift;
 mod model_downshifting;
 /// The models the harness offers, asked after Fleet is serving.
 pub mod models_read;
+/// Codex installed and signed in on Bridge's press.
+pub mod harness_setup;
 pub mod phone;
 /// His other Macs: what this Mac shares with them through its Phone Gateway, and what it keeps of theirs.
 mod other_macs;
@@ -328,6 +332,8 @@ mod pull_review_refresh;
 mod pull_review_memory;
 /// His latest review of a pull request and what came since: the page's *Your review* bar.
 mod your_review;
+/// Which agent a review run or a Judge reading is asked on.
+mod review_harness;
 /// The agent runs about a pull request, kept per commit. `docs/concepts/pull-review.md`.
 mod review_runs;
 mod check_sets;
@@ -362,6 +368,16 @@ mod project_copies;
 /// A copy read as a project of this Mac's, so its values, issues, claims and features answer here.
 mod project_copy_reads;
 mod project_merging;
+/// What Fleet sees that moves an idea: a quiz, a plan, a pull request, a build, a signed-off round.
+mod idea_facts;
+/// A task as an idea: its stage, moves and links between the store's words and the wire's.
+mod project_ideas;
+/// A project's pages: an idea's, a note, a sub project's.
+mod project_pages;
+/// The acts on an idea: a move, a link, the record of its moves.
+mod project_idea_acts;
+/// A Job's acts on ideas and pages: add an idea, propose a stage, write a page.
+mod project_job_acts;
 /// Acts on a Job another Mac holds, sent there or kept in order, and what another Mac sends here.
 mod mac_acts;
 /// Moving this Mac, another of his Macs, or both onto one build, keeping running Jobs.
@@ -469,6 +485,7 @@ mod run_memory;
 mod logbook;
 /// What a person taught: a Logbook entry for the agent note, and the mods it changes.
 mod teaching;
+mod standing_rules;
 mod notice_mutes;
 /// Folders and runs read from a person's agent CLI, and installing the mod into it.
 mod session_import;
@@ -581,7 +598,7 @@ pub use detach::Detached;
 pub use drone::{environment, HostPaths};
 pub use headroom::{Bytes, Headroom, InUse, Machine, Polling, Reading, Short, Spare, TheMachine};
 pub use judging::{CallFailed, Explaining, JudgeBudget};
-pub use listener::claimed_listener_port;
+pub use listener::{bound_listener, claimed_listener_port};
 pub use mint::{Mint, UlidMint};
 pub use peer::PeerOf;
 pub use places::{Asking, ChecksAtOnce, Place, Places, Room, OVERTAKEN_AT_MOST};

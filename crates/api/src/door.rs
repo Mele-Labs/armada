@@ -64,7 +64,10 @@ const QUERIES: &[(&str, &[&str])] = &[
     ("get_request_run", &["repository", "session_id", "id"]),
     ("get_style_sources", &["path", "session_id"]),
     ("get_design_catalogue", &["area", "match", "repository", "session_id"]),
-    ("get_artifact", &["job", "artifact", "session_id"]),
+    ("get_design_library", &["project"]),
+    ("get_artifact", &["job", "project", "artifact", "member", "session_id"]),
+    ("search_project_artifacts", &["project", "words", "kind", "tags", "inbox", "session_id"]),
+    ("get_project_artifact_tree", &["project", "session_id"]),
     ("get_debug_report", &["root"]),
     ("list_watches", &["session_id", "ended"]),
     ("list_closed_waiting", &["session_id"]),
@@ -83,6 +86,18 @@ const QUERIES: &[(&str, &[&str])] = &[
     ("get_workflow", &["workflow_id", "source"]),
     ("get_workflow_steps", &["workflow_id", "source"]),
     ("list_workflow_changes", &["workflow_id", "source"]),
+    ("list_features", &["project"]),
+    ("get_feature_page", &["feature", "section", "project", "files"]),
+    ("get_feature_brief", &["feature", "project"]),
+    ("get_features_of_path", &["path", "project"]),
+    ("get_glossary", &["project"]),
+    ("list_test_cases", &["project", "feature", "sub_project", "runnable"]),
+    ("get_test_case", &["case"]),
+    ("list_uat_rounds", &["project", "feature", "sub_project"]),
+    ("get_uat_round", &["round"]),
+    ("get_tests_reaching", &["paths"]),
+    ("get_sign_ins", &["session_id"]),
+    ("list_models", &["fresh"]),
 ];
 
 /// The query parameters `operation`'s route reads, none where it reads none.
@@ -153,8 +168,8 @@ pub fn door_within(manifest_id: &str) -> String {
 /// The door path a relay standing in no Manifest posts to: a hosted session's,
 /// in a root Setup has not written `armada.yml` in yet.
 ///
-/// **Said rather than left absent**, because an absent `?manifest_id=` is
-/// answered inside the first Manifest, which is another repository's.
+/// **Said rather than left absent**, because Fleet refuses an absent
+/// `?manifest_id=`.
 pub fn door_without_a_manifest() -> String {
     format!("{DOOR_PATH}?{WITHOUT_A_MANIFEST}=true")
 }
@@ -193,6 +208,7 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "withdraw_window",
     "withdraw_sketch",
     "withdraw_document",
+    "write_document",
     // His margin threads on its pages, answered in the thread.
     "answer_thread",
     "suggest_edit",
@@ -200,6 +216,13 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "restore_artifact",
     // Another Job's artifact the person tagged, read inside the Job's project.
     "get_artifact",
+    "search_project_artifacts",
+    "organise_project_artifact",
+    "share_project_file_set",
+    "get_project_artifact_tree",
+    "place_project_artifact",
+    "move_project_artifact",
+    "remove_project_artifact_placement",
     "add_part",
     "quiz",
     "show_prototype",
@@ -212,6 +235,8 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "ask_in_window",
     "propose_draft",
     "withdraw_draft",
+    "withdraw_quiz",
+    "propose_component",
     "handoff_brief",
     "save_kit_manifest",
     // What the rules tell every Job to call, which a Job in a repository with no
@@ -332,6 +357,7 @@ pub(crate) const JOB_ONLY: &[&str] = &[
     "settle_clash",
     "write_feature_sections",
     "add_feature_picture",
+    "propose_component",
 ];
 
 /// The routes that read `?manifest_id=` and, absent it, answer about every
@@ -704,6 +730,7 @@ impl Doorway {
             body,
             whole_at: path,
             narrowed_by: queried(call.operation),
+            parts: call.parts,
         }
     }
 }
@@ -761,6 +788,7 @@ fn refused_here(call: &door::Call, why: &str) -> Answer {
         body: why.as_bytes().to_vec(),
         whole_at: call.path.clone(),
         narrowed_by: &[],
+        parts: call.parts,
     }
 }
 
@@ -781,10 +809,12 @@ fn scoped_path(call: &door::Call, scope: &Scope) -> String {
 }
 
 /// `list_sessions` answers an agent a line a Session and only the live ones: whole, the ledger
-/// is 696 KB against this door's 64 KiB. The view is forced and is not among [`QUERIES`], so an
-/// agent cannot ask for the wide one; the state is a default it can set to `ended`.
+/// is 696 KB against this door's 64 KiB. `list_features` answers a line a feature: whole, with
+/// what Bridge draws beside each, 95 features were 65,755 bytes (armada-7oxr). The view is forced
+/// and is not among [`QUERIES`], so an agent cannot ask for the wide one; a Session's state is a
+/// default it can set to `ended`.
 fn as_an_agent_reads(call: &door::Call, path: String) -> String {
-    if call.operation != "list_sessions" {
+    if call.operation != "list_sessions" && call.operation != "list_features" {
         return path;
     }
     let (route, query) = path.split_once('?').unwrap_or((&path, ""));
@@ -792,7 +822,7 @@ fn as_an_agent_reads(call: &door::Call, path: String) -> String {
         .split('&')
         .filter(|pair| !pair.is_empty() && !pair.starts_with("view="))
         .collect();
-    if !pairs.iter().any(|pair| pair.starts_with("state=")) {
+    if call.operation == "list_sessions" && !pairs.iter().any(|pair| pair.starts_with("state=")) {
         pairs.push("state=live");
     }
     pairs.push("view=summary");
@@ -815,6 +845,7 @@ fn unanswerable(call: &door::Call, why: &str) -> Answer {
         body: format!("{why}: {} {}", call.method, call.path).into_bytes(),
         whole_at: call.path.clone(),
         narrowed_by: &[],
+        parts: call.parts,
     }
 }
 

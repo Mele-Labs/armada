@@ -1,8 +1,8 @@
 // A Job's thread as the phone draws it: Fleet's `SessionThread` (from `/api/sessions/one`) read with
 // Bridge's own wire mapping (`kit/screens/sessions-wire`), then laid on `SessionThread`'s rows the way Bridge's
-// `session-thread-rows.ts` does, with one difference: a walk window is a row saying it opens on the Mac.
+// `session-thread-rows.ts` does, with one difference: a walk is drawn as native Bridge draws it, and says it opens on the Mac.
 
-import { AppWindow, MessageCircleQuestion } from "lucide-react";
+import { MessageCircleQuestion } from "lucide-react";
 import type {
   AskOffer,
   AskedQuestion,
@@ -31,6 +31,7 @@ import { fileCallOf, keptFrom, sessionOfRecord, sketchCallOf } from "./kit/scree
 import { withDocuments } from "./kit/screens/thread-cards";
 
 import { asks, foldedSaid, keptAt, ofParts } from "./artifacts";
+import { walkRowOf } from "./walks";
 import { revisionSaid, type RowFacts } from "./kit/components/compositions/BandCard/BandCard";
 
 const NOTHING_BESIDE = {
@@ -302,16 +303,9 @@ export function rowsOf(session: Session): SessionThreadRow[] {
         return (
           sketchCardOf(row, ledger) ?? prototypeCardOf(row, ledger) ?? fileRowOf(row, ledger) ?? row
         );
-      // A walk is the Mac's: the phone says where it is and nothing more.
-      if (row.kind === "window")
-        return {
-          id: row.id,
-          at: row.at,
-          kind: "act",
-          icon: AppWindow,
-          said: row.title,
-          text: OPEN_ON_MAC,
-        };
+      // A walk plays on the Mac alone: where it was shown, and his answers on it, are its lines (`walks.ts`).
+      const walk = walkRowOf(row, session.rows);
+      if (walk !== undefined) return walk;
       if (row.kind === "sent") {
         const { files, sketches, tags, ...rest } = row;
         return {
@@ -851,6 +845,28 @@ export function sketchOf(
           against: sceneOfSketch(held.against.drawing),
         }),
   };
+}
+
+/** The id of the Job's own document that a relative link in the document `from` names, read against `from`'s folder. `undefined` for anything else. */
+export function documentNamedBy(session: Session, from: string, href: string): string | undefined {
+  const value = href.trim().split("#")[0]?.split("?")[0] ?? "";
+  if (value === "" || value.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(value))
+    return undefined;
+  const parts = value.startsWith("/")
+    ? [
+        "",
+      ]
+    : from.split("/").slice(0, -1);
+  for (const part of value.split("/")) {
+    if (part === "..") parts.pop();
+    else if (part !== "." && part !== "") parts.push(part);
+  }
+  const named = parts.join("/");
+  return session.attachments.some(
+    (one) => one.kind === "artifact" && one.form === "document" && one.id === named,
+  )
+    ? named
+    : undefined;
 }
 
 /** A page the Job wrote as its document, by the ledger id the thread's card names. `waits` is its newest revision put to him and not answered. */

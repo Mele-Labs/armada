@@ -26,6 +26,9 @@ mod link_panel;
 pub mod offers;
 mod notes_row;
 mod origin;
+pub mod pace;
+mod pace_card;
+mod pace_scenes;
 pub mod parts;
 mod projects;
 pub mod scenes;
@@ -46,7 +49,7 @@ use gpui::{
 use ipc::{BuildSource, ClearBlocked, ModelDownshift};
 
 pub use face::{copies_of, from_said, place_of, projects_of, repositories_of, Connection, Face, LiveLink, Member, Project, ProjectCopy, Remedy, Repository, RestartWhy, Restarting};
-pub use face::{refreshing, restarting, stage_word, Refreshing, NO_PROJECT};
+pub use face::{harnesses_of, refreshing, restarting, stage_word, Refreshing, NO_PROJECT};
 pub use story::{refresh_said, refresh_whole};
 pub use crash_layer::{offer_crash, CrashStandIn, Offer as CrashOffer, Pressed as CrashPressed};
 pub use link_layer::StandIn;
@@ -89,6 +92,8 @@ pub enum Asked {
     BuildNotes,
     /// Restart onto `build`; `clear` first moves the untracked files that stop main updating.
     ChangeBuild { build: BuildSource, clear: Option<ClearBlocked> },
+    /// Refresh one app's preview on this Mac.
+    RefreshApp(ipc::PreviewApp),
     /// Refresh preview on this Mac and the other paired one, onto one commit.
     RefreshBoth,
     Revert,
@@ -312,6 +317,7 @@ pub fn bind(cx: &mut App) {
             "command_palette" => Asked::Palette,
             "open_kit" => Asked::Place("kit"),
             "open_vitals" => Asked::Place("vitals"),
+            "open_design" => Asked::Place("design"),
             "open_settings" => Asked::Settings,
             "refresh" => Asked::Refresh,
             "deck_tabs" => {
@@ -457,13 +463,14 @@ impl TitleBar {
     }
 
     /// The plan's rings and the step down, as Fleet last said them. A Fleet that dropped keeps what it said.
-    pub fn set_usage(&mut self, usage: Option<&ipc::PlanUsage>, downshift: Option<&ipc::ModelDownshiftState>, cx: &mut Context<Self>) {
+    pub fn set_usage(&mut self, usage: Option<&ipc::PlanUsage>, downshift: Option<&ipc::ModelDownshiftState>, harnesses: Vec<face::Harness>, cx: &mut Context<Self>) {
         let rings = face::usage_of(usage, chrono::Utc::now());
         let shift = face::downshift_of(downshift, usage);
-        if rings == self.face.usage && shift == self.face.downshift {
+        if rings == self.face.usage && harnesses == self.face.harnesses && shift == self.face.downshift {
             return;
         }
         self.face.usage = rings;
+        self.face.harnesses = harnesses;
         self.face.downshift = shift;
         cx.notify();
     }

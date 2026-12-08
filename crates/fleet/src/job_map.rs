@@ -131,7 +131,8 @@ fn activity_of(record: &SessionRecord) -> Option<JobMapActivity> {
     activity.now.as_ref().filter(|now| !now.is_empty()).map(|now| JobMapActivity { text: now.clone(), since: None })
 }
 
-/// The first item that asks the person: the start card and a finished Job are states, not asks.
+/// The first item that asks the person: the start card and a finished Job are states, not asks, and an item still
+/// being made, such as a walk still building, asks nothing yet.
 fn ask_of(record: &SessionRecord) -> Option<JobMapAsk> {
     if record.state == SessionState::Ended {
         return None;
@@ -139,7 +140,7 @@ fn ask_of(record: &SessionRecord) -> Option<JobMapAsk> {
     record
         .waiting_for
         .iter()
-        .find(|item| !matches!(item.source, WaitingSource::FirstMessage | WaitingSource::Done))
+        .find(|item| !matches!(item.source, WaitingSource::FirstMessage | WaitingSource::Done) && ipc::acts_now(item))
         .map(|item| JobMapAsk { id: item.id.clone(), text: item.text.clone() })
 }
 
@@ -237,7 +238,10 @@ impl Fleet {
     /// `get_job_map`.
     pub async fn job_map_read(&self, session: &SessionId) -> Result<JobMap, Refusal> {
         let id = session.as_str();
-        let root = {
+        // Each row is drawn after the lock is let go, and the tree shares one reading of the landings: drawn
+        // under it, every row held the store about 300 ms and the map led Fleet's holders (armada-dc74).
+        let mut forecasts = crate::build_keeping::Forecasts::default();
+        let (kept, reads) = {
             let store = self.store().lock().await;
             let kept = store.session(id).map_err(|why| self.ledger_fault(why))?.ok_or_else(|| {
                 Refusal::NotFound(ipc::WireError::raised(
@@ -246,15 +250,19 @@ impl Fleet {
                     self.run_id(),
                 ))
             })?;
-            self.ledger_row(&store, &kept)?
+            let reads = self.ledger_reads_with(&store, &kept, &mut forecasts)?;
+            (kept, reads)
         };
+        let root = self.ledger_built(&kept, reads);
         let mut below = Vec::new();
         for (child, started_by) in self.started_tree(id).await? {
-            let record = {
+            let (kept, reads) = {
                 let store = self.store().lock().await;
                 let Some(kept) = store.session(&child).map_err(|why| self.ledger_fault(why))? else { continue };
-                self.ledger_row(&store, &kept)?
+                let reads = self.ledger_reads_with(&store, &kept, &mut forecasts)?;
+                (kept, reads)
             };
+            let record = self.ledger_built(&kept, reads);
             let steps = match (record.manifest_id.as_ref(), record.workflow.as_deref()) {
                 (Some(manifest), Some(workflow)) => self
                     .job_rail_steps(&child, manifest.as_str(), workflow)

@@ -1,10 +1,9 @@
 //! A quiz a Job runs through Fleet: the `quiz` act sends one round and the Job ends its turn, the round is one item on
 //! his Needs you list, and `answer_quiz_round` is what he presses to send it back. **Rounds live in the store**
 //! (`store::KeptQuizRound`), so a restart derives the item again and loses nothing. Fleet writes the quiz's page
-//! (`quiz_page`), and his talk on one question is a margin thread on that question's row of it. `crates/ipc/operations/quiz.toml`
+//! (`quiz_page`) as a block document, and his talk on one question is a margin thread on that question's row of it. `crates/ipc/operations/quiz.toml`
 //! and its two neighbours are the contract.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use api::Refusal;
@@ -16,7 +15,7 @@ use ipc::{
 use store::{KeptMarginThread, KeptQuizRound};
 
 use super::margin_rounds::state_of;
-use super::quiz_page::{file_name, page_of, PageRow, QuizPage};
+use super::quiz_page::{document_of, file_name, row_ids, PageRow, QuizPage};
 use crate::daemon::Fleet;
 
 /// A round that breaks a rule. A 422.
@@ -31,6 +30,8 @@ const QUIZ_SETTLED: &str = "fleet.quiz_settled";
 const QUIZ_DISCUSS_BLANK: &str = "fleet.quiz_discuss_blank";
 /// The page would not keep. A 500.
 const QUIZ_UNKEPT: &str = "fleet.quiz_unkept";
+/// A round to withdraw that is not open on this job. A 422.
+const QUIZ_WITHDRAW_NOT_OPEN: &str = "fleet.quiz_withdraw_not_open";
 /// Quizzes are switched off in Settings (`features.quizzes`). A 422.
 const QUIZZES_OFF: &str = "fleet.quizzes_off";
 
@@ -356,6 +357,40 @@ impl Fleet {
         Ok(())
     }
 
+    /// `withdraw_quiz`: the Job takes back an open round of its own. The round is kept as ended with nothing answered, as
+    /// his Dismiss keeps it, and the Job is sent nothing since it withdrew it. **Only an open round of this job**, placed
+    /// by the connection as `quiz` places it.
+    pub async fn quiz_round_withdrawn(&self, caller: Option<api::Caller>, withdraw: ipc::WithdrawQuiz) -> Result<SessionRecord, Refusal> {
+        let named = withdraw.round.trim().strip_prefix(QUIZ_ITEM_PREFIX).unwrap_or(withdraw.round.trim()).trim().to_string();
+        let id = caller
+            .and_then(|caller| self.session_holding(&caller))
+            .or_else(|| withdraw.session_id.map(|named| named.as_str().trim().to_string()))
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| self.hosted_refusal(QUIZ_UNNAMED, "a quiz round to withdraw needs a job, and this call places none"))?;
+        if self.store().lock().await.session(&id).map_err(|why| self.ledger_fault(why))?.is_none() {
+            return Err(self.hosted_refusal(QUIZ_UNNAMED, "a quiz round to withdraw needs a job Fleet knows"));
+        }
+        let not_open = || {
+            self.hosted_refusal(
+                QUIZ_WITHDRAW_NOT_OPEN,
+                &format!("this job has no open quiz round {named}. Name the round id quiz gave you, for a round not yet answered, dismissed or withdrawn"),
+            )
+        };
+        // Held as an answer holds it, so his answer and this cannot both settle the round.
+        let _settling = self.hosts().settling(&id, &format!("{QUIZ_ITEM_PREFIX}{named}")).ok_or_else(not_open)?;
+        let round = self.store().lock().await.quiz_round(&id, &named).map_err(|why| self.ledger_fault(why))?;
+        let Some(round) = round.filter(|round| round.answered_at.is_none()) else { return Err(not_open()) };
+        let unkept = |why: ipc::Unencodable| self.hosted_fault(QUIZ_UNKEPT, &format!("the withdrawal could not be kept: {why}"));
+        let (answers, ending) = (ipc::encode(&Vec::<QuizAnswer>::new()).map_err(unkept)?, ipc::encode(&QuizEnd::Dismissed).map_err(unkept)?);
+        let at = self.instant().as_str().to_string();
+        let kept = self.store().lock().await.answer_quiz_round(&id, &round.id, &at, &answers, &ending).map_err(|why| self.ledger_fault(why))?;
+        if !kept {
+            return Err(not_open());
+        }
+        self.quiz_page_kept(&id, &round.quiz).await;
+        self.published_hosted(&id).await
+    }
+
     /// `answer_quiz_round`: keep his answers and how he ended the round, rewrite the page, and tell the Job in one
     /// message. **The message goes first**, so a Job that cannot be told leaves the round open. Wrap up marks the page
     /// as one thing to review.
@@ -403,6 +438,7 @@ impl Fleet {
         if !kept {
             return Err(settled(format!("round {} of \"{}\" is answered already", round.number, round.quiz)));
         }
+        self.ideas_shaped_by_quiz(&id).await;
         self.quiz_page_kept(&id, &round.quiz).await;
         self.published_hosted(&id).await
     }
@@ -428,40 +464,32 @@ impl Fleet {
         let document = file_name(&round.quiz);
         let threads = self.store().lock().await.margin_threads(&id, Some(&document)).map_err(|why| self.ledger_fault(why))?;
         let open = threads.iter().rfind(|thread| thread.quote == question.question && state_of(&thread.state) != MarginState::Settled);
+        // The thread is on the question's row of the page, as Discuss on the row opens it.
+        let rounds = self.store().lock().await.quiz_rounds(&id, Some(&round.quiz), false).map_err(|why| self.ledger_fault(why))?;
+        let rows = rows_of(&rounds);
+        let block = rows.iter().position(|row| Some(row.id.as_str()) == question.id.as_deref()).and_then(|at| row_ids(&rows).get(at).cloned());
         let on = match open {
             Some(thread) => MarginOn::Thread { thread: thread.id.clone() },
-            None => MarginOn::Passage { anchor: MarginAnchor { quote: question.question.clone(), block: None, section: None, plan: None } },
+            None => MarginOn::Passage { anchor: MarginAnchor { quote: question.question.clone(), block, section: None, plan: None } },
         };
         Arc::clone(&self).margin_commented(CommentMargin { session_id: said.session_id, document, on, text: said.text, hold: false }).await?;
         self.published_hosted(&id).await
     }
 
-    /// The quiz's page, written from its rounds and kept as the page's next revision. Where the Job has a worktree it is
-    /// also written there, as `.armada/documents/quiz-<title>.html`. A page that could not be kept is left as it was.
-    async fn quiz_page_kept(self: &Arc<Self>, id: &str, quiz: &str) {
+    /// The quiz's page, written from its rounds as a block document and kept as its next revision, as a `write_document`
+    /// revision is: nothing in the Job's checkout. A page that could not be kept is left as it was.
+    async fn quiz_page_kept(&self, id: &str, quiz: &str) {
         let rounds = self.store().lock().await.quiz_rounds(id, Some(quiz), false).unwrap_or_default();
         let Some(newest) = rounds.last() else { return };
         let rows = rows_of(&rounds);
         let summary = rounds.iter().rev().find_map(|round| round.summary.clone());
         let left = topics_of(newest);
         let ended = newest.answered_at.is_some() && end_of(newest) == Some(QuizEnd::WrapUp);
-        let html = page_of(&QuizPage { title: quiz, summary: summary.as_deref(), rows: &rows, left: &left, ended });
-        let name = file_name(quiz);
-        let file = self.quiz_file(id, &name).await.map(|file| file.to_string_lossy().into_owned());
-        let home = self.page_home(id, &name);
-        if let Some(kept) = self.page_rewritten(id, &home, file.clone(), &html).await {
-            // His page, as his Edit's is: no word to the Job about it, which only its own revision of a page is told.
-            let _ = self.page_kept(id, &home, file.as_deref(), &html, &kept, false).await;
-        }
-    }
-
-    /// Where the page goes in the Job's worktree, its folder made. `None` where the Job holds no worktree yet.
-    async fn quiz_file(&self, id: &str, name: &str) -> Option<PathBuf> {
-        let (_, hosting) = self.session_and_hosting(id).await.ok()?;
-        let served = self.repositories().serving(&hosting.manifest_id).filter(|_| hosting.lease_slot.is_some())?;
-        let worktree = PathBuf::from(Self::directory_of(&served, &hosting));
-        let folder = worktree.join(".armada/documents");
-        let made = tokio::task::spawn_blocking(move || worktree.is_dir().then(|| std::fs::create_dir_all(&folder).map(|()| folder))).await.ok()??;
-        made.ok().map(|folder| folder.join(name))
+        let document = document_of(&QuizPage { title: quiz, summary: summary.as_deref(), rows: &rows, left: &left, ended });
+        let home = self.page_home(id, &file_name(quiz));
+        let Ok(Some(revisions)) = self.blocks_revision_kept(id, &home, &document).await else { return };
+        // His page, as his Edit's is: no word to the Job about it. **It never asks him**, so a gate waiting on a document
+        // is not closed by a quiz: his answers to its rounds are what he decided.
+        let _ = self.blocks_kept(id, &home, &document, &revisions, false, false).await;
     }
 }

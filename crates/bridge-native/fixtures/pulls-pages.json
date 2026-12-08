@@ -16,6 +16,8 @@
   }
  ],
  "pulls": [
+  {"key": "armada#2201", "manifest_id": "armada", "number": 2201, "base": "main", "author": "nick", "created_at": "2026-11-03T10:20:00Z", "additions": 31, "deletions": 9, "mergeable": "unknown", "review": "approved", "approvals": 1, "body": "The chip reads how far the branch is behind main from the merge line.", "conversation": [], "checks": [{"name": "build", "state": "passed", "seconds": 96, "address": "https://github.com/mele-labs/armada/pull/2201/checks?check_run_id=1"}], "files": [], "commits": []},
+  {"key": "armada#2195", "manifest_id": "armada", "number": 2195, "base": "main", "author": "marta", "created_at": "2026-10-30T15:05:00Z", "additions": 12, "deletions": 2, "mergeable": "unknown", "review": "none", "approvals": 0, "conversation": [], "checks": [], "files": [], "commits": []},
   {
    "key": "armada#212",
    "manifest_id": "armada",
@@ -163,6 +165,28 @@
        "author": "nick",
        "at": "2026-11-08T11:10:00Z",
        "body": "The side panel. I will name it in the comment above the key."
+      }
+     ]
+    },
+    {
+     "id": "PRRT_3",
+     "path": "crates/config/settings.toml",
+     "start_line": 18,
+     "line": 20,
+     "side": "right",
+     "resolved": false,
+     "comments": [
+      {
+       "id": "PRRC_4",
+       "author": "omar",
+       "at": "2026-11-08T11:20:00Z",
+       "body": "Does the panel need a table of its own? `width` and `remember` read as plainly under `[links]`."
+      },
+      {
+       "id": "PRRC_5",
+       "author": "marta",
+       "at": "2026-11-08T11:24:00Z",
+       "body": "A table keeps the panel's keys together when a third one comes."
       }
      ]
     },
@@ -572,8 +596,23 @@
    "additions": 37,
    "deletions": 5,
    "mergeable": "mergeable",
-   "review": "required",
+   "review": "changes_requested",
    "approvals": 0,
+   "reviewers": [
+    {"login": "ana-lopez", "kind": "person", "verdict": "changes_requested", "name": "Ana Lopez", "url": "https://forge.example/ana-lopez", "team": "team-platform"},
+    {"login": "bo", "kind": "person", "name": "Bo Lindqvist", "url": "https://forge.example/bo", "team": "team-platform"},
+    {"login": "cyrus", "kind": "person", "verdict": "approved", "name": "Cyrus Amini", "url": "https://forge.example/cyrus", "team": "team-platform"},
+    {"login": "dee", "kind": "person", "name": "Dee Park", "url": "https://forge.example/dee", "team": "team-web"},
+    {"login": "eli", "kind": "person", "verdict": "approved", "name": "Eli Brandt", "url": "https://forge.example/eli", "team": "team-web"},
+    {"login": "fern", "kind": "person", "verdict": "commented", "name": "Fern Osei", "url": "https://forge.example/fern", "team": "team-design"},
+    {"login": "gus", "kind": "person", "name": "Gus Moreau", "url": "https://forge.example/gus", "team": "data-eng"},
+    {"login": "hana", "kind": "person", "verdict": "approved", "name": "Hana Sato", "url": "https://forge.example/hana", "team": "data-eng"},
+    {"login": "ivo", "kind": "person", "verdict": "approved", "name": "Ivo Petrov", "url": "https://forge.example/ivo"},
+    {"login": "jules", "kind": "person", "name": "Jules Martin", "url": "https://forge.example/jules"},
+    {"login": "team-platform", "kind": "team"},
+    {"login": "team-web", "kind": "team"},
+    {"login": "appsec-reviewers", "kind": "team"}
+   ],
    "conversation": [
     {
      "kind": "comment",
@@ -916,6 +955,17 @@
     "sent_title": "Fix the merge line freshness chip",
     "sent_at": "2026-11-09T08:40:00Z",
     "created_at": "2026-11-09T08:30:00Z"
+   },
+   {
+    "id": "note-s1",
+    "repository": "armada",
+    "number": 2209,
+    "path": "apps/desktop/src/main/forge.ts",
+    "line": 52,
+    "side": "right",
+    "body": "Open the panel on the pull request's own tab.",
+    "status": "open",
+    "created_at": "2026-11-08T17:10:00Z"
    }
   ]
  }

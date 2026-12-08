@@ -135,8 +135,9 @@ pub fn remote_head(repo: &Path, remote: &str, branch: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Push `tip` to `remote` as the branch `branch`, never forced, so a Mac holding the remote can merge it. The
-/// `Err` is the first line git said.
+/// Push `tip` to `remote` as the branch `branch`, never forced, so a Mac holding the remote can merge it. A
+/// refused push whose branch on `remote` already holds `tip`, such as one the Job merged main into and pushed,
+/// is pushed. The `Err` is the first line git said.
 pub fn push_branch(repo: &Path, remote: &str, branch: &str, tip: &str) -> Result<(), String> {
     let refspec = format!("{tip}:refs/heads/{branch}");
     let args = ["push", "--quiet", remote, &refspec];
@@ -144,8 +145,19 @@ pub fn push_branch(repo: &Path, remote: &str, branch: &str, tip: &str) -> Result
     if pushed.status.success() {
         return Ok(());
     }
+    let tracking = format!("refs/remotes/{remote}/{branch}");
+    let fetched = git(repo, &["fetch", "--quiet", remote, &format!("+refs/heads/{branch}:{tracking}")]).is_ok_and(|run| run.status.success());
+    if fetched && is_ancestor(repo, tip, &tracking) {
+        return Ok(());
+    }
     let said = String::from_utf8_lossy(&pushed.stderr);
     Err(said.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("git push said nothing").to_string())
+}
+
+/// Whether `why`, what [`push_branch`] said, is GitHub refusing a push to a protected branch, as it refuses one to
+/// a branch whose pull request is in the merge queue. Pushing it again is refused the same way until it leaves.
+pub fn push_held_by_forge(why: &str) -> bool {
+    why.contains("GH006")
 }
 
 /// Fetch `branches` from `remote`, so commits another Mac pushed are here. Best effort: what is still missing
@@ -193,6 +205,37 @@ pub fn merge_naming(repo: &Path, base: &str, head: &str) -> Option<String> {
         .lines()
         .find(|merge| is_ancestor(repo, head, &format!("{merge}^2")))
         .map(str::to_string)
+}
+
+/// Whether `now` is `offered` plus nothing but merges of `base`: every commit on its first-parent line since
+/// `offered` is a merge whose other parents `base` already holds, and the branch changes the same lines
+/// against `base` as it did. `false` where git will not say, so a branch is kept only on proof.
+pub fn only_takes_in_base(repo: &Path, offered: &str, now: &str, base: &str) -> bool {
+    if !is_ancestor(repo, offered, now) {
+        return false;
+    }
+    let range = format!("{offered}..{now}");
+    let Some(listed) = git_text(repo, &["rev-list", "--first-parent", "--parents", &range]) else {
+        return false;
+    };
+    let merges_of_base = listed.lines().all(|row| {
+        let others: Vec<&str> = row.split_whitespace().skip(2).collect();
+        !others.is_empty() && others.iter().all(|parent| is_ancestor(repo, parent, base))
+    });
+    merges_of_base && change_against(repo, base, offered).is_some_and(|before| Some(before) == change_against(repo, base, now))
+}
+
+/// What `tip` changes since it left `base`, as the lines it adds and removes and the files they are in: no
+/// line numbers or blob names, which a merge of `base` moves without the branch having changed anything.
+fn change_against(repo: &Path, base: &str, tip: &str) -> Option<String> {
+    let fork = git_text(repo, &["merge-base", base, tip])?;
+    let diff = git_text(repo, &["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0", fork.trim(), tip])?;
+    Some(diff.lines().filter(|row| !row.starts_with("index ") && !row.starts_with("@@")).collect::<Vec<_>>().join("\n"))
+}
+
+fn git_text(repo: &Path, args: &[&str]) -> Option<String> {
+    let run = git(repo, args).ok().filter(|run| run.status.success())?;
+    Some(String::from_utf8_lossy(&run.stdout).into_owned())
 }
 
 /// Whether `ancestor` is reachable from `descendant`; `false` on any failure.

@@ -193,3 +193,21 @@ async fn next(
         .expect("the save was noticed")
         .expect("the watch is still running")
 }
+
+/// **A top-level key this build does not read is named in the reading** (bug armada-ei7y). The file is still
+/// adopted, since the build may be older than the file, but the note went to the console alone, which nobody
+/// reading `get_manifest_reading` sees.
+#[test]
+fn a_top_level_key_this_build_does_not_read_is_named_in_the_reading() {
+    let repository = TempDir::new();
+    repository.write("armada.yml", PATIENT);
+    let file = repository.path().join("armada.yml");
+    let (_manifest, reloads) = Manifest::reloadable(&file).expect("it loads");
+
+    repository.write("armada.yml", &format!("{PATIENT}budget: 3\n"));
+    let read = reloads.reread();
+    let reading = crate::watching::reading(&read, &file, core_model::Timestamp::from_rfc3339("2026-12-06T09:00:00.000Z".to_string()));
+
+    assert!(reading.refused.is_none(), "an unknown key is ignored, not refused: {reading:?}");
+    assert_eq!(reading.ignored, ["budget"]);
+}

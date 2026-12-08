@@ -2,7 +2,7 @@
 //! keeps what it wrote. A step's or a repository's own value in `armada.yml`
 //! or a workflow wins over the machine's, as it always has.
 
-use super::{Applies, Entry, Integer, Kind, Seconds, Section, Shipped};
+use super::{Applies, Entry, Integer, Kind, Seconds, Section, Shipped, Words};
 
 pub const CHECK_SECONDS: Seconds = Seconds("timeouts.checkSeconds");
 pub const JUDGE_SECONDS: Seconds = Seconds("timeouts.judgeSeconds");
@@ -540,7 +540,34 @@ pub(super) const TIMEOUTS: &[Entry] = &[
     },
 ];
 
+pub const PROJECT_ARTIFACT_ARCHIVE_DAYS: Integer = Integer("retention.projectArtifactArchiveDays");
+pub const PROJECT_ARTIFACT_BACKUP_FOLDER: Words = Words("retention.projectArtifactBackupFolder");
+
 pub(super) const RETENTION: &[Entry] = &[
+    Entry {
+        key: PROJECT_ARTIFACT_ARCHIVE_DAYS.0,
+        section: Section::Retention,
+        title: "Project artifact archive age",
+        description: "Days before Fleet archives an artifact without references.",
+        kind: Kind::Integer { min: 1, max: 36500, unit: "days" },
+        shipped: Shipped::Integer(30),
+        applies: Applies::Live,
+        row: Some("project-artifact-archive-age"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: PROJECT_ARTIFACT_BACKUP_FOLDER.0,
+        section: Section::Retention,
+        title: "Project artifact backup folder",
+        description: "Absolute folder for nightly project artifact backups. Leave blank to disable backups.",
+        kind: Kind::Text,
+        shipped: Shipped::Text(""),
+        applies: Applies::Live,
+        row: Some("project-artifact-backup-folder"),
+        env: None,
+        tip: None,
+    },
     // Not the Job retention window: `settings.toml`'s row says why a run fired
     // by hand keeps its log on its own clock.
     Entry {

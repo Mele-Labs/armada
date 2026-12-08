@@ -197,6 +197,9 @@ function copy(from: Element, into: Gathered): HTMLElement {
     else if (attribute === "href" && name === "a") {
       if (value.startsWith("#")) one.setAttribute("href", `#d-${value.slice(1)}`);
       else if (/^https?:\/\//i.test(value)) one.setAttribute("href", value);
+      // A path with no scheme names another page of the Job, which the reader opens or leaves alone.
+      else if (value !== "" && !value.startsWith("//") && !/^[a-z][a-z0-9+.-]*:/i.test(value))
+        one.setAttribute("href", value);
     } else if (KEPT_ATTRIBUTES.has(attribute)) one.setAttribute(attribute, value);
   }
   if (name === "h2" && one.id === "") {

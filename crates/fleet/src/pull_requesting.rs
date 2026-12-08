@@ -56,14 +56,20 @@ pub const SESSION_UNKNOWN: &str = "fleet.session_unknown";
 /// The ledger's kind for a pull request a Session holds, and the kind its owners are read under.
 pub const PR: &str = fleet_feature_library::holding::PR_KIND;
 
+/// The `detail` key saying a Session's `pr` row is its own: opened from its branch or its commit, or claimed with
+/// `claim_pull_request`. Bridge lists such a pull request under Mine and any other under Others.
+pub const CLAIMED: &str = "claimed";
+
 /// The `detail` key a Session's `pr` row keeps once the person dismissed that pull request from what holds
 /// the Job open. Every write of the row's detail carries it forward, so a later read of the forge keeps it.
 pub const WAIT_DISMISSED: &str = "wait_dismissed";
 
-/// `detail` as the forge now says it, with the dismissal `held` already made carried over.
+/// `detail` as the forge now says it, with the dismissal `held` already made, and the row's claim, carried over.
 pub fn dismissal_kept(mut detail: BTreeMap<String, String>, held: &BTreeMap<String, String>) -> BTreeMap<String, String> {
-    if let Some(dismissed) = held.get(WAIT_DISMISSED) {
-        detail.insert(WAIT_DISMISSED.to_string(), dismissed.clone());
+    for kept in [WAIT_DISMISSED, CLAIMED] {
+        if let Some(said) = held.get(kept) {
+            detail.insert(kept.to_string(), said.clone());
+        }
     }
     detail
 }
@@ -334,6 +340,7 @@ impl Fleet {
         let mut named_by: BTreeMap<Option<String>, Vec<ipc::IssueReference>> = BTreeMap::new();
         let working = BTreeMap::from([(PULL_REQUESTS.to_string(), target.clone())]);
         let mut changed = Vec::new();
+        let mut holding = Vec::new();
         {
             let mut store = self.store().lock().await;
             let Ok(rows) = store.attachments_at(PR, &target, Some(state.manifest_id.as_str()))
@@ -346,6 +353,7 @@ impl Fleet {
                         || (row.state == store::AttachmentState::Spent
                             && matches!(row.detail.get("state").map(String::as_str), Some("open" | "draft"))))
             }) {
+                holding.push(row.holder.id.clone());
                 // **One write for the detail and the state**: a row never reads merged in
                 // one and standing in the other.
                 let mut moved = matches!(store.follow(row, over, &dismissal_kept(detail.clone(), &row.detail), &now), Ok(true));
@@ -381,6 +389,9 @@ impl Fleet {
         }
         for record in changed {
             self.publish(ipc::Event::SessionChanged(record));
+        }
+        if matches!(state.state, PullRequestStanding::Open | PullRequestStanding::Draft) {
+            self.ideas_built_by_pull(&holding, &state.manifest_id, state.number).await;
         }
     }
 

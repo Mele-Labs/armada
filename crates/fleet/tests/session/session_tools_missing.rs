@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::{DroneEvent, HarnessReading};
+use adapters::HostedHarness;
 use api::HostedSessions;
 use ipc::{CloseSession, SessionId, ToolMissing, ToolsMissing};
 
@@ -29,7 +30,7 @@ async fn missing(rig: &Rig, id: &SessionId) -> Option<ToolsMissing> {
 }
 
 fn marked(pieces: &[ToolMissing]) -> Option<ToolsMissing> {
-    Some(ToolsMissing { harness: HARNESS.into(), update: UPDATE.into(), harness_version: VERSION.into(), missing: pieces.to_vec() })
+    Some(ToolsMissing { harness: HostedHarness::AgentCli.name().into(), update: HostedHarness::AgentCli.update_command(), harness_version: VERSION.into(), missing: pieces.to_vec() })
 }
 
 /// Fleet's copy of the mod on disk, so a launch passes `--plugin-dir` and a mod that did not load is
@@ -80,6 +81,38 @@ async fn a_job_whose_init_lacks_the_door_is_restarted_once_and_its_unfinished_li
     settled().await;
     assert_eq!(missing(&rig, &id).await, None);
     assert_eq!(rig.stand_in.starts().len(), 2, "mended once");
+}
+
+/// armada-c9od: lines told while a turn ran are folded into it and start no turn, so none counted them
+/// off, and a mend hours later sent the replacement the day's whole backlog as new.
+#[tokio::test]
+async fn a_mend_sends_the_replacement_none_of_the_lines_folded_into_turns_before_the_last() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    rig.send(&id, "fix the login").await;
+    rig.stand_in.init(0);
+    settled().await;
+    // Told while the turn runs: the process folds them into it.
+    rig.send(&id, "auto-merge is on for #1").await;
+    rig.send(&id, "#1 merged").await;
+    rig.send(&id, "check bay passed for #1").await;
+    eventually(|| async { rig.stand_in.process(0).sent.lock().unwrap().len() == 4 }).await;
+    rig.stand_in.finishes(0, "landed");
+    // A turn the process begins of its own, and one more line told after it.
+    rig.stand_in.init(0);
+    rig.stand_in.finishes(0, "still landing");
+    settled().await;
+    rig.send(&id, "#2 merged").await;
+    eventually(|| async { rig.stand_in.process(0).sent.lock().unwrap().len() == 5 }).await;
+
+    rig.stand_in.says(0, init_reading(reading(true, false, true)));
+
+    eventually(|| async { rig.stand_in.starts().len() == 2 }).await;
+    eventually(|| async { !rig.stand_in.process(1).sent.lock().unwrap().is_empty() }).await;
+    settled().await;
+    let sent = rig.stand_in.process(1).sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1, "only the line told since the turn before: {sent:?}");
+    assert!(sent[0].contains("#2 merged"), "{sent:?}");
 }
 
 #[tokio::test]
@@ -186,7 +219,7 @@ async fn a_process_started_later_for_another_reason_is_mended_again() {
 
     // A quiet spell ends the process; the next message starts another, which lacks the door again.
     rig.fleet
-        .tune_session(ipc::TuneSession { session_id: id.clone(), model: None, effort: None, mode: ipc::SessionMode::Auto })
+        .tune_session(ipc::TuneSession { harness: None, session_id: id.clone(), model: None, effort: None, mode: ipc::SessionMode::Auto })
         .await
         .expect("tuned");
     rig.send(&id, "second").await;

@@ -1,0 +1,155 @@
+# The app's own settings, compiled in. To change one, put the same key with your own value in
+# `~/Library/Application Support/Armada/app-settings.toml`; what that file says wins, key for key.
+# Fleet's settings stay in settings.json beside it.
+
+[theme]
+# How many themes the open list shows before it scrolls.
+rows_shown = 8
+
+# Keys, in gpui's spelling: `cmd-alt-c`.
+[keys]
+customise = "cmd-alt-c"
+undo = "cmd-z"
+next_layout = "cmd-alt-l"
+export = "cmd-alt-e"
+quit = "cmd-q"
+# Shuts the rename popover or the token panel, and puts back a button being carried.
+close = "escape"
+# On a row with a More menu: opens More from More, or a button's own menu from that button.
+more = "shift-f10"
+# In an open menu.
+menu_up = "up"
+menu_down = "down"
+menu_pick = "enter"
+# Opens the edit toolbar on the part that has focus. Holding a part still, right-clicking it and ctrl-alt-cmd
+# clicking it open it too.
+pick = "alt-enter"
+# On the edit toolbar: each of its buttons, and Done. Escape closes it too.
+rename = "r"
+colour = "c"
+hide = "h"
+fields = "f"
+ask = "a"
+done = "enter"
+# In the note under a part: sends it to the Job that owns the feature.
+send = "cmd-enter"
+
+[recovery]
+# Hold this key while Armada starts to open on the default setup, with yours kept to fix:
+# `alt`, `shift`, `control` or `cmd`.
+launch_key = "alt"
+
+[history]
+# How many versions of the setup are kept. Each change in Customise is one.
+keep = 50
+
+[customise]
+# A colour whose contrast against the ground it sits on falls below this is warned of.
+min_contrast = 4.5
+
+[button_row]
+# Looks good under the pointer, as Classic draws it.
+hover_opacity = 0.9
+# The carried button, and the place it left, while it is carried.
+lifted_opacity = 0.9
+left_opacity = 0.35
+
+# Picking a part to change: held still for `hold_ms`, a ring filling under the pointer, opens its toolbar. A pointer
+# that moves more than `still_px` first makes it a press, or a drag in Customise.
+[pick]
+hold_ms = 500
+still_px = 4.0
+# The ring round the picked part: its width and its gap from the part's edge.
+ring_width = 2.0
+ring_offset = 3.0
+# The ring that fills while a part is held, across.
+hold_ring = 22.0
+# The toolbar's gap above the part, and the bar's below it.
+gap = 8.0
+# A hidden part, drawn faint in Customise so it can be picked and shown again.
+hidden_opacity = 0.45
+# The hold ring shows only after this, so a plain press draws none.
+ring_after_ms = 150
+
+# The Colour popover: its swatches, the custom picker's square and hue strip, and the knob on each.
+[colour]
+swatch = 26.0
+sv_width = 328.0
+sv_height = 140.0
+hue_height = 12.0
+knob = 12.0
+
+# The theme's colours the popover offers, one row per role, by token name. A part keeps the name, so its colour
+# follows the theme.
+[[colour.roles]]
+name = "accent"
+tokens = ["accent", "accent-hover", "accent-muted"]
+
+[[colour.roles]]
+name = "status"
+tokens = ["status-completed-success", "status-running", "status-awaiting-review", "status-completed-failed", "status-escalated", "status-ready", "status-not-started", "status-handed-in"]
+
+[[colour.roles]]
+name = "surface"
+tokens = ["surface-canvas", "surface-card", "surface-well", "surface-floating", "surface-row-selected"]
+
+# Asking for a change from a part's toolbar: the note goes to Fleet, which hands it to the Job that owns the
+# feature. Fleet is waited on this long to answer, and Sent shows this long before the bar closes.
+[ask]
+connect_ms = 2000
+answer_ms = 10000
+sent_ms = 1500
+# The features a note from the new app is about.
+features = ["native-bridge"]
+
+[ready]
+# The Ready to try card's head band: its state colour mixed into the raised ground by this share, and its lower
+# edge in that colour at this opacity.
+band_tint = 0.18
+band_edge = 0.4
+# The state chip's ground: the state colour at this opacity.
+chip_tint = 0.16
+# The card's corner, as a share of the large radius.
+corner_scale = 1.5
+
+[feed]
+# The playground's fake live data, pushed as Fleet's events are: one event every `every_ms`, and after each
+# `burst_after` of those a burst of `burst` events over `burst_ms`. The card's step moves on every `per_step`.
+every_ms = 250
+burst_after = 12
+burst = 20
+burst_ms = 100
+per_step = 8
+
+[fields]
+# The colours a block's colour field offers, as the theme's state hues by token name. A field holds the name, so
+# the colour follows the theme.
+hues = ["status-completed-success", "status-running", "status-awaiting-review", "status-completed-failed", "status-escalated", "status-not-started"]
+
+[density]
+# What density scales, by the start of a token's name.
+scales = ["--space-", "--pad-", "--gap-", "--h-"]
+
+# The four type roles. Each is a font and a size, laid over every theme as `--type-<role>-font` and
+# `--type-<role>-size`, so Customise can change one everywhere or in one module.
+[type.body]
+font = "var(--font-sans)"
+size = "var(--text-sm)"
+
+[type.heading]
+font = "var(--font-sans)"
+size = "var(--text-lg)"
+
+[type.code]
+font = "var(--font-mono)"
+size = "var(--text-xs)"
+
+[type.label]
+font = "var(--font-sans)"
+size = "var(--text-xs)"
+
+[agents]
+# Fleet sends this name for the agent using the account sign-in operation.
+account_harness = "Claude Code"
+request_timeout_seconds = 5
+status_refresh_seconds = 1

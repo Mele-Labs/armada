@@ -43,6 +43,14 @@ pub struct ValuesSet {
     /// 422 `fleet.project_values_refused`. A Job that set its own number with `change_places` is read ahead of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jobs_at_once: Option<u8>,
+    /// Whether a Job offers its branch for the person to try in his build before it lands. Nothing reads it yet to
+    /// change how a Job runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<bool>,
+    /// How many versions of one change a Job makes side by side, a number from 1 to 6. Fleet refuses another,
+    /// 422 `fleet.project_values_refused`. Nothing reads it yet to change how a Job runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub versions: Option<u8>,
     /// How a Job in the project lands its work: `auto_land`, `open_pr`, `keep_local` or `ask`. Fleet refuses another
     /// word, 422 `fleet.project_values_refused`. Unset at every layer, the first answer to the delivery question
     /// is kept here.
@@ -58,6 +66,11 @@ pub struct ValuesSet {
     /// Absent offers nothing. A tool the repository does not define is left out of the offer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub review_on_new_pr: Vec<String>,
+    /// The agent a review run about a pull request in one of the project's repositories is asked on, by a name
+    /// `runs_on` gives. **A project's only**, and Fleet refuses one in Kit's values, 422
+    /// `fleet.project_values_refused`, as it does a name it does not know. Absent is `models.reviewHarness`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_harness: Option<String>,
 }
 
 /// How each kind of work is reviewed: `off`, `review` or `review_and_approve`, and for `walks` only `off` or
@@ -85,10 +98,25 @@ pub struct LookSet {
     /// is none saved, and Bridge draws its preset. `get_project_board` and `save_project_board` read and change this alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board: Option<crate::BoardLayout>,
+    /// The places the project's window draws and the page it opens on. **A project's own**, as the board is: absent is
+    /// none saved, and Bridge draws every place. Ids are Bridge's words, kept as written whether or not a build knows
+    /// them. Fleet refuses an empty id, 422 `fleet.project_values_refused`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub places: Option<PlacesSet>,
     /// The live metrics the project's dashboard reads, **a project's own** as the board is: absent is none kept.
     /// `save_metric` and `remove_metric` change this alone. `docs/practices/protocol/projects.md`, *Metrics*.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metrics: Option<Vec<crate::MetricRecipe>>,
+}
+
+/// A project's places: `order` the ids of the places its window draws, in order (`[]` draws none), and `first` the id
+/// of the one it opens on, absent leaving that to Bridge.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacesSet {
+    #[serde(default)]
+    pub order: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<String>,
 }
 
 /// The layer a value came from, from the furthest to the nearest: `default`, `machine`, `kit`,
@@ -132,6 +160,24 @@ pub struct ResolvedTracker {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<BTreeMap<String, String>>,
     pub from: ValueLayer,
+    /// The trackers this build has, the forge's own first: what Settings offers before this Mac's tracker mods,
+    /// which `list_mods` carries.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub built_in: Vec<TrackerBuiltIn>,
+    /// Why `value` cannot be honoured, as every call to its tracker would refuse: a Jira block missing a key it
+    /// needs. Absent where it can, and for a word only a tracker mod answers to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
+}
+
+/// A tracker this build has: the `provider` word a block names it by, and its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrackerBuiltIn {
+    pub provider: String,
+    pub name: String,
+    /// The forge's own, which a block that names no tracker means. Absent on every other.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub forge: bool,
 }
 
 /// How each kind of work is reviewed once the layers are laid over each other, and the layer that said so.
@@ -215,6 +261,14 @@ pub struct ResolvedValues {
     /// before the key existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jobs_at_once: Option<ResolvedValue>,
+    /// `true` or `false`: whether a Job offers its branch to try before it lands. Absent from what a Job froze, and
+    /// from a Fleet's answer before the key existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<ResolvedValue>,
+    /// How many versions of one change a Job makes side by side: the number as text. Absent from what a Job froze,
+    /// and from a Fleet's answer before the key existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub versions: Option<ResolvedValue>,
     /// `auto_land`, `open_pr`, `keep_local` or `ask`; the value is empty where no layer sets it. Absent from what a
     /// Job froze before the key existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]

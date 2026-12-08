@@ -23,6 +23,8 @@ fn supplied() -> Supplied {
         .words(s::MODELS_DEFAULT, "big")
         .words(s::MODELS_SESSION, "big")
         .words(s::MODELS_REVIEW, "big")
+        .words(s::MODELS_REVIEW_HARNESS, "the-cli")
+        .words(s::MODELS_JUDGE_HARNESS, "the-cli")
         .words(s::MODELS_JUDGE, "small")
         .words(s::MODELS_PROPOSER, "small")
         .words(s::MODELS_RETRO, "middle")
@@ -149,6 +151,8 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::BRIDGE_RECONNECT_MS,
         s::RUN_LOG_DAYS,
         s::PLAN_DOWNSHIFT_AT,
+        s::PLAN_PACE_SHARE,
+        s::PLAN_PACE_MARGIN,
         s::CONTEXT_WATCH_KTOKENS,
         s::DISPUTE_READ_MINUTES,
         s::WATCHES_AT_ONCE,
@@ -184,11 +188,15 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::AUTOPILOT_CALLS_PER_PASS,
         s::PRE_PR_TAIL_LINES,
         s::UI_SOUND_VOLUME,
+        s::CODE_TEXT_SIZE,
+        s::CODE_LINE_HEIGHT,
+        s::CODE_TAB_WIDTH,
         s::TOASTS_SHOWN,
         s::TOASTS_KEPT,
         s::WALK_BUILDS_KEPT,
         s::DISK_RECLAIM_MARGIN_GIB,
         s::LOGBOOK_STANDS_AT,
+        s::PROJECT_ARTIFACT_ARCHIVE_DAYS,
     ] {
         assert!(
             matches!(kinds(key.name()), Kind::Integer { .. }),
@@ -266,6 +274,8 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::MODELS_SESSION,
         s::MODELS_REVIEW,
         s::MODELS_JUDGE,
+        s::MODELS_REVIEW_HARNESS,
+        s::MODELS_JUDGE_HARNESS,
         s::MODELS_PROPOSER,
         s::MODELS_RETRO,
         s::MODELS_SECOND_OPINION,
@@ -291,6 +301,7 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::LOOK_RESULTS,
         s::LOOK_QUESTIONS,
         s::LISTEN_VOICE,
+        s::PROJECT_ARTIFACT_BACKUP_FOLDER,
     ] {
         assert!(
             matches!(kinds(key.name()), Kind::Text | Kind::Choice(_)),
@@ -298,7 +309,7 @@ fn every_handle_names_an_entry_of_its_kind() {
             key.name()
         );
     }
-    for key in [s::HARNESS_DRONE_PATH, s::MODELS_ROSTER, s::MODELS_PROPOSER_CHOICES, s::LIBRARIAN_PARTS] {
+    for key in [s::HARNESS_DRONE_PATH, s::MODELS_ROSTER, s::MODELS_PROPOSER_CHOICES, s::LIBRARIAN_PARTS, s::HARNESS_STOPS_NOT_WATCHED] {
         assert_eq!(kinds(key.name()), Kind::TextList, "{}", key.name());
     }
     for key in [
@@ -324,7 +335,7 @@ fn every_handle_names_an_entry_of_its_kind() {
             key.name()
         );
     }
-    let handles = 31 + 12 + 17 + 30 + 4 + 23 + 43 + s::prompt_keys().count();
+    let handles = 31 + 12 + 17 + 30 + 5 + 23 + 50 + 2 + s::prompt_keys().count();
     assert_eq!(
         entries().count(),
         handles,

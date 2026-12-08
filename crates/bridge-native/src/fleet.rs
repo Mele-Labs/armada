@@ -156,6 +156,8 @@ pub struct Held {
     /// Whether the agents' account is signed out for every Job, and whether Fleet is signing it in, held across a drop.
     /// `None` until Fleet has answered.
     pub agent_sign_in: Option<ipc::AgentSignIn>,
+    /// Each harness Fleet installs and signs in, where that stands, held across a drop. `None` until Fleet has answered.
+    pub harness_setup: Option<Vec<ipc::HarnessSetup>>,
     /// Every standing write clash, as Fleet last said. `None` until Fleet has answered, and again once the
     /// connection drops, as Electron clears its marks: a clash Fleet cannot vouch for is not drawn.
     pub clashes: Option<ipc::AllWriteClashes>,
@@ -275,6 +277,7 @@ impl Held {
             plan_usage: None,
             downshift: None,
             agent_sign_in: None,
+            harness_setup: None,
             clashes: None,
             fleet_asks: None,
             fleet_asks_due: false,
@@ -332,7 +335,17 @@ impl Held {
     pub fn thread_read(&mut self, read: JobThread) {
         let id = read.session_id.as_str().to_string();
         let version = self.threads.get(&id).map_or(1, |held| held.version + 1);
-        self.threads.insert(id, HeldThread::from_read(read, version));
+        // A change that landed while this was being read is not in it: its mark outlives the read.
+        let stale = self.threads.get(&id).is_some_and(|held| held.stale);
+        self.threads.insert(id, HeldThread { stale, ..HeldThread::from_read(read, version) });
+    }
+
+    /// A read of `session`'s thread has begun: the change it marked stale is in what that read fetches, so
+    /// the mark stands for the changes that come after.
+    fn began_thread_read(&mut self, session: &str) {
+        if let Some(held) = self.threads.get_mut(session) {
+            held.stale = false;
+        }
     }
 
     /// The Jobs whose threads must be read again, each once.
@@ -586,6 +599,7 @@ impl Held {
             _ => 100.0,
         });
         crate::dials::set(list);
+        crate::diff::set_code(list);
         crate::switches::set(list);
         self.workflows_off = value("features.workflows") == Some(&SettingValue::Bool(false));
         self.open_group = value("bridge.openGroup") != Some(&SettingValue::Bool(false));
@@ -685,6 +699,8 @@ impl Held {
                 Signal::DownshiftFailed(why) => lines.push(Note::warn("the step down could not be read").field("why", why)),
                 Signal::AgentSignIn(state) => self.agent_sign_in = Some(state),
                 Signal::AgentSignInFailed(why) => lines.push(Note::warn("the agents' sign-in could not be read").field("why", why)),
+                Signal::HarnessSetups(all) => self.harness_setup = Some(all.harnesses),
+                Signal::HarnessSetupsFailed(why) => lines.push(Note::warn("the harness setup could not be read").field("why", why)),
                 Signal::Offers(offers) => self.offers = Some(offers),
                 Signal::OffersFailed(why) => lines.push(Note::warn("the preview offers could not be read").field("why", why)),
                 Signal::BuildNotes(notes) => self.build_notes = Some(notes),
@@ -760,6 +776,14 @@ impl Held {
                         Event::PlanUsageChanged(usage) => self.plan_usage = Some(usage),
                         Event::ModelDownshiftChanged(state) => self.downshift = Some(state),
                         Event::AgentSignInChanged(state) => self.agent_sign_in = Some(state),
+                        // One harness's row, replaced by its name.
+                        Event::HarnessSetupChanged(one) => {
+                            let all = self.harness_setup.get_or_insert_with(Vec::new);
+                            match all.iter_mut().find(|held| held.harness == one.harness) {
+                                Some(held) => *held = one,
+                                None => all.push(one),
+                            }
+                        }
                         // The offers arrive whole and replace the ones held.
                         Event::PreviewOffersChanged(offers) => self.offers = Some(offers),
                         // The notes arrive whole and replace the ones held.
@@ -1338,6 +1362,7 @@ impl FleetConnection {
         if !self.reading.insert(session.to_string()) {
             return;
         }
+        self.held.began_thread_read(session);
         let id = session.to_string();
         let path = format!("/sessions/thread?session_id={session}");
         cx.spawn(async move |this, cx| {
@@ -1353,7 +1378,13 @@ impl FleetConnection {
             let _ = this.update(cx, |this, cx| {
                 this.reading.remove(&id);
                 match answer {
-                    Ok(read) => this.held.thread_read(read),
+                    Ok(read) => {
+                        this.held.thread_read(read);
+                        // A change that came while it was read is marked still: read it now it can be.
+                        if this.held.stale_threads().contains(&id) {
+                            this.read_thread(&id, true, cx);
+                        }
+                    }
                     Err(failed) => {
                         this.failed.insert(id.clone());
                         let why = failed.to_string();
@@ -1705,9 +1736,6 @@ impl FleetConnection {
                     }
                     // A change that reached too far back, or a gap in the stream: read those again.
                     for id in this.held.stale_threads() {
-                        if let Some(held) = this.held.threads.get_mut(&id) {
-                            held.stale = false;
-                        }
                         this.read_thread(&id, true, cx);
                     }
                     let subagents = this.held.take_subagents_moved();
@@ -2486,8 +2514,28 @@ mod tests {
         assert!(held.stale_threads().is_empty());
         held.fold(vec![Signal::Stream(StreamMessage::Missed(ipc::Missed { dropped: 2 }))]);
         assert_eq!(held.stale_threads().into_iter().collect::<Vec<_>>(), ["job-1"]);
+        held.began_thread_read("job-1");
         held.thread_read(thread(&["a", "b"]));
         assert!(held.stale_threads().is_empty(), "a whole read clears it");
+    }
+
+    /// armada-nytl: a change that landed while the thread was being read cleared its mark and asked for no
+    /// second read, so the thread stayed as it was before that change.
+    #[test]
+    fn a_change_that_lands_during_a_read_is_still_marked_when_the_read_ends() {
+        let mut held = Held::new();
+        held.thread_read(thread(&["c", "d"]));
+        let wire = r#"{"message":"event","cursor":6,"event":{"kind":"job_thread.changed","session_id":"job-1","from":"a"}}"#;
+        held.fold(vec![Signal::Stream(crate::frames::decode(wire).expect("a change"))]);
+        held.began_thread_read("job-1");
+        assert!(held.stale_threads().is_empty(), "the read that began has the change it was asked for");
+        let again = r#"{"message":"event","cursor":7,"event":{"kind":"job_thread.changed","session_id":"job-1","from":"a"}}"#;
+        held.fold(vec![Signal::Stream(crate::frames::decode(again).expect("a change"))]);
+        held.thread_read(thread(&["a", "b", "c", "d"]));
+        assert_eq!(held.stale_threads().into_iter().collect::<Vec<_>>(), ["job-1"], "the read that ended began before it");
+        held.began_thread_read("job-1");
+        held.thread_read(thread(&["a", "b", "c", "d", "e"]));
+        assert!(held.stale_threads().is_empty(), "a read that began after it has it");
     }
 
     #[test]

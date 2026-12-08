@@ -20,6 +20,16 @@ fn main() {
     }
     println!("cargo:rerun-if-changed=build.rs");
 
+    // The Voyage row parity fixture keeps its design fonts local to the review.
+    let fixture = manifest.join("../armada-mac/design/fixtures/voyage-row");
+    for name in ["mona-sans", "commissioner"] {
+        let source = fixture.join(format!("{name}.woff2"));
+        println!("cargo:rerun-if-changed={}", source.display());
+        let compressed = fs::read(source).expect("the Voyage row font is readable");
+        let font = wuff::decompress_woff2(&compressed).expect("the Voyage row font is valid");
+        fs::write(out.join(format!("{name}.ttf")), font).expect("the Voyage row font is unpacked");
+    }
+
     let mut table = String::new();
     table.push_str("// Written by build.rs from packages/tokens. Not a file in the tree.\n\n");
     for (name, relative) in [
@@ -75,6 +85,20 @@ fn main() {
     table.push_str("];\n");
 
     fs::write(out.join("look_sources.rs"), table).expect("the source table is written");
+
+    // The marks lucide has none of, by file stem: the id the wire carries for a harness is the stem,
+    // so no source file spells one.
+    println!("cargo:rerun-if-changed=../../packages/icons/marks");
+    let mut marks = String::from("// Written by build.rs from packages/icons/marks. Not a file in the tree.\n\n");
+    marks.push_str("/// One mark an id, as the SVG it is drawn from.\npub const MARKS: &[(&str, &[u8])] = &[\n");
+    for file in sorted(&manifest.join("..").join("..").join("packages").join("icons").join("marks"), "svg") {
+        let stem = file.file_stem().and_then(|stem| stem.to_str()).expect("a mark file has a name");
+        marks.push_str(&format!(
+            "    ({stem:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../packages/icons/marks/{stem}.svg\"))),\n"
+        ));
+    }
+    marks.push_str("];\n");
+    fs::write(out.join("marks.rs"), marks).expect("the marks table is written");
 }
 
 /// The files of one extension in a directory, by name, so the table does not depend on read order.

@@ -112,6 +112,7 @@ mod word_asks;
 mod job_renames;
 /// A Job's artifacts archived as stale, kept apart from their attachments.
 mod artifact_archives;
+mod project_artifacts;
 /// The revisions of a Job's artifacts the person wrote, kept apart from their attachments.
 mod artifact_owner_revisions;
 /// The presses of the actions a Job's pages declare, kept apart from their attachments.
@@ -179,6 +180,11 @@ mod notice_mutes;
 mod issue_queries;
 /// The projects a person keeps, across repositories: tasks he wrote and linked issues, in order.
 mod projects;
+/// What a task is as an idea: its stage, the record of its moves, what a Job proposed and what it links to.
+mod project_idea_facts;
+mod project_ideas;
+/// The pages a project keeps: an idea's, a note and a sub project's.
+mod project_pages;
 /// What Fleet learned for a project, which the person did not set.
 mod project_learned;
 /// Where each project's file is kept, and the committed Workspace files imported as projects.
@@ -197,6 +203,8 @@ mod other_macs;
 mod mac_acts;
 /// The line for a slot, kept across a restart. `armada-ehhu`.
 mod slot_line;
+/// The cars the Check bay owes, kept across a restart.
+mod check_bay_cars;
 /// Kit's MCP servers, and each Manifest's word over one. `#1275`.
 mod kit;
 /// The 113 migrations the numbered list held, frozen.
@@ -238,6 +246,8 @@ mod clash_told;
 mod review_offered;
 /// Each claim Fleet told a Job another holds, so a restart does not tell it again.
 mod claims_told;
+/// Rules kept for every Job, and which Job was told which.
+mod standing_rules;
 /// Two Jobs that write the same files, and the order they settled.
 mod job_clashes;
 /// A Job's terminals: their numbers, names, and the shell its agent last saw in each.
@@ -261,6 +271,8 @@ mod retro;
 mod review_runs;
 mod check_asks;
 pub use check_asks::KeptCheckAsk;
+mod component_proposals;
+pub use component_proposals::KeptComponentProposal;
 mod check_sets;
 pub use check_sets::{KeptCheckCard, KeptCheckMark, KeptCheckSet};
 pub mod review_lists_kept;
@@ -277,6 +289,8 @@ mod session_ledger;
 mod blank_sessions;
 mod attachment_versions;
 mod session_retro;
+/// The retro's *What it worked with* part.
+mod session_retro_worked;
 /// The Finding a rescue Scout brought back from a stranded slot. Since V106;
 /// its verdict and items since V107.
 mod slot_rescues;
@@ -308,6 +322,7 @@ pub use stop_nudges::KeptStop;
 pub use session_waits::KeptWait;
 pub use live_waits::KeptLiveWait;
 pub use held_notices::KeptHeldNotice;
+pub use standing_rules::StandingRule;
 pub use session_open_turn::KeptOpenTurn;
 pub use session_build::{KeptBuild, KeptTask, LandedPull, RoadAsk, RoadTimes, WorkTimes};
 pub use fleet_builds::{KeptFleetBuild, KeptBuildSplit, KeptPullRequestWait, NewBuild};
@@ -355,6 +370,7 @@ pub use notice_mutes::LiveMutes;
 pub use word_asks::KeptWordAsk;
 pub use job_renames::KeptRename;
 pub use artifact_archives::KeptArchive;
+pub use project_artifacts::{KeptProjectArtifact, ProjectArtifactEntry, ProjectArtifactSource};
 pub use artifact_owner_revisions::KeptOwnerRevision;
 pub use page_presses::KeptPress;
 pub use page_votes::KeptVote;
@@ -394,6 +410,11 @@ pub use preview_offers::KeptPreviewOffer;
 pub use preview_offered::{KeptPreviewOffered, KeptStep};
 pub use build_notes::{KeptApproved, KeptBuildNote, KeptCard, KeptLane};
 pub use issue_queries::KeptIssueQuery;
+pub use project_idea_facts::KeptLanded;
+pub use project_ideas::{
+    normalised_title, KeptIdeaLink, KeptIdeaMove, KeptIdeaProposal, KeptMoveBy, KeptMoveKind, KeptStage, KeptTaskIdea, MoveUndone,
+};
+pub use project_pages::{KeptPage, KeptPageKind, KeptPageRef, KeptPageWrite};
 pub use projects::{
     Edited, KeptAsked, KeptHolder, KeptProject, KeptProjectRow, KeptProjects, KeptRowItem, KeptTaskIssue, KeptTaskPull, KeptTaskState, LOOSE as LOOSE_PROJECT,
 };
@@ -411,6 +432,7 @@ pub use parked_ideas::KeptIdea;
 pub use mac_acts::{KeptActRun, KeptQueuedAct};
 pub use other_macs::{FromMac, KeptFromMac, KeptProjectAct};
 pub use slot_line::KeptInLine;
+pub use check_bay_cars::KeptBayCar;
 pub use limits::SavedLimits;
 pub use main_ci::{MainCi, MainFailedJob, MainMerge, MainState};
 pub use main_fix::{MainFix, TakenBy, TakenHow};
@@ -425,6 +447,7 @@ pub use walk_places::{HeldReviewWalk, KeptWalkPlace};
 pub use pull_request_notes::KeptPullRequestNote;
 pub use pull_review_memory::{KeptIgnore, KeptPullOpened, KeptReviewLayout, KeptReviewRequest, KeptSeenHead, KeptViewedFile, KeptWrittenReview};
 pub use session_retro::{KeptReopened, KeptRestart, KeptSessionLesson, KeptSessionRetro};
+pub use session_retro_worked::KeptWorked;
 pub use attachment_versions::KeptAttachmentVersion;
 pub use session_ledger::{
     AttachmentState, Holder, HolderKind, KeptAttachment, KeptSession, SessionFigures,
@@ -456,7 +479,7 @@ mod fleet_asks;
 pub use fleet_asks::{KeptFleetAsk, NewFleetAsk};
 /// The Vitals page's readings, kept a day, and the log of changes to limits.
 mod vitals;
-pub use vitals::{KeptChanger, KeptLimitChange, KeptVitals, READINGS_KEPT_MS};
+pub use vitals::{KeptChanger, KeptLimitChange, KeptShare, KeptVitals, KeptWho, READINGS_KEPT_MS};
 pub use open_pull_files::KeptOpenPull;
 
 /// What a Job read before it changed a feature's files.

@@ -48,6 +48,14 @@ impl Trackers for ApiTrackers {
         crate::tracker_providers::links_over(choice, Some(&self.forge))
     }
 
+    fn built_in(&self) -> Vec<adapter_traits::BuiltInTracker> {
+        crate::tracker_providers::built_in()
+    }
+
+    fn refused(&self, choice: &TrackerChoice) -> Option<String> {
+        crate::tracker_providers::refused(choice)
+    }
+
     fn backlog(&self, choice: &TrackerChoice) -> Option<Arc<dyn adapter_traits::Backlog + Send + Sync>> {
         crate::tracker_providers::backlog_over(choice)
     }
@@ -58,6 +66,10 @@ impl Trackers for ApiTrackers {
 
     fn writer(&self, choice: &TrackerChoice) -> Arc<dyn adapter_traits::TrackerWrites + Send + Sync> {
         crate::tracker_providers::writer_over(choice, self.taught.as_ref())
+    }
+
+    fn cleanup_queue(&self, in_repo: &str) -> Option<Arc<dyn adapter_traits::CleanupQueue + Send + Sync>> {
+        crate::tracker_providers::cleanup_queue_in(in_repo)
     }
 
     fn install(&self, tool: adapter_traits::Tool, in_repo: &str) -> adapter_traits::ToolInstalled {

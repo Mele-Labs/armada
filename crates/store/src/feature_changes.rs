@@ -94,6 +94,17 @@ impl Store {
         tx.commit().map_err(failed(doing))
     }
 
+    /// The area `slug` of `project` taken out where no feature is in it. Answers whether it went.
+    pub fn empty_feature_area_dropped(&mut self, project: &str, slug: &str) -> Result<bool, WriteError> {
+        self.conn
+            .execute(
+                "DELETE FROM feature_areas WHERE project = ?1 AND slug = ?2 AND NOT EXISTS (SELECT 1 FROM features WHERE project = ?1 AND area = ?2)",
+                params![project, slug],
+            )
+            .map(|gone| gone > 0)
+            .map_err(failed("dropping an empty feature area"))
+    }
+
     /// Give the feature `from` of `project` the slug `to`, and a new title where one is given. **The caller checks `to` is
     /// free.** A `to` equal to `from` changes the title only.
     pub fn rename_feature(&mut self, project: &str, from: &str, to: &str, title: Option<&str>) -> Result<(), WriteError> {

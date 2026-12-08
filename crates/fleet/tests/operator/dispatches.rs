@@ -19,6 +19,7 @@ fn called(kind: DispatchKind, rig: &Rig) -> DispatchJob {
 
 pub(super) fn the_dispatch(rig: &Rig) -> DispatchJob {
     let start = StartSession {
+        harness: None,
         project: None,
         manifest_id: rig.manifest.clone(),
         title: None,

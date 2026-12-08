@@ -73,6 +73,9 @@ fn asked(title: &str) -> StartAnotherSession {
         plan: None,
         yields: false,
         apart: false,
+        harness: None,
+        model: None,
+        effort: None,
     }
 }
 
@@ -404,6 +407,7 @@ async fn leading(starts: &Starts, session: &str) -> String {
         started_at: "2026-12-03T10:00:00Z".to_string(),
         not_yet_at: None,
         ended_at: None,
+        release: None,
     };
     starts.rig.fleet.store().lock().await.put_sub_project(&sub).expect("kept");
     sub.id

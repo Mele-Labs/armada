@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use api::Projects as _;
-use ipc::{EditProject, MacLink, Projects, ValuesSet};
+use ipc::{EditProject, MacLink, ProjectRow, ProjectTask, Projects, ValuesSet};
 
 use super::{paired, project, shared, until, OneMac, Ticking};
 
@@ -61,4 +61,32 @@ async fn a_change_to_a_shared_project_made_on_its_copy_reaches_the_mac_that_keep
     work.rig.fleet.delete_project(open.clone()).await.expect("sent to Home");
     until("Home deleted its project", || async { named(&home, &open).await.is_none() }).await;
     until("the copy left Work", || async { named(&work, &open).await.is_none() }).await;
+}
+
+/// The notes of task `row` in project `id` as `mac` lists it. None where it is not listed.
+async fn notes_of(mac: &OneMac, id: &str, row: &str) -> Option<String> {
+    let (_, projects): (String, Projects) = mac.projects().await;
+    let project = projects.projects.into_iter().find(|one| one.id == id)?;
+    project.rows.into_iter().find_map(|one| match one {
+        ProjectRow::Task { id, notes, .. } if id == row => Some(notes),
+        _ => None,
+    })
+}
+
+/// A task's notes past axum's 2 MB default: Home's Gateway and Home's Fleet each answered Work's edit with a bare 413.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_three_megabyte_edit_on_a_copy_is_made_on_the_mac_that_keeps_it() {
+    let clock = Arc::new(Ticking::from_nine());
+    let (home, work) = (OneMac::new("Home", "01HMAC", &clock).await, OneMac::new("Work", "01WMAC", &clock).await);
+    let open = project(&home.rig, "Shop").await;
+    shared(&home.rig, &open, true).await;
+    let row = super::task_in(&home, &open, "Buy tape").await;
+    paired(&home, &work).await;
+    until("Shop reaches Work", || async { notes_of(&work, &open, &row).await.is_some() }).await;
+
+    let notes = "a".repeat(3 * 1024 * 1024);
+    let task = ProjectTask { title: "Buy tape".into(), notes: notes.clone() };
+    work.rig.fleet.edit_project_task(row.clone(), task).await.expect("sent to Home");
+    assert!(work.rig.fleet.store().lock().await.queued_project_acts(None).expect("reads").is_empty(), "Home took it at once");
+    assert_eq!(notes_of(&home, &open, &row).await.map(|one| one.len()), Some(notes.len()), "Home made the edit");
 }

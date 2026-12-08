@@ -92,7 +92,7 @@ the lock file; tell the owner, never remove it yourself.
 any other tree or Fleet reports a protocol ID other than the one the preview's
 wire files hash to (`scripts/protocol-id`).
 The native Bridge runs from `builds/current/Armada.app` through its own job, `com.armada.fleet.native`; read the last line of the output, `Native Bridge reopened`.
-Every restart also removes what Armada Classic left (`scripts/retire-classic`): its launchd job, plist and installed app. Nothing launches it.
+Every restart also removes what the Electron Bridge left (`scripts/retire-classic`): its launchd job, plist and installed app. Nothing launches it.
 
 **A `libsqlite3-sys` compile error in the preview is a stale build script, not
 the code.** Run `cargo clean -p libsqlite3-sys` in `.armada/preview` and run the

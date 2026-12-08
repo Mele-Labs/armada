@@ -444,6 +444,11 @@ impl HomeScreen {
     /// The registry's `home` acts, pressed. The arrows move and resize only while the grid is edited, and only the block that has
     /// the keys; with none they go on to whatever else answers them.
     fn on_act(&mut self, act: &Act, window: &mut Window, cx: &mut Context<Self>) {
+        // Esc is bound to Close, which a handler above the home would otherwise take before the menu's keys hear it.
+        if act.is("close") && self.adding.is_some() {
+            self.close_add(window, cx);
+            return;
+        }
         if !act.id.starts_with("home_") {
             cx.propagate();
             return;
@@ -677,7 +682,14 @@ impl HomeScreen {
             deferred(
                 gpui::anchored().position(from).anchor(gpui::Anchor::TopLeft).child(
                     labelled(
-                        card(look).id("home-add-menu").track_focus(&menu.focus).mt(look.length(token::SPACE_1)).w(look.length(token::SPACE_12) * 4.0).p(look.length(token::SPACE_1)).children(rows),
+                        card(look)
+                            .id("home-add-menu")
+                            .track_focus(&menu.focus)
+                            .on_mouse_down_out(cx.listener(|this, _, window, cx| this.close_add(window, cx)))
+                            .mt(look.length(token::SPACE_1))
+                            .w(look.length(token::SPACE_12) * 4.0)
+                            .p(look.length(token::SPACE_1))
+                            .children(rows),
                         Role::Menu,
                         "Blocks to add",
                     ),
@@ -714,7 +726,8 @@ impl Render for HomeScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = cx.look().clone();
         let gap = look.length(token::SPACE_3);
-        let width = self.seen.get().map_or(window.viewport_size().width, |bounds| bounds.size.width) - gap * 2.0;
+        // The board is measured inside the scroll's padding already; only the window's width before the first measure has it to take off.
+        let width = self.seen.get().map_or(window.viewport_size().width - gap * 2.0, |bounds| bounds.size.width);
         let grid = Cells::across(width, gap, look.length(token::H_ROW_UNIT) * 3.5);
         let layout = self.stored.layout.clone();
         let height = grid.height(layout.rows());

@@ -18,6 +18,8 @@ mod commanding;
 mod started_places;
 mod annotating;
 mod build_turns;
+mod harness_plan;
+pub mod pacing;
 mod note_resolving;
 mod check_marking;
 pub(crate) mod asking;
@@ -27,11 +29,15 @@ mod call_rows;
 pub(crate) mod check_calls;
 pub(crate) mod compacting;
 mod cut_off;
+mod unstarted;
 pub(crate) mod disputing;
 pub(crate) mod bug_reports;
 pub(crate) mod job_asks;
 pub(crate) mod clash_order;
+pub(crate) mod block_documents;
+pub(crate) mod plugin_blocks;
 pub(crate) mod document_answers;
+pub(crate) mod design_library;
 pub(crate) mod document_page;
 pub(crate) mod documents;
 pub(crate) mod dispute_review;
@@ -47,6 +53,10 @@ pub(crate) mod prototype_pictures;
 mod artifacts;
 mod archiving;
 mod artifact_reading;
+mod project_artifacts;
+mod project_file_sets;
+mod project_asset_links;
+mod project_artifact_capture;
 mod answering_items;
 pub(crate) mod answers_kept;
 pub(crate) mod ask_cards;
@@ -123,6 +133,8 @@ mod editing;
 pub(crate) mod quick;
 mod reach_folders;
 pub(crate) mod repository_file;
+/// A file in any copy, read and saved for the native file viewer: `read_file`, `save_file`, `start_job_with_edit`.
+pub(crate) mod file_copies;
 pub(crate) mod token_use;
 pub(crate) mod delivering;
 pub(crate) mod delivery_setting;
@@ -139,6 +151,7 @@ mod places;
 mod process;
 pub(crate) mod processes;
 mod running_stop;
+mod sending_now;
 mod system;
 pub(crate) mod proposing;
 pub mod queueing;
@@ -158,6 +171,7 @@ pub(crate) mod signed_out;
 pub(crate) mod serving;
 }
 pub use serving::NoticeBatches;
+pub use plugin_blocks::PluginAnswers;
 internal! {
 pub(crate) mod asks;
 pub(crate) mod asks_model;
@@ -281,7 +295,7 @@ pub fn banded(windows: Vec<ipc::PlanWindow>) -> Vec<ipc::PlanWindow> {
 }
 
 impl Hosts {
-    pub fn hosted_by(processes: Arc<dyn Processes>, quiet: Duration, hold: AskHold) -> Hosts {
+    pub fn hosted_by(processes: Arc<dyn Processes>, quiet: Duration, hold: AskHold, started: &core_model::Timestamp) -> Hosts {
         Hosts {
             processes,
             quiet,
@@ -292,7 +306,7 @@ impl Hosts {
             stops_owed: stopping::Owed::default(),
             stops_silent: stopping::Silent::default(),
             question_tries: Default::default(),
-            asks: Asks::holding_for(hold),
+            asks: Asks::holding_for(hold, started),
             runtime: Mutex::new(HashMap::new()),
             minted: AtomicU64::new(0),
             sweeping: AtomicBool::new(false),
@@ -420,12 +434,14 @@ impl Hosts {
 
     /// Take the reading the store kept as the one held, where none is. What is held after, which is a
     /// fresher one where a session reported first.
-    pub fn plan_restored(&self, mut kept: ipc::PlanUsage) -> ipc::PlanUsage {
+    /// The other harnesses' kept rows fill only those signed in now that nothing has read yet.
+    pub fn plan_restored(&self, kept: ipc::PlanUsage) -> ipc::PlanUsage {
         let mut held = self.plan.lock().expect("the reading is not held across a panic");
-        if held.windows.is_empty() {
-            kept.windows = banded(kept.windows);
-            *held = kept;
+        if held.windows.is_empty() && !kept.windows.is_empty() {
+            held.windows = banded(kept.windows);
+            held.read_at = kept.read_at;
         }
+        harness_plan::restored(&mut held.harnesses, kept.harnesses);
         held.clone()
     }
 
@@ -441,10 +457,8 @@ impl Hosts {
         if !windows.is_empty() && held.windows == windows {
             return None;
         }
-        *held = ipc::PlanUsage {
-            windows,
-            read_at: Some(ipc::Instant::carried(at)),
-        };
+        held.windows = windows;
+        held.read_at = Some(ipc::Instant::carried(at));
         Some(held.clone())
     }
 
@@ -590,6 +604,9 @@ pub struct State {
     /// Fleet's own notices whose turn has not started. A turn one of them begins leaves the agent's
     /// `all_done` standing.
     pub fleet_told: u32,
+    /// News Fleet wrote to the thread while the Job was idle, held so it starts no turn: it is read at the head of the
+    /// Job's next turn. In memory, as a batch's is: it informs, so a Fleet that restarts loses only what the Job can do without.
+    pub news_held: Vec<String>,
     pub asked: Option<CallInFlight>,
     /// What he picked so far on a card of several questions, under the call it answers: each question is its own
     /// item, and the call is answered once every one is. In memory, as `asked` is.
@@ -619,7 +636,7 @@ pub struct State {
     pub resolved_model: Option<String>,
     /// The lines written whose turn has not started, kept so a process that
     /// is gone before it took them is replaced and they are sent again.
-    pub unstarted: Vec<String>,
+    pub unstarted: unstarted::Unstarted,
     /// Those lines have been sent to a replacement once already.
     pub retried: bool,
     /// The process would not start, tried twice, with the turns that waited on it. Start again,
@@ -633,6 +650,9 @@ pub struct State {
     /// When the turn running now began, by Fleet's clock, for the timeline's account of how long it
     /// took. Set when the process says a turn started and taken when one ends.
     pub turn_began: Option<String>,
+    /// The `turn_began` of the turn Send now wrote an interrupt to, so a second press before it ends
+    /// does not cut off the turn his message starts. In memory.
+    pub interrupted: Option<String>,
     /// The last thing the agent said to the person in the turn running now, so the turn's end can say
     /// how it ended. Cleared when a turn starts. In memory.
     pub said: Option<String>,
@@ -646,6 +666,9 @@ pub struct State {
     pub on_your_words: bool,
     /// The Operator's own session, set when its process is placed.
     pub operator: bool,
+    /// Its process reads words written mid-turn only as its next turn, so his rows stay queued until the
+    /// turn ends. Set when its process is placed.
+    pub words_wait_for_turn_end: bool,
     /// What its tool calls show it doing. In memory.
     pub activity: activity::Activity,
     /// Whether the proposer is reading the request it was dispatched with, and the turns that
@@ -746,6 +769,7 @@ impl State {
             carrying_to_mac: false,
             woken_by: Vec::new(),
             fleet_told: 0,
+            news_held: Vec::new(),
             asked: None,
             ask_picks: None,
             answered_via: None,
@@ -757,17 +781,19 @@ impl State {
             generation: 0,
             commands: Vec::new(),
             resolved_model: None,
-            unstarted: Vec::new(),
+            unstarted: unstarted::Unstarted::default(),
             retried: false,
             start_failed: None,
             cut_off: Vec::new(),
             reattached_busy: false,
             turn_began: None,
+            interrupted: None,
             said: None,
             carded: false,
             pages: HashMap::new(),
             on_your_words: false,
             operator: false,
+            words_wait_for_turn_end: false,
             activity: activity::Activity::default(),
             proposal: proposing::ProposalState::default(),
             spawns: crate::file_touching::Spawns::default(),

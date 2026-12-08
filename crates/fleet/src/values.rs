@@ -19,7 +19,7 @@ use adapter_traits::Review;
 use api::Refusal;
 use config::settings::{self as keys, Key as _};
 use config::{kit_values_text, parse_kit_values, shipped_values, Layers, ResolvedValue, ResolvedValues};
-use core_model::{AgentStarts, AutoMerge, FEWEST_JOBS_AT_ONCE, MOST_JOBS_AT_ONCE, Component, Envelope, FieldValue, Layer, Level, Look, ManifestId as Repository, PrMode, ReviewMode, Reviews, ReviewsNamed, ScopeId, TrackerNamed, Ulid, Values, WalkReview, DeliverySetting};
+use core_model::{AgentStarts, AutoMerge, FEWEST_JOBS_AT_ONCE, FEWEST_VERSIONS, MOST_JOBS_AT_ONCE, MOST_VERSIONS, Component, Envelope, FieldValue, Layer, Level, Look, ManifestId as Repository, PrMode, ReviewMode, Reviews, ReviewsNamed, ScopeId, TrackerNamed, Ulid, Values, WalkReview, DeliverySetting};
 use ipc::{KitValuesSaved, LookSet, ManifestId, ReviewsSet, SaveKitValues, ValuesSet};
 use store::KeptValue;
 
@@ -57,7 +57,7 @@ pub fn values_set(values: &Values) -> Option<ValuesSet> {
         auto_merge: values.auto_merge.map(|policy| policy.as_written().to_string()),
         review_model: values.review_model.clone(),
         look: (*look != Look::default())
-            .then(|| LookSet { layout: look.layout.clone(), theme: look.theme.clone(), density: look.density.clone(), board: look.board.as_ref().map(board_wire), metrics: crate::project_metrics::recipes_wire(&look.metrics) }),
+            .then(|| LookSet { layout: look.layout.clone(), theme: look.theme.clone(), density: look.density.clone(), board: look.board.as_ref().map(board_wire), places: look.places.as_ref().map(places_wire), metrics: crate::project_metrics::recipes_wire(&look.metrics) }),
         tracker: values.tracker.as_ref().map(tracker_wire),
         reviews: (values.reviews != ReviewsNamed::default()).then(|| ReviewsSet {
             plans: values.reviews.plans.map(|mode| mode.as_wire().to_string()),
@@ -66,9 +66,12 @@ pub fn values_set(values: &Values) -> Option<ValuesSet> {
         }),
         agent_starts: values.agent_starts.map(|starts| starts.as_wire().to_string()),
         jobs_at_once: values.jobs_at_once,
+        preview: values.preview,
+        versions: values.versions,
         delivery: values.delivery.map(|delivery| delivery.as_wire().to_string()),
         workflows_off: values.workflows_off.clone(),
         review_on_new_pr: values.review_on_new_pr.clone(),
+        review_harness: values.review_harness.clone(),
     })
 }
 
@@ -81,6 +84,11 @@ pub fn board_wire(board: &core_model::Board) -> ipc::BoardLayout {
             .map(|one| ipc::BoardBlock { kind: one.kind.clone(), x: one.x, y: one.y, w: one.w, h: one.h, view: one.view.clone() })
             .collect(),
     }
+}
+
+/// A project's places as the wire carries them.
+fn places_wire(places: &core_model::Places) -> ipc::PlacesSet {
+    ipc::PlacesSet { order: places.order.clone(), first: places.first.clone() }
 }
 
 /// A tracker as the wire carries it: the Manifest block's keys, `provider` among them.
@@ -125,7 +133,7 @@ pub fn resolved_wire(resolved: &ResolvedValues) -> ipc::ResolvedValues {
         layout: word(&resolved.layout, Clone::clone),
         theme: word(&resolved.theme, Clone::clone),
         density: word(&resolved.density, Clone::clone),
-        tracker: Some(ipc::ResolvedTracker { value: resolved.tracker.value.as_ref().map(tracker_wire), from: layer_wire(resolved.tracker.from) }),
+        tracker: Some(ipc::ResolvedTracker { value: resolved.tracker.value.as_ref().map(tracker_wire), from: layer_wire(resolved.tracker.from), built_in: Vec::new(), refused: None }),
         reviews: Some(reviews_wire(
             &resolved.reviews.all(),
             layer_wire(resolved.reviews.nearest_layer()),
@@ -133,6 +141,8 @@ pub fn resolved_wire(resolved: &ResolvedValues) -> ipc::ResolvedValues {
         )),
         agent_starts: Some(word(&resolved.agent_starts, |starts| starts.as_wire().to_string())),
         jobs_at_once: Some(word(&resolved.jobs_at_once, |places| places.to_string())),
+        preview: Some(word(&resolved.preview, |preview| preview.to_string())),
+        versions: Some(word(&resolved.versions, |versions| versions.to_string())),
         delivery: Some(word(&resolved.delivery, |delivery| delivery.as_wire().to_string())),
         autonomy: resolved
             .autonomy
@@ -247,6 +257,8 @@ impl Frozen {
             }),
             agent_starts: self.row(AGENT_STARTS).map(|row| ipc::ResolvedValue { value: row.value.clone(), from: layer_wire(layer_read(&row.layer)), learned: false, inherited: None, inherited_from: None }),
             jobs_at_once: None,
+            preview: None,
+            versions: None,
             delivery: self.row(DELIVERY).map(|row| ipc::ResolvedValue { value: row.value.clone(), from: layer_wire(layer_read(&row.layer)), learned: false, inherited: None, inherited_from: None }),
             autonomy: core_model::rule::ActKind::ALL
                 .iter()
@@ -314,6 +326,12 @@ impl Fleet {
             }
             places => places,
         };
+        let versions = match written.versions {
+            Some(versions) if !(FEWEST_VERSIONS..=MOST_VERSIONS).contains(&versions) => {
+                return Err(self.values_refused(format!("{versions} is not a number of versions to make side by side: it is from {FEWEST_VERSIONS} to {MOST_VERSIONS}")));
+            }
+            versions => versions,
+        };
         let delivery = match written.delivery.as_deref().map(str::trim) {
             None => None,
             Some(word) => Some(DeliverySetting::from_wire(word).ok_or_else(|| {
@@ -336,18 +354,28 @@ impl Fleet {
                 _ => {}
             }
         }
+        let review_harness = match written.review_harness.as_deref().map(str::trim).filter(|name| !name.is_empty()) {
+            None => None,
+            Some(name) => Some(adapters::HostedHarness::named(name).map(|harness| harness.name().to_string()).ok_or_else(|| {
+                let known: Vec<&str> = adapters::HostedHarness::ALL.iter().map(|one| one.name()).collect();
+                self.values_refused(format!("`{name}` is not an agent a review runs on: it is one of {}", known.join(", ")))
+            })?),
+        };
         Ok(Values {
             workflows_off,
             review_on_new_pr,
+            review_harness,
             tracker,
             reviews,
             agent_starts,
             jobs_at_once,
+            preview: written.preview,
+            versions,
             delivery,
             pr_mode: written.pr_mode.map(|mode| mode.domain()),
             auto_merge,
             review_model: text("review_model", &written.review_model)?,
-            look: Look { layout: text("layout", &look.layout)?, theme: text("theme", &look.theme)?, density, board: self.board_read(look.board.as_ref())?, metrics: self.metrics_read(look.metrics.as_deref())? },
+            look: Look { layout: text("layout", &look.layout)?, theme: text("theme", &look.theme)?, density, board: self.board_read(look.board.as_ref())?, places: self.places_read(look.places.as_ref())?, metrics: self.metrics_read(look.metrics.as_deref())? },
         })
     }
 
@@ -363,6 +391,16 @@ impl Fleet {
             blocks.push(core_model::BoardBlock { kind: kind.to_string(), x: one.x, y: one.y, w: one.w, h: one.h, view: view.to_string() });
         }
         Ok(Some(core_model::Board { blocks }))
+    }
+
+    /// The places a person saved: **every id is kept as written**, so one this build does not know survives, and one that
+    /// is blank is refused. `first` need not be among `order`: which page a window opens on is Bridge's to settle.
+    pub fn places_read(&self, places: Option<&ipc::PlacesSet>) -> Result<Option<core_model::Places>, Refusal> {
+        let Some(places) = places else { return Ok(None) };
+        if places.order.iter().chain(places.first.as_ref()).any(|id| id.trim().is_empty()) {
+            return Err(self.values_refused("a place of the window is named by its id, and one of them is blank".to_string()));
+        }
+        Ok(Some(core_model::Places { order: places.order.clone(), first: places.first.clone() }))
     }
 
     /// The `reviews` a person wrote, or the first word that is not one its kind takes. **A kind left out is not
@@ -418,15 +456,19 @@ impl Fleet {
                 theme: now.chosen(keys::THEME).filter(|theme| !theme.trim().is_empty()),
                 density: now.chosen(keys::SPACING).filter(|density| !density.trim().is_empty()),
                 board: None,
+                places: None,
                 metrics: Vec::new(),
             },
             tracker: None,
             reviews: ReviewsNamed::default(),
             agent_starts: None,
             jobs_at_once: now.chosen(keys::STARTED_JOBS_AT_ONCE).and_then(|places| u8::try_from(places).ok()).filter(|places| (FEWEST_JOBS_AT_ONCE..=MOST_JOBS_AT_ONCE).contains(places)),
+            preview: None,
+            versions: None,
             delivery: None,
             workflows_off: Vec::new(),
             review_on_new_pr: Vec::new(),
+            review_harness: None,
         }
     }
 
@@ -517,7 +559,20 @@ impl Fleet {
     /// `get_values`.
     pub async fn values_asked(&self, project: Option<String>, repository: Option<ManifestId>) -> Result<ipc::ResolvedValues, Refusal> {
         let project = project.map(|id| id.trim().to_string()).filter(|id| !id.is_empty());
-        let wire = resolved_wire(&self.values_resolved(project.as_deref(), repository.as_ref()).await?);
+        let resolved = self.values_resolved(project.as_deref(), repository.as_ref()).await?;
+        let mut wire = resolved_wire(&resolved);
+        if let Some(tracker) = wire.tracker.as_mut() {
+            let choice = resolved.tracker.value.as_ref().map_or_else(adapter_traits::TrackerChoice::of_the_forge, |named| {
+                adapter_traits::TrackerChoice::named(named.provider.as_deref(), &named.keys)
+            });
+            tracker.built_in = self
+                .trackers()
+                .built_in()
+                .into_iter()
+                .map(|one| ipc::TrackerBuiltIn { provider: one.provider.to_string(), name: one.name.to_string(), forge: one.forge })
+                .collect();
+            tracker.refused = self.trackers().refused(&choice);
+        }
         match project {
             Some(project) => {
                 let mut wire = self.project_values_annotated(wire, &project, repository.as_ref()).await?;
@@ -607,6 +662,9 @@ impl Fleet {
         }
         if !save.values.review_on_new_pr.is_empty() {
             return Err(self.values_refused("Kit offers no review on a new pull request: that is a project's".to_string()));
+        }
+        if save.values.review_harness.is_some() {
+            return Err(self.values_refused("Kit names no review agent: a project names its own, and the machine's is models.reviewHarness".to_string()));
         }
         let values = self.values_read(&save.values)?;
         let path = self.kit_folder().join(KIT_FILE);

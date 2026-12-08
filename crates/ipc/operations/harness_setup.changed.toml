@@ -1,0 +1,10 @@
+[operations."harness_setup.changed"]
+kind = "event"
+transport = "WebSocket"
+agent_access = "Bridge only"
+description = "A harness's install or sign-in started or ended, and this is where it stands now"
+notes = """
+Carries `HarnessSetup` itself, one harness's row of `get_harness_setup`, so a client replaces the row it holds for `harness`. Never carries a key.
+
+Published when an install or sign-in starts and when it ends, and once the sign-in Fleet reads at its start is in. A Bridge that missed one reads `get_harness_setup` on the resync that follows a `Missed`.
+"""

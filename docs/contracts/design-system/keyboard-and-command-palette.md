@@ -74,11 +74,13 @@ is the back-fill by hand that this section existed to prevent.
 ⌥⌘U      Judge the words selected in the open Job's thread, in the native Bridge only
 ⌥⌘G      Judge the card in focus in the open Job's thread: a sketch, document, draft, Ready to try or reply, in the native Bridge only
 ⌥⌘L      Judge the Job of the focused row of the Jobs list, in the native Bridge only
+⌥⌘E      Design: the project's components, each drawn live, on the Project place's Design tab, in the native Bridge only
 ⇧⌘J      Judge…: what the open Job holds, to pick one to judge, in the native Bridge only
 ⌘1–⌘9    go to a tab: Cockpit (in the native Bridge it holds the Jobs list and the home, and it has no Jobs tab), Jobs, Studios, Logbook, Reviews, Issues, Features (native only), Projects or System, as the bar draws them, from a Job's message box too
 ⌘0       open the first mate: the project's own, where a Job opens, from anywhere, a text box included, in the native Bridge only
 ⌘,       open Settings
-⌘O       open a file in the side panel
+⌘O       open a file: the file finder ⌘P opens
+⌘P       find a file: fuzzy over the project's repositories, or a whole path led by / or ~, from anywhere, a text box included, in the native Bridge only
 ⌘D       split the focused pane of the open Job, the new pane to its right
 ⌘⌥D      split the focused pane of the open Job, the new pane below it
 ⌥⌘Enter  zoom the focused pane over the Cockpit, or put it back
@@ -88,7 +90,7 @@ is the back-fill by hand that this section existed to prevent.
 ⌘⌥←↑→↓   move the focus to the pane beside the focused one
 ⌃⌘]      move the tab the keys are on to the next pane
 ⌃⌘= ⌃⌘-  grow or shrink the focused pane by one step
-Esc      close an overlay, or return to the list from a detail route
+Esc      close an overlay, or return to the list from a detail route   (anywhere)
 ⇧⌘R      refresh, re-reading everything Fleet holds
 ⇧⌘D      debug Bridge: shoot the window and start a Session on it  (pnpm dev only)
 ```
@@ -196,12 +198,14 @@ d              Dispatch job to fix the failed hand off   (thread only)
 a              approve   (review sheet only)
 c              ask for changes   (review sheet only)
 d              dismiss   (review sheet only)
-e              edit   (review sheet only)
 j / k / ↓ / ↑  move between items   (review sheet only)
 1–9            go to step   (review sheet only)
 ⌘E             good   (review sheet only)
 ⇧⌘E            needs work   (review sheet only)
 ⌥⌘O            open Job   (review sheet only)
+⌘B             bold   (block text only)
+⌘I             italic   (block text only)
+⌘E             code   (block text only)
 Enter          New shell, in a terminal whose shell ended   (terminal only)
 j / k / ↓ / ↑  move between pieces   (kit only)
 Tab / ⇧Tab     move between panes   (kit only)
@@ -220,6 +224,10 @@ a              apply the setting   (usage only)
 ⌘E             next environment   (api client only)
 [ / ]          headers, body or environment   (api client only)
 ⌘S             save the request   (api client only)
+⌘S             save the file to the copy shown   (file viewer only)
+⇧⌘M           show rendered Markdown, or the coloured text again   (file viewer only)
+⇧⌘B           switch copy: your checkout or a live Job's   (file viewer only)
+⇧⌘N           start a Job with the edit made in your checkout, and put the checkout back   (file viewer only)
 e              edit the board   (project board only)
 e              edit the home   (Cockpit home only)
 ← / → / ↑ / ↓  move a home block one cell, while the home is edited   (Cockpit home only)
@@ -238,6 +246,13 @@ s              open the story of the ask   (features only)
 c              catch up the librarian   (features only)
 v              change the layout of Who's on what   (features only)
 f              open the feature of this note   (features only)
+⌘F             find in the list   (features only)
+Space          fold the group   (features only)
+← / → / ↑ / ↓  move between components   (design only)
+Enter          open the component's page   (design only)
+⌘F             find a component   (design only)
+⌥↑ / ⌥↓        move the row up or down   (design only)
+Esc            back to the components   (design only)
 ```
 
 **The Cockpit's keys and a call in front have scopes of their own**, `dashboard`
@@ -296,7 +311,7 @@ The bare keys stand down in the filter, the add box and the file's text box, whi
 What stays in Kit's own screen, since it is a state of the screen and not a key: `Esc` and `Enter` on the question before a plugin is removed, `Esc` and `Enter` in the add box, `Esc` and `⌘S` while a file is edited, and `Esc` out of the filter.
 
 **The Usage page has a scope of its own, `usage`, in the native Bridge.**
-It has no tab and no key to reach it, as in Classic: the palette finds it by the name Usage, or by tokens, burn, spend or plan usage.
+It has no tab and no key to reach it, as in the Electron Bridge: the palette finds it by the name Usage, or by tokens, burn, spend or plan usage.
 `j`, `k` and the arrows move the row down the table of settings that change the burn and on down the kinds of waste.
 `Enter` or `Space` on a kind opens the panel of the Jobs it hit and shuts it where it is open; on a setting it opens the list of values it takes, and `a` sends the value the list stands on.
 The keys go on down the open panel's Jobs, and `Enter` or `Space` on one opens that Job's Tokens tab.
@@ -347,6 +362,12 @@ It opens the page of the feature the note's element belongs to beside the card, 
 **A Job's Story tab takes the `features` keys.**
 `j`, `k` and the arrows move between the ask heads, `Enter` folds or unfolds the ask the keys are on, and one ask is unfolded at a time.
 `Tab` and `⇧Tab` go between the heads and the Filed under rows of the unfolded ask, where `j` and `k` move and `Enter` opens the feature's page; `Esc` goes back to the heads.
+
+**A Job's Artifacts, Pull requests and Issues tabs take the `features` keys too.**
+`j`, `k` and the arrows move over the group headings and the rows, `Enter` opens a row and `Space` or `Enter` folds a heading.
+`Tab` and `⇧Tab` go between the rows, the filter chips and the sort menu, where `←` and `→` move along them.
+`⌘F` puts the caret in the tab's Find box, and `Esc` clears it and gives the keys back to the rows.
+
 **One overlay holds what opens from a Story or a feature's page.** A page opened from a Filed under row, and a Story opened from a page's Story link, replace each other on one stack, so there is never a second layer.
 `Esc` and Back go back one, and the last closes the overlay.
 
@@ -512,6 +533,7 @@ Where `@` has a list open in the box, Esc closes the list first.
 Each ask is answered on its own: there is no key that answers every ask at once.
 In the In this build sheet, which opens on a preview build that holds branches Jobs offered, `1`–`9` run the chosen note's steps, `⌘E` marks it good, `⇧⌘E` marks it as needing work and puts the caret in its box, `⌥⌘O` closes the sheet and opens the note's Job, `↑` and `↓` move between notes, `⌘↵` sends the feedback and Esc closes it.
 It takes the review sheet's scope, since it is the same kind of sheet, and its keys are heard only while it is up.
+A draft's words in the review sheet are edited in place. While the caret is in them `⌘B`, `⌘I` and `⌘E` make the selection bold, italic or code, or the next words typed where nothing is selected.
 
 **The target card is the waiting card that holds focus, and otherwise the newest card still waiting.**
 It wears a ring, and only it draws kbds, so a person sees which card a key hits.

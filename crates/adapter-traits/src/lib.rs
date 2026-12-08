@@ -111,10 +111,10 @@ pub use pull_events::{
     PullEvents, PullEventsFailure, PullStreamAction, PullStreamEnd, PullStreamSignal, PullSubscription,
 };
 pub use pull_reading::{PullQueue, FollowedCheck, FollowedPull, FollowedPulls};
-pub use backlog::{Backlog, BeadState, CopyMark};
+pub use backlog::{Backlog, BeadState, CleanupQueue, CopyMark, QueuedIssue};
 pub use pull_request::{MergeState, PullRequestFacts, PullRequestStanding};
 pub use pull_request_detail::{
-    CheckRow, CheckStanding, CommitLine, ComparedPatches, FileChange, FilePatch, Mergeability, Omitted, PageFile,
+    CheckRow, CheckStanding, CommitLine, ComparedPatches, FileAt, FileChange, FilePatch, FileSide, Mergeability, Omitted, PageFile,
     PatchedFile, PullRequestPageFacts, PullRequestWrite, ReviewSaid, ReviewStanding, Reviewer,
     ReviewerKind, Said,
 };
@@ -136,7 +136,7 @@ pub use sign_in::{DeviceCode, Polled, SignIn, SignInError, SignedInAs};
 pub use sign_in_app::{AppForm, RegisteredApp, SignInApp};
 pub use store::{ClaimKey, ClaimKind, Claimant, Claimed, Contest, DeviceKind, Holder, HolderClaims, HolderKind, ListedClaim, ListedWait, OwnerKey, Renewed, RepositoryKey, RunRow, Store, StoreDevice, StoreError, StorePeer};
 pub use tracker::{
-    IssueComment, IssueField, LinkedPullRequest, LinkedPullRequestState, NotTracked, OpenIssue, QueryGuide, ReadIssue, TicketState, Tool, ToolInstalled,
+    BuiltInTracker, IssueComment, IssueField, LinkedPullRequest, LinkedPullRequestState, NotTracked, OpenIssue, QueryGuide, ReadIssue, TicketState, Tool, ToolInstalled,
     Tracker, TrackerChoice, Trackers,
 };
 pub use tracker_writes::{not_able, IssueWrite, ReadOnly, TrackerWrites};
@@ -147,7 +147,7 @@ pub use setup::{
 pub use slots::{
     BranchKept, CommitHome, RescueRefused, ReviewBay, SlotAfterMerge, SlotChange, SlotCommit,
     SlotHeld, SlotKept, SlotLeased, SlotParkRefused, SlotParked, SlotPool, SlotReading,
-    SlotRefused, SlotRescue, SlotRescued, SlotStanding, StrandedWork, WorkShown,
+    SlotRefused, SlotTrim, SlotRescue, SlotRescued, SlotStanding, StrandedWork, WorkShown,
 };
 pub use under_review::{
     FailureWeight, FromOutside, InlineContext, PullRequestDiff, Remark, ReviewVerdict, ReviewedBy,

@@ -49,6 +49,7 @@ impl Sessions for FakeDaemon {
             so_far: None,
             standing: None,
             held_until: None,
+            pace_held: None,
             snoozed_until: None,
             prioritised: false,
             context_breakdown: None,
@@ -394,9 +395,40 @@ impl Sessions for FakeDaemon {
         Ok(ipc::StartedSessions { jobs: vec![self.started_child("01KID").await] })
     }
 
-    /// No Job below the one asked about.
+    /// Below "01PARENT": "01KID", the unshared Job, a grandchild and a plan group under that one, and waits between
+    /// them. Below the unshared Job, the grandchild. Below any other, nothing.
     async fn get_job_map(&self, session_id: ipc::SessionId) -> Result<ipc::JobMap, Refusal> {
-        Ok(ipc::JobMap { session_id, places: 2, nodes: Vec::new(), edges: Vec::new() })
+        use super::THE_UNSHARED_JOB;
+        let node = |id: &str, job: bool, parent: &ipc::SessionId| ipc::JobMapNode {
+            id: id.into(),
+            session_id: job.then(|| ipc::SessionId::carried(id)),
+            group: (!job).then(|| "g1".to_string()),
+            parent: parent.clone(),
+            title: format!("{id}'s title"),
+            band: ipc::JobMapBand::Now,
+            state: ipc::JobMapState::Working,
+            order: None,
+            track: None,
+            activity: None,
+            ask: None,
+            pull: None,
+        };
+        let edge = |from: &str, to: &str| ipc::JobMapEdge { from: ipc::SessionId::carried(from), to: to.into(), condition: ipc::StartCondition::Ends, part: None, met: false, held_on_you: false };
+        let unshared = ipc::SessionId::carried(THE_UNSHARED_JOB);
+        let (nodes, edges) = match session_id.as_str() {
+            "01PARENT" => (
+                vec![
+                    node("01KID", true, &session_id),
+                    node(THE_UNSHARED_JOB, true, &session_id),
+                    node("01GRANDKID", true, &unshared),
+                    node("plan:01UNSHARED:g1", false, &unshared),
+                ],
+                vec![edge("01PARENT", "01KID"), edge("01KID", THE_UNSHARED_JOB), edge(THE_UNSHARED_JOB, "01GRANDKID")],
+            ),
+            THE_UNSHARED_JOB => (vec![node("01GRANDKID", true, &unshared)], Vec::new()),
+            _ => (Vec::new(), Vec::new()),
+        };
+        Ok(ipc::JobMap { session_id, places: 2, nodes, edges })
     }
 
     /// Done for every Job but one named "01OTHERS", which the caller did not start.
@@ -566,6 +598,10 @@ impl Sessions for FakeDaemon {
         .await
     }
 
+    async fn write_document(&self, _caller: Option<crate::Caller>, write: ipc::WriteDocument) -> Result<ipc::DocumentWritten, Refusal> {
+        Ok(ipc::DocumentWritten { path: format!("/r/.armada/documents/{}.json", write.name), revision: 1, ids: vec![String::from("b1")] })
+    }
+
     async fn show_sketch(
         &self,
         _caller: Option<crate::Caller>,
@@ -654,6 +690,27 @@ impl Sessions for FakeDaemon {
         Ok(ipc::DesignCatalogue::default())
     }
 
+    async fn get_design_library(&self, _project: String) -> Result<ipc::DesignLibrary, Refusal> {
+        Ok(ipc::DesignLibrary::default())
+    }
+
+    /// Places no Job: Fleet's tests read what proposing does.
+    async fn propose_component(&self, _caller: Option<crate::Caller>, _proposed: ipc::ProposeComponent) -> Result<SessionRecord, Refusal> {
+        Err(Refusal::Unacceptable(ipc::WireError::raised(
+            "fleet.component_unplaced",
+            "a component is proposed by a Job, and this call names none",
+            crate::tests::shapes::run_id(),
+        )))
+    }
+
+    async fn answer_component(self: Arc<Self>, answer: ipc::AnswerComponent) -> Result<(), Refusal> {
+        Err(Refusal::Unacceptable(ipc::WireError::raised(
+            "fleet.component_not_proposed",
+            format!("no component {} waits on an answer in this project", answer.name),
+            crate::tests::shapes::run_id(),
+        )))
+    }
+
     async fn get_kept_styles(&self, hash: String) -> Result<ipc::KeptStyles, Refusal> {
         Err(Refusal::NotFound(ipc::WireError::raised(
             "fleet.no_such_kept_styles",
@@ -726,6 +783,19 @@ impl Sessions for FakeDaemon {
         &self,
         _caller: Option<crate::Caller>,
         withdraw: ipc::WithdrawDraft,
+    ) -> Result<SessionRecord, Refusal> {
+        self.report_session(SessionReport {
+            harness: String::new(),
+            session_id: withdraw.session_id.unwrap_or_else(|| ipc::SessionId::carried("session")),
+            fact: ipc::SessionFact::TurnCompleted { said: None },
+        })
+        .await
+    }
+
+    async fn withdraw_quiz(
+        &self,
+        _caller: Option<crate::Caller>,
+        withdraw: ipc::WithdrawQuiz,
     ) -> Result<SessionRecord, Refusal> {
         self.report_session(SessionReport {
             harness: String::new(),

@@ -72,6 +72,33 @@ pub(crate) async fn write_session_retro(
     }
 }
 
+/// The newest retro's *What it worked with* part. Empty until a retro is written.
+pub(crate) async fn get_retro_worked_with(
+    State(served): State<Served>,
+    Path(NamedSession { session_id }): Path<NamedSession>,
+) -> Response {
+    match served.retros().get_retro_worked_with(session_id).await {
+        Ok(worked) => answer(StatusCode::OK, &worked, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// Hand the updates he ticked to the Job, as one message of his.
+pub(crate) async fn hand_retro_worked_with(
+    State(served): State<Served>,
+    Path(NamedSession { session_id }): Path<NamedSession>,
+    body: Bytes,
+) -> Response {
+    let hand: ipc::HandWorked = match ipc::decode_body("a hand of a retro's updates", &body) {
+        Ok(hand) => hand,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.retros_shared().hand_retro_worked_with(session_id, hand).await {
+        Ok(worked) => answer(StatusCode::OK, &worked, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// Every written retro's items in one state, newest first.
 pub(crate) async fn list_lessons(
     State(served): State<Served>,
@@ -101,6 +128,21 @@ pub(crate) async fn start_lesson_session(
     Path(NamedLesson { lesson_id }): Path<NamedLesson>,
 ) -> Response {
     match served.retros_shared().start_lesson_session(lesson_id).await {
+        Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// Agree with several items by starting one Session on them all.
+pub(crate) async fn start_lessons_session(
+    State(served): State<Served>,
+    body: Bytes,
+) -> Response {
+    let start: ipc::StartLessonsSession = match ipc::decode_body("the items one Job takes", &body) {
+        Ok(start) => start,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.retros_shared().start_lessons_session(start.lesson_ids).await {
         Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
         Err(refusal) => refused(refusal),
     }

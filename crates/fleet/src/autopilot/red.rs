@@ -29,6 +29,10 @@ impl Fleet {
     /// **No Autopilot gate**: a red is fixed, and a take that ended without a fix leaves the red to
     /// the band's buttons. Answers how many started.
     pub async fn reds_fixed(self: &Arc<Self>) -> usize {
+        // Signed out, the Job could not act, and would hold the red from a Mac that can (armada-ajzo).
+        if self.agent_sign_in().now().signed_out_since.is_some() {
+            return 0;
+        }
         let mut started = 0;
         for served in self.repositories().served() {
             let Ok((served, main)) = self.red_of(served.root()).await else { continue };
@@ -52,6 +56,7 @@ impl Fleet {
         self.red_is_free(main, false).await.ok()?;
         let started = self
             .start_session(StartSession {
+                harness: None,
                 project: None,
                 manifest_id: ManifestId::carried(served.manifest().id().as_str()),
                 title: Some("Fix main".to_string()),

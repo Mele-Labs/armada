@@ -316,7 +316,11 @@ impl Fleet {
             kept.approved_at = one.approved_at.clone();
             kept.asked_version = one.asked_version;
         }
+        if let Some(before) = before.as_ref() {
+            self.capture_project_plan_for_job(&id, before).await?;
+        }
         self.store().lock().await.keep_session_plan(&id, &kept).map_err(|why| self.ledger_fault(why))?;
+        self.capture_project_plan_for_job(&id, &kept).await?;
         self.plan_margins_found_again(&id, &kept).await;
         if before.is_none() {
             self.rules_plan_first_recorded(&id, &kept.groups).await;
@@ -325,7 +329,7 @@ impl Fleet {
         let late = approved_before.is_some();
         if kept.approved_at.is_none() {
             if let Some(since) = self.plan_stands_since(&id, late).await {
-                self.store().lock().await.approve_session_plan(&id, version, &since).map_err(|why| self.ledger_fault(why))?;
+                self.plan_kept_approved(&id, version, &since).await?;
             }
         }
         // The issues the groups work, held as the person's tags are: a second recording is a no-op.
@@ -394,7 +398,7 @@ impl Fleet {
             (plan, since)
         };
         self.told_by_fleet(id, &plan_marks::approved_message(&plan), ipc::Notice::PlanApproved).await?;
-        self.store().lock().await.approve_session_plan(id, plan.version, &since).map_err(|why| self.ledger_fault(why))?;
+        self.plan_kept_approved(id, plan.version, &since).await?;
         Ok(())
     }
 
@@ -454,7 +458,7 @@ impl Fleet {
             .ok_or_else(|| self.hosted_refusal(PLAN_NONE, "the plan was not kept"))?;
         if kept.approved_at.is_none() {
             let now = self.now().as_str().to_string();
-            self.store().lock().await.approve_session_plan(child, kept.version, &now).map_err(|why| self.ledger_fault(why))?;
+            self.plan_kept_approved(child, kept.version, &now).await?;
         }
         let item = format!("plan:{}", kept.version);
         let answered = super::answers_kept::Answered { by_job: Some(parent), ..super::answers_kept::Answered::to(&item, PLAN_TO_APPROVE, ipc::AnswerHow::Approved) };
@@ -481,11 +485,7 @@ impl Fleet {
             // Told before it is settled, so a send that fails leaves the plan to approve again.
             self.told_by_fleet(&id, &text, ipc::Notice::PlanApproved).await?;
             let now = self.now().as_str().to_string();
-            self.store()
-                .lock()
-                .await
-                .approve_session_plan(&id, plan.version, &now)
-                .map_err(|why| self.ledger_fault(why))?;
+            self.plan_kept_approved(&id, plan.version, &now).await?;
             self.feature_library().plan_decided(&id, &plan, crate::feature_library::deciding::APPROVED, None).await;
             let item = format!("plan:{}", plan.version);
             let kept = super::answers_kept::Answered { by_job: by, ..super::answers_kept::Answered::to(&item, PLAN_TO_APPROVE, ipc::AnswerHow::Approved) };
@@ -539,11 +539,7 @@ impl Fleet {
         self.answer_kept(&id, kept).await;
         if approving {
             let now = self.now().as_str().to_string();
-            self.store()
-                .lock()
-                .await
-                .approve_session_plan(&id, plan.version, &now)
-                .map_err(|why| self.ledger_fault(why))?;
+            self.plan_kept_approved(&id, plan.version, &now).await?;
             self.plan_sketches_settled(&id, plan.version, &asking).await?;
         }
         self.published_hosted(&id).await

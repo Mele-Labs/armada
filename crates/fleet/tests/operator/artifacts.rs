@@ -50,9 +50,13 @@ pub(super) async fn a_job(rig: &Rig) -> (SessionId, usize) {
 
 /// The Job writes a page for reading under its root, and Fleet keeps it.
 pub(super) async fn page_written(rig: &Rig, id: &SessionId, at: usize) -> String {
+    page_written_as(rig, id, at, "<html><head><title>Lease expiry</title></head><body><p>Findings.</p></body></html>").await
+}
+
+pub(super) async fn page_written_as(rig: &Rig, id: &SessionId, at: usize, html: &str) -> String {
     let file = std::path::Path::new(&rig.root).join(".armada/documents/lease.html");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(&file, "<html><head><title>Lease expiry</title></head><body><p>Findings.</p></body></html>").unwrap();
+    std::fs::write(&file, html).unwrap();
     let path = file.to_string_lossy().into_owned();
     rig.stand_in.says(
         at,
@@ -426,6 +430,49 @@ async fn his_edit_of_a_heading_and_a_cell_is_his_revision_in_the_pages_file_and_
     let home = rig.fleet.page_home(id.as_str(), &path);
     let page = rig.fleet.get_job_artifacts(id.clone()).await.unwrap().into_iter().find(|one| one.id == home).unwrap();
     assert_eq!(page.revisions.iter().map(|one| one.by).collect::<Vec<_>>(), [ArtifactBy::Agent, ArtifactBy::Owner]);
+}
+
+const TICKS: &str = "<html><head><title>Keep</title></head><body><h1>Keep</h1><table><tr><th>Store</th><th>Keep</th></tr>\
+<tr><td>Redis</td><td><armada-tick id=\"keep-redis\" label=\"Keep\"></armada-tick></td></tr>\
+<tr><td>Etcd</td><td><armada-tick id=\"keep-etcd\" label=\"Keep\" checked></armada-tick></td></tr></table></body></html>";
+
+#[tokio::test]
+async fn a_save_that_only_ticks_is_his_revision_with_his_bytes_and_sends_the_job_nothing() {
+    let rig = rig_placing(None);
+    let (id, at) = a_job(&rig).await;
+    let path = page_holding(&rig, &id, at, TICKS).await;
+    let told_before = sent(&rig.rows(&id).await);
+    let ticked = TICKS.replace("id=\"keep-redis\" label=\"Keep\">", "id=\"keep-redis\" label=\"Keep\" checked>");
+
+    let saved = Arc::clone(&rig.fleet).save_artifact_edit(edit(&id, &path, 1, &ticked)).await.expect("saved");
+
+    assert_eq!(saved.revisions.iter().map(|one| (one.number, one.by)).collect::<Vec<_>>(), [(1, ArtifactBy::Agent), (2, ArtifactBy::Owner)]);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), ticked, "the page's file holds his bytes");
+    assert_eq!(sent(&rig.rows(&id).await), told_before, "a tick wakes nobody");
+
+    // Clearing the other one is the next revision, and a tick together with a word still tells the word.
+    let cleared = ticked.replace(" label=\"Keep\" checked></armada-tick></td></tr></table>", " label=\"Keep\"></armada-tick></td></tr></table>");
+    Arc::clone(&rig.fleet).save_artifact_edit(edit(&id, &path, 2, &cleared)).await.expect("saved");
+    assert_eq!(sent(&rig.rows(&id).await), told_before);
+    let both = cleared.replace("<td>Redis</td>", "<td>Postgres</td>").replace("keep-etcd\" label=\"Keep\">", "keep-etcd\" label=\"Keep\" checked>");
+    Arc::clone(&rig.fleet).save_artifact_edit(edit(&id, &path, 3, &both)).await.expect("saved");
+    let told: Vec<String> = sent(&rig.rows(&id).await).into_iter().skip(told_before.len()).collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("\"Redis\" → \"Postgres\""), "{}", told[0]);
+}
+
+#[tokio::test]
+async fn a_tick_moved_to_another_element_or_given_another_label_is_refused() {
+    let rig = rig_placing(None);
+    let (id, at) = a_job(&rig).await;
+    let path = page_holding(&rig, &id, at, TICKS).await;
+
+    let relabelled = TICKS.replace("keep-redis\" label=\"Keep\"", "keep-redis\" label=\"Drop\"");
+    let Err(Refusal::Unacceptable(refused)) = Arc::clone(&rig.fleet).save_artifact_edit(edit(&id, &path, 1, &relabelled)).await else {
+        panic!("a new label is refused");
+    };
+    assert_eq!(refused.code, "fleet.edit_not_words");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), TICKS);
 }
 
 #[tokio::test]

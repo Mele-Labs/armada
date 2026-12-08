@@ -476,7 +476,7 @@ pub(crate) async fn confirm_waiting(
 
 /// The person says a follow-up is one. 200 with the row; 409 where nothing open holds it.
 pub(crate) async fn confirm_later(State(served): State<Served>, body: Bytes) -> Response {
-    let confirm: ipc::ConfirmLater = match ipc::decode("a confirmation of a follow-up", &body) {
+    let confirm: ipc::ConfirmLater = match ipc::decode_body("a confirmation of a follow-up", &body) {
         Ok(confirm) => confirm,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
@@ -586,7 +586,7 @@ pub(crate) async fn close_session(
         Ok(closed) => closed,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    if let Some(mac) = served.other_macs().mac_holding_job(closed.session_id.as_str()).await {
+    if let Some(mac) = his_quiet_mac(&served, &closed.session_id).await {
         return across(&served, mac, ipc::JobAct::Close(closed)).await;
     }
     match served.hosted_sessions_shared().close_session(closed).await {
@@ -623,6 +623,24 @@ pub(crate) async fn stop_session(
         return across(&served, mac, ipc::JobAct::Stop(stopped)).await;
     }
     match served.hosted_sessions().stop_session(stopped).await {
+        Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// `send_now`: the running turn cut off for the messages of his queued behind it.
+pub(crate) async fn send_now(
+    State(served): State<Served>,
+    body: Bytes,
+) -> Response {
+    let asked: ipc::SendNow = match ipc::decode_body("a job to send to now", &body) {
+        Ok(asked) => asked,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    if let Some(mac) = served.other_macs().mac_holding_job(asked.session_id.as_str()).await {
+        return across(&served, mac, ipc::JobAct::SendNow(asked)).await;
+    }
+    match served.hosted_sessions().send_now(asked).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -688,6 +706,9 @@ pub(crate) async fn pause_session(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
+    if let Some(mac) = his_quiet_mac(&served, &asked.session_id).await {
+        return across(&served, mac, ipc::JobAct::Pause(asked)).await;
+    }
     match served.hosted_sessions().pause_session(asked).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -702,6 +723,9 @@ pub(crate) async fn snooze_session(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
+    if let Some(mac) = his_quiet_mac(&served, &asked.session_id).await {
+        return across(&served, mac, ipc::JobAct::Snooze(asked)).await;
+    }
     match served.hosted_sessions_shared().snooze_session(asked).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -829,6 +853,12 @@ pub(crate) async fn held_artifact_mac(served: &Served, job: Option<&ipc::Session
         return None;
     }
     served.other_macs().mac_holding_job(job?.as_str()).await
+}
+
+/// The Mac that holds the Job a pause, resume, snooze or close names, where the act is the person's. **A first mate's
+/// call through the door is never passed on**, since the holder would run it as his and not as the first mate's own.
+async fn his_quiet_mac(served: &Served, job: &ipc::SessionId) -> Option<String> {
+    held_artifact_mac(served, Some(job)).await
 }
 
 /// The agent or the person archives a stale artifact. 200 with the artifact; 422 for an id the Job does not hold, one
@@ -972,11 +1002,16 @@ pub(crate) async fn get_artifact_page_source(
     State(served): State<Served>,
     Query(which): Query<WhichPage>,
 ) -> Response {
+    // A block document's revisions are its JSON, which Bridge draws natively.
+    let kind = match ipc::blocks::is_block_document(which.artifact.trim()) {
+        true => "application/json",
+        false => "text/html; charset=utf-8",
+    };
     let asked = served.hosted_sessions().get_artifact_page_source(ipc::SessionId::carried(which.session_id), which.artifact, which.revision).await;
     match asked {
         Ok(html) => {
             let mut headers = HeaderMap::new();
-            headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
+            headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
             headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
             (StatusCode::OK, headers, html).into_response()
         }
@@ -1124,6 +1159,9 @@ pub(crate) async fn resume_session(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
+    if let Some(mac) = his_quiet_mac(&served, &asked.session_id).await {
+        return across(&served, mac, ipc::JobAct::Resume(asked)).await;
+    }
     match served.hosted_sessions_shared().resume_session(asked).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),

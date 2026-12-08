@@ -11,7 +11,7 @@ mod submenu;
 
 use crate::assets::icon_path;
 use crate::labels::labelled;
-use crate::look::{token, ActiveLook};
+use crate::look::{token, ActiveLook, Token};
 
 /// One line of a menu.
 #[derive(Clone)]
@@ -42,6 +42,8 @@ pub struct Row {
     pub id: &'static str,
     pub label: SharedString,
     pub icon: Option<&'static str>,
+    /// The hue the glyph is drawn in where it marks a state, such as a tracker mod's; the row's ink where `None`.
+    pub tone: Option<Token>,
     /// Quiet mono words after the label, such as `Not set up`.
     pub detail: Option<SharedString>,
     /// A second line under the label, quiet and mono, such as a project's repository. It is part of the
@@ -65,11 +67,18 @@ pub struct Row {
 
 impl Row {
     pub fn new(id: &'static str, label: impl Into<SharedString>) -> Row {
-        Row { id, label: label.into(), icon: None, detail: None, under: None, key: None, ticked: None, member: false, attention: false, off: None, keep: false, beside: submenu::Beside::default() }
+        Row { id, label: label.into(), icon: None, tone: None, detail: None, under: None, key: None, ticked: None, member: false, attention: false, off: None, keep: false, beside: submenu::Beside::default() }
     }
 
     pub fn icon(mut self, icon: &'static str) -> Row {
         self.icon = Some(icon);
+        self
+    }
+
+    /// A state's glyph, in its hue.
+    pub fn mark(mut self, icon: &'static str, tone: Token) -> Row {
+        self.icon = Some(icon);
+        self.tone = Some(tone);
         self
     }
 
@@ -190,6 +199,12 @@ impl Dropdown {
     /// Room for names that run long: a branch shows whole where it would have been cut.
     pub fn wide(mut self) -> Self {
         self.wide = true;
+        self
+    }
+
+    /// A tooltip for each item named, said while it can be picked as well as while it is off.
+    pub fn tips(mut self, tips: Vec<(&'static str, SharedString)>) -> Self {
+        self.tips = tips;
         self
     }
 
@@ -510,6 +525,8 @@ impl Dropdown {
                 let role = if row.ticked.is_some() { Role::MenuItemCheckBox } else { Role::MenuItem };
                 let (id, label) = (row.id, row.label.clone());
                 let live = row.off.is_none();
+                let tip = row.off.clone().or_else(|| self.tips.iter().find(|(tipped, _)| *tipped == id).map(|(_, words)| words.clone()));
+                let tone = row.tone.filter(|_| live).map_or(ink, |tone| look.color(tone));
                 let name: SharedString = match &row.under {
                     Some(under) => format!("{label}, {under}").into(),
                     None => label.clone(),
@@ -539,7 +556,7 @@ impl Dropdown {
                         .when(live && self.cursor == Some(at), |line| line.bg(look.color(token::BG_HOVER)))
                         .when(live && !self.opens_beside(at), |line| line.hover(|style| style.bg(look.color(token::BG_HOVER))).cursor_pointer())
                         .when(has_icons, |line| {
-                            line.child(div().flex_none().size(glyph).children(row.icon.map(|icon| svg().path(icon_path(icon)).size(glyph).text_color(ink))))
+                            line.child(div().flex_none().size(glyph).children(row.icon.map(|icon| svg().path(icon_path(icon)).size(glyph).text_color(tone))))
                         })
                         .child(div().flex_1().min_w_0().flex().flex_col().child(div().truncate().child(label.clone())).children(under))
                         .children(row.detail.clone().map(|detail| {
@@ -566,7 +583,7 @@ impl Dropdown {
                                 mark.child(svg().path(icon_path("check")).size(glyph).text_color(look.color(token::ACCENT)))
                             }))
                         })
-                        .when_some(row.off.clone(), |line, why| line.tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(why.clone()).build(window, cx)))
+                        .when_some(tip, |line, why| line.tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(why.clone()).build(window, cx)))
                         .map(|line| self.dress(line, row, &look, glyph, at, cx))
                         .when(live, |line| line.on_click(cx.listener(move |this, _, _, cx| this.pick(at, cx)))),
                     role,

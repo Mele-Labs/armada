@@ -152,7 +152,7 @@ impl Fleet {
 
     /// A slot leased for `repair` on `lease`, and the directory it is in.
     async fn repair_slot_leased(&self, served: &crate::repositories::Served, lease: Lease, repair: &str) -> Result<(String, Leased), String> {
-        let pool = crate::leasing::pool_of(served);
+        let pool = self.slot_pool(served);
         let (vcs, held, by) = (Arc::clone(self.vcs()), pool.clone(), repair.to_string());
         let on = match &lease {
             Lease::Existing(branch) => Lease::Existing(branch.clone()),
@@ -197,7 +197,7 @@ impl Fleet {
             let Ok((_, hosting)) = self.session_and_hosting(&one.session_id).await else { continue };
             let Ok(served) = self.served_named(Some(&ipc::ManifestId::carried(&hosting.manifest_id))) else { continue };
             let cut = if one.cut { WorktreeSpec::for_job(served.root(), &cut_name(&one.id)).ok() } else { None };
-            let leased = Some(Leased { pool: crate::leasing::pool_of(&served), slot, cut });
+            let leased = Some(Leased { pool: self.slot_pool(&served), slot, cut });
             self.repair_slot_given_back(&leased, &one.id).await;
         }
     }

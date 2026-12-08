@@ -17,6 +17,7 @@ mod bug_reports;
 mod debug_report;
 mod features;
 mod handoffs;
+mod harness_choice;
 mod lifecycles;
 mod piece_saving;
 mod accounts;
@@ -39,6 +40,8 @@ mod for_links;
 /// The agent's door: a tool call becomes a request on the HTTP surface, and an
 /// answer too large to carry says so.
 mod door;
+/// A text answer over the door's cap, read in parts through the same tool.
+mod door_parts;
 mod job_cli;
 /// What the stream carries, under the names `operations/` declares.
 mod events;
@@ -120,6 +123,12 @@ mod bay_history;
 /// Walk notes: absent where empty, so a 23.17 peer sees nothing new.
 mod window_asks;
 mod part_questions;
+mod blocks;
+/// A plugin's card, read and put in its place by what the plugin answered.
+mod plugin_blocks;
+/// A draft's blocks and their Markdown, each read back as the other.
+mod block_markdown;
+mod item_notes;
 mod sketch;
 mod sketch_answers;
 mod document_answers;

@@ -187,7 +187,7 @@ impl Fleet {
         }
         let mut failed = Vec::new();
         for name in tools {
-            let start = StartReviewRun { number, kind: ReviewRunKind::Tool, name: name.clone(), again: false, place: None, finding: None, since: None };
+            let start = StartReviewRun { number, kind: ReviewRunKind::Tool, name: name.clone(), again: false, place: None, finding: None, since: None, harness: None, model: None };
             if let Err(refused) = Arc::clone(self).review_run_started(ManifestId::carried(manifest.to_string()), start).await {
                 failed.push(format!("{name}: {}", refused.error().message));
             }

@@ -47,7 +47,7 @@ pub(crate) async fn start_terminal_run(
     State(served): State<Served>,
     body: Bytes,
 ) -> Response {
-    let start: ipc::StartTerminalRun = match ipc::decode("a terminal run to start", &body) {
+    let start: ipc::StartTerminalRun = match ipc::decode_body("a terminal run to start", &body) {
         Ok(start) => start,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };

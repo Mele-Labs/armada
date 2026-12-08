@@ -135,6 +135,16 @@ impl PullRequestPanel for FakeDaemon {
         })
     }
 
+    async fn get_pull_request_file_content(
+        &self,
+        _manifest_id: ManifestId,
+        _number: u64,
+        path: String,
+        side: ipc::PullRequestSide,
+    ) -> Result<ipc::RepositoryFile, Refusal> {
+        Ok(ipc::RepositoryFile::Text { text: format!("{path} at {side:?}"), media_type: "text/plain".into() })
+    }
+
     async fn get_pull_request_patches(
         &self,
         manifest_id: ManifestId,
@@ -227,6 +237,23 @@ impl PullRequestPanel for FakeDaemon {
             state: ipc::ReviewRunState::Queued,
             started_at: "2026-10-16T09:00:00Z".into(),
             finished_at: None,
+            failed: None,
+            result: None,
+            cost_micros: None,
+        })
+    }
+
+    async fn stop_review_run(&self, manifest_id: ManifestId, stop: ipc::StopReviewRun) -> Result<ipc::ReviewRun, Refusal> {
+        Ok(ipc::ReviewRun {
+            manifest_id,
+            number: stop.number,
+            kind: stop.kind,
+            name: stop.name,
+            head: "0".repeat(40),
+            since: None,
+            state: ipc::ReviewRunState::Stopped,
+            started_at: "2026-10-16T09:00:00Z".into(),
+            finished_at: Some("2026-10-16T09:01:00Z".into()),
             failed: None,
             result: None,
             cost_micros: None,

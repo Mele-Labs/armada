@@ -52,6 +52,20 @@ async fn an_offer_naming_no_branch_is_accepted_for_fleet_to_name_the_jobs_own() 
     assert_eq!(status, StatusCode::OK);
 }
 
+/// A refused offer names the whole body once, as every other act's refusal does, so an agent that sent the
+/// wrong field learns the rest from the same line.
+#[tokio::test]
+async fn an_offer_that_cannot_be_read_names_the_whole_body() {
+    let app = wired();
+
+    let (status, body) = call(&app, "POST", "/sessions/offer_preview", r#"{"branch":7}"#).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let said = String::from_utf8(body).expect("text");
+    assert!(said.contains("The body is {"), "{said}");
+    assert!(said.contains("about?: string"), "{said}");
+}
+
 #[tokio::test]
 async fn a_withdrawal_is_answered_with_the_branch_taken_off() {
     let app = wired();

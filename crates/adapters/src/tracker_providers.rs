@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use adapter_traits::{
-    Backlog, IssueAddress, IssueWrite, LinkLookup, LookupCall, NotTracked, OpenIssue, QueryGuide, ReadIssue, TicketState, Tool,
+    Backlog, BuiltInTracker, CleanupQueue, IssueAddress, IssueWrite, LinkLookup, LookupCall, NotTracked, OpenIssue, QueryGuide, ReadIssue, TicketState, Tool,
     ToolInstalled, Tracker, TrackerChoice, TrackerWrites, Trackers,
 };
 
@@ -29,6 +29,24 @@ use crate::{ApiForge, IssueLookup, IssueTracker};
 const FORGE_OWN: &str = "github";
 
 pub struct TrackersByProvider;
+
+/// The trackers this build has, the forge's own first. A tracker mod is not one: Fleet lists those.
+pub(crate) fn built_in() -> Vec<BuiltInTracker> {
+    vec![
+        BuiltInTracker { provider: FORGE_OWN, name: "GitHub", forge: true },
+        BuiltInTracker { provider: jira::PROVIDER, name: "Jira", forge: false },
+        BuiltInTracker { provider: beads_tracker::PROVIDER, name: "Beads", forge: false },
+    ]
+}
+
+/// Why `choice` cannot be honoured, as its tracker would refuse every call. A word only a tracker
+/// mod could answer to is not refused here: whether one does is Fleet's to say.
+pub(crate) fn refused(choice: &TrackerChoice) -> Option<String> {
+    match chosen(choice) {
+        Chosen::Refused(why) => Some(why),
+        _ => None,
+    }
+}
 
 enum Chosen {
     Forge,
@@ -82,12 +100,24 @@ impl Trackers for TrackersByProvider {
         links_over(choice, None)
     }
 
+    fn built_in(&self) -> Vec<BuiltInTracker> {
+        built_in()
+    }
+
+    fn refused(&self, choice: &TrackerChoice) -> Option<String> {
+        refused(choice)
+    }
+
     fn backlog(&self, choice: &TrackerChoice) -> Option<Arc<dyn Backlog + Send + Sync>> {
         backlog_over(choice)
     }
 
     fn ticket_words(&self, choice: &TrackerChoice) -> &'static [(TicketState, &'static str)] {
         ticket_words_over(choice)
+    }
+
+    fn cleanup_queue(&self, in_repo: &str) -> Option<Arc<dyn CleanupQueue + Send + Sync>> {
+        cleanup_queue_in(in_repo)
     }
 
     fn writer(&self, choice: &TrackerChoice) -> Arc<dyn TrackerWrites + Send + Sync> {
@@ -115,6 +145,13 @@ pub(crate) fn backlog_over(choice: &TrackerChoice) -> Option<Arc<dyn Backlog + S
         Chosen::Beads => Some(Arc::new(BeadsTracker::over())),
         _ => None,
     }
+}
+
+/// The cleanup queue of the repository at `in_repo`: beads', where its main checkout holds a `.beads` folder.
+/// **Until a project says whether cleanup is on, the folder says it.**
+pub(crate) fn cleanup_queue_in(in_repo: &str) -> Option<Arc<dyn CleanupQueue + Send + Sync>> {
+    let kept = beads_tracker::main_checkout(std::path::Path::new(in_repo)).join(".beads").is_dir();
+    kept.then(|| Arc::new(BeadsTracker::over()) as Arc<dyn CleanupQueue + Send + Sync>)
 }
 
 /// What makes a saved rule's writes to the tracker `choice` names. **The same choice as

@@ -227,6 +227,7 @@ impl Fleet {
             Arc::clone(&self).close_session(CloseSession { session_id: moved.session_id.clone() }).await?;
         }
         let start = StartSession {
+            harness: hosting.as_ref().and_then(|hosting| hosting.harness.clone()),
             project: None,
             manifest_id: moved.manifest_id,
             title: None,
@@ -325,6 +326,7 @@ impl Fleet {
                 .map_err(|why| self.ledger_fault(why))?;
             store
                 .keep_hosting(&KeptHosting {
+                    harness: None,
                     project,
                     session_id: id.clone(),
                     manifest_id: manifest.clone(),

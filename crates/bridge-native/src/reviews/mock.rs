@@ -146,6 +146,7 @@ fn thread(id: &str, path: &str, line: u64, said: &[(&str, &str)]) -> PullReviewT
         id: id.into(),
         path: path.into(),
         line: Some(line),
+        start_line: None,
         side: DiffSide::Right,
         resolved: false,
         comments: said
@@ -599,6 +600,40 @@ pub fn page(number: u64) -> Option<Page> {
             page
         }
     })
+}
+
+/// A merged pull request the inbox does not list, drawn from what the Design place's Changes knows of it: its title, the Job
+/// that opened it and how long ago it merged.
+pub fn merged(number: u64, title: &str, by: &str, ago: &'static str) -> Page {
+    let repository = "harbor/web-shell";
+    Page {
+        number,
+        repository: repository.into(),
+        title: title.into(),
+        author: by.into(),
+        branch: "topic".into(),
+        base: "main".into(),
+        head: "9d02b6e".into(),
+        mine: Mine { verdict: Verdict::NotReviewed, on: None, day: None, requested: None, commits: 0, replies: 0 },
+        body: String::new(),
+        seen: None,
+        new_commits: Vec::new(),
+        files: Vec::new(),
+        replies: Vec::new(),
+        checks: Vec::new(),
+        conversation: Vec::new(),
+        threads: Vec::new(),
+        critique: Critique::None,
+        summary: Summary::None,
+        overview: Overview::default(),
+        holder: None,
+        notes: Vec::new(),
+        kept: false,
+        ended: Some(model::Ended::Merged(ago)),
+        reviewers: Vec::new(),
+        address: address(repository, number),
+        draft: false,
+    }
 }
 
 /// Findings that already went out with an earlier review, and the day it went.

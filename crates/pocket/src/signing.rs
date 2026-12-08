@@ -124,6 +124,7 @@ pub async fn signed(State(pairing): State<Pairing>, request: Request, next: Next
         return StatusCode::NOT_FOUND.into_response();
     }
     if from_a_mac {
+        let _ = pairing.store.lock().unwrap().touch_mac(&device, now);
         parts.extensions.insert(MacId(device));
     } else {
         let _ = pairing.store.lock().unwrap().touch_device(&device, now);
