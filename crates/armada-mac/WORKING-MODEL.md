@@ -58,15 +58,19 @@ Before drafting, the owner and First mate agree what each step covers. The First
 
 The First mate proposes the full plan. Approval binds to that plan revision and starts eligible work once, in dependency order. Group related plan changes into one proposal. Affected work waits during review and independent work continues. Each ready proposal creates an Inbox alert linked to the Voyage diff. The same revision appears on the Voyage and in the next Sitting if it remains open. Returning the proposal keeps affected work held while the First mate revises it.
 
-When work changes harnesses, give the receiving harness a handoff record linking the work and its evidence. For Codex, explore a persistent goal with bounded Ralph-style continuation. Whether other harnesses use the same execution loop is open. Project rules, First mate assignment, and owner approval all have a role in crew assignment. The approval boundary for departures from project defaults is open.
+The First mate handles crew substitutions allowed by project rules. The owner decides changes to a project rule or a named commitment in the approved plan. Keep the assignment history visible.
+
+Claude, Codex, and other harnesses use the same bounded execution loop through harness-specific adapters. When work changes harnesses, give the receiving harness the approved objective and plan revision, latest checkpoint, stop limits, and links to the work and evidence. Keep each attempt visible on the same assignment.
 
 The fixture should show the checklist and effective limit, a draft that exhausts the limit, the kickoff receipt, and a grouped proposal available from all three surfaces. Show the affected work on hold beside the independent work that continues. Exercise returning the proposal and switching harnesses with a failed check still visible in the handoff record. The current fixture starts its simulated crew directly from the composer.
 
-Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 4.
+Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 5.
 
 A Sitting collects one project’s items in Voyage order.
 The saved design starts with three built items, or one built item waiting an hour, subject to quiet hours.
-On leaving a Sitting, answered items may proceed if their dependencies allow it.
+The final Sitting links each approved outcome to the delivered work, Bosun review, and applicable Surveyor UAT.
+Sign-off releases independently approved work when its dependencies and project landing rules allow it. Open outcomes and work that depends on them stay held.
+Exercise partial release with one independent outcome approved, one failing UAT, and a third held by that failure. After new evidence resolves the failure, show the remaining decisions and the receipt tied to the plan revision and evidence.
 An item should carry the evidence, question, and outcome the user needs to act from Mac or Pocket.
 The first Voyage Mac fixture simulates parts of this loop and is a reference for testing the transitions.
 
