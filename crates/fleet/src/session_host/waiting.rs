@@ -790,7 +790,7 @@ impl Fleet {
             (ipc::SessionStanding::Idle, ipc::SessionStanding::Idle)
         } else {
             let resting = super::standing::beside_the_turn(super::standing::standing(&seen, self.stuck_after()), checks_running);
-            let background = attachments.iter().any(|one| one.kind == super::backgrounding::KIND && one.state == ipc::AttachmentState::Standing);
+            let background = attachments.iter().any(super::backgrounding::at_work);
             (super::standing::beside_the_turn(resting, background), resting)
         };
         if !ended {
