@@ -10,9 +10,9 @@ Older mocks and implementation proposals are reference material for the behavior
 
 Approved plan v8 is the source for the page scope. The latest owner direction puts native fixture use and Voyage planning decisions ahead of Fleet implementation.
 
-1. Keep the Mac foundation and first-run path working together. Boot, project and repository setup, Setup Sitting, Home, typed navigation and history, shared Chartroom components, customization and keyboard access, and tested preview updates.
-2. Build the connected native pages on fixtures. Use the page map below for scope and the [final Voyage discovery handoff](VOYAGE-DISCOVERY-HANDOFF.md) for planning, approval and kickoff, crew execution, plan changes, partial release, and linked and standalone Skiffs. Review the real fixture interactions and the matching design states.
-3. After the owner has exercised the fixtures and authorizes Fleet work, define and connect project setup, Voyage and Sitting operations, review, project search and artifacts, settings, plugins, events and reporting. Apply the two-daemon and capacity boundaries below.
+1. Finish onboarding and Home first, then prove the full path from first launch to reviewing a Sitting. Keep the Mac foundation and first-run path working together. Boot, project and repository setup, Setup Sitting, Home, typed navigation and history, shared Chartroom components, customization and keyboard access, and tested preview updates.
+2. Build the connected native pages on fixtures. Use the page map below for scope and the [final Voyage discovery handoff](VOYAGE-DISCOVERY-HANDOFF.md) for planning, approval and kickoff, crew execution, plan changes, partial release, and linked and standalone Skiffs. After the first successful Voyage, make a running plan revision interactive next. Show the proposal diff, held work, and work that continues. Review the real fixture interactions and the matching design states.
+3. After the owner has tried the connected fixtures and explicitly approved Fleet implementation, define and connect project setup, Voyage and Sitting operations, review, project search and artifacts, settings, plugins, events and reporting. Apply the two-daemon and capacity boundaries below.
 4. Verify the connected workflows with fixtures and live data when available, including accessibility, matched screenshots, and update rehearsal.
 
 The [Mac foundations](FOUNDATIONS.md) set implementation and review rules. The [Stitch engineering handoff](design/stitch-engineering-handoff.md) identifies the screen and pattern references.
@@ -37,6 +37,9 @@ Exploration screens are references for patterns used by a destination.
 ## Project setup and Settings
 
 The project starts with its own repositories, crew, and rules.
+Use a single Add repository entry to choose an existing repository, clone one, or create one. After adding, edit which folders are in scope. Removing an idle repository requires confirmation and offers Undo with the previous scope and repository settings restored. If a Voyage or Skiff is using a repository, name the affected work in the confirmation and offer to stop it and remove the repository. Dismissing the confirmation leaves the work and repository as they were.
+
+Exercise both removal paths in the fixture, including Undo for an idle repository and cancellation and confirmation for a repository with linked work. Use Classic as a reference for repository interactions and the approved Chartroom design and shared components for the new app. The fixture simulates stopping linked work and leaves live operations for the approved Fleet phase.
 The Quartermaster discovers how each repo runs and checks, builds its Manifest, and finds features, design components, landing rules, and project signals.
 The project page fills in as discovery runs and brings evidence and missing inputs to a Setup Sitting.
 Keep credentials in macOS Keychain and mark a repository with no checks as Unchecked.
