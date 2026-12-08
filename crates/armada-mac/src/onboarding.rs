@@ -478,9 +478,14 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         Ok("sitting") => Route::SetupSitting,
         _ => Route::Repositories,
     };
+    let boot_frame = std::env::var("ARMADA_BOOT_FRAME").ok()
+        .map(|frame| frame.parse::<usize>().ok().filter(|frame| *frame < boot::FRAMES)
+            .ok_or_else(|| format!("ARMADA_BOOT_FRAME must be between 0 and {}", boot::FRAMES - 1)))
+        .transpose()?;
     let window = cx.open_window(size, |window, cx| {
         cx.new(|cx| {
             let mut view = Onboarding::new(window, cx);
+            view.boot_frame = boot_frame;
             view.route.open(route);
             view.furthest_setup_step = view.setup_step().unwrap_or_default();
             view.focus.focus(window, cx);

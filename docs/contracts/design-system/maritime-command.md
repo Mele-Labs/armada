@@ -28,6 +28,14 @@ setting, keys by place, the block playground, and every act is an operation.
 Tokens go into `packages/tokens`, not a Tailwind config. Chartroom is
 the default dark theme in the catalogue; the other themes stay.
 
+## Rounded media surfaces on Mac
+
+GPUI's `rounded(radius)` shapes an element's own paint. Its `overflow_hidden()` clips descendants to a rectangle. Images, video, and animated layers that reach the edge of a rounded surface must use corner treatment for the visible content as well as for the parent.
+
+Use `rounded_media_frame` from `armada_mac_ui::chartroom` for flush media panels over a solid, opaque backdrop. It paints the four corner cutouts and the outline after the media, using the same radius token. For a translucent or changing backdrop, use media with rounded alpha at the final frame size, or keep the media inset clear of the corners. A fill inside a rounded progress track must round its own visible ends.
+
+Check all four corners in a rendered screenshot. For animation, check the opening, middle, and final frames with artwork visible. The outside of each corner should match the backdrop and the outline should remain continuous.
+
 ## Overview
 
 Armada is a Mac and Pocket workspace for running software projects with an AI crew.

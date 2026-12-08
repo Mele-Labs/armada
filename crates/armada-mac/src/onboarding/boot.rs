@@ -31,12 +31,11 @@ impl Art {
         let phase = elapsed * std::f32::consts::TAU;
         let bob = (phase / 2.8).sin() * look.length("caption-gap");
         let beacon = (phase / 3.2).sin() * 0.06 + 0.12;
-        div().size_full().flex().items_center().justify_center().bg(look.color("surface"))
-            .child(div().relative().overflow_hidden().flex().flex_col().items_center()
+        let backdrop = look.color("surface");
+        let panel = div().relative().flex().flex_col().items_center()
                 .w(look.length("boot-width")).gap(look.length("panel-gap"))
                 .p(look.length("shell-padding")).pb(look.length("boot-footer"))
-                .rounded(look.length("panel-radius")).bg(look.color("surface-dim"))
-                .border(look.length("hairline")).border_color(look.color("outline-variant"))
+                .bg(look.color("surface-dim"))
                 .child(div().absolute().top_0().w_full().h(look.length("boot-beacon"))
                     .rounded(look.length("pill-radius")).bg(look.color("primary")).opacity(beacon))
                 .child(img(self.ship.clone()).relative().top(bob)
@@ -45,14 +44,17 @@ impl Art {
                 .child(div().text_color(look.color("secondary")).text_size(look.length("small-text")).child(words::get("onboarding.boot")))
                 .child(div().w(look.length("boot-track")).h(look.length("rank-height"))
                     .rounded(look.length("pill-radius")).overflow_hidden().bg(look.color("surface-container-highest"))
-                    .child(div().w(relative(frame as f32 / FRAMES as f32)).h_full().bg(look.color("primary"))))
+                    .child(div().w(relative(frame as f32 / FRAMES as f32)).h_full()
+                        .rounded(look.length("pill-radius")).bg(look.color("primary"))))
                 .children(self.waves.iter().enumerate().map(|(layer, wave)| {
                     let speed = if layer == 0 { 4.2 } else { -6.5 };
                     let shift = (elapsed / speed).rem_euclid(1.);
                     div().absolute().bottom_0().left_0().w_full().h(look.length("boot-wave-height")).overflow_hidden()
                         .child(img(wave.clone()).absolute().left(-look.length("boot-width") * shift)
                             .w(look.length("boot-wave-width")).h_full())
-                })))
+                }));
+        div().size_full().flex().items_center().justify_center().bg(backdrop)
+            .child(crate::chartroom::rounded_media_frame(look, backdrop, panel))
     }
 }
 

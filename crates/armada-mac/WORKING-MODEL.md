@@ -41,6 +41,8 @@ Sources: [How Jobs work](armada://artifact/47a02ca79c085d9ba2618976ee9ad596), [S
 
 For screenshot comparisons, use `onboarding_first_run_interactive_prototype/code.html` from the December 8 Stitch export and capture its setup views at 1440 × 1024 CSS pixels. Set `ARMADA_ONBOARDING_PNG` to an output path when running the Mac executable to capture its Create Project view. Set `ARMADA_ONBOARDING_STAGE` to `discovery` or `sitting` to capture those views. Normalize the Retina output to the same dimensions before running [the pixel comparator](design/fixtures/home/compare.py). Use separate regions for the header, setup rail, and main stage.
 
+For boot corner checks, use the same capture path with `ARMADA_BOOT_FRAME` set to `0`, `36`, and `71`. Inspect all four corners against the surrounding surface at native resolution.
+
 The native fixture finishes the Setup Sitting on Home, where the user can open the Voyage composer. Credentials and repository checks in this fixture are simulated.
 
 ## Voyages, crew, and Sittings
