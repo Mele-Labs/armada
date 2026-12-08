@@ -1,7 +1,7 @@
 use gpui::{div, prelude::*, Context, Div, Entity, Role, Window};
 use gpui_component::{Selectable, button::{Button, ButtonVariants}, input::InputState};
 
-use super::{words, Onboarding, SkiffKind};
+use super::{visual_probe::{self, Fault}, words, Onboarding, SkiffKind};
 
 pub(super) struct Repository {
     pub(super) name: String,
@@ -471,25 +471,42 @@ impl Onboarding {
                     let index = row_index * 3 + column;
                     let explicit_scope = !repo.folders.is_empty();
                     let mono = || div().font_family("Fragment Mono").text_size(gpui::px(11.)).line_height(gpui::px(16.));
-                    crate::chartroom::card(look, look.color("surface-container-low"))
-                        .id(format!("setup.repo:{}", repo.name))
+                    let id = format!("repo.{}", repo.name);
+                    let card = crate::chartroom::card(look, look.color("surface-container-low"))
+                        .id(format!("setup.repo:{}", repo.name)).relative()
                         .flex_1().min_w_0().p(gpui::px(14.)).gap(gpui::px(10.))
                         .when(matches!(repo.name.as_str(), "shop-web" | "shop-api"), |card| {
                             card.border_color(look.color("primary").opacity(0.4))
                         })
-                        .child(div().flex().flex_col().gap(gpui::px(4.))
-                            .child(div().flex().items_center().justify_between().gap(gpui::px(8.))
-                                .child(div().truncate().font_weight(look.weight("title-weight")).child(repo.name.clone()))
-                                .child(mono().flex_shrink_0().text_color(look.color("secondary")).child(words::get(repo.source))))
-                            .child(mono().truncate().text_color(look.color("on-surface-variant")).child(repo.location.clone()))
-                            .child(mono().truncate().text_color(look.color(if explicit_scope { "primary" } else { "on-surface-variant" }))
-                                .child(if explicit_scope { repo.folders.join(", ") } else { words::get("repos.all").to_owned() })))
-                        .child(row().border_t(look.length("hairline")).border_color(look.color("outline-variant").opacity(0.5))
+                        .when(visual_probe::fault(cx, Fault::Corners), |mut card| {
+                            card.style().corner_radii.bottom_left = Some(gpui::px(0.).into());
+                            card.style().corner_radii.bottom_right = Some(gpui::px(0.).into());
+                            card
+                        });
+                    let title = div().relative().truncate().font_weight(look.weight("title-weight"))
+                        .when(visual_probe::fault(cx, Fault::Weight), |title| title.font_weight(gpui::FontWeight::NORMAL))
+                        .child(repo.name.clone());
+                    let title = visual_probe::part(title, cx, format!("{id}.title"), Some(id.clone()));
+                    let card = card.child(div().flex().flex_col().gap(gpui::px(4.))
+                        .child(div().flex().items_center().justify_between().gap(gpui::px(8.))
+                            .child(title)
+                            .child(mono().flex_shrink_0().text_color(look.color("secondary")).child(words::get(repo.source))))
+                        .child(mono().truncate().text_color(look.color("on-surface-variant")).child(repo.location.clone()))
+                        .child(mono().truncate().text_color(look.color(if explicit_scope { "primary" } else { "on-surface-variant" }))
+                            .child(if explicit_scope { repo.folders.join(", ") } else { words::get("repos.all").to_owned() })));
+                    let card = if visual_probe::fault(cx, Fault::Footer) {
+                        card
+                    } else {
+                        let footer = row().relative().border_t(look.length("hairline"))
+                            .border_color(look.color("outline-variant").opacity(0.5))
                             .pt(gpui::px(8.)).child(self.action("repos.edit", true, false, cx, move |this, window, cx| {
                                 this.edit_repository(Edit::Update(index), window, cx);
                             })).child(self.action("repos.remove", true, false, cx, move |this, _, cx| {
                                 this.request_repository_removal(index, cx);
-                            }))).into_any_element()
+                            }));
+                        card.child(visual_probe::part(footer, cx, format!("{id}.footer"), Some(id.clone())))
+                    };
+                    visual_probe::part(card, cx, id, None).into_any_element()
                 }))
             }))
     }

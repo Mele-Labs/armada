@@ -172,18 +172,20 @@ impl Onboarding {
         let ring = div().id("discovery-radar").absolute().size(px(56.)).rounded_full()
             .border_2().border_color(look.color("primary").opacity(0.5));
         let ring = if let Some(time) = sample(1800) {
-            radar(ring, time).into_any_element()
+            visual_probe::part(radar(ring, time), cx, "scan.radar".to_owned(), Some("scan".to_owned())).into_any_element()
         } else if reduced_motion {
-            ring.into_any_element()
+            visual_probe::part(ring, cx, "scan.radar".to_owned(), Some("scan".to_owned())).into_any_element()
         } else {
             ring.with_animation("radar", Animation::new(Duration::from_millis(1800)).repeat(), radar).into_any_element()
         };
         let avatar = div().id("discovery-peek").relative().size(px(48.))
             .border_2().border_color(look.color("primary")).rounded_full();
         let avatar = if let Some(time) = sample(1600) {
-            peek(avatar, time).into_any_element()
+            let time = if visual_probe::fault(cx, visual_probe::Fault::Motion) { 0. } else { time };
+            visual_probe::part(peek(avatar, time), cx, "scan.avatar".to_owned(), Some("scan".to_owned()))
+                .into_any_element()
         } else if reduced_motion {
-            self.discovery_avatar(48.).into_any_element()
+            visual_probe::part(self.discovery_avatar(48.).relative(), cx, "scan.avatar".to_owned(), Some("scan".to_owned())).into_any_element()
         } else {
             avatar.with_animation("peek", Animation::new(Duration::from_millis(1600)).repeat(), peek).into_any_element()
         };
@@ -200,14 +202,14 @@ impl Onboarding {
             .border_color(look.color("primary").opacity(0.6)).bg(look.color("surface-container-high"))
             .child(icon);
         let badge = if let Some(time) = sample(1200) {
-            spyglass(badge, time).into_any_element()
+            visual_probe::part(spyglass(badge, time), cx, "scan.spyglass".to_owned(), Some("scan".to_owned())).into_any_element()
         } else if reduced_motion {
-            badge.into_any_element()
+            visual_probe::part(badge, cx, "scan.spyglass".to_owned(), Some("scan".to_owned())).into_any_element()
         } else {
             badge.with_animation("spyglass", Animation::new(Duration::from_millis(1200)).repeat_synced(), spyglass).into_any_element()
         };
         let bar = div().id(("discovery-progress", phase)).h_full().rounded_full().bg(look.color("primary"));
-        self.card().p(px(20.)).gap(px(16.)).border_color(look.color("primary").opacity(0.5))
+        let card = self.card().relative().p(px(20.)).gap(px(16.)).border_color(look.color("primary").opacity(0.5))
             .child(div().flex().flex_wrap().justify_between().items_center().gap(px(16.))
                 .child(div().flex().min_w_0().items_center().gap(px(16.))
                     .child(div().relative().size(px(56.)).flex_shrink_0().flex().justify_center().items_center()
@@ -252,7 +254,8 @@ impl Onboarding {
                     .child(self.discovery_mono(if index <= phase { "on-surface" } else { "on-surface-variant" })
                         .truncate().child(words::get(label))), Role::Status,
                     format!("{}, {}", words::get(label), words::get(state)))
-            })))
+            })));
+        visual_probe::part(card, cx, "scan".to_owned(), None)
     }
 
     fn discovery_mono(&self, tone: &str) -> Div {

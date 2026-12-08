@@ -127,6 +127,21 @@ Fixture and live data may change content within the approved layout. They do not
 
 If there is no approved screen design, record that fact. Review against Chartroom and use existing approved native components or states as the comparator reference where they apply. If there is no comparable reference, capture the new states for review and record that visual parity could not be measured. Independent UX review still applies. If a required comparison or reviewer pass cannot run, record the blocker and leave the UI review open.
 
+
+### Local visual check pilot
+
+Use [the onboarding visual check](design/fixtures/visual-check/check.py) for the repository cards and Quartermaster scan when reviewing changes to those surfaces. It reads the pinned Stitch archive, captures WebKit and the native fixture at 1440 × 1024, and writes a list of findings, part measurements, and cropped images. It runs without a model and keeps the captures local. The Stitch export may fetch its own CSS and fonts. The pilot uses the existing Pillow comparator for pixel differences and reads the effective GPUI text style while rendering. A font family report identifies the requested face, since glyph fallback may still occur. Part coverage is limited to the instrumented components.
+
+From the repo root, with the app binary already built, use Python with Pillow and Node with Playwright and WebKit installed. Set `ARMADA_PLAYWRIGHT` to the module path and `ARMADA_WEBKIT` to the launcher path if they aren't installed in the default locations.
+
+```bash
+python3 crates/armada-mac/design/fixtures/visual-check/check.py \
+  "$STITCH_ZIP" crates/armada-mac/target/debug/armada-mac \
+  .armada/visual-pilot
+```
+
+Use a new output directory each time. The normal comparison exits 1 when it finds a difference. `--prove` runs the same comparison and four headless fault captures, and exits 1 if any expected defect goes undetected. Read the cross-renderer findings separately from the fault results in `report.json`. The pilot has no automatic preview hook. Full visual and interaction review still follows the required UX review above.
+
 ## Interactive feedback
 
 Use Chartroom hover feedback for actionable rows and buttons. Ease the surface emphasis in and out using the design's state-change duration. Keep the hit area, layout, and keyboard focus treatment stable throughout. Disabled controls stay quiet. Reduce Motion keeps the hover state visible and applies it immediately.

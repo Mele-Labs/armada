@@ -4,6 +4,7 @@ mod boot;
 mod discovery;
 mod events;
 mod setup_layout;
+mod visual_probe;
 mod repositories;
 mod kickoff;
 mod plan_change;
@@ -1011,12 +1012,16 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
     let discovery_motion_time = std::env::var("ARMADA_DISCOVERY_MOTION_MS").ok()
         .map(|time| time.parse::<u64>().map(Duration::from_millis))
         .transpose().map_err(|why| why.to_string())?;
+    let probe = visual_probe::Probe::from_env()?;
     let platform = gpui_platform::current_platform(true);
     let mut cx = gpui::HeadlessAppContext::with_platform(
         platform.text_system(), Arc::new(crate::assets::Assets),
         gpui_platform::current_headless_renderer,
     );
     cx.update(|cx| {
+        if let Some(probe) = probe {
+            cx.set_global(probe);
+        }
         gpui_component::init(cx);
         crate::look::init(cx);
         load_chartroom_fonts(cx);
@@ -1283,7 +1288,13 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
             .map_err(|why| why.to_string())?;
     }
     cx.capture_screenshot(window.into()).map_err(|why| why.to_string())?
-        .save(path).map_err(|why| why.to_string())
+        .save(path).map_err(|why| why.to_string())?;
+    cx.update_window(window.into(), |_, window, cx| {
+        if let Some(probe) = cx.try_global::<visual_probe::Probe>() {
+            probe.save(window)?;
+        }
+        Ok(())
+    }).map_err(|why| why.to_string())?
 }
 
 pub(crate) fn open(cx: &mut App) {
