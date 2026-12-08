@@ -36,6 +36,8 @@ enum Place {
 pub enum Destination {
     Home,
     Voyages,
+    Inbox,
+    Crew,
     Sitting,
     Updates,
     Page(crate::PageId),
@@ -119,7 +121,7 @@ impl HomeFixture {
             .clamp(look.length("rail-min-width"), look.length("rail-max-width"));
         Ok(cx.new(|cx| Self {
             spec, host, look, workspace: false, workspace_destination: None, home_scroll: ScrollHandle::new(),
-            destination_focus: [Destination::Home, Destination::Voyages, Destination::Sitting, Destination::Updates,
+            destination_focus: [Destination::Home, Destination::Voyages, Destination::Inbox, Destination::Crew, Destination::Sitting, Destination::Updates,
                 Destination::Page(crate::PageId::FileViewerNotes), Destination::Page(crate::PageId::OfflineRecovery),
                 Destination::Page(crate::PageId::SequoiaFocusSpec), Destination::Page(crate::PageId::ChangelogDraft)]
                 .into_iter().map(|destination| (destination, cx.focus_handle())).collect(),

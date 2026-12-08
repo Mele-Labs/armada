@@ -19,6 +19,9 @@ enum Route {
     ProjectSettings,
     Home,
     Voyages,
+    Inbox,
+    Crew,
+    Post(Post),
     Sittings,
     Compose,
     Voyage,
@@ -28,12 +31,28 @@ enum Route {
 }
 
 const REPOSITORIES: [&str; 3] = ["shop-web", "shop-api", "shop-docs"];
-const CREW_STEPS: [(&str, &str); 3] = [
-    ("onboarding.first_mate", "onboarding.crew_plan"),
-    ("onboarding.carpenter", "onboarding.crew_build"),
-    ("onboarding.surveyor", "onboarding.crew_review"),
-];
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Post {
+    FirstMate,
+    Carpenter,
+    Surveyor,
+}
 
+const CREW_STEPS: [Post; 3] = [Post::FirstMate, Post::Carpenter, Post::Surveyor];
+
+impl Post {
+    fn words(self) -> (&'static str, &'static str) {
+        match self {
+            Self::FirstMate => ("onboarding.first_mate", "onboarding.crew_plan"),
+            Self::Carpenter => ("onboarding.carpenter", "onboarding.crew_build"),
+            Self::Surveyor => ("onboarding.surveyor", "onboarding.crew_review"),
+        }
+    }
+
+    fn index(self) -> usize {
+        self as usize
+    }
+}
 
 pub(crate) struct Onboarding {
     route: History<Route>,
@@ -65,6 +84,7 @@ struct Voyage {
     repo: &'static str,
     completed_steps: usize,
     decision: Option<&'static str>,
+    inbox_read: bool,
 }
 
 impl Onboarding {
@@ -157,6 +177,8 @@ impl Onboarding {
                 let route = match destination {
                     armada_mac_home::Destination::Home => Route::Home,
                     armada_mac_home::Destination::Voyages => Route::Voyages,
+                    armada_mac_home::Destination::Inbox => Route::Inbox,
+                    armada_mac_home::Destination::Crew => Route::Crew,
                     armada_mac_home::Destination::Sitting => Route::Sittings,
                     armada_mac_home::Destination::Updates => Route::Updates,
                     armada_mac_home::Destination::Page(page) => Route::Page(*page),
@@ -179,6 +201,8 @@ impl Onboarding {
                 Route::Home => Some(Destination::Home),
                 Route::Voyages | Route::Compose | Route::Voyage => Some(Destination::Voyages),
                 Route::Sittings | Route::Review => Some(Destination::Sitting),
+                Route::Inbox => Some(Destination::Inbox),
+                Route::Crew | Route::Post(_) => Some(Destination::Crew),
                 Route::Updates => Some(Destination::Updates),
                 Route::Page(page) => Some(Destination::Page(page)),
                 _ => None,
@@ -296,6 +320,32 @@ impl Onboarding {
             })
     }
 
+    fn inbox(&self, cx: &mut Context<Self>) -> Div {
+        let Some(voyage) = self.voyage.as_ref().filter(|voyage| voyage.completed_steps == CREW_STEPS.len()) else {
+            return self.card().child(words::get("inbox.empty"));
+        };
+        let state = if voyage.inbox_read { "inbox.read" } else { "inbox.unread" };
+        let toggle = if voyage.inbox_read { "inbox.mark_unread" } else { "inbox.mark_read" };
+        self.card().child(crate::chartroom::list_row(&self.look)
+            .child(div().flex_1().min_w_0().flex().flex_col()
+                .child(div().font_weight(self.look.weight("title-weight")).child(words::get("inbox.sitting_ready")))
+                .child(div().text_color(self.look.color("on-surface-variant")).child(voyage.request.clone())))
+            .child(div().text_color(self.look.color(if voyage.inbox_read { "on-surface-variant" } else { "primary" }))
+                .child(words::get(state)))
+            .child(self.action(toggle, true, false, cx, |this, _, cx| {
+                if let Some(voyage) = &mut this.voyage {
+                    voyage.inbox_read = !voyage.inbox_read;
+                    cx.notify();
+                }
+            }))
+            .child(self.action("inbox.open_source", true, true, cx, |this, window, cx| {
+                if let Some(voyage) = &mut this.voyage {
+                    voyage.inbox_read = true;
+                }
+                this.go(Route::Review, window, cx);
+            })))
+    }
+
     fn sittings(&self, cx: &mut Context<Self>) -> Div {
         let ready = self.voyage.as_ref().is_some_and(|voyage| voyage.completed_steps == CREW_STEPS.len());
         self.card().when(ready, |card| card.child(self.action("onboarding.review_sitting", true, true, cx,
@@ -335,7 +385,7 @@ impl Onboarding {
         if request.is_empty() {
             return;
         }
-        self.voyage = Some(Voyage { request, repo: REPOSITORIES[self.repo], completed_steps: 0, decision: None });
+        self.voyage = Some(Voyage { request, repo: REPOSITORIES[self.repo], completed_steps: 0, decision: None, inbox_read: false });
         self.go(Route::Voyage, window, cx);
         self.run_crew(cx);
     }
@@ -359,19 +409,50 @@ impl Onboarding {
         }));
     }
 
+    fn crew_state(&self, post: Post) -> (&'static str, &'static str) {
+        match &self.voyage {
+            None => ("crew.available", "on-surface-variant"),
+            Some(voyage) if post.index() < voyage.completed_steps => ("onboarding.done", "success"),
+            Some(voyage) if post.index() == voyage.completed_steps => ("onboarding.working", "secondary"),
+            Some(_) => ("onboarding.queued", "on-surface-variant"),
+        }
+    }
+
+    fn crew_row(&self, post: Post, cx: &mut Context<Self>) -> Div {
+        let (name, task) = post.words();
+        let (state, tone) = self.crew_state(post);
+        crate::chartroom::list_row(&self.look)
+            .child(img(self.crew[post.index()].clone()).size(self.look.length("mark-size"))
+                .rounded(self.look.length("pill-radius")))
+            .child(div().flex_1().min_w_0().flex().flex_col()
+                .child(self.action(name, true, false, cx, move |this, window, cx| this.go(Route::Post(post), window, cx)))
+                .child(div().text_color(self.look.color("on-surface-variant"))
+                    .child(words::get(if self.voyage.is_some() { task } else { "crew.no_assignment" }))))
+            .child(div().text_color(self.look.color(tone)).child(words::get(state)))
+    }
+
+    fn crew(&self, cx: &mut Context<Self>) -> Div {
+        self.card().children(CREW_STEPS.into_iter().map(|post| self.crew_row(post, cx)))
+    }
+
+    fn post(&self, post: Post, cx: &mut Context<Self>) -> Div {
+        let (state, tone) = self.crew_state(post);
+        self.card()
+            .child(crate::chartroom::list_row(&self.look)
+                .child(img(self.crew[post.index()].clone()).size(self.look.length("mark-size"))
+                    .rounded(self.look.length("pill-radius")))
+                .child(div().text_color(self.look.color(tone)).child(words::get(state))))
+            .when(self.voyage.is_none(), |card| card.child(words::get("crew.no_assignment")))
+            .when_some(self.voyage.as_ref(), |card, voyage| card.child(words::get(post.words().1))
+                .child(voyage.request.clone())
+                .child(self.action("crew.open_voyage", true, true, cx, |this, window, cx| this.go(Route::Voyage, window, cx))))
+    }
+
     fn voyage(&self, cx: &mut Context<Self>) -> Div {
         let Some(voyage) = &self.voyage else { return div() };
         let ready = voyage.completed_steps == CREW_STEPS.len();
         self.card().child(voyage.request.clone()).child(voyage.repo)
-            .children(CREW_STEPS.iter().enumerate().map(|(index, (post, task))| {
-                let (state, tone) = if index < voyage.completed_steps { ("onboarding.done", "success") }
-                    else if index == voyage.completed_steps { ("onboarding.working", "secondary") }
-                    else { ("onboarding.queued", "on-surface-variant") };
-                crate::chartroom::list_row(&self.look)
-                    .child(img(self.crew[index].clone()).size(self.look.length("mark-size")).rounded(self.look.length("pill-radius")))
-                    .child(div().flex_1().child(words::get(post)).child(div().child(words::get(task))))
-                    .child(div().text_color(self.look.color(tone)).child(words::get(state)))
-            }))
+            .children(CREW_STEPS.into_iter().map(|post| self.crew_row(post, cx)))
             .when(ready, |card| card.child(self.action("onboarding.review_sitting", true, true, cx,
                 |this, window, cx| this.go(Route::Review, window, cx))))
     }
@@ -422,6 +503,9 @@ impl Render for Onboarding {
                 .child(words::get("setup.docs_checks"))),
             Route::Home => ("onboarding.home", div()),
             Route::Voyages => ("onboarding.voyages", self.voyages(cx)),
+            Route::Inbox => ("inbox.title", self.inbox(cx)),
+            Route::Crew => ("crew.title", self.crew(cx)),
+            Route::Post(post) => (post.words().0, self.post(*post, cx)),
             Route::Sittings => ("onboarding.sittings", self.sittings(cx)),
             Route::Compose => ("onboarding.compose", self.compose(cx)),
             Route::Voyage => ("onboarding.voyage", self.voyage(cx)),
@@ -613,7 +697,26 @@ mod tests {
             clock.advance_clock(Duration::from_millis(1200));
             cx.run_until_parked();
         }
-        press(cx, "Review sitting");
+        press(cx, "Crew");
+        press(cx, "Carpenter");
+        cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::Post(Post::Carpenter)));
+        press(cx, "Open source Voyage");
+        cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::Voyage));
+        press(cx, "Inbox");
+        press(cx, "Mark read");
+        cx.update(|_, cx| assert!(view.read(cx).voyage.as_ref().unwrap().inbox_read));
+        press(cx, "Mark unread");
+        cx.update(|_, cx| assert!(!view.read(cx).voyage.as_ref().unwrap().inbox_read));
+        press(cx, "Open source Sitting");
+        cx.simulate_keystrokes("cmd-[");
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let view = view.read(cx);
+            assert!(*view.route.current() == Route::Inbox);
+            assert!(view.voyage.as_ref().unwrap().inbox_read);
+        });
+        cx.simulate_keystrokes("cmd-]");
+        cx.run_until_parked();
         press(cx, "Approve");
         cx.update(|_, cx| {
             let view = view.read(cx);

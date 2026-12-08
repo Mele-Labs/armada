@@ -466,3 +466,19 @@ decision_words = "• Ship vs Plain terms default"
 decision_landing = "• Unchecked repo merge gating"
 enabled = "Enabled"
 disabled = "Disabled"
+
+[inbox]
+title = "Inbox"
+empty = "No notifications yet"
+sitting_ready = "Sitting ready for review"
+read = "Read"
+unread = "Unread"
+mark_read = "Mark read"
+mark_unread = "Mark unread"
+open_source = "Open source Sitting"
+
+[crew]
+title = "Crew"
+available = "Available"
+no_assignment = "No current assignment"
+open_voyage = "Open source Voyage"

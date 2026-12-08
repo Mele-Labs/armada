@@ -76,6 +76,8 @@ The first Voyage Mac fixture simulates parts of this loop and is a reference for
 
 Sources: [Crew](armada://artifact/651ff4a5b6ec3880131be6cd7fd75aa3), [Voyages](armada://artifact/385eefa8972d7978b9c40b1107188a7f), [Sittings](armada://artifact/40e45d2f46202a8d86b4c5d9adb11b76).
 
+In the connected Mac fixture, Crew and Voyage use the same Post rows and assignment state. A Post links to its source Voyage. Once the simulated work is ready for review, Inbox shows a Sitting alert. Mark it read or unread, open the source Sitting, and use history to return to the same Inbox state. These values are held in the fixture session.
+
 ## Documents, design, and plugins
 
 A document has a title, kind, and ordered blocks with stable IDs.

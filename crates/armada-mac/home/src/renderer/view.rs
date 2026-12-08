@@ -141,6 +141,8 @@ impl HomeFixture {
         let destination = match place {
             "Home" => Some(Destination::Home),
             "Voyages" => Some(Destination::Voyages),
+            "Inbox" => Some(Destination::Inbox),
+            "Crew" => Some(Destination::Crew),
             "Sittings" => Some(Destination::Sitting),
             _ => None,
         };
@@ -151,7 +153,7 @@ impl HomeFixture {
             .when(active, |row| row.bg(self.color("panel")))
             .child(self.icon(glyph, if active { "primary" } else { "on-surface-variant" }))
             .child(self.quiet(place.to_owned()))
-            .when_some(match place { "Pull requests" => Some("8"), "Inbox" => Some("3"), _ => None }, |row, count| {
+            .when_some(match place { "Pull requests" => Some("8"), "Inbox" if !self.workspace => Some("3"), _ => None }, |row, count| {
                 row.child(div().flex_1()).child(self.quiet(count).px(self.length("caption-gap"))
                     .rounded(self.length("pill-radius")).bg(self.color("primary-container")).text_color(self.color("primary")))
             });
