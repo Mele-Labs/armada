@@ -78,6 +78,14 @@ Sources: [Crew](armada://artifact/651ff4a5b6ec3880131be6cd7fd75aa3), [Voyages](a
 
 In the connected Mac fixture, Crew and Voyage use the same Post rows and assignment state. A Post links to its source Voyage. When the simulated crew finishes, Pull requests shows the failing check and a link to its log, also searchable in Artifacts. Retry appends a passing attempt to the log. The fixture opens the Sitting and sends an Inbox alert after that required check passes. The reviewed Sitting remains accessible as a receipt. Mark it read or unread, open the source Sitting, and use history to return to the same Inbox state. These values are held in the fixture session.
 
+## Skiffs
+
+A Skiff is an agent session. The First mate operates at Voyage level. A Skiff can stand alone or link to a Voyage and the item or question that prompted it. A linked Skiff contributes a finding or artifact to the Voyage when the owner explicitly asks to share it. That evidence remains accessible after the session ends. Work outside the approved Voyage scope goes through a separate First mate plan proposal.
+
+In the connected fixture, open a standalone Skiff from the rail or open a linked investigation from the failed pull request check. Send a message, share the simulated finding, then end the session. The Voyage shows the shared finding with links to the session and check log. This fixture holds one active Voyage and one session of each kind in the window.
+
+Source: *Voyage plans, work delivery and Skiffs*, discovery Job `s-474870c4`, revision 7.
+
 ## Documents, design, and plugins
 
 The Mac Files fixture is a local browser for sample project documents. Filter by filename or page title, select a preview, and open the source page from that preview. The file and the project tree resolve the same page ID. Returning from the page restores the selected preview and the search text in the same window.

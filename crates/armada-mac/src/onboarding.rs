@@ -2,6 +2,7 @@
 
 mod boot;
 mod setup_layout;
+mod skiffs;
 
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
@@ -25,6 +26,8 @@ enum Route {
     Artifacts,
     CheckLog,
     Files(Option<armada_mac_home::PageId>),
+    Skiffs,
+    Skiff(SkiffKind),
     Crew,
     Post(Post),
     Sittings,
@@ -59,6 +62,27 @@ impl Post {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum SkiffKind {
+    Standalone,
+    CheckInvestigation,
+}
+
+struct Skiff {
+    draft: Entity<InputState>,
+    requests: Vec<String>,
+    ended: bool,
+}
+
+impl SkiffKind {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Standalone => "skiffs.standalone",
+            Self::CheckInvestigation => "skiffs.investigation",
+        }
+    }
+}
+
 pub(crate) struct Onboarding {
     route: History<Route>,
     scrolls: BTreeMap<Route, ScrollHandle>,
@@ -73,6 +97,7 @@ pub(crate) struct Onboarding {
     credential_ready: bool,
     policy_confirmed: bool,
     home: Option<Entity<armada_mac_home::HomeFixture>>,
+    skiffs: BTreeMap<SkiffKind, Skiff>,
     _home_routes: Option<gpui::Subscription>,
     voyage: Option<Voyage>,
     crew_run: Option<Task<()>>,
@@ -93,6 +118,7 @@ struct Voyage {
     decision: Option<&'static str>,
     inbox_read: bool,
     review_check_passed: bool,
+    skiff_shared: bool,
 }
 
 impl Voyage {
@@ -122,7 +148,7 @@ impl Onboarding {
         ].map(|bytes| Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec())));
         Self {
             route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, request, artifact_query, file_query, focus, repo: 0,
-            furthest_setup_step: 0, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, _home_routes: None, voyage: None, crew_run: None,
+            furthest_setup_step: 0, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, crew_run: None,
             boot_frame: None, boot_art: boot::Art::load(), crew, look: tokens::Tokens::load(),
             install: preview_update::Install::current(), update_status: preview_update::Status::default(), update_error: None,
         }
@@ -203,6 +229,7 @@ impl Onboarding {
                     armada_mac_home::Destination::PullRequests => Route::PullRequests,
                     armada_mac_home::Destination::Artifacts => Route::Artifacts,
                     armada_mac_home::Destination::Files => Route::Files(None),
+                    armada_mac_home::Destination::Skiffs => Route::Skiffs,
                     armada_mac_home::Destination::Crew => Route::Crew,
                     armada_mac_home::Destination::Sitting => Route::Sittings,
                     armada_mac_home::Destination::Updates => Route::Updates,
@@ -230,6 +257,7 @@ impl Onboarding {
                 Route::PullRequests | Route::PullRequest => Some(Destination::PullRequests),
                 Route::Artifacts | Route::CheckLog => Some(Destination::Artifacts),
                 Route::Files(_) => Some(Destination::Files),
+                Route::Skiffs | Route::Skiff(_) => Some(Destination::Skiffs),
                 Route::Crew | Route::Post(_) => Some(Destination::Crew),
                 Route::Updates => Some(Destination::Updates),
                 Route::Page(page) => Some(Destination::Page(page)),
@@ -407,6 +435,9 @@ impl Onboarding {
                 .child(div().text_color(self.look.color(tone)).child(words::get(status))))
             .when(ready, |card| card
                 .child(self.action("artifacts.open_log", true, false, cx, |this, window, cx| this.go(Route::CheckLog, window, cx)))
+                .child(self.action("skiffs.investigate", true, false, cx, |this, window, cx| {
+                    this.open_skiff(SkiffKind::CheckInvestigation, window, cx);
+                }))
                 .child(self.action("pull_requests.retry", !voyage.review_check_passed, true, cx, |this, _, cx| {
                     if let Some(voyage) = &mut this.voyage {
                         voyage.review_check_passed = true;
@@ -533,7 +564,8 @@ impl Onboarding {
         if request.is_empty() {
             return;
         }
-        self.voyage = Some(Voyage { request, repo: REPOSITORIES[self.repo], completed_steps: 0, decision: None, inbox_read: false, review_check_passed: false });
+        self.skiffs.remove(&SkiffKind::CheckInvestigation);
+        self.voyage = Some(Voyage { request, repo: REPOSITORIES[self.repo], completed_steps: 0, decision: None, inbox_read: false, review_check_passed: false, skiff_shared: false });
         self.go(Route::Voyage, window, cx);
         self.run_crew(cx);
     }
@@ -602,6 +634,12 @@ impl Onboarding {
         self.card().child(voyage.request.clone()).child(voyage.repo)
             .children(CREW_STEPS.into_iter().map(|post| self.crew_row(post, cx)))
             .child(self.action("pull_requests.open", true, false, cx, |this, window, cx| this.go(Route::PullRequest, window, cx)))
+            .when(voyage.skiff_shared, |card| card.child(self.card()
+                .child(words::get("skiffs.shared_finding")).child(words::get("skiffs.finding"))
+                .child(self.action("skiffs.investigation", true, false, cx, |this, window, cx| {
+                    this.go(Route::Skiff(SkiffKind::CheckInvestigation), window, cx);
+                }))
+                .child(self.action("artifacts.open_log", true, false, cx, |this, window, cx| this.go(Route::CheckLog, window, cx)))))
             .when(ready, |card| card.child(self.action("onboarding.review_sitting", true, true, cx,
                 |this, window, cx| this.go(Route::Review, window, cx))))
     }
@@ -661,6 +699,8 @@ impl Render for Onboarding {
             Route::Artifacts => ("artifacts.title", self.artifacts(cx)),
             Route::CheckLog => ("artifacts.check_log", self.check_log(cx)),
             Route::Files(selected) => ("files.title", self.files(*selected, cx)),
+            Route::Skiffs => ("skiffs.title", self.skiffs(cx)),
+            Route::Skiff(kind) => (kind.title(), self.skiff(*kind, cx)),
             Route::Crew => ("crew.title", self.crew(cx)),
             Route::Post(post) => (post.words().0, self.post(*post, cx)),
             Route::Sittings => ("onboarding.sittings", self.sittings(cx)),
@@ -864,6 +904,29 @@ mod tests {
         press(cx, "Open check log");
         cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::CheckLog));
         press(cx, "Open pull request");
+        press(cx, "Investigate in a Skiff");
+        let message = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::TextInput, "Message the Skiff").unwrap().bounds.center());
+        cx.simulate_click(message, gpui::Modifiers::none());
+        cx.simulate_input("Why did the closed-order filter fail?");
+        cx.run_until_parked();
+        press(cx, "Send message");
+        cx.update(|_, cx| {
+            let view = view.read(cx);
+            assert_eq!(view.skiffs[&SkiffKind::CheckInvestigation].requests.len(), 1);
+            assert!(!view.voyage.as_ref().unwrap().skiff_shared);
+        });
+        press(cx, "Share finding with Voyage");
+        press(cx, "End session");
+        press(cx, "Open pull request");
+        press(cx, "Open source Voyage");
+        cx.update(|_, cx| {
+            let view = view.read(cx);
+            assert!(view.skiffs[&SkiffKind::CheckInvestigation].ended);
+            assert!(view.voyage.as_ref().unwrap().skiff_shared);
+        });
+        press(cx, "Open check log");
+        press(cx, "Open pull request");
         press(cx, "Retry fixture check");
         cx.update(|_, cx| assert!(view.read(cx).voyage.as_ref().unwrap().review_check_passed));
         press(cx, "More places");
@@ -951,6 +1014,16 @@ mod tests {
         cx.simulate_keystrokes("cmd-[");
         cx.run_until_parked();
         assert!(cx.update(|_, cx| *view.read(cx).route.current() == Route::Files(Some(armada_mac_home::PageId::OfflineRecovery))));
+        for name in ["Skiffs", "New Skiff"] {
+            let target = link(cx, name);
+            cx.simulate_click(target, gpui::Modifiers::none());
+            cx.run_until_parked();
+        }
+        cx.update(|_, cx| {
+            let view = view.read(cx);
+            assert!(*view.route.current() == Route::Skiff(SkiffKind::Standalone));
+            assert!(view.voyage.is_none());
+        });
     }
 
 }

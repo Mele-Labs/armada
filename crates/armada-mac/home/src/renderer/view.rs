@@ -146,6 +146,7 @@ impl HomeFixture {
             "Pull requests" => Some(Destination::PullRequests),
             "Artifacts" => Some(Destination::Artifacts),
             "Files" => Some(Destination::Files),
+            "Skiffs" => Some(Destination::Skiffs),
             "Crew" => Some(Destination::Crew),
             "Sittings" => Some(Destination::Sitting),
             _ => None,
