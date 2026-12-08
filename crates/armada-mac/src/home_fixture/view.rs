@@ -99,7 +99,7 @@ impl HomeFixture {
                     .child(self.icon("anchor", "secondary"))
                     .child(labelled(self.title(self.heading("home.posts")).id("home.posts"), Role::Heading, self.heading("home.posts"))))
                 .child(self.quiet(data.posts_summary.clone())))
-            .child(div().flex().gap(self.length("item-gap"))
+            .child(div().flex().gap(self.length("rail-padding"))
                 .children(data.posts.iter().map(|post| {
                     let tone = match post.state.as_str() {
                         "Working" => "secondary",
@@ -108,27 +108,34 @@ impl HomeFixture {
                         _ => "on-surface-variant",
                     };
                     div().flex_1().min_w_0().h(self.length("post-height")).flex().flex_col().items_center().justify_center()
-                        .gap(self.length("caption-gap")).rounded(self.length("item-radius"))
+                        .rounded(self.length("post-radius"))
+                        .border(self.length("hairline")).border_color(self.color("post-outline"))
                         .bg(self.color("surface-container-low"))
                         .children(self.avatars.get(post.avatar.as_str()).cloned().map(|avatar| {
                             div().size(self.length("avatar")).rounded(self.length("pill-radius"))
                                 .border(self.length("focus-width")).border_color(self.color(tone))
-                                .bg(self.color("surface-container")).overflow_hidden()
+                                .bg(self.color("surface-container")).overflow_hidden().mb(self.length("item-radius"))
                                 .child(img(avatar).size_full())
                         }))
-                        .child(self.title(post.name.clone()))
-                        .child(self.quiet(post.state.clone()).text_color(self.color(tone)))
-                        .child(div().flex().gap(self.length("caption-gap")).children((0..5).map(|rank| {
-                            div().w(self.length("rank-mark")).h(self.length("rank-height")).rounded(self.length("pill-radius"))
+                        .child(self.title(post.name.clone()).text_size(self.length("body-text")).line_height(self.length("body-line")))
+                        .child(self.quiet(post.state.clone()).text_size(self.length("label-text")).line_height(self.length("panel-gap"))
+                            .mt(self.length("focus-width")).text_color(self.color(tone)))
+                        .child(div().flex().mt(self.length("item-gap")).gap(self.length("focus-width")).children((0..5).map(|rank| {
+                            div().w(self.length("rank-mark")).h(self.length("rank-height")).rounded(self.length("post-radius"))
                                 .bg(self.color(if rank < post.rank { tone } else { "surface-container-highest" }))
                         })))
-                        .child(self.quiet(post.trust.clone()).text_size(self.length("label-text")))
+                        .child(self.quiet(post.trust.clone()).mt(self.length("caption-gap"))
+                            .text_size(self.length("label-text")).line_height(self.length("panel-gap")))
                 }))
                 .child(div().flex_1().min_w_0().h(self.length("post-height")).flex().flex_col().items_center()
-                    .justify_center().gap(self.length("caption-gap")).bg(self.color("surface-container-low"))
-                    .rounded(self.length("item-radius"))
-                    .child(self.icon("plus", "on-surface-variant"))
-                    .child(self.title("New post")).child(self.quiet("Open"))))
+                    .justify_center().bg(self.color("post-empty-surface"))
+                    .rounded(self.length("post-radius"))
+                    .child(div().size(self.length("avatar")).rounded(self.length("pill-radius"))
+                        .bg(self.color("panel")).mb(self.length("item-radius")).flex().items_center().justify_center()
+                        .child(self.icon("plus", "on-surface-variant")))
+                    .child(self.title("New post").text_size(self.length("body-text")).line_height(self.length("body-line")))
+                    .child(self.quiet("Open").mt(self.length("focus-width"))
+                        .text_size(self.length("label-text")).line_height(self.length("panel-gap")))))
     }
 
     fn item(&self, item: &Item) -> Div {
