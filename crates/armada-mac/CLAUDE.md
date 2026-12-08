@@ -3,7 +3,7 @@
 Armada, the Mac app. Read `docs/practices/armada-mac.md` before writing here: it
 holds the reasons behind each rule below. `docs/practices/rust.md` binds here too.
 
-Before drawing anything, read `docs/contracts/design-system/maritime-command.md` first and the shared component spec second. Use the exact approved Stitch revision named in the screen handoff. Ask when both leave a visible choice open.
+Before drawing anything, read Chartroom in `docs/contracts/design-system/maritime-command.md` first and the shared component spec second. Use the exact approved Stitch revision named in the screen handoff. Ask when both leave a visible choice open.
 Follow Classic walk mechanics only when using Classic as the review host.
 
 - Rebuild time is a budget: a change that makes the warm rebuild or the test run slower says so and why.

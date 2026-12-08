@@ -85,12 +85,12 @@ A test that checks an implementation detail fails when the code improves and pas
 The crate is a workspace of its own, so the root's `armada check test` does not reach it.
 Why nextest, and why a test that hangs is ended, are in [Rust practices](rust.md), *Build and test time, measured on v1*.
 
-## The look starts at Maritime Command
+## The look starts at Chartroom
 
-**An agent drawing any part of the app reads [Maritime Command](../contracts/design-system/maritime-command.md) first, and the shared component spec second.**
+**An agent drawing any part of the app reads [Chartroom](../contracts/design-system/maritime-command.md) first, and the shared component spec second.**
 The owner chose it on 7 Dec 2026 and dropped every earlier design ruling for this app, so the older pages under `contracts/design-system/` bind Classic, not this crate.
 The screen handoff names the exact approved Stitch revision.
-Ask when Maritime Command and that revision leave a visible choice open.
+Ask when Chartroom and that revision leave a visible choice open.
 Record decisions, screenshots, verified interactions and simulated outcomes with the screen.
 The prototype helps select and describe screens for the new app.
 
@@ -105,7 +105,7 @@ Popovers, transient sheets and field edits stay local to the current route.
 
 A route commits its destination and focus independently of any animation.
 A new route replaces a transition in progress.
-Use the named state change, surface enter and surface exit timing from Maritime Command when a design calls for motion.
+Use the named state change, surface enter and surface exit timing from Chartroom when a design calls for motion.
 When Reduce Motion is on, reach the same final layout, focus and feedback without animating.
 Keep the route responsive while an animation runs and replay the settled state for screenshot comparisons.
 

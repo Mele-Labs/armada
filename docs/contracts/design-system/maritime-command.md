@@ -1,8 +1,10 @@
-# Maritime Command: the new app's design contract
+# Chartroom: the new app's design contract
 
 **Kind:** contract. **Governs:** every screen of the new Armada app
 (`crates/armada-mac`) and the new Pocket design. **Supersedes:** every earlier
 design ruling for these apps.
+
+The Stitch exports use the original design name, Maritime Command.
 
 ## The owner's rulings, 7 Dec 2026
 
@@ -23,7 +25,7 @@ setting, keys by place, the block playground, and every act is an operation.
 3. `crates/armada-mac/design/armada-ui-handoff.html` and
    `armada-ui-decisions.html`, then the Stitch exports the Prototype Job keeps.
 
-Tokens go into `packages/tokens`, not a Tailwind config. Maritime Command is
+Tokens go into `packages/tokens`, not a Tailwind config. Chartroom is
 the default dark theme in the catalogue; the other themes stay.
 
 ## Overview

@@ -6,7 +6,7 @@ model: sonnet
 
 Start with the crate you are working in.
 
-- **New Mac app (`crates/armada-mac`)**. Read its `CLAUDE.md`, then `docs/practices/armada-mac.md`. Maritime Command and the exact approved Stitch revision govern the screen. Ask when both leave a visible choice open.
+- **New Mac app (`crates/armada-mac`)**. Read its `CLAUDE.md`, then `docs/practices/armada-mac.md`. Chartroom and the exact approved Stitch revision govern the screen. Ask when both leave a visible choice open.
 - **Classic (`crates/bridge-native`)**. Read `docs/practices/native-bridge.md`. Classic replaced the Electron Bridge, which is read at `classic-final`.
 - **Shared engineering**. Follow `docs/practices/rust.md`, read the gpui version pinned in the crate you are editing, and give actionable elements accessible roles and names. When Classic hosts a preview of the new app, follow Classic’s walk mechanics in the host.
 
