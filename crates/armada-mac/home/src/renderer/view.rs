@@ -61,7 +61,8 @@ impl HomeFixture {
             .child(div().flex().flex_col().gap(self.length("caption-gap"))
                 .child(div().flex().justify_between().child(self.quiet("PLACES")).child(self.quiet("Edit")))
                 .children(places.clone().take(6).map(|(place, glyph)| self.place_row(place, glyph, cx)))
-                .child(self.label(div().id("home.rail.more").flex().items_center().justify_between()
+                .child(armada_mac_ui::interaction::hover_feedback(&self.look, "home.rail.more", true,
+                    self.label(div().id("home.rail.more").flex().items_center().justify_between()
                     .px(self.length("item-gap")).py(self.length("nav-row-vertical")).cursor_pointer()
                     .child(div().flex().gap(self.length("item-gap")).items_center()
                         .child(self.icon("ellipsis", "on-surface-variant")).child(format!("More ({})", places.clone().count().saturating_sub(6))))
@@ -69,7 +70,7 @@ impl HomeFixture {
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.more_places = !this.more_places;
                         cx.notify();
-                    })), Role::Button, "More places"))
+                    })), Role::Button, "More places")))
                 .when(self.more_places, |rail| rail.child(div().pl(self.length("item-gap"))
                     .children(places.skip(6).map(|(place, glyph)| self.place_row(place, glyph, cx))))))
             .child(self.pages(&data.pages, cx))
@@ -119,7 +120,8 @@ impl HomeFixture {
     ) -> gpui::AnyElement {
         let focus = self.destination_focus.get(&destination).cloned();
         let ring = self.color("primary");
-        self.label(row.id(format!("workspace.rail.{destination:?}")).cursor_pointer()
+        let id = format!("workspace.rail.{destination:?}");
+        let target = self.label(row.id(id.clone()).w_full().cursor_pointer()
             .when_some(focus, |row, focus| row.track_focus(&focus).tab_stop(true)
                 .focus(|style| style.border(self.length("hairline")).border_color(ring))
                 .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
@@ -129,7 +131,8 @@ impl HomeFixture {
                     }
                 })))
             .on_click(cx.listener(move |this, _, _, cx| this.navigate(destination, cx))),
-            Role::Button, label.to_owned())
+            Role::Button, label.to_owned());
+        armada_mac_ui::interaction::hover_feedback(&self.look, id, true, target)
     }
 
     fn place_row(&self, place: &str, glyph: &str, cx: &mut Context<Self>) -> gpui::AnyElement {
@@ -182,6 +185,7 @@ impl HomeFixture {
                 }
                 cx.notify();
             })), Role::Button, "Filter pages");
+        let filter = armada_mac_ui::interaction::hover_feedback(&self.look, "home.pages.filter", true, filter);
         let mut list = div().id("home.pages.tree").flex().flex_col().gap(self.length("caption-gap"))
             .max_h(self.length("pages-max-height")).overflow_y_scroll();
         for folder in folders {
@@ -204,7 +208,8 @@ impl HomeFixture {
                     }
                     cx.notify();
                 })), Role::Button, folder.name.clone());
-            list = list.child(row);
+            list = list.child(armada_mac_ui::interaction::hover_feedback(&self.look,
+                format!("page-folder:{}", folder.name), true, row));
             if expanded {
                 list = list.children(children.map(|page| {
                     let destination = Destination::Page(page.route);
@@ -304,7 +309,7 @@ impl HomeFixture {
         let caption = self.heading(id);
         let hover = self.color("primary-hover");
         let pressed = self.color("primary-pressed");
-        self.label(
+        let target = self.label(
             div().id(id).track_focus(&self.action).tab_stop(true)
                 .cursor_pointer().hover(move |style| style.bg(hover)).active(move |style| style.bg(pressed))
                 .bg(self.color("action")).text_color(self.color("on-primary"))
@@ -313,7 +318,8 @@ impl HomeFixture {
                 .px(self.length("action-padding")).py(self.length("item-gap")).rounded(self.length("item-radius"))
                 .child(caption.clone()).on_click(cx.listener(|this, _, window, cx| this.activate(window, cx))),
             Role::Button, caption,
-        )
+        );
+        armada_mac_ui::interaction::hover_feedback(&self.look, id, true, target)
     }
 
     fn next_sitting(&self, window: &Window, cx: &mut Context<Self>) -> Div {

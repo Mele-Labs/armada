@@ -96,13 +96,14 @@ impl Onboarding {
                     .px(look.length("setup-rail-inset")).child(badge).child(details);
                 let fill = if active { "surface-container" } else { "surface-container-low" };
                 let edge = if active { look.color("primary").opacity(0.6) } else { border };
-                labelled(div().id(("setup.step-label", index)).w_full()
-                    .child(Button::new(("setup.step", index)).ghost().w_full()
+                let button = Button::new(("setup.step", index)).ghost().w_full()
                         .h(look.length("setup-step-height")).p_0()
                         .rounded(look.length("post-radius")).bg(look.color(fill))
                         .border(hairline).border_color(edge).disabled(!available)
                         .accessibility_label(label).child(row)
-                        .on_click(cx.listener(move |this, _, window, cx| this.go(route, window, cx)))),
+                        .on_click(cx.listener(move |this, _, window, cx| this.go(route, window, cx)));
+                labelled(div().id(("setup.step-label", index)).w_full()
+                    .child(armada_mac_ui::interaction::hover_feedback(look, format!("setup.step:{index}"), available, button)),
                     Role::Button, label)
             }));
         let settings_label = words::get("setup.project_settings");
@@ -145,8 +146,9 @@ impl Onboarding {
         } else {
             Button::new("setup.update").ghost().w_full().label(label)
         };
+        let update = update.on_click(cx.listener(|this, _, window, cx| this.go(Route::Updates, window, cx)));
         let update = labelled(div().id("setup.update-label").w_full()
-            .child(update.on_click(cx.listener(|this, _, window, cx| this.go(Route::Updates, window, cx)))),
+            .child(armada_mac_ui::interaction::hover_feedback(look, "setup.update", true, update)),
             Role::Button, label);
         div().id("setup.rail").w(relative(0.25)).flex_shrink_0().h_full()
             .overflow_y_scroll().bg(look.color("surface-dim")).border_r(hairline).border_color(border)

@@ -27,6 +27,12 @@ impl Tokens {
             .and_then(|value| value.parse().ok()).map_or(Pixels::ZERO, px)
     }
 
+    pub fn duration(&self, name: &str) -> std::time::Duration {
+        let millis = self.0.get(name).and_then(|value| value.strip_suffix("ms"))
+            .and_then(|value| value.parse().ok()).unwrap_or_default();
+        std::time::Duration::from_millis(millis)
+    }
+
     pub fn weight(&self, name: &str) -> FontWeight {
         self.0.get(name).and_then(|value| value.parse().ok())
             .map_or(FontWeight::NORMAL, FontWeight)

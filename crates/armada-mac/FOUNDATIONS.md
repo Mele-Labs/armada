@@ -113,6 +113,10 @@ Track the current app's cold build and warm one-file rebuild separately when cha
 
 [Edit rebuild time at Classic’s size](armada://artifact/ebe6f8c18efa66a1d11420e281c74883) and [Voyage sample measurements](armada://artifact/05fbabfce97757e78db19d4093fc4a1e).
 
+## Interactive feedback
+
+Use Chartroom hover feedback for actionable rows and buttons. Ease the surface emphasis in and out using the design's state-change duration. Keep the hit area, layout, and keyboard focus treatment stable throughout. Disabled controls stay quiet. Reduce Motion keeps the hover state visible and applies it immediately.
+
 ## Notifications
 
 A producer sends a typed event to the Mac app's asynchronous state boundary. Update the destination state and show a transient toast from the same event. A toast offers a route back to the source and can expire or be dismissed without clearing the Inbox item.

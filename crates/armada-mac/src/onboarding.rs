@@ -245,7 +245,8 @@ impl Onboarding {
                 button = button.bg(self.look.color("primary"));
             }
         }
-        labelled(div().id(id).self_start().child(button.on_click(cx.listener(move |this, _, window, cx| press(this, window, cx)))),
+        let button = button.on_click(cx.listener(move |this, _, window, cx| press(this, window, cx)));
+        labelled(div().id(id).self_start().child(armada_mac_ui::interaction::hover_feedback(&self.look, id, enabled, button)),
             Role::Button, label).into_any_element()
     }
 
@@ -760,6 +761,7 @@ impl Render for Onboarding {
         let main = div().id("workspace-content").flex_1().min_w_0().h_full()
             .overflow_y_scroll().track_scroll(&scroll).bg(self.look.color("surface")).text_color(self.look.color("on-surface"))
             .p(self.look.length("shell-padding")).flex().flex_col().gap(self.look.length("grid-gap"))
+            .when(route == Route::Updates, |main| main.pt(self.look.length("sitting-padding")))
             .when(route != Route::Updates, |main| main.child(div().flex().items_center().justify_between()
                 .child(div().text_size(self.look.length("display-text")).child(words::get(title)))
                 .child(div().flex().gap(self.look.length("item-gap"))

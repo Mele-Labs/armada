@@ -14,7 +14,7 @@ use std::{
 };
 
 use gpui::{div, prelude::*, svg, Context, Div};
-use gpui_component::{button::{Button, ButtonVariants}, Disableable, Selectable};
+use gpui_component::{button::{Button, ButtonVariants}, Disableable, Icon, Selectable};
 
 use crate::{look::home_fixture_tokens::Tokens, onboarding::Onboarding, words};
 
@@ -340,17 +340,28 @@ pub(crate) fn render(
     let glyph = |name| svg().path(crate::assets::icon_path(name)).size(look.length("glyph-size"))
         .text_color(look.color("secondary")).flex_shrink_0();
     let apply = install.clone().filter(|_| available);
+    let can_apply = apply.is_some();
+    let command = |key, icon| Button::new(key)
+        .icon(Icon::empty().path(crate::assets::icon_path(icon)))
+        .accessibility_label(words::get(key))
+        .child(div().text_size(look.length("small-text")).font_weight(look.weight("title-weight")).child(words::get(key)))
+        .h(look.length("update-button-height")).px(look.length("item-gap"))
+        .rounded(look.length("item-radius"));
+    let check = command("preview_update.check", "refresh-cw").w(look.length("update-check-width"))
+        .bg(look.color("surface-container-high")).border_color(look.color("outline-variant"))
+        .text_color(look.color("on-surface")).disabled(install.is_none())
+        .on_click(cx.listener(|this, _, _, cx| this.check_updates(cx)));
+    let restart = command("preview_update.apply", "rotate-ccw").primary().w(look.length("update-restart-width"))
+        .when(available, |button| button.bg(look.color("primary")).text_color(look.color("on-primary")))
+        .disabled(!can_apply)
+        .on_click(cx.listener(move |this, _, _, cx| {
+            if let Some(update) = &apply {
+                this.apply_preview_update(update.request(Action::Update), cx);
+            }
+        }));
     let actions = div().flex().items_center().gap(look.length("rail-padding"))
-        .child(Button::new("preview_update.check").label(words::get("preview_update.check"))
-            .disabled(install.is_none()).on_click(cx.listener(|this, _, _, cx| this.check_updates(cx))))
-        .child(Button::new("preview_update.apply").primary().label(words::get("preview_update.apply"))
-            .when(available, |button| button.bg(look.color("primary")).text_color(look.color("on-primary")))
-            .disabled(apply.is_none())
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if let Some(update) = &apply {
-                    this.apply_preview_update(update.request(Action::Update), cx);
-                }
-            })));
+        .child(armada_mac_ui::interaction::hover_feedback(look, "update.check", install.is_some(), check))
+        .child(armada_mac_ui::interaction::hover_feedback(look, "update.restart", can_apply, restart));
     let target = |icon, name, detail| crate::chartroom::list_row(look).flex_1().min_w_0()
         .child(glyph(icon)).child(div().flex().flex_col().gap(look.length("caption-gap"))
             .child(div().font_weight(look.weight("title-weight")).text_size(look.length("small-text"))
@@ -410,7 +421,7 @@ pub(crate) fn render(
                 .on_click(cx.listener(move |this, _, _, cx| this.apply_preview_update(revert.request(Action::Revert), cx)))));
     div().flex().flex_col().gap(look.length("card-padding"))
         .child(div().flex().flex_wrap().items_end().justify_between().gap(look.length("item-gap"))
-            .pb(look.length("sitting-padding")).border_b(look.length("hairline"))
+            .pb(look.length("sitting-padding")).mb(look.length("item-gap")).border_b(look.length("hairline"))
             .border_color(look.color("outline-variant"))
             .child(div().flex().flex_col().gap(look.length("caption-gap"))
                 .child(eyebrow("preview_update.eyebrow"))

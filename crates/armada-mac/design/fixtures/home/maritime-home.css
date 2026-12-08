@@ -15,6 +15,7 @@
   --primary-hover: #ffc665;
   --primary-pressed: #cc9331;
   --on-primary: #281900;
+  --on-primary-container: #ffd992;
   --primary-container: #3b2d14;
   --sitting-tint: #1e1d1a;
   --sitting-border: #594520;
@@ -40,6 +41,10 @@
   --setup-reference-height: 1024px;
   --setup-content-width: 1024px;
   --setup-heading-weight: 700;
+  --state-change: 120ms;
+  --update-button-height: 36px;
+  --update-check-width: 160px;
+  --update-restart-width: 158px;
   --update-rail-height: 50px;
   --update-display-weight: 700;
   --setup-icon-size: 17px;
