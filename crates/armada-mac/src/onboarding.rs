@@ -270,10 +270,19 @@ impl Onboarding {
     fn voyages(&self, cx: &mut Context<Self>) -> Div {
         self.card().child(self.action("onboarding.new_voyage", true, true, cx,
             |this, window, cx| this.go(Route::Compose, window, cx)))
-            .when_some(self.voyage.as_ref(), |card, voyage| card.child(
-                labelled(div().id("workspace.voyage").cursor_pointer().child(voyage.request.clone())
-                    .on_click(cx.listener(|this, _, window, cx| this.go(Route::Voyage, window, cx))),
-                    Role::Button, voyage.request.clone())))
+            .when(self.voyage.is_none(), |card| card.child(words::get("onboarding.no_voyages")))
+            .when_some(self.voyage.as_ref(), |card, voyage| {
+                let status = match voyage.decision {
+                    Some(decision) => decision,
+                    None if voyage.completed_steps == CREW_STEPS.len() => "onboarding.sitting_ready",
+                    None => "onboarding.working",
+                };
+                card.child(crate::chartroom::list_row(&self.look)
+                    .child(Button::new("workspace.voyage").label(voyage.request.clone())
+                        .on_click(cx.listener(|this, _, window, cx| this.go(Route::Voyage, window, cx))))
+                    .child(div().flex_1().child(voyage.repo))
+                    .child(div().text_color(self.look.color("on-surface-variant")).child(words::get(status))))
+            })
     }
 
     fn sittings(&self, cx: &mut Context<Self>) -> Div {
@@ -347,8 +356,7 @@ impl Onboarding {
                 let (state, tone) = if index < voyage.completed_steps { ("onboarding.done", "success") }
                     else if index == voyage.completed_steps { ("onboarding.working", "secondary") }
                     else { ("onboarding.queued", "on-surface-variant") };
-                div().flex().items_center().gap(self.look.length("item-gap")).p(self.look.length("item-gap"))
-                    .bg(self.look.color("surface-container-low")).rounded(self.look.length("item-radius"))
+                crate::chartroom::list_row(&self.look)
                     .child(img(self.crew[index].clone()).size(self.look.length("mark-size")).rounded(self.look.length("pill-radius")))
                     .child(div().flex_1().child(words::get(post)).child(div().child(words::get(task))))
                     .child(div().text_color(self.look.color(tone)).child(words::get(state)))
