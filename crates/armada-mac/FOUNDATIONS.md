@@ -48,6 +48,7 @@ Give people a block picker, including a slash command, and visible handles that 
 Show legal destinations while dragging and show exactly where the item will land.
 Use the same layout operations for keyboard moves and pointer moves.
 Support reordering navigation entries, cards, and other ordered collections wherever the slot accepts the move.
+Home is the first page that must demonstrate moving, resizing, and customizing its parts in place.
 Keep user layout changes across restarts and provide a reset for an individual change or the whole layout.
 Sharing a named layout exports its arrangement only.
 Wording and theme overrides stay with the person sharing it.
