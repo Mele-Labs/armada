@@ -12,7 +12,8 @@ Use native controls or give custom controls equivalent roles, accessible names, 
 Make every action available by keyboard, including actions revealed on hover or right-click.
 Give drag, reorder, and resize controls keyboard equivalents with visible focus and a way to cancel.
 Keep focus predictable through navigation, dialogs, and layout changes.
-Check VoiceOver, focus order, contrast, text scaling, and Reduce Motion as the screen is built.
+Check focus order, contrast, text scaling, and Reduce Motion as the screen is built.
+Use macOS VoiceOver, the built-in screen reader, to check how new screens announce controls and state.
 Pair state colors with words, icons, or another visible cue.
 
 ## Customization and language
@@ -48,6 +49,8 @@ Show legal destinations while dragging and show exactly where the item will land
 Use the same layout operations for keyboard moves and pointer moves.
 Support reordering navigation entries, cards, and other ordered collections wherever the slot accepts the move.
 Keep user layout changes across restarts and provide a reset for an individual change or the whole layout.
+Sharing a named layout exports its arrangement only.
+Wording and theme overrides stay with the person sharing it.
 Keep back and forward history per window so layout edits and navigation can coexist without losing a draft.
 
 ## Keybindings and macros
