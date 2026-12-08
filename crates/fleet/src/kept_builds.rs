@@ -697,6 +697,43 @@ pub fn swap_onto(support: &Path, label: &str, stamp: &str, services: &dyn Servic
     Ok(Settled::Healthy)
 }
 
+/// Move only Fleet for a tested Mac preview pair. A stale offer must change nothing.
+pub fn transition_preview_pair(
+    support: &Path, label: &str, stamp: &str, expected_from: &str, expected_to: &str, revert: bool,
+    services: &dyn Services,
+) -> Result<(), String> {
+    let now = std::time::SystemTime::now();
+    if swap_status_in(support, now) == Some(RevertStatus::Running)
+        || revert_status_in(support, now) == Some(RevertStatus::Running)
+    {
+        return Err("A Fleet build switch is already in progress.".to_owned());
+    }
+    let (from, to) = if revert { revertible(support, label)? } else { swappable(support, label)? };
+    if from.name != expected_from || to.name != expected_to || from.name == to.name {
+        return Err("The Fleet builds no longer match the tested Armada Preview pair.".to_owned());
+    }
+
+    let start = flipped(support, label, stamp, services, &from, &to)
+        .and_then(|(_, old_pid)| services.fleet_came_up(support, old_pid));
+    if let Err(why) = start {
+        // A failure before placement leaves the current build alone.
+        if kept_at(&support.join(BUILDS), CURRENT).is_some_and(|current| current.name == to.name) {
+            let restored = flipped(support, label, &format!("{stamp}-rollback"), services, &to, &from)
+                .and_then(|(_, old_pid)| services.fleet_came_up(support, old_pid));
+            if let Err(rollback) = restored {
+                return Err(format!("{why}. Fleet recovery also failed: {rollback}"));
+            }
+            recorded(support, &from);
+        }
+        return Err(why);
+    }
+    if !revert && std::fs::read_to_string(support.join(SNAPSHOT)).is_ok_and(|name| name.trim() == to.name) {
+        let _ = std::fs::remove_file(support.join(SNAPSHOT));
+    }
+    recorded(support, &to);
+    Ok(())
+}
+
 /// The native Bridge booted onto `to` where its app differs from `from`'s and its job is there to
 /// boot: `scripts/restart` writes `<label>.native.plist`, so a Mac that never opened it has none.
 fn native_bridged(support: &Path, label: &str, services: &dyn Services, from: &KeptBuild, to: &KeptBuild) -> Result<bool, String> {

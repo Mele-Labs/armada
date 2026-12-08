@@ -136,6 +136,7 @@ async fn main() -> ExitCode {
         Verb::BuildRevert => build_reverted(),
         Verb::BuildRehearse => build_rehearsed(),
         Verb::BuildSwap => build_swapped(),
+        Verb::BuildPreviewPair { from, to, revert } => preview_pair_swapped(&from, &to, revert),
         Verb::BuildSettle { was } => build_settled(was),
         Verb::FleetStart => fleet_started(),
         Verb::DiskReclaim { help } => armada::disk::run(help),
@@ -210,6 +211,21 @@ fn build_settled(was: Option<u32>) -> ExitCode {
             eprintln!("Swapped back: Fleet runs {}, and {} is marked as one that did not come up", reverted.to.name, reverted.from.name);
             ExitCode::FAILURE
         }
+        Err(why) => {
+            eprintln!("{why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn preview_pair_swapped(from: &str, to: &str, revert: bool) -> ExitCode {
+    let Some(support) = kept_support() else { return ExitCode::FAILURE };
+    let label = fleet::kept_builds::fleet_label();
+    let stamp = fleet::kept_builds::stamp_now();
+    match fleet::kept_builds::transition_preview_pair(
+        &support, &label, &stamp, from, to, revert, &fleet::kept_builds::OnThisMac,
+    ) {
+        Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("{why}");
             ExitCode::FAILURE

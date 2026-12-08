@@ -72,7 +72,21 @@ If multiple candidates are ready, coordinate what is offered before replacing th
 The same **Update** and **Revert** behavior applies to builds offered by crew work.
 
 Updates that require Fleet need a paired offer.
-Bind the exact tested app and Fleet builds to the same offer and identify the matching rollback pair.
-Show that Fleet will also update before the person applies it.
-Fleet coordination is pending.
-Only Mac-only candidates can use the local staging command today.
+Build and rehearse the Fleet candidate as a kept snapshot, then test the Mac candidate with that exact Fleet build in an isolated setup.
+The paired candidate must include the Fleet binary that implements the paired transition.
+After verification, use the same staging command with the current kept Fleet build name and the tested snapshot name.
+
+```bash
+scripts/stage-mac-preview \
+  crates/armada-mac/target/debug/armada-mac \
+  "$HOME/Applications/Armada Preview.app" \
+  "Use the new Voyage operation in the Mac app." \
+  --fleet "$tested_current_fleet_build" "$tested_snapshot_fleet_build"
+```
+
+The Updates screen says the update will restart Fleet.
+On Update, Fleet checks that its current build and kept snapshot still match the offer, switches without replacing Classic, and verifies that the new Fleet answers before the Mac app opens.
+A stale pair is refused.
+When the app fails to start after Fleet switched, restore the prior app and the paired Fleet build.
+Revert checks the same pair in the opposite direction.
+Exercise paired update and rollback in an isolated setup before offering them against the working Fleet.

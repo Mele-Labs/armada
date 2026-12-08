@@ -622,3 +622,38 @@ name:                       /u/Armada/builds/z/Armada.app (0x1)
         ]
     );
 }
+
+#[test]
+fn mac_preview_pair_rejects_a_stale_snapshot_then_switches_and_reverts_only_fleet() {
+    let (_home, support) = with_snapshot(&["armada/one"]);
+    std::fs::write(support.join(format!("{LABEL}.native.plist")), "native").unwrap();
+    for (name, native) in [("new", "classic-current"), ("snap", "classic-candidate")] {
+        let path = support.join(BUILDS).join(name).join("build.toml");
+        let record = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(path, format!("native = \"{native}\"\n{record}")).unwrap();
+    }
+    let services = Recorded::default();
+    let transition = |from, to, revert| {
+        fleet::kept_builds::transition_preview_pair(&support, LABEL, "pair", from, to, revert, &services)
+    };
+    assert!(transition("new", "unrelated", false).is_err());
+    assert!(services.did.lock().unwrap().is_empty());
+    transition("new", "snap", false).expect("apply the tested pair");
+    assert_eq!(on(&support, CURRENT), "snap");
+    transition("snap", "new", true).expect("revert to the tested previous pair");
+    assert_eq!(on(&support, CURRENT), "new");
+    assert!(!services.did.lock().unwrap().iter().any(|event| event.ends_with(".native")));
+}
+
+#[test]
+fn mac_preview_pair_rolls_back_when_fleet_does_not_answer() {
+    let (_home, support) = with_snapshot(&["armada/one"]);
+    let services = Recorded::default();
+    *services.down_once.lock().unwrap() = Some("Fleet did not answer".into());
+    let error = fleet::kept_builds::transition_preview_pair(
+        &support, LABEL, "pair", "new", "snap", false, &services,
+    ).expect_err("the failed pair is not applied");
+    assert_eq!(error, "Fleet did not answer");
+    assert_eq!(on(&support, CURRENT), "new");
+    assert_eq!(std::fs::read_to_string(fleet_program(&support)).unwrap(), "fleet of new");
+}

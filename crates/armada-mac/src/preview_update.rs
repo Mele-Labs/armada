@@ -1,5 +1,9 @@
 //! Local, agent-staged Armada Preview bundle updates.
 
+mod pair;
+
+use pair::{FleetLock, FleetPair};
+
 use std::{
     fs,
     io,
@@ -51,6 +55,8 @@ pub(crate) struct Install {
 pub(crate) struct Status {
     note: Option<String>,
     can_revert: bool,
+    update_fleet: bool,
+    revert_fleet: bool,
     error: Option<String>,
 }
 
@@ -77,10 +83,19 @@ impl Install {
         })
     }
 
+    fn pair_path(&self, action: Action) -> PathBuf {
+        self.updates.join(match action {
+            Action::Update => "ready/fleet-pair.json",
+            Action::Revert => "previous-fleet.json",
+        })
+    }
+
     pub(crate) fn status(&self) -> Status {
         Status {
             note: self.source(Action::Update).is_dir().then(|| fs::read_to_string(self.updates.join("ready/note.txt")).ok()).flatten(),
             can_revert: self.source(Action::Revert).is_dir(),
+            update_fleet: self.pair_path(Action::Update).is_file(),
+            revert_fleet: self.pair_path(Action::Revert).is_file(),
             error: fs::read_to_string(self.updates.join("last-error.txt")).ok(),
         }
     }
@@ -106,7 +121,9 @@ impl Install {
             }
         }
         // An interrupted or failed recovery retains the saved bundle for manual recovery.
-        if !lock.join("prior.app").exists() {
+        let needs_recovery = lock.join("prior.app").exists()
+            || lock.join("recovery-required").exists() || (result.is_err() && lock.join("healthy").exists());
+        if !needs_recovery {
             let _ = fs::remove_dir_all(&lock);
         }
         result
@@ -120,18 +137,55 @@ impl Install {
         let prior = work.join("prior.app");
         let previous = self.source(Action::Revert);
         let displaced_previous = work.join("older.app");
-        run("/usr/bin/ditto", &[source.as_os_str(), incoming.as_os_str()])?;
-        run("/usr/bin/codesign", &[
+        run("/usr/bin/ditto".as_ref(), &[source.as_os_str(), incoming.as_os_str()])?;
+        run("/usr/bin/codesign".as_ref(), &[
             "--verify".as_ref(), "--deep".as_ref(), "--strict".as_ref(),
             "-R".as_ref(), ID_REQUIREMENT.as_ref(), incoming.as_os_str(),
         ])?;
         if !incoming.join(EXECUTABLE).is_file() {
             return Err("The candidate does not contain the Armada Preview executable.".into());
         }
+        let pair = FleetPair::read(&self.pair_path(action))?;
+        let driver = pair.as_ref().map(|pair| pair.driver(action == Action::Revert)).transpose()?;
+        let _fleet_lock = pair.as_ref().map(|_| FleetLock::acquire()).transpose()?;
         wait_for_exit(parent)?;
-        fs::rename(&self.bundle, &prior)?;
-        if let Err(why) = fs::rename(&incoming, &self.bundle) {
-            fs::rename(&prior, &self.bundle)?;
+        if let Some((pair, driver)) = pair.as_ref().zip(driver.as_deref()) {
+            if let Err(why) = pair.transition(driver, action == Action::Revert) {
+                if !pair.still_on_source() {
+                    let _ = fs::write(work.join("recovery-required"), []);
+                }
+                return Err(why.into());
+            }
+        }
+        if let Err(why) = self.replace_bundle(&incoming, &prior, work) {
+            if let Some((pair, driver)) = pair.as_ref().zip(driver.as_deref()) {
+                if let Err(rollback) = pair.reverse().transition(driver, true) {
+                    let _ = fs::write(work.join("recovery-required"), []);
+                    return Err(format!("{why}. Fleet could not be reverted: {rollback}").into());
+                }
+            }
+            return Err(why);
+        }
+        if previous.exists() {
+            fs::rename(&previous, displaced_previous)?;
+        }
+        fs::rename(&prior, previous)?;
+        let back = self.pair_path(Action::Revert);
+        if let Some(pair) = pair {
+            pair.reverse().save(&back)?;
+        } else if back.exists() {
+            fs::remove_file(back)?;
+        }
+        if action == Action::Update {
+            fs::rename(ready, work.join("used"))?;
+        }
+        Ok(())
+    }
+
+    fn replace_bundle(&self, incoming: &Path, prior: &Path, work: &Path) -> Result<(), Box<dyn std::error::Error>> {
+        fs::rename(&self.bundle, prior)?;
+        if let Err(why) = fs::rename(incoming, &self.bundle) {
+            fs::rename(prior, &self.bundle)?;
             return Err(why.into());
         }
 
@@ -140,17 +194,10 @@ impl Install {
             wait_for_start(&mut launched, &check_in)
         });
         if let Err(why) = healthy {
-            fs::rename(&self.bundle, &incoming)?;
-            fs::rename(&prior, &self.bundle)?;
+            fs::rename(&self.bundle, incoming)?;
+            fs::rename(prior, &self.bundle)?;
             fs::write(self.updates.join("last-error.txt"), why.to_string())?;
             return Err(why.into());
-        }
-        if previous.exists() {
-            fs::rename(&previous, displaced_previous)?;
-        }
-        fs::rename(&prior, previous)?;
-        if action == Action::Update {
-            fs::rename(ready, work.join("used"))?;
         }
         Ok(())
     }
@@ -164,7 +211,7 @@ impl Install {
     }
 }
 
-fn run(program: &str, args: &[&std::ffi::OsStr]) -> io::Result<()> {
+fn run(program: &std::ffi::OsStr, args: &[&std::ffi::OsStr]) -> io::Result<()> {
     let result = Command::new(program).args(args).output()?;
     if result.status.success() {
         Ok(())
@@ -213,7 +260,9 @@ pub fn run_if_requested() -> Option<i32> {
             Ok(()) => Some(0),
             Err(why) => {
                 eprintln!("{why}");
-                if wait_for_exit(parent).is_ok() && install.bundle.join(EXECUTABLE).is_file() {
+                if !install.updates.join("busy").exists() && wait_for_exit(parent).is_ok()
+                    && install.bundle.join(EXECUTABLE).is_file()
+                {
                     let _ = install.launch(false);
                 }
                 Some(1)
@@ -236,6 +285,8 @@ pub(crate) fn render(install: &Install, status: &Status, look: &Tokens, cx: &mut
     crate::chartroom::card(look, look.color("surface-container"))
         .child(words::get("preview_update.intro"))
         .child(div().child(status.note.clone().unwrap_or_else(|| words::get("preview_update.current").to_owned())))
+        .when(status.note.is_some() && status.update_fleet, |card| card.child(words::get("preview_update.with_fleet")))
+        .when(status.can_revert && status.revert_fleet, |card| card.child(words::get("preview_update.revert_fleet")))
         .children(status.error.clone().map(|error| div().text_color(look.color("warning")).child(error)))
         .child(div().flex().gap(look.length("item-gap"))
             .when(status.note.is_some(), |row| row.child(

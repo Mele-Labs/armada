@@ -379,6 +379,8 @@ restart_detail = "Armada and Fleet"
 dismiss_update = "Dismiss update notice"
 
 [preview_update]
+with_fleet = "This update also restarts Fleet."
+revert_fleet = "Revert also restores the previous Fleet build."
 home = "Home fixture"
 title = "Updates"
 available = "Update available"

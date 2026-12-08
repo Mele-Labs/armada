@@ -72,6 +72,8 @@ pub enum Verb {
     BuildRehearse,
     /// Swap onto the build `scripts/restart --keep-only` kept, and settle, or swap back.
     BuildSwap,
+    /// Apply or undo the exact kept Fleet member of an Armada Preview pair.
+    BuildPreviewPair { from: String, to: String, revert: bool },
     /// Wait for the Fleet `scripts/restart` booted to answer, or swap back. `was` is the Fleet it replaced.
     BuildSettle { was: Option<u32> },
     /// Start the Fleet launchd holds: load it, or start it, or find it running.
@@ -291,6 +293,9 @@ pub fn read<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, Misread> {
             [form] if form == "revert" => Some(Verb::BuildRevert),
             [form] if form == "rehearse" => Some(Verb::BuildRehearse),
             [form] if form == "swap" => Some(Verb::BuildSwap),
+            [form, from, to] if form == "preview-pair" || form == "preview-pair-revert" => {
+                Some(Verb::BuildPreviewPair { from: from.clone(), to: to.clone(), revert: form == "preview-pair-revert" })
+            }
             [form] if form == "settle" => Some(Verb::BuildSettle { was: None }),
             [form, pid] if form == "settle" && pid.parse::<u32>().is_ok() => Some(Verb::BuildSettle { was: pid.parse().ok() }),
             _ => {

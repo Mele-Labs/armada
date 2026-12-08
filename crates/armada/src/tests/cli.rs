@@ -280,6 +280,12 @@ fn build_takes_revert_rehearse_and_settle_and_says_so_for_anything_else() {
     assert_eq!(asked("build revert"), Ok(Verb::BuildRevert));
     assert_eq!(asked("build rehearse"), Ok(Verb::BuildRehearse));
     assert_eq!(asked("build swap"), Ok(Verb::BuildSwap));
+    assert_eq!(asked("build preview-pair old new"), Ok(Verb::BuildPreviewPair {
+        from: "old".into(), to: "new".into(), revert: false,
+    }));
+    assert_eq!(asked("build preview-pair-revert new old"), Ok(Verb::BuildPreviewPair {
+        from: "new".into(), to: "old".into(), revert: true,
+    }));
     assert_eq!(asked("build settle"), Ok(Verb::BuildSettle { was: None }));
     assert_eq!(asked("build settle 4242"), Ok(Verb::BuildSettle { was: Some(4242) }));
     assert!(said("build settle soon").contains("`armada build settle soon`"));

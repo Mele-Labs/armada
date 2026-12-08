@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Publish a tested Mac-only candidate for an existing Armada Preview install.
+# Publish a tested Mac candidate for an existing Armada Preview install.
 # The agent calls this after verification. It never changes the running app.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-[[ $# -eq 3 ]] || { echo "usage: stage-mac-preview <binary> <installed Armada Preview.app> <release note>" >&2; exit 2; }
+[[ $# -eq 3 || ( $# -eq 6 && $4 == --fleet ) ]] || { echo "usage: stage-mac-preview <binary> <installed Armada Preview.app> <release note> [--fleet <current build> <tested snapshot>]" >&2; exit 2; }
 binary="$1" installed="$2" note="$3"
 [[ -d "$installed" && "$(basename "$installed")" == 'Armada Preview.app' && -n "$note" ]] || exit 2
 updates="$(dirname "$installed")/.armada-preview-updates"
@@ -16,6 +16,15 @@ candidate=$(mktemp -d "$updates/candidate.XXXXXXXX")
 trap 'rm -rf "$candidate"; rmdir "$lock"' EXIT
 "$here/mac-app" --preview "$binary" "$candidate" >/dev/null
 printf '%s\n' "$note" > "$candidate/note.txt"
+if [[ $# -eq 6 ]]; then
+  fleet_support="$HOME/Library/Application Support/Armada"
+  fleet_from="$5" fleet_to="$6"
+  [[ "$fleet_from" =~ ^[A-Za-z0-9-]+$ && "$fleet_to" =~ ^[A-Za-z0-9-]+$ && "$fleet_from" != "$fleet_to" ]]
+  [[ "$(basename "$(readlink "$fleet_support/builds/current")")" == "$fleet_from" ]]
+  [[ "$(cat "$fleet_support/snapshot")" == "$fleet_to" ]]
+  [[ -x "$fleet_support/builds/$fleet_to/armada" ]]
+  printf '{"from":"%s","to":"%s"}\n' "$fleet_from" "$fleet_to" > "$candidate/fleet-pair.json"
+fi
 [[ ! -e "$updates/ready" ]] || mv "$updates/ready" "$candidate/old-ready"
 if mv "$candidate" "$updates/ready"; then
   rm -rf "$updates/ready/old-ready"
