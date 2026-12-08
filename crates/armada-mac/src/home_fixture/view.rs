@@ -30,9 +30,7 @@ impl HomeFixture {
     }
 
     fn card(&self, token: &str) -> Div {
-        div().flex().flex_col().gap(self.length("panel-gap")).p(self.length("card-padding"))
-            .bg(self.color(token)).border(self.length("hairline"))
-            .border_color(self.color("outline-variant")).rounded(self.length("panel-radius"))
+        crate::chartroom::card(&self.look, self.color(token))
     }
 
     fn icon(&self, name: &str, tone: &str) -> gpui::Svg {
@@ -72,19 +70,35 @@ impl HomeFixture {
                     .children(places.skip(6).map(|(place, glyph)| self.place_row(place, glyph))))))
             .child(self.pages(&data.pages, cx))
             .child(div().flex_1())
-            .child(div().flex().flex_col().gap(self.length("item-gap"))
-                .border_t(self.length("hairline")).border_color(self.color("outline-variant")).pt(self.length("panel-gap"))
-                .child(div().flex().items_center().gap(self.length("item-gap"))
-                    .child(self.icon("sliders-horizontal", "on-surface-variant")).child(self.quiet("Window tools")))
-                .child(div().flex().items_center().gap(self.length("item-gap"))
-                    .child(div().size(self.length("status-dot")).rounded(self.length("pill-radius")).bg(self.color("success")))
-                    .child(self.quiet("Main healthy").text_color(self.color("success"))))
-                .child(div().flex().items_center().gap(self.length("item-gap")).p(self.length("item-gap"))
+            .child(self.rail_footer(cx))
+    }
+
+    fn rail_footer(&self, cx: &mut Context<Self>) -> Div {
+        let leading = || div().w(self.length("body-line")).flex_none().flex().justify_center();
+        let status = div().flex().items_center().gap(self.length("item-gap"))
+            .px(self.length("item-radius")).py(self.length("nav-row-vertical"))
+            .child(leading().child(div().size(self.length("status-dot"))
+                .rounded(self.length("pill-radius")).bg(self.color("success"))))
+            .child(self.quiet(crate::words::get("home_blocks.healthy")).text_size(self.length("label-text"))
+                .text_color(self.color("success")));
+        div().flex().flex_col().gap(self.length("nav-row-vertical"))
+            .border_t(self.length("hairline")).border_color(self.color("outline-variant")).pt(self.length("rail-padding"))
+            .child(status)
+            .when(self.update_notice, |footer| footer.child(
+                div().flex().items_start().gap(self.length("item-gap")).p(self.length("item-radius"))
                     .bg(self.color("sitting-tint")).rounded(self.length("item-radius"))
                     .border(self.length("hairline")).border_color(self.color("sitting-border"))
-                    .child(self.icon("refresh-cw", "primary"))
-                    .child(div().child(self.quiet("Restart to see it").text_color(self.color("primary")))
-                        .child(self.quiet("Armada and Fleet")))))
+                    .child(leading().child(self.icon("refresh-cw", "primary")))
+                    .child(div().flex_1().min_w_0()
+                        .child(self.quiet(crate::words::get("home_blocks.restart")).text_size(self.length("label-text"))
+                            .text_color(self.color("primary")))
+                        .child(self.quiet(crate::words::get("home_blocks.restart_detail")).text_size(self.length("label-text"))))
+                    .child(labelled(div().id("home.rail.dismiss-update").cursor_pointer().flex_none()
+                        .child(self.icon("x", "on-surface-variant").size(self.length("page-glyph-size")))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.update_notice = false;
+                            cx.notify();
+                        })), Role::Button, crate::words::get("home_blocks.dismiss_update")))))
     }
 
     fn rail_splitter(&self, cx: &mut Context<Self>) -> impl IntoElement {

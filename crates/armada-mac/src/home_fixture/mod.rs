@@ -31,6 +31,7 @@ pub struct HomeFixture {
     action: FocusHandle,
     rail_width: Pixels,
     more_places: bool,
+    update_notice: bool,
     closed_folders: std::collections::BTreeSet<String>,
     pages_filter: Option<gpui::Entity<gpui_component::input::InputState>>,
     rail_drag: Option<(Pixels, Pixels)>,
@@ -77,7 +78,7 @@ impl HomeFixture {
         let rail_width = look.length("rail-width");
         Ok(cx.new(|cx| Self {
             spec, look, avatars, flagship, routes: History::new(Place::Home), focus, action: cx.focus_handle(),
-            rail_width, rail_drag: None, dragged_block: None, more_places: false,
+            rail_width, rail_drag: None, dragged_block: None, more_places: false, update_notice: true,
             closed_folders: ["Window tree polish".to_owned(), "Release v1.4 notes".to_owned()].into(), pages_filter: None,
         }))
     }

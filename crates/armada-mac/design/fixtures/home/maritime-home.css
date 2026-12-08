@@ -24,6 +24,14 @@
   --warning: #f59e0b;
   --success: #4ade80;
   --success-container: #122b20;
+  --boot-width: 400px;
+  --boot-footer: 48px;
+  --boot-beacon: 96px;
+  --boot-ship-width: 76px;
+  --boot-ship-height: 58px;
+  --boot-track: 230px;
+  --boot-wave-width: 800px;
+  --boot-wave-height: 24px;
   --review-width: 1440px;
   --review-height: 1024px;
   --rail-width: 232px;

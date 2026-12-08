@@ -1,36 +1,99 @@
 //! Native first-run fixture. Draft fields belong to the window, across route changes.
 
-use gpui::{div, prelude::*, App, Context, Entity, Focusable, FocusHandle, TitlebarOptions, Window, WindowOptions};
-use gpui_component::{button::{Button, ButtonCustomVariant, ButtonVariants}, input::{Input, InputState}, Disableable};
+mod boot;
 
-use crate::{look::home_fixture_tokens as tokens, navigation::{self, History}, words};
+use std::{sync::Arc, time::Duration};
+
+use gpui::{div, img, prelude::*, AnyElement, App, Context, Div, Entity, Focusable, FocusHandle, Image,
+    ImageFormat, Role, Task, TitlebarOptions, Window, WindowOptions};
+use gpui_component::{button::{Button, ButtonCustomVariant, ButtonVariants}, input::{Input, InputState}, Disableable, Selectable};
+
+use crate::{labels::{label_root, labelled}, look::home_fixture_tokens as tokens, navigation::{self, History}, words};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Route {
     Repositories,
     Discovery,
+    SetupSitting,
+    Compose,
+    Voyage,
+    Review,
 }
+
+const REPOSITORIES: [&str; 3] = ["shop-web", "shop-api", "shop-docs"];
+const CREW_STEPS: [(&str, &str); 3] = [
+    ("onboarding.first_mate", "onboarding.crew_plan"),
+    ("onboarding.carpenter", "onboarding.crew_build"),
+    ("onboarding.surveyor", "onboarding.crew_review"),
+];
+
 
 struct Onboarding {
     route: History<Route>,
     project: Entity<InputState>,
+    request: Entity<InputState>,
+    repo: usize,
+    credential_ready: bool,
+    policy_confirmed: bool,
+    voyage: Option<Voyage>,
+    crew_run: Option<Task<()>>,
+    boot_frame: Option<usize>,
+    boot_art: boot::Art,
+    crew: [Arc<Image>; 3],
     focus: FocusHandle,
     look: tokens::Tokens,
+}
+
+struct Voyage {
+    request: String,
+    repo: &'static str,
+    completed_steps: usize,
+    decision: Option<&'static str>,
 }
 
 impl Onboarding {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let project = cx.new(|cx| InputState::new(window, cx).default_value("Shop"));
+        let request = cx.new(|cx| InputState::new(window, cx).default_value(words::get("onboarding.request_example")));
         let focus = cx.focus_handle();
         project.read(cx).focus_handle(cx).focus(window, cx);
-        Self { route: History::new(Route::Repositories), project, focus, look: tokens::Tokens::load() }
+        let crew = [
+            include_bytes!("../design/fixtures/home/first-mate.png").as_slice(),
+            include_bytes!("../design/fixtures/home/carpenter.png").as_slice(),
+            include_bytes!("../design/fixtures/home/surveyor.png").as_slice(),
+        ].map(|bytes| Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec())));
+        Self {
+            route: History::new(Route::Repositories), project, request, focus, repo: 0,
+            credential_ready: false, policy_confirmed: false, voyage: None, crew_run: None,
+            boot_frame: None, boot_art: boot::Art::load(), crew, look: tokens::Tokens::load(),
+        }
     }
 
-    fn card(&self) -> gpui::Div {
-        div().flex().flex_col().gap(self.look.length("item-gap"))
-            .p(self.look.length("card-padding")).rounded(self.look.length("panel-radius"))
-            .bg(self.look.color("surface-container"))
-            .border(self.look.length("hairline")).border_color(self.look.color("outline-variant"))
+    fn card(&self) -> Div {
+        crate::chartroom::card(&self.look, self.look.color("surface-container"))
+    }
+
+    fn action(
+        &self, id: &'static str, enabled: bool, primary: bool, cx: &mut Context<Self>,
+        press: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> AnyElement {
+        let label = words::get(id);
+        let mut button = Button::new(id).label(label).disabled(!enabled);
+        if primary {
+            let accent = ButtonCustomVariant::new(cx).color(self.look.color("primary"))
+                .foreground(self.look.color("on-primary")).hover(self.look.color("primary-hover"))
+                .active(self.look.color("primary-pressed"));
+            button = button.custom(accent);
+        }
+        labelled(div().id(id).self_start().child(button.on_click(cx.listener(move |this, _, window, cx| press(this, window, cx)))),
+            Role::Button, label).into_any_element()
+    }
+
+    fn go(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
+        if self.route.open(route) {
+            self.focus.focus(window, cx);
+            cx.notify();
+        }
     }
 
     fn forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -51,10 +114,7 @@ impl Onboarding {
         if self.project.read(cx).value().trim().is_empty() {
             return;
         }
-        if self.route.open(Route::Discovery) {
-            self.focus.focus(window, cx);
-            cx.notify();
-        }
+        self.go(Route::Discovery, window, cx);
     }
 
     fn repositories(&self, cx: &mut Context<Self>) -> gpui::Div {
@@ -62,7 +122,7 @@ impl Onboarding {
             .child(words::get("onboarding.project_name"))
             .child(Input::new(&self.project).appearance(false))
             .child(words::get("onboarding.repositories"))
-            .children(["shop-web", "shop-api", "shop-docs"].into_iter().map(|repo| {
+            .children(REPOSITORIES.into_iter().map(|repo| {
                 div().p(self.look.length("item-gap")).rounded(self.look.length("item-radius"))
                     .bg(self.look.color("surface-container-low")).child(repo)
             }));
@@ -70,20 +130,16 @@ impl Onboarding {
             .children([
                 "onboarding.manifests", "onboarding.catalogs", "onboarding.landing", "onboarding.signals",
             ].into_iter().map(|item| div().child(words::get(item))));
-        let accent = ButtonCustomVariant::new(cx).color(self.look.color("primary"))
-            .foreground(self.look.color("on-primary")).hover(self.look.color("primary-hover"))
-            .active(self.look.color("primary-pressed"));
         div().flex().flex_col().gap(self.look.length("panel-gap")).child(card).child(setup)
-            .child(div().flex().justify_end().child(Button::new("onboarding.start")
-                .label(words::get("onboarding.start")).custom(accent)
-                .on_click(cx.listener(|this, _, window, cx| this.start(window, cx)))))
+            .child(div().flex().justify_end().child(self.action("onboarding.start", true, true, cx, Self::start)))
     }
 
-    fn discovery(&self, cx: &App) -> gpui::Div {
+    fn discovery(&self, cx: &mut Context<Self>) -> Div {
         self.card().child(self.project.read(cx).value().trim().to_owned())
             .children([
                 ("shop-web", "onboarding.checked", "success"),
-                ("shop-api", "onboarding.credential_needed", "warning"),
+                if self.credential_ready { ("shop-api", "onboarding.checked", "success") }
+                else { ("shop-api", "onboarding.credential_needed", "warning") },
                 ("shop-docs", "onboarding.unchecked", "on-surface-variant"),
             ].into_iter().map(|(repo, status, tone)| {
                 div().flex().justify_between().gap(self.look.length("item-gap"))
@@ -91,16 +147,130 @@ impl Onboarding {
                     .rounded(self.look.length("item-radius")).child(repo)
                     .child(div().text_color(self.look.color(tone)).child(words::get(status)))
             }))
+            .child(self.action("onboarding.open_setup", true, true, cx, |this, window, cx| {
+                this.go(Route::SetupSitting, window, cx);
+            }))
+    }
+
+    fn setup_sitting(&self, cx: &mut Context<Self>) -> Div {
+        div().flex().flex_col().gap(self.look.length("panel-gap"))
+            .child(self.card().child(words::get("onboarding.credential_needed"))
+                .child(words::get("onboarding.credential_fixture"))
+                .child(self.action("onboarding.use_credential", !self.credential_ready, false, cx, |this, _, cx| {
+                    this.credential_ready = true;
+                    cx.notify();
+                })))
+            .child(self.card().child(words::get("onboarding.policy"))
+                .child(words::get(if self.policy_confirmed { "onboarding.policy_confirmed" } else { "onboarding.policy_detail" }))
+                .child(self.action("onboarding.confirm_policy", !self.policy_confirmed, false, cx, |this, _, cx| {
+                    this.policy_confirmed = true;
+                    cx.notify();
+                })))
+            .child(self.action("onboarding.finish_setup", self.credential_ready && self.policy_confirmed, true, cx,
+                |this, window, cx| this.go(Route::Compose, window, cx)))
+    }
+
+    fn compose(&self, cx: &mut Context<Self>) -> Div {
+        let repo_buttons = REPOSITORIES.iter().enumerate().map(|(index, repo)| {
+            Button::new(("onboarding.repo", index)).label(*repo)
+                .selected(self.repo == index)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.repo = index;
+                    cx.notify();
+                }))
+        }).collect::<Vec<_>>();
+        self.card().child(self.project.read(cx).value().trim().to_owned())
+            .child(words::get("onboarding.repository")).child(div().flex().flex_wrap().gap(self.look.length("item-gap")).children(repo_buttons))
+            .child(words::get("onboarding.request")).child(Input::new(&self.request).appearance(false))
+            .child(words::get("onboarding.effective_policy"))
+            .child(self.action("onboarding.start_voyage", true, true, cx, Self::start_voyage))
+    }
+
+    fn start_voyage(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let request = self.request.read(cx).value().trim().to_owned();
+        if request.is_empty() {
+            return;
+        }
+        self.voyage = Some(Voyage { request, repo: REPOSITORIES[self.repo], completed_steps: 0, decision: None });
+        self.go(Route::Voyage, window, cx);
+        self.run_crew(cx);
+    }
+
+    fn run_crew(&mut self, cx: &mut Context<Self>) {
+        self.crew_run = Some(cx.spawn(async move |this, cx| {
+            for step in 0..CREW_STEPS.len() {
+                cx.background_executor().timer(Duration::from_millis(1200)).await;
+                if !this.update(cx, |this, cx| {
+                    let Some(voyage) = this.voyage.as_mut() else { return false };
+                    if voyage.completed_steps != step {
+                        return false;
+                    }
+                    voyage.completed_steps += 1;
+                    cx.notify();
+                    true
+                }).unwrap_or(false) {
+                    break;
+                }
+            }
+        }));
+    }
+
+    fn voyage(&self, cx: &mut Context<Self>) -> Div {
+        let Some(voyage) = &self.voyage else { return div() };
+        let ready = voyage.completed_steps == CREW_STEPS.len();
+        self.card().child(voyage.request.clone()).child(voyage.repo)
+            .children(CREW_STEPS.iter().enumerate().map(|(index, (post, task))| {
+                let (state, tone) = if index < voyage.completed_steps { ("onboarding.done", "success") }
+                    else if index == voyage.completed_steps { ("onboarding.working", "secondary") }
+                    else { ("onboarding.queued", "on-surface-variant") };
+                div().flex().items_center().gap(self.look.length("item-gap")).p(self.look.length("item-gap"))
+                    .bg(self.look.color("surface-container-low")).rounded(self.look.length("item-radius"))
+                    .child(img(self.crew[index].clone()).size(self.look.length("mark-size")).rounded(self.look.length("pill-radius")))
+                    .child(div().flex_1().child(words::get(post)).child(div().child(words::get(task))))
+                    .child(div().text_color(self.look.color(tone)).child(words::get(state)))
+            }))
+            .when(ready, |card| card.child(self.action("onboarding.review_sitting", true, true, cx,
+                |this, window, cx| this.go(Route::Review, window, cx))))
+    }
+
+    fn review(&self, cx: &mut Context<Self>) -> Div {
+        let Some(voyage) = &self.voyage else { return div() };
+        self.card().child(voyage.request.clone()).child(voyage.repo)
+            .child(words::get("onboarding.review_evidence"))
+            .child(words::get("onboarding.review_decision"))
+            .when_some(voyage.decision, |card, decision| card.child(words::get(decision)))
+            .when(voyage.decision.is_none(), |card| card.child(div().flex().gap(self.look.length("item-gap"))
+                .child(self.action("onboarding.approve", true, true, cx, |this, _, cx| {
+                    this.decide("onboarding.approved", cx);
+                }))
+                .child(self.action("onboarding.hold", true, false, cx, |this, _, cx| {
+                    this.decide("onboarding.held", cx);
+                }))))
+    }
+
+    fn decide(&mut self, decision: &'static str, cx: &mut Context<Self>) {
+        if let Some(voyage) = &mut self.voyage {
+            voyage.decision = Some(decision);
+            cx.notify();
+        }
+
     }
 }
 
 impl Render for Onboarding {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(frame) = self.boot_frame {
+            return self.boot_art.draw(frame, &self.look).into_any_element();
+        }
         let (title, content) = match self.route.current() {
             Route::Repositories => ("onboarding.title", self.repositories(cx)),
             Route::Discovery => ("onboarding.discovery", self.discovery(cx)),
+            Route::SetupSitting => ("onboarding.setup_sitting", self.setup_sitting(cx)),
+            Route::Compose => ("onboarding.compose", self.compose(cx)),
+            Route::Voyage => ("onboarding.voyage", self.voyage(cx)),
+            Route::Review => ("onboarding.review", self.review(cx)),
         };
-        div().id("onboarding").track_focus(&self.focus).key_context(navigation::CONTEXT)
+        label_root(div().id("onboarding").track_focus(&self.focus).key_context(navigation::CONTEXT)
             .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
             .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
             .size_full().overflow_y_scroll().bg(self.look.color("surface")).text_color(self.look.color("on-surface"))
@@ -112,7 +282,7 @@ impl Render for Onboarding {
                         .disabled(!self.route.can_back()).on_click(cx.listener(|this, _, window, cx| this.back(window, cx))))
                     .child(Button::new("onboarding.forward").label(words::get("onboarding.forward"))
                         .disabled(!self.route.can_forward()).on_click(cx.listener(|this, _, window, cx| this.forward(window, cx))))))
-            .child(content)
+            .child(content)).into_any_element()
     }
 }
 
@@ -122,7 +292,11 @@ pub(crate) fn open(cx: &mut App) {
         titlebar: Some(TitlebarOptions { title: Some(words::get("window.title").into()), ..Default::default() }),
         ..Default::default()
     };
-    if let Err(why) = cx.open_window(options, |window, cx| cx.new(|cx| Onboarding::new(window, cx))) {
+    if let Err(why) = cx.open_window(options, |window, cx| {
+        let view = cx.new(|cx| Onboarding::new(window, cx));
+        boot::start(&view, window, cx);
+        view
+    }) {
         crate::log::warn("the onboarding fixture did not open", [("why", why.to_string().into())]);
         cx.quit();
         return;
@@ -166,4 +340,53 @@ mod tests {
         cx.run_until_parked();
         cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::Discovery));
     }
+
+    #[gpui::test]
+    fn first_voyage_can_go_from_boot_to_a_reviewed_sitting(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+            cx.set_reduce_motion(false);
+        });
+        let clock = cx.executor();
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| boot::start(&view, window, cx));
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(view.read(cx).boot_frame, Some(0)));
+        for _ in 0..boot::FRAMES {
+            clock.advance_clock(Duration::from_millis(40));
+            cx.run_until_parked();
+        }
+        cx.update(|_, cx| assert!(view.read(cx).boot_frame.is_none()));
+
+        fn press(cx: &mut gpui::VisualTestContext, name: &str) {
+            let point = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, name)
+                .unwrap_or_else(|| panic!("Missing button {name}")).bounds.center());
+            cx.simulate_click(point, gpui::Modifiers::none());
+            cx.run_until_parked();
+        }
+
+        for name in ["Start setup", "Open setup sitting", "Use sample credential", "Confirm review and landing", "Finish setup", "Start Voyage"] {
+            press(cx, name);
+        }
+        cx.update(|_, cx| {
+            let view = view.read(cx);
+            assert!(*view.route.current() == Route::Voyage);
+            assert_eq!(view.voyage.as_ref().expect("the running Voyage").completed_steps, 0);
+        });
+        for _ in CREW_STEPS {
+            clock.advance_clock(Duration::from_millis(1200));
+            cx.run_until_parked();
+        }
+        press(cx, "Review sitting");
+        press(cx, "Approve");
+        cx.update(|_, cx| {
+            let view = view.read(cx);
+            assert!(*view.route.current() == Route::Review);
+            let voyage = view.voyage.as_ref().expect("the reviewed Voyage");
+            assert_eq!(voyage.decision, Some("onboarding.approved"));
+        });
+    }
+
 }

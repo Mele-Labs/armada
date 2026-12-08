@@ -14,6 +14,7 @@ mod assets;
 mod button_row;
 mod capture;
 mod cards;
+mod chartroom;
 mod customise;
 mod home_fixture;
 mod feed;
