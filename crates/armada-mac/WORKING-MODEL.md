@@ -1,0 +1,73 @@
+# How projects work in Armada Mac
+
+Read this with the [Armada Mac foundations](FOUNDATIONS.md) and [Chartroom](../../docs/contracts/design-system/maritime-command.md).
+This is the product handoff from *Armada Way of Working* for agents building the new app.
+The original artifacts hold the detailed decisions and examples.
+Chartroom and the current approved Stitch revision govern appearance.
+Older mocks and implementation proposals are reference material for the behavior they describe.
+
+## Project setup and Settings
+
+The project starts with its own repositories, crew, and rules.
+The Quartermaster discovers how each repo runs and checks, builds its Manifest, and finds features, design components, landing rules, and project signals.
+The project page fills in as discovery runs and brings evidence and missing inputs to a Setup Sitting.
+Keep credentials in macOS Keychain and mark a repository with no checks as Unchecked.
+Have the user confirm the UAT environment, deploy route, and where approved work lands.
+Bring stale setup to a later Sitting with Fix and Ignore, and let the user ask the Quartermaster to read the repo again.
+
+Keep the rules discoverable in Project Settings, with their effective values and per-repo overrides where they apply.
+The design includes terminology, Sitting timing and quiet hours, plan changes, UAT and landing, trust and exceptions, and scheduled crew work.
+Timings drawn in mocks are starting values for fixtures.
+Use the settings and decision records to determine actual defaults.
+
+Sources: [How Jobs work](armada://artifact/47a02ca79c085d9ba2618976ee9ad596), [Setup](armada://artifact/3aec5b63d6eb0fdacc79fd376fe479c9), [Rules in project Settings](armada://artifact/f0174e01ccb7065d42b27ed72614ab66).
+
+## Voyages, crew, and Sittings
+
+The First mate keeps Voyages in order and the Navigator breaks work into items with dependencies.
+Crew work, handovers, and checks should be visible on the Voyage.
+The workflow design has the Bosun review built items and the Surveyor prepare and run UAT cases.
+Adding or dropping an item or changing what the person will see is a plan change that asks for a decision.
+Use the project’s own deployment pipeline for UAT and retain the results on the Voyage, in the Sitting, and on each test case.
+The owner signs off on UAT before landing under the project’s rules.
+
+A Sitting collects one project’s items in Voyage order.
+The saved design starts with three built items, or one built item waiting an hour, subject to quiet hours.
+On leaving a Sitting, answered items may proceed if their dependencies allow it.
+An item should carry the evidence, question, and outcome the user needs to act from Mac or Pocket.
+The first Voyage Mac fixture simulates parts of this loop and is a reference for testing the transitions.
+
+Sources: [Crew](armada://artifact/651ff4a5b6ec3880131be6cd7fd75aa3), [Voyages](armada://artifact/385eefa8972d7978b9c40b1107188a7f), [Sittings](armada://artifact/40e45d2f46202a8d86b4c5d9adb11b76).
+
+## Documents, design, and plugins
+
+A document has a title, kind, and ordered blocks with stable IDs.
+Preserve a note’s target across revisions and let the crew change a single block in place.
+The saved design covers prose with inline formatting, code, data, images and diagrams, layout containers, asks, and app cards backed by references.
+Keep the shared component catalogue able to show variants, themes, states, and where components are used.
+Use native Chartroom implementations for the new Mac app and the interchange spec for shared component data.
+
+The earlier plugin design uses an MCP server and a manifest.
+The server supplies tools and resolves declarative blocks.
+The app renders those blocks and sends registered actions and state back to the plugin for updates.
+The expression model for local block state and the way plugins are shared across Macs were left open.
+Use this artifact to inform the plugin interface before choosing a runtime or committing to a manifest format.
+
+Sources: [A better way of working in Armada](armada://artifact/3acfef378e28f230c77ba1ab514a1dad), [Sample living document](armada://artifact/f99b3059cdb5d963b90a6cd8d0cce165).
+
+## Customization and key decisions
+
+Customizations apply across the app by default and a project may override them.
+The saved answers cover named layouts, per-value reset, layout version history, typography by role, module density overrides, and Pocket sharing words, colors, and type while keeping its own layout.
+Apply the later live-page decision when exposing these controls on Home and Voyage.
+Make app settings searchable by place and provide an in-place route to the relevant control.
+
+Keep the same default key for the same operation everywhere.
+When an app shortcut conflicts with a place shortcut, the current place wins.
+Text fields accept plain typing and only handle shortcuts explicitly applicable to them.
+Show bindings in tooltips, in a key sheet per place, and through badges while holding ⌘.
+Allow rebinding from the element and show conflicts with an offer to swap.
+Record macros, let the user edit the resulting operation list, and run it against the current selection.
+Use the new app’s own bindings.
+
+Sources: [What else is customisable](armada://artifact/bb82d825e543d6586205fe71f1b89758), [Keys and macros in the new app](armada://artifact/9b052f5cdb1e3ec5b0dedaaae1309e95).

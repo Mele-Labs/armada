@@ -68,6 +68,8 @@ Each ends with the questions it found and did not answer.
   losing run-time speed, dependencies, and tests that are useful and fast.
 - [Armada Mac foundations](../crates/armada-mac/FOUNDATIONS.md) — accessibility,
   customization, themes, pages, keybindings, macros, plugins, and iteration.
+- [Armada Mac working model](../crates/armada-mac/WORKING-MODEL.md) — project
+  setup, Voyages, Sittings, crew, documents, and saved product decisions.
 
 ## Contracts
 

@@ -3,6 +3,7 @@
 Armada is a workspace people can arrange and extend for the way they work.
 These requirements apply to new Mac screens, shared components, and plugin contributions.
 [Chartroom](../../docs/contracts/design-system/maritime-command.md) governs design.
+Read the [working model](WORKING-MODEL.md) for product decisions from the Armada Way of Working handoff.
 The [Mac app practices](../../docs/practices/armada-mac.md) govern implementation and verification.
 
 ## Accessibility
@@ -20,6 +21,7 @@ Give each user-facing element a stable identity and let people customize it in p
 Right-click opens the Chartroom inspector for the element under the pointer, with a keyboard path to the same actions.
 Expose the element's text, tokens, size, placement, visibility, and report action where they apply.
 Keep normal interactions, layout handles, and inspection available on the page without entering a separate edit mode.
+Apply customizations across the app by default and let projects override them.
 Make customization understandable through visible controls, with undo and reset to the shipped default.
 
 Put shipped interface strings in translation resources with stable keys, starting with the app's [words catalogue](words.toml).
@@ -54,7 +56,7 @@ Register every action as an operation with a stable ID.
 Buttons, menus, keybindings, macros, and plugins call that same operation.
 Let people discover, rebind, and reset shortcuts by place, with conflicts shown when editing.
 Keep the Mac Back and Forward defaults on ⌘[ and ⌘].
-Build macros as named sequences of registered operations with explicit inputs and visible outcomes.
+Record macros as named sequences of registered operations, let people edit the list, and run it against their selection.
 Apply the same operation rules and permissions when a macro runs.
 
 ## Plugins
