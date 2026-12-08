@@ -650,6 +650,9 @@ pub struct State {
     /// When the turn running now began, by Fleet's clock, for the timeline's account of how long it
     /// took. Set when the process says a turn started and taken when one ends.
     pub turn_began: Option<String>,
+    /// When the last turn ended, or this was made where none has, by the wall clock files are stamped with:
+    /// a turn's end claims a page no Job kept only where it changed since (armada-0lbi). In memory.
+    pub pages_since: std::time::SystemTime,
     /// The `turn_began` of the turn Send now wrote an interrupt to, so a second press before it ends
     /// does not cut off the turn his message starts. In memory.
     pub interrupted: Option<String>,
@@ -787,6 +790,7 @@ impl State {
             cut_off: Vec::new(),
             reattached_busy: false,
             turn_began: None,
+            pages_since: std::time::SystemTime::now(),
             interrupted: None,
             said: None,
             carded: false,
