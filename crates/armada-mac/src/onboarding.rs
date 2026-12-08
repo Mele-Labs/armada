@@ -99,6 +99,7 @@ pub(crate) struct Onboarding {
     repository_editor: Option<repositories::RepositoryEditor>,
     furthest_setup_step: usize,
     setup_rail_width: Option<gpui::Pixels>,
+    setup_footer: armada_mac_home::rail_footer::State,
     setup_rail_focus: FocusHandle,
     setup_rail_drag: Option<armada_mac_ui::rail::Resize>,
     checklist: [bool; 5],
@@ -169,7 +170,7 @@ impl Onboarding {
         let mut view = Self {
             route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, request, artifact_query, file_query, focus, repo: 0,
             repositories: repositories::Repository::fixtures(), repository_editor: None,
-            furthest_setup_step: 0, setup_rail_width: None, setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, crew_run: None, fixture_check: None,
+            furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], rollout: true, credential_ready: false, policy_confirmed: false, home: None, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, crew_run: None, fixture_check: None,
             boot_frame: None, boot_art: boot::Art::load(&look), crew, look,
             install, update_channel, events, toast: events::Toast::default(),
             report_menu: None, report: None, reports: Vec::new(),
@@ -877,6 +878,10 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         cx.new(|cx| {
             let mut view = Onboarding::new(window, cx);
             view.boot_frame = boot_frame;
+            if matches!(stage.as_str(), "setup-update" | "setup-menu" | "setup-status") {
+                view.update_status = preview_update::Status::fixture();
+                view.setup_rail_width = Some(view.look.length("rail-width"));
+            }
             if route == Route::Updates {
                 view.open_home(window, cx);
                 view.update_status = preview_update::Status::fixture();
@@ -902,9 +907,10 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
             .map_err(|why| why.to_string())?;
     }
-    if matches!(stage.as_str(), "rail-menu" | "rail-status") {
+    let open_menu = matches!(stage.as_str(), "rail-menu" | "setup-menu");
+    if open_menu || matches!(stage.as_str(), "rail-status" | "setup-status") {
         cx.update_window(window.into(), |_, window, cx| {
-            let (role, label) = if stage == "rail-menu" { (Role::Button, "rail.menu") }
+            let (role, label) = if open_menu { (Role::Button, "rail.menu") }
                 else { (Role::Status, "home_blocks.healthy") };
             let position = cx.global::<crate::labels::LabelBook>()
                 .find(window.window_handle().window_id(), role, words::get(label))
@@ -913,7 +919,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
                 window.dispatch_event(gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
                     position, modifiers: gpui::Modifiers::none(), pressed_button: None,
                 }), cx);
-                if stage == "rail-menu" {
+                if open_menu {
                     window.dispatch_event(gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
                         position, button: MouseButton::Left, modifiers: gpui::Modifiers::none(), click_count: 1, first_mouse: false,
                     }), cx);
@@ -1092,8 +1098,24 @@ mod tests {
         });
         cx.run_until_parked();
         assert!(find(cx, "Details").is_none());
+        assert!(find(cx, "Update now").is_none());
+        assert!(find(cx, "Update App").is_none());
+        let menu = find(cx, "Menu").expect("setup menu");
+        cx.simulate_click(menu, gpui::Modifiers::none());
+        cx.run_until_parked();
+        let update = find(cx, "Update").expect("update is reachable from the setup menu");
+        cx.simulate_click(update, gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            assert_eq!(*this.route.current(), Route::Updates);
+            this.go(Route::Repositories, window, cx);
+        }));
+        cx.run_until_parked();
         cx.update(|_, cx| view.read(cx).events.try_send(events::Event::UpdateStatus(preview_update::Status::fixture())).unwrap());
         cx.run_until_parked();
+        assert!(find(cx, "Update now").is_some());
+        assert!(cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::Status, "Main is healthy").is_some()));
         let setup_banner = find(cx, "Details").expect("setup rail banner");
         let width = cx.update(|window, _| window.viewport_size().width);
         assert!(setup_banner.x < width / 4.);

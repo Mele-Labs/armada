@@ -48,7 +48,8 @@ impl HomeFixture {
         let places = data.places.iter().map(String::as_str).zip(glyphs)
             .chain(self.workspace.then_some(("Files", "folder-open")));
         div().w(self.rail_width).flex_none().flex().flex_col()
-            .p(self.length("rail-padding")).gap(self.length("card-padding")).bg(self.color("surface-dim"))
+            .p(self.length("rail-padding")).pb(self.length("rail-padding") - self.length("caption-gap"))
+            .gap(self.length("card-padding")).bg(self.color("surface-dim"))
             .border_r(self.length("hairline")).border_color(self.color("outline-variant"))
             .child(div().flex().items_center().gap(self.length("item-gap"))
                 .child(img(self.flagship.clone()).size(self.length("header-padding")).rounded(self.length("item-radius")))
@@ -79,110 +80,21 @@ impl HomeFixture {
     }
 
     fn rail_footer(&self, cx: &mut Context<Self>) -> Div {
-        use gpui_component::{button::{Button, ButtonVariants}, Disableable};
-        let available = self.update_entry == Some(true);
-        let footer = div().flex().flex_col().gap(self.length("nav-row-vertical"))
-            .border_t(self.length("hairline")).border_color(self.color("outline-variant"))
-            .pt(self.length("item-gap"));
-        let banner = || {
-            let update = Button::new("rail.update-now").primary().w_full()
-                .h(self.length("rail-update-action")).px(self.length("item-gap"))
-                .accessibility_label(self.word("preview_update.update_now"))
-                .child(div().text_size(self.length("label-text")).font_weight(self.look.weight("title-weight"))
-                    .child(self.word("preview_update.update_now")))
-                .bg(self.color("primary")).text_color(self.color("on-primary"))
-                .on_click(cx.listener(|this, _, _, cx| this.navigate(Destination::ApplyUpdate, cx)));
-            let details = Button::new("rail.update-details").w_full().h(self.length("rail-update-action"))
-                .px(self.length("item-gap")).accessibility_label(self.word("preview_update.details"))
-                .child(div().text_size(self.length("label-text")).font_weight(self.look.weight("title-weight"))
-                    .child(self.word("preview_update.details")))
-                .on_click(cx.listener(|this, _, _, cx| this.navigate(Destination::Updates, cx)));
-            armada_mac_ui::chartroom::ready_update_card(&self.look, self.rail_width < self.length("rail-update-stack"),
-                self.word("home_blocks.restart"), self.word(if self.update_includes_fleet {
-                    "home_blocks.restart_detail"
-                } else {
-                    "preview_update.rail_detail"
-                }), update, self.label(div().id("rail.details").child(details),
-                    Role::Button, self.word("preview_update.details")))
-        };
-        let status = div().id("rail.main-status").relative().flex().items_center().gap(self.length("item-radius"))
-            .px(self.length("item-radius")).py(self.length("nav-row-vertical")).rounded(self.length("item-radius"))
-            .when(self.workspace, |row| row.track_focus(&self.main_status_focus).tab_stop(true)
-                .focus(|style| style.bg(self.color("surface-container-high")))
-                .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
-                    match event.keystroke.key.as_str() {
-                        "enter" | "space" => this.main_status_open = !this.main_status_open,
-                        "escape" if this.main_status_open => this.main_status_open = false,
-                        _ => return,
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                }))
-                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                    if this.main_status_open {
-                        this.main_status_open = false;
-                        cx.notify();
-                    }
-                })))
-            .hover(|style| style.bg(self.color("surface-container-low")))
-            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                this.main_status_hovered = *hovered;
-                cx.notify();
-            }))
-            .child(div().w(self.length("card-padding")).flex().justify_center()
-                .child(div().size(self.length("status-dot")).rounded(self.length("pill-radius")).bg(self.color("success"))))
-            .child(self.quiet(self.word("home_blocks.healthy")).flex_1().text_size(self.length("label-text"))
-                .text_color(self.color("success")))
-            .when(self.workspace, |row| row.child(self.quiet(self.word("rail.main_revision"))
-                .font_family("Fragment Mono").text_size(self.length("label-text"))))
-            .when(self.workspace && (self.main_status_hovered || self.main_status_open), |row| row.child(
-                gpui::deferred(div().absolute().bottom_full().left_0().w(self.length("rail-status-tooltip"))
-                    .p(self.length("rail-padding")).flex().flex_col().gap(self.length("nav-row-vertical"))
-                    .bg(self.color("surface-container-high")).border(self.length("hairline"))
-                    .border_color(self.color("outline-variant")).rounded(self.length("item-radius"))
-                    .child(div().flex().justify_between().font_family("Fragment Mono").text_size(self.length("label-text"))
-                        .child(div().text_color(self.color("success")).child(self.word("rail.main_last_merged")))
-                        .child(self.quiet(self.word("rail.main_when")).font_family("Fragment Mono").text_size(self.length("label-text"))))
-                    .child(div().font_weight(self.look.weight("title-weight")).child(self.word("rail.main_change")))
-                    .child(self.quiet(self.word("rail.main_checks"))))));
-        let status = self.label(status, Role::Status, self.word("home_blocks.healthy"));
-        let menu = self.label(div().id("rail.menu").child(Button::new("rail.menu-toggle").ghost().w_full()
-            .accessibility_label(self.word("rail.menu"))
-            .child(div().w_full().flex().items_center().justify_between()
-                .child(div().flex().items_center().gap(self.length("item-gap"))
-                    .child(self.icon("menu", "on-surface-variant")).child(self.word("rail.menu")))
-                .child(self.icon("chevrons-up-down", "on-surface-variant")))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.footer_menu = !this.footer_menu;
-                cx.notify();
-            }))), Role::Button, self.word("rail.menu"));
-        footer.when(available, |footer| footer.child(banner())).child(status)
-            .when(self.workspace, |footer| footer.child(div().id("rail.menu-area").relative()
-                .when(self.footer_menu, |row| row.child(div().absolute().bottom_full().mb(self.length("caption-gap")).w_full()
-                    .p(self.length("caption-gap")).text_size(self.length("small-text"))
-                    .text_color(self.color("on-surface-variant")).bg(self.color("surface-container-high"))
-                    .border(self.length("hairline")).border_color(self.color("outline-variant"))
-                    .rounded(self.length("item-radius"))
-                    .children([
-                        (Destination::Settings, "rail.settings", "settings"),
-                        (Destination::Updates, "rail.update", "download"),
-                    ].into_iter().map(|(destination, key, glyph)| self.destination_link(
-                        div().flex().items_center().gap(self.length("item-gap")).p(self.length("item-gap"))
-                            .child(self.icon(glyph, if destination == Destination::Updates && available { "primary" } else { "on-surface-variant" }))
-                            .child(div().flex_1().child(self.word(key)))
-                            .when(destination == Destination::Updates && available, |row| row.child(
-                                div().size(self.length("status-dot")).rounded(self.length("pill-radius")).bg(self.color("primary")))),
-                        destination, self.word(key), cx)))
-                    .child(div().flex().items_center().gap(self.length("item-gap")).p(self.length("item-gap"))
-                        .child(self.icon("moon", "on-surface-variant"))
-                        .child(div().flex_1().child(self.word("rail.theme")))
-                        .child(self.quiet(self.word("rail.dark"))))
-                    .child(div().border_t(self.length("hairline")).border_color(self.color("outline-variant"))
-                        .child(Button::new("rail.sign-in").ghost().w_full()
-                            .accessibility_label(self.word("rail.sign_in")).disabled(true)
-                            .child(div().w_full().flex().items_center().gap(self.length("item-gap"))
-                                .child(self.icon("log-in", "on-surface-variant")).child(self.word("rail.sign_in")))))))
-                .child(armada_mac_ui::interaction::hover_feedback(&self.look, "rail.menu", true, menu))))
+        use crate::rail_footer::{self, Action, Appearance};
+        rail_footer::render(
+            Appearance {
+                look: &self.look, width: self.rail_width, available: self.update_entry == Some(true),
+                includes_fleet: self.update_includes_fleet, show_menu: self.workspace,
+            },
+            &self.rail_footer, |key| self.word(key), |element, role, name| self.label(element, role, name),
+            |this| &mut this.rail_footer,
+            |this, action, _, cx| this.navigate(match action {
+                Action::ApplyUpdate => Destination::ApplyUpdate,
+                Action::Updates => Destination::Updates,
+                Action::Settings => Destination::Settings,
+            }, cx),
+            cx,
+        )
     }
 
     fn rail_splitter(&self, cx: &mut Context<Self>) -> impl IntoElement {

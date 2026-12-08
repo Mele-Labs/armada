@@ -142,8 +142,8 @@ impl Onboarding {
                 let details = div().flex().flex_col().min_w_0().flex_1()
                     .child(div().font_family("Voyage Label").font_weight(look.weight("title-weight"))
                         .text_size(look.length("body-text")).line_height(look.length("body-line"))
-                        .text_color(look.color("on-surface")).child(label))
-                    .child(body(detail));
+                        .text_color(look.color("on-surface")).truncate().child(label))
+                    .child(body(detail).truncate());
                 let row = div().w_full().flex().items_start().gap(look.length("setup-rail-inset"))
                     .px(look.length("setup-rail-inset")).child(badge).child(details);
                 let fill = if active { "surface-container" } else { "surface-container-low" };
@@ -178,54 +178,35 @@ impl Onboarding {
                             .text_size(look.length("label-text")).child(words::get("setup.open_settings"))))
                     .on_click(cx.listener(|this, _, window, cx| this.go(Route::ProjectSettings, window, cx)))),
                 Role::Button, settings_label));
-        let decisions = div().flex().flex_col().gap(look.length("setup-decision-gap"))
-            .p(look.length("rail-padding")).rounded(look.length("item-radius"))
-            .bg(look.color("warning-container").opacity(0.25))
-            .border(hairline).border_color(look.color("warning").opacity(0.4))
-            .child(div().font_family("Fragment Mono").text_color(look.color("warning"))
-                .text_size(look.length("label-text")).line_height(look.length("setup-label-line"))
-                .child(words::get("setup.decisions")))
-            .child(div().flex().flex_col().gap(look.length("caption-gap")).children(
-                ["setup.decision_rollout", "setup.decision_words", "setup.decision_landing"].into_iter().map(body),
-            ));
-        let available = self.update_status.available(self.update_channel);
-        let update = if available {
-            let action = |key| Button::new(key).w_full().h(look.length("rail-update-action"))
-                .px(look.length("item-gap")).accessibility_label(words::get(key))
-                .child(div().text_size(look.length("label-text")).font_weight(look.weight("title-weight"))
-                    .child(words::get(key)));
-            let update = action("preview_update.update_now").primary()
-                .bg(look.color("primary")).text_color(look.color("on-primary"))
-                .on_click(cx.listener(|this, _, _, cx| this.apply_rail_update(cx)));
-            let details = action("preview_update.details")
-                .on_click(cx.listener(|this, _, window, cx| this.go(Route::Updates, window, cx)));
-            crate::chartroom::ready_update_card(look, self.setup_width(window) < look.length("rail-update-stack"),
-                words::get("home_blocks.restart"), words::get(if self.update_status.includes_fleet(self.update_channel) {
-                    "home_blocks.restart_detail"
-                } else {
-                    "preview_update.rail_detail"
-                }), update, labelled(div().id("setup.update-label").w_full().child(details),
-                    Role::Button, words::get("preview_update.details"))).into_any_element()
-        } else {
-            let label = words::get("preview_update.title");
-            let button = Button::new("setup.update").ghost().w_full().label(label)
-                .on_click(cx.listener(|this, _, window, cx| this.go(Route::Updates, window, cx)));
-            labelled(div().id("setup.update-label").w_full()
-                .child(armada_mac_ui::interaction::hover_feedback(look, "setup.update", true, button)),
-                Role::Button, label).into_any_element()
-        };
+        use armada_mac_home::rail_footer::{self, Action, Appearance};
+        let footer = rail_footer::render(
+            Appearance {
+                look, width: self.setup_width(window),
+                available: self.update_status.available(self.update_channel),
+                includes_fleet: self.update_status.includes_fleet(self.update_channel),
+                show_menu: true,
+            },
+            &self.setup_footer, words::get, |element, role, name| labelled(element, role, name).into_any_element(),
+            |this| &mut this.setup_footer,
+            |this, action, window, cx| match action {
+                Action::ApplyUpdate => this.apply_rail_update(cx),
+                Action::Updates => this.go(Route::Updates, window, cx),
+                Action::Settings => this.go(Route::ProjectSettings, window, cx),
+            },
+            cx,
+        );
         div().id("setup.rail").w(self.setup_width(window)).flex_shrink_0().h_full()
             .overflow_y_scroll().bg(look.color("surface-dim")).border_r(hairline).border_color(border)
-            .p(look.length("card-padding")).flex().flex_col().justify_between().gap(look.length("card-padding"))
-            .child(div().flex().flex_col().gap(look.length("card-padding"))
+            .p(look.length("rail-padding")).pb(look.length("rail-padding") - look.length("caption-gap"))
+            .flex().flex_col().justify_between().gap(look.length("card-padding"))
+            .child(div().p(look.length("card-padding") - look.length("rail-padding"))
+                .flex().flex_col().gap(look.length("card-padding"))
                 .child(div().flex().flex_col().gap(look.length("caption-gap"))
                     .child(caption("setup.flow"))
                     .child(div().text_size(look.length("small-text")).line_height(look.length("setup-rail-body-line"))
                         .text_color(quiet).child(format!("{} {project}.", words::get("setup.flow_summary")))))
                 .child(navigation).child(settings))
-            .child(div().flex().flex_col().gap(look.length("item-gap"))
-                .child(decisions)
-                .child(update))
+            .child(footer)
     }
 
     pub(super) fn setup_context(&self, messages: [&'static str; 3]) -> Div {

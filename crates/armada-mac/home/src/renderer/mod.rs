@@ -69,10 +69,7 @@ pub struct HomeFixture {
     more_places: bool,
     update_entry: Option<bool>,
     update_includes_fleet: bool,
-    footer_menu: bool,
-    main_status_hovered: bool,
-    main_status_open: bool,
-    main_status_focus: gpui::FocusHandle,
+    rail_footer: crate::rail_footer::State,
     closed_folders: std::collections::BTreeSet<String>,
     pages_filter: Option<gpui::Entity<gpui_component::input::InputState>>,
     rail_drag: Option<armada_mac_ui::rail::Resize>,
@@ -140,7 +137,7 @@ impl HomeFixture {
                 Destination::Page(crate::PageId::SequoiaFocusSpec), Destination::Page(crate::PageId::ChangelogDraft)]
                 .into_iter().map(|destination| (destination, cx.focus_handle())).collect(),
             avatars, flagship, routes: History::new(Place::Home), focus, action: cx.focus_handle(),
-            rail_width, rail_focus: cx.focus_handle(), rail_drag: None, dragged_block: None, more_places: false, update_entry: None, update_includes_fleet: false, footer_menu: false, main_status_hovered: false, main_status_open: false, main_status_focus: cx.focus_handle(),
+            rail_width, rail_focus: cx.focus_handle(), rail_drag: None, dragged_block: None, more_places: false, update_entry: None, update_includes_fleet: false, rail_footer: crate::rail_footer::State::new(cx),
             closed_folders: ["Window tree polish".to_owned(), "Release v1.4 notes".to_owned()].into(), pages_filter: None,
             layout, defaults, layout_path, block_resize: None, inspector: None, picker: None,
         }))
@@ -202,7 +199,7 @@ impl HomeFixture {
 
     fn navigate(&mut self, destination: Destination, cx: &mut Context<Self>) {
         if self.workspace {
-            self.footer_menu = false;
+            self.rail_footer.menu_open = false;
             cx.emit(destination);
             cx.notify();
         }
@@ -243,8 +240,8 @@ impl HomeFixture {
     }
 
     fn keyboard(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if event.keystroke.key == "escape" && self.footer_menu {
-            self.footer_menu = false;
+        if event.keystroke.key == "escape" && self.rail_footer.menu_open {
+            self.rail_footer.menu_open = false;
             cx.stop_propagation();
             cx.notify();
             return;

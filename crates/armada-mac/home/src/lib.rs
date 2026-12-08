@@ -1,6 +1,7 @@
 //! Home's data, editing rules, and saved arrangement. The app supplies the renderer.
 
 mod spec;
+pub mod rail_footer;
 mod renderer;
 
 pub use renderer::{review_size, Destination, HomeFixture, Host};
