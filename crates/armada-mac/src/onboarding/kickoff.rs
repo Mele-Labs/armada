@@ -3,7 +3,7 @@
 use gpui::{div, img, svg, prelude::*, Context, Div, Focusable, KeyDownEvent, Window};
 use gpui_component::{Selectable,button::{Button, ButtonVariants}, input::{Input, Textarea}};
 
-use super::{words, Onboarding, Route};
+use super::{words, Onboarding, Post, Route};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Stage {
@@ -15,6 +15,7 @@ pub(super) enum Stage {
     Revision,
 }
 
+#[derive(Clone)]
 pub(super) struct Plan {
     pub(super) stage: Stage,
     pub(super) brief: String,
@@ -26,7 +27,7 @@ pub(super) struct Plan {
     pub(super) revision: u32,
     pub(super) context: Vec<std::path::PathBuf>,
     excluded: Vec<String>,
-    revision_note: Option<String>,
+    pub(super) revision_note: Option<String>,
     draft_open: bool,
     checks_open: bool,
 }
@@ -40,8 +41,16 @@ pub(super) enum Environment {
 
 impl Plan {
     pub(super) fn short_id(&self) -> String {
+        let environment = match self.environment {
+            Environment::Hold => 0,
+            Environment::Skip => 1,
+            Environment::Configure => 2,
+        };
         let hash = self.brief.bytes().chain(self.revision.to_le_bytes())
-            .chain(self.repositories.iter().flat_map(|repo| repo.bytes()))
+            .chain([self.rounds, environment])
+            .chain(self.repositories.iter().flat_map(|repo| repo.bytes().chain([0])))
+            .chain(self.revision_note.iter().flat_map(|note| note.bytes()))
+            .chain(self.context.iter().flat_map(|path| path.as_os_str().as_encoded_bytes().iter().copied().chain([0])))
             .fold(2_166_136_261u32, |hash, byte| (hash ^ u32::from(byte)).wrapping_mul(16_777_619));
         format!("{:07x}", hash & 0x0fff_ffff)
     }
@@ -327,13 +336,29 @@ impl Onboarding {
                     .bg(look.color("secondary-container")).text_color(look.color("secondary"))
                     .text_size(look.length("label-text")).child(words::get(key)))))
                 .when(plan.stage == Stage::Scope, |card| card.child(plan.repositories.join(", ")))
-                .when(plan.stage == Stage::Checks, |card| card.child(self.kickoff_checks(plan, false)))
-                .when(plan.stage == Stage::Environment, |card| card.child(quiet("kickoff.environment_detail")))
+                .when(plan.stage == Stage::Checks, |card| card.child(
+                    crate::chartroom::list_row(look).flex_col().items_start()
+                        .children(["kickoff.check_recovery", "kickoff.check_idempotency", "kickoff.check_uat"]
+                            .into_iter().map(|key| div().child(format!("• {}", words::get(key)))))))
+                .when(plan.stage == Stage::Environment, |card| card
+                    .border_color(look.color("warning").opacity(0.5))
+                    .child(crate::chartroom::list_row(look).flex_col().items_start()
+                        .child(div().text_color(look.color("warning")).child(words::get("kickoff.blocked_check")))
+                        .child(quiet("kickoff.environment_detail"))))
                 .when(plan.stage == Stage::Checking, |card| card.child(quiet("kickoff.zero_passed"))
                     .child(self.kickoff_checks(plan, false)))
                 .when(plan.stage == Stage::Revision, |card| card.child(quiet("kickoff.revision_reply")))
                 .when(!choices.is_empty(), |card| card.child(div().flex().flex_wrap().gap(look.length("item-gap"))
                     .children(choices.iter().enumerate().map(|(index, &key)| {
+                        if plan.stage == Stage::Scope && plan.repositories.len() > 1 {
+                            let repos = if key == "kickoff.first_two" { &plan.repositories[..2] }
+                                else if key == "kickoff.selected_repo" { &plan.repositories[..1] } else { &plan.repositories[..] };
+                            let button = Button::new(key).label(format!("{} {}", words::get("kickoff.use_repos"), repos.join(", ")))
+                                .accessibility_label(words::get(key))
+                                .when(index == 0, |button| button.primary())
+                                .on_click(cx.listener(move |this, _, _, cx| this.answer_kickoff(key, cx)));
+                            return super::labelled(div().id(key).child(button), gpui::Role::Button, words::get(key)).into_any_element();
+                        }
                         self.action(key, true, index == 0, cx, move |this, _, cx| this.answer_kickoff(key, cx))
                     })))
                     .child(quiet("kickoff.discuss_hint"))))
@@ -471,7 +496,7 @@ impl Onboarding {
                 })))
     }
 
-    fn kickoff_steps(&self, plan: &Plan, voyage: Option<&super::Voyage>) -> Div {
+    pub(super) fn kickoff_steps(&self, plan: &Plan, voyage: Option<&super::Voyage>) -> Div {
         let look = &self.look;
         div().flex().flex_col().gap(look.length("item-gap"))
             .children([
@@ -485,6 +510,7 @@ impl Onboarding {
                         => ("kickoff.running", "success"),
                     (1, _) if voyage.is_some_and(|voyage| voyage.completed_steps > 1) => ("onboarding.done", "success"),
                     (0, Environment::Hold) => ("kickoff.gate", "secondary"),
+                    (2, _) if voyage.is_some_and(super::Voyage::change_holds_uat) => ("plan_change.held", "warning"),
                     (2, Environment::Hold) if voyage.is_none_or(|voyage| voyage.uat_held()) => ("kickoff.held", "warning"),
                     (2, Environment::Skip) => ("kickoff.skipped", "on-surface-variant"),
                     _ => ("kickoff.starts", "success"),
@@ -496,6 +522,7 @@ impl Onboarding {
                         .child(div().flex_1().font_weight(look.weight("title-weight")).child(words::get(step)))
                         .child(div().text_color(look.color(tone)).child(words::get(status))))
                     .child(div().text_color(look.color("on-surface-variant")).child(words::get(detail)))
+                    .when(index == Post::Surveyor.index(), |step| step.children(plan.revision_note.clone()))
                     .when(index == 1, |card| card
                         .child(crate::chartroom::list_row(look).child(words::get("kickoff.recovery_evidence")))
                         .child(div().text_size(look.length("label-text")).text_color(look.color("secondary"))
