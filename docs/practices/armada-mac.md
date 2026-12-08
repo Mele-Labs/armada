@@ -93,10 +93,10 @@ The screen handoff names the exact approved Stitch revision.
 Ask when Chartroom and that revision leave a visible choice open.
 Record decisions, screenshots, verified interactions and simulated outcomes with the screen.
 The prototype helps select and describe screens for the new app.
-Before implementing a control, check for its shared Chartroom primitive.
-Review screen changes for duplicated control styling, input handling, focus,
-and labels. When adding a shared primitive, verify its interaction behavior
-and use the screen fixture to verify its placement and appearance.
+Before implementing a component, check whether another page already uses it.
+Review screen changes for duplicate implementations of primitives and larger
+components. When adding a shared component, verify its interaction behavior
+and use each screen fixture to verify placement and appearance.
 
 ## Routes and motion
 

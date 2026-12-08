@@ -264,14 +264,18 @@ Home and Voyage detail pages are always live-editable in place without an Edit/D
 
 ## Components
 
-Screens compose shared Chartroom primitives for buttons, inputs, checkboxes,
-callouts, lists and rows, cards, badges, and tabs. Reuse the existing primitive
-when building a screen. When a primitive is missing, add it to the shared
-library with its first caller. Extend it with a named variant when an approved
-design calls for a different treatment. Keep page layout and feature-specific
-content in the screen.
+When two pages use the same component, both use one shared Chartroom
+implementation. This applies to primitives and to larger components the pages
+have in common. Buttons, inputs, checkboxes, callouts, lists, cards, badges, and
+tabs are examples.
 
-A primitive owns its visual tokens, interaction states, keyboard and pointer
+Look for an existing component before drawing one. If the first instance
+already lives in a page, move it into the shared library when adding the second
+caller, and update both callers in the same change. Keep supported differences
+in named variants or slots owned by the shared component. Pages supply layout,
+content, and feature operations.
+
+A shared component owns its visual tokens, interaction states, keyboard and pointer
 behavior, focus, accessibility, and motion. It may wrap a gpui control. The
 Chartroom component owns the theme and behavior contract for that wrapper.
 Expose stable part IDs for inspection and operations where applicable. Reuse
