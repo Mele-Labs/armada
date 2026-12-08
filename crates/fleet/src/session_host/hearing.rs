@@ -461,7 +461,7 @@ impl Fleet {
         }
         // Ending the process for a move would take them with it, so the move waits and this turn ends as any other.
         let working = self.work_beyond_the_turn(id).await;
-        let (moving, restart, began, said, carded) = {
+        let (moving, restart, began, said, carded, pages_since) = {
             let mut state = runtime.state();
             state.last_active = std::time::Instant::now();
             let moving = match state.moving.take() {
@@ -471,7 +471,7 @@ impl Fleet {
                 }
                 moving => moving,
             };
-            (moving, state.restart_after_turn, state.turn_began.take(), state.said.take(), std::mem::take(&mut state.carded))
+            (moving, state.restart_after_turn, state.turn_began.take(), state.said.take(), std::mem::take(&mut state.carded), std::mem::replace(&mut state.pages_since, std::time::SystemTime::now()))
         };
         // What the Job ran this far is remembered, off the turn so the board is not held for a file.
         {
@@ -486,7 +486,7 @@ impl Fleet {
         // A page changed by anything but Write or Edit is heard nowhere else, so it is read where the turn ends.
         if let Some(cwd) = cwd {
             let (fleet, id) = (Arc::clone(self), id.to_string());
-            tokio::spawn(async move { fleet.pages_reread(&id, &cwd).await });
+            tokio::spawn(async move { fleet.pages_reread(&id, &cwd, pages_since).await });
         }
         // How the turn ended, read off what the agent said and never off a tool it called. A turn held
         // for a slot and resumed in it is one turn to the person, so that move's end is not entered.
