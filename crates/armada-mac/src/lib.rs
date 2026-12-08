@@ -15,9 +15,9 @@ mod button_row;
 mod capture;
 mod cards;
 mod customise;
+mod home_fixture;
 mod feed;
 mod fleet;
-mod home_fixture;
 mod keymap;
 #[allow(dead_code)]
 mod labels;
@@ -33,9 +33,9 @@ mod ready;
 mod settings;
 mod shell;
 mod thread;
-pub mod walk;
 mod web;
 pub mod words;
+pub mod walk;
 
 use gpui::{prelude::*, TitlebarOptions, WindowOptions};
 
