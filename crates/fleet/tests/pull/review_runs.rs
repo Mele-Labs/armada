@@ -222,6 +222,21 @@ async fn a_call_that_cannot_be_made_is_a_failed_run_naming_why() {
 }
 
 #[tokio::test]
+async fn a_refused_call_is_worded_in_one_short_line_and_not_what_the_cli_printed() {
+    let home = TempDir::new();
+    let printed = format!("{}\nNot logged in", "warming up the agent ".repeat(200));
+    assert!(printed.len() > 4000, "the call printed kilobytes: {}", printed.len());
+    let fleet = a_fleet_judged_by(&home, Arc::new(FakeJudge::that_fails_after_printing("", &printed)));
+    let (id, _) = manifest(&fleet);
+    Arc::clone(&fleet).start_review_run(id.clone(), start(ReviewRunKind::Tool, "risks", false)).await.expect("started");
+    let runs = settled(&fleet, &id).await;
+    assert_eq!(runs[0].state, ReviewRunState::Failed);
+    let failed = runs[0].failed.clone().expect("Fleet's words");
+    assert!(failed.contains("did not answer") && failed.ends_with("Not logged in"), "{failed}");
+    assert!(failed.chars().count() <= 260 && !failed.contains('\n') && !failed.contains("warming up"), "{failed}");
+}
+
+#[tokio::test]
 async fn a_pull_request_that_moved_while_the_run_waited_is_not_read_at_the_wrong_commit() {
     let home = TempDir::new();
     let judge = Arc::new(FakeJudge::saying(FINDINGS));
