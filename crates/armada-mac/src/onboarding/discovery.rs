@@ -36,20 +36,20 @@ fn oscillation(phase: f32) -> f32 {
     (1. - (phase * std::f32::consts::TAU).cos()) / 2.
 }
 
-fn peek(avatar: gpui::Stateful<Div>, time: f32) -> gpui::Stateful<Div> {
+fn peek(avatar: gpui::Stateful<Div>, time: f32, lift_height: gpui::Pixels, radius: gpui::Pixels) -> gpui::Stateful<Div> {
     let lift = oscillation(time);
     let frame = (lift * (PEEK_FRAMES - 1) as f32).round() as usize;
-    avatar.top(px(-3. * lift)).child(gpui::canvas(|_, _, _| (), move |bounds, _, window, _| {
-        let _ = window.paint_image(bounds, bounds, gpui::Corners::all(px(22.)),
+    avatar.top(-lift_height * lift).child(gpui::canvas(|_, _, _| (), move |bounds, _, window, _| {
+        let _ = window.paint_image(bounds, bounds, gpui::Corners::all(radius),
             PEEK[frame].clone(), 0, false);
     }).size_full())
 }
 
-fn radar(ring: gpui::Stateful<Div>, phase: f32) -> gpui::Stateful<Div> {
+fn radar(ring: gpui::Stateful<Div>, phase: f32, diameter: gpui::Pixels) -> gpui::Stateful<Div> {
     let expansion = 1. - (1. - (phase / 0.75).min(1.)).powi(3);
-    let size = 56. * (0.92 + 0.50 * expansion);
-    let origin = (56. - size) / 2.;
-    ring.size(px(size)).top(px(origin)).left(px(origin)).opacity(0.75 * (1. - expansion))
+    let size = diameter * (0.92 + 0.50 * expansion);
+    let origin = (diameter - size) / 2.;
+    ring.size(size).top(origin).left(origin).opacity(0.75 * (1. - expansion))
 }
 
 fn lens(icon: gpui::Svg, time: f32) -> gpui::Svg {
@@ -57,9 +57,10 @@ fn lens(icon: gpui::Svg, time: f32) -> gpui::Svg {
         gpui::radians((-10. + 22. * oscillation(time)).to_radians())))
 }
 
-fn spyglass(badge: gpui::Stateful<Div>, time: f32) -> gpui::Stateful<Div> {
-    let offset = 3. * oscillation(time);
-    badge.bottom(px(-2. + offset)).right(px(-2. - offset)).size(px(24. * (1. + 0.04 * offset)))
+fn spyglass(badge: gpui::Stateful<Div>, time: f32, size: gpui::Pixels, overhang: gpui::Pixels, travel: gpui::Pixels) -> gpui::Stateful<Div> {
+    let phase = oscillation(time);
+    let offset = travel * phase;
+    badge.bottom(-overhang + offset).right(-overhang - offset).size(size * (1. + 0.12 * phase))
 }
 
 const PROBES: [(&str, &str, f32, u64); 4] = [
@@ -179,23 +180,28 @@ impl Onboarding {
         });
         let ring = div().id("discovery-radar").absolute().size(self.look.length("discovery-radar-size")).rounded(self.look.length("status-pill-radius"))
             .border(self.look.length("discovery-ring-border")).border_color(look.color("primary").opacity(0.5));
+        let diameter = look.length("discovery-radar-size");
+        let animate_radar = move |element, time| radar(element, time, diameter);
         let ring = if let Some(time) = sample(1800) {
-            visual_probe::part(radar(ring, time), cx, "scan.radar".to_owned(), Some("scan".to_owned())).into_any_element()
+            visual_probe::part(animate_radar(ring, time), cx, "scan.radar".to_owned(), Some("scan".to_owned())).into_any_element()
         } else if reduced_motion {
             visual_probe::part(ring, cx, "scan.radar".to_owned(), Some("scan".to_owned())).into_any_element()
         } else {
-            ring.with_animation("radar", Animation::new(Duration::from_millis(1800)).repeat(), radar).into_any_element()
+            ring.with_animation("radar", Animation::new(Duration::from_millis(1800)).repeat(), animate_radar).into_any_element()
         };
         let avatar = div().id("discovery-peek").relative().size(self.look.length("discovery-avatar-size"))
             .border(self.look.length("discovery-ring-border")).border_color(look.color("primary")).rounded(self.look.length("status-pill-radius"));
+        let lift_height = look.length("discovery-peek-lift");
+        let radius = look.length("discovery-avatar-size") / 2. - look.length("discovery-ring-border");
+        let animate_peek = move |element, time| peek(element, time, lift_height, radius);
         let avatar = if let Some(time) = sample(1600) {
             let time = if visual_probe::fault(cx, visual_probe::Fault::Motion) { 0. } else { time };
-            visual_probe::part(peek(avatar, time), cx, "scan.avatar".to_owned(), Some("scan".to_owned()))
+            visual_probe::part(animate_peek(avatar, time), cx, "scan.avatar".to_owned(), Some("scan".to_owned()))
                 .into_any_element()
         } else if reduced_motion {
             visual_probe::part(self.discovery_avatar(48.).relative(), cx, "scan.avatar".to_owned(), Some("scan".to_owned())).into_any_element()
         } else {
-            avatar.with_animation("peek", Animation::new(Duration::from_millis(1600)).repeat(), peek).into_any_element()
+            avatar.with_animation("peek", Animation::new(Duration::from_millis(1600)).repeat(), animate_peek).into_any_element()
         };
         let icon = self.discovery_icon("search", "primary", 14.);
         let icon = if let Some(time) = sample(1200) {
@@ -209,12 +215,16 @@ impl Onboarding {
             .size(self.look.length("discovery-spyglass-size")).rounded(self.look.length("status-pill-radius")).flex().items_center().justify_center().border(self.look.length("hairline"))
             .border_color(look.color("primary").opacity(0.6)).bg(look.color("surface-container-high"))
             .child(icon);
+        let size = look.length("discovery-spyglass-size");
+        let overhang = look.length("discovery-spyglass-overhang");
+        let travel = look.length("discovery-spyglass-travel");
+        let animate_spyglass = move |element, time| spyglass(element, time, size, overhang, travel);
         let badge = if let Some(time) = sample(1200) {
-            visual_probe::part(spyglass(badge, time), cx, "scan.spyglass".to_owned(), Some("scan".to_owned())).into_any_element()
+            visual_probe::part(animate_spyglass(badge, time), cx, "scan.spyglass".to_owned(), Some("scan".to_owned())).into_any_element()
         } else if reduced_motion {
             visual_probe::part(badge, cx, "scan.spyglass".to_owned(), Some("scan".to_owned())).into_any_element()
         } else {
-            badge.with_animation("spyglass", Animation::new(Duration::from_millis(1200)).repeat_synced(), spyglass).into_any_element()
+            badge.with_animation("spyglass", Animation::new(Duration::from_millis(1200)).repeat_synced(), animate_spyglass).into_any_element()
         };
         let bar = div().id(("discovery-progress", phase)).h_full().rounded(self.look.length("status-pill-radius")).bg(look.color("primary"));
         let card = self.card().relative().p(self.look.length("card-padding")).gap(self.look.length("panel-gap")).border_color(look.color("primary").opacity(0.5))

@@ -54,6 +54,8 @@
   --review-height: 1024px;
   --warning-container: #332611;
   --on-warning-container: #fcd34d;
+  --discovery-peek-lift: 3px;
+  --discovery-spyglass-travel: 3px;
   --discovery-radar-size: 56px;
   --discovery-avatar-size: 48px;
   --discovery-spyglass-size: 24px;
