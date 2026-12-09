@@ -440,7 +440,7 @@ impl Onboarding {
                 .bg(look.color("surface-container"));
         }
         if let Some((icon, after)) = match id {
-            "repos.add_repository" => Some(("plus", false)),
+            "repos.add_repository" | "onboarding.new_voyage" => Some(("plus", false)),
             "onboarding.start_voyage" => Some(("sailboat", false)),
             "setup.read_again" => Some(("refresh-cw", false)),
             "onboarding.start" | "onboarding.open_setup" => Some(("arrow-right", true)),

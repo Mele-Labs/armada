@@ -122,7 +122,8 @@ impl Onboarding {
             ].into_iter().map(|(gallery, key, icon)| {
                 Button::new(key).ghost().selected(self.voyage_gallery == gallery).accessibility_label(words::get(key))
                     .child(div().flex().items_center().gap(look.length("caption-gap"))
-                        .child(gpui::svg().path(crate::assets::icon_path(icon)).size(look.length("page-glyph-size")))
+                        .child(gpui::svg().path(crate::assets::icon_path(icon)).size(look.length("page-glyph-size"))
+                            .text_color(look.color(if self.voyage_gallery == gallery { "on-surface" } else { "on-surface-variant" })))
                         .child(words::get(key)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.voyage_gallery = gallery;
