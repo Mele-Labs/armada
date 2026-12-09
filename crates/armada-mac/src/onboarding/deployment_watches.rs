@@ -48,6 +48,8 @@ struct Entry { voyage: String, title: String }
 #[derive(Deserialize)]
 struct Snapshot {
     voyage: String,
+    brief: Option<String>,
+    paused: Option<bool>,
     title: String,
     #[serde(default)]
     plans: Vec<PlanRevision>,
@@ -326,6 +328,12 @@ impl Onboarding {
         match &panel.reading {
             Some(Ok(snapshot)) => {
                 card = card.child(div().child(snapshot.title.clone()));
+                if snapshot.paused == Some(true) {
+                    card = card.child(self.voyage_status("report.voyage_paused", "warning"));
+                }
+                if let Some(brief) = &snapshot.brief {
+                    card = card.child(div().child(words::get("crew.brief")).child(div().whitespace_normal().child(brief.clone())));
+                }
                 if let Some(assignment) = &snapshot.assignment {
                     card = card.child(words::get("report.approved_revision").replace("{revision}", &assignment.revision.to_string()));
                     if let Some(plan) = snapshot.plans.iter().find(|plan| plan.revision == assignment.revision) {
@@ -591,7 +599,7 @@ mod tests {
             BufReader::new(&stream).read_line(&mut request).unwrap();
             let request: serde_json::Value = ipc::decode("debug request", request.as_bytes()).unwrap();
             assert_eq!(request, serde_json::json!({"op":"debug","voyage":"v1"}));
-            writeln!(stream, "{}", serde_json::json!({"ok":{"voyage":"v1","title":"Release","watches":[{
+            writeln!(stream, "{}", serde_json::json!({"ok":{"voyage":"v1","title":"Release","brief":"Verify checkout","paused":true,"watches":[{
                 "pr":"app#2","commit":"abc","environment":"staging","state":"passed","evidence":"deploy-12"
             },{
                 "pr":"app#3","commit":"def","environment":"production","state":"waiting",
@@ -601,6 +609,8 @@ mod tests {
         let snapshot = read_snapshot(path.clone(), "v1".to_owned()).unwrap();
         server.join().unwrap();
         std::fs::remove_file(path).unwrap();
+        assert_eq!(snapshot.brief.as_deref(), Some("Verify checkout"));
+        assert_eq!(snapshot.paused, Some(true));
         assert_eq!(snapshot.watches[0].evidence.as_deref(), Some("deploy-12"));
         assert_eq!(snapshot.watches[1].next_read_unix, Some(1800000000));
         assert_eq!(snapshot.watches[1].last_provider_error.as_ref().unwrap().message, "Provider unavailable");
