@@ -2648,6 +2648,44 @@ mod tests {
     }
 
     #[gpui::test]
+    fn enabling_the_waiting_post_resumes_its_voyage(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+            cx.set_reduce_motion(true);
+        });
+        let clock = cx.executor();
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            audit_capture::screen("voyages").unwrap().prepare(this, window, cx);
+            this.post_enabled[Post::Carpenter.index()] = false;
+            this.go(Route::Voyage, window, cx);
+            this.run_crew(cx);
+        }));
+        cx.run_until_parked();
+        clock.advance_clock(Duration::from_millis(1200));
+        cx.run_until_parked();
+        let title = cx.update(|_, cx| {
+            let state = view.read(cx);
+            let voyage = state.voyage.as_ref().unwrap();
+            assert_eq!(voyage.completed_steps, Post::Carpenter.index());
+            assert!(voyage.disabled_assignment(&state.post_enabled) == Some(Post::Carpenter));
+            voyage.title.clone()
+        });
+        press(cx, "Carpenter");
+        press(cx, "Enable post");
+        clock.advance_clock(Duration::from_millis(1200));
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let state = view.read(cx);
+            let voyage = state.voyage.as_ref().unwrap();
+            assert_eq!(voyage.title, title);
+            assert_eq!(voyage.completed_steps, Post::Surveyor.index());
+            assert!(voyage.disabled_assignment(&state.post_enabled).is_none());
+        });
+    }
+
+    #[gpui::test]
     fn approved_voyage_can_investigate_and_retry_a_failed_check(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
             gpui_component::init(cx);
