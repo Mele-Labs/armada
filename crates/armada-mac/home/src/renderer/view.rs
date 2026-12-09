@@ -116,7 +116,7 @@ impl HomeFixture {
             .child(div().id("home.rail-content").flex_1().min_h_0().flex().flex_col().overflow_y_scroll().track_scroll(&self.places_scroll)
                 .gap(self.length("card-padding"))
                 .child(div().flex().flex_col()
-                .child(div().px(self.length("rail-workspace-inset")).pb(self.length("caption-gap"))
+                .child(div().px(self.length("rail-workspace-inset")).pb(self.length("caption-gap") + self.length("rail-place-gap"))
                     .child(self.quiet(self.word("rail.places_heading"))
                         .text_size(self.length("label-text")).line_height(self.length("rail-heading-line"))
                         .font_weight(self.look.weight("title-weight"))))
@@ -207,11 +207,14 @@ impl HomeFixture {
         let project = &self.spec.fields.project;
         let name = self.word("rail.project_switcher");
         let uses_picker = self.workspace;
-        let content = div().w_full().flex().items_center().gap(self.length("item-gap"))
+        let content = div().w_full().flex().items_center().gap(self.length("rail-workspace-inset"))
             .child(img(self.flagship.clone()).size(self.length("header-padding")).rounded(self.length("item-radius")))
-            .child(div().flex_1().min_w_0()
-                .child(self.title(if self.setup_navigation { self.word("window.title").to_owned() } else { project.clone() }))
-                .child(self.quiet(self.spec.fields.context.clone())))
+            .child(div().min_w_0().font_weight(self.look.weight("title-weight"))
+                .child(div().font_family("Voyage Label").text_size(self.length("body-text"))
+                    .line_height(self.length("rail-project-title-line")).truncate()
+                    .child(if self.setup_navigation { self.word("window.title").to_owned() } else { project.clone() }))
+                .child(self.quiet(self.spec.fields.context.clone()).text_size(self.length("label-text"))
+                    .line_height(self.length("rail-project-context-line")).truncate()))
             .when(uses_picker, |header| header.child(self.icon("chevron-down", "on-surface-variant")));
         div().id("rail.project-switcher.area").relative()
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {

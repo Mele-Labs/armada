@@ -89,6 +89,8 @@
   --rail-update-stack: 214px;
   --rail-status-tooltip: 248px;
   --rail-section-gap: 16px;
+  --rail-project-title-line: 17.5px;
+  --rail-project-context-line: 13.75px;
   --rail-project-height: 43px;
   --rail-find-height: 36px;
   --rail-toggle-size: 28px;
