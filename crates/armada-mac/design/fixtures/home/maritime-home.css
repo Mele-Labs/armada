@@ -1,4 +1,11 @@
 :root {
+  --overlay-shadow-color: #0000001a;
+  --overlay-shadow-offset: 10px;
+  --overlay-shadow-blur: 15px;
+  --overlay-shadow-spread: -3px;
+  --overlay-contact-offset: 4px;
+  --overlay-contact-blur: 6px;
+  --overlay-contact-spread: -4px;
   --contrast-dark: #000000;
   --contrast-light: #ffffff;
   --background: #11161d;

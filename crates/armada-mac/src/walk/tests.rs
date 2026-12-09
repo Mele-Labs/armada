@@ -145,12 +145,12 @@ fn mac_home_can_hide_and_restore_a_block(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.simulate_keystrokes("cmd-shift-i");
     cx.run_until_parked();
-    let hide = action(cx, "Hide block");
+    let hide = action(cx, crate::words::get("inspector.visible"));
     cx.simulate_click(hide, Modifiers::none());
     cx.run_until_parked();
     assert!(!cx.update(|window, cx| cx.global::<LabelBook>()
         .find(window.window_handle().window_id(), Role::Group, "Posts").is_some()));
-    let show = action(cx, "Show block");
+    let show = action(cx, crate::words::get("inspector.hidden"));
     cx.simulate_click(show, Modifiers::none());
     cx.run_until_parked();
     assert!(cx.update(|window, cx| cx.global::<LabelBook>()

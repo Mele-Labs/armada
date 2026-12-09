@@ -2744,6 +2744,47 @@ mod tests {
         press(cx, "Open check log");
         cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::CheckLog));
         press(cx, "Open pull request");
+        let source = cx.update(|_, cx| view.read(cx).voyage.as_ref().unwrap().title.clone());
+        press(cx, "Retry fixture check");
+        cx.update(|_, cx| assert!(!view.read(cx).voyage.as_ref().unwrap().review_check_passed));
+        clock.advance_clock(Duration::from_millis(400));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let view = view.read(cx);
+            assert!(view.voyage.as_ref().unwrap().review_check_passed);
+            assert!(*view.route.current() == Route::PullRequest);
+            assert!(cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, "Dismiss").is_some());
+        });
+        press(cx, "Dismiss");
+        cx.update(|window, cx| assert!(cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::Button, "Dismiss").is_none()));
+        press(cx, "Sittings");
+        press(cx, "Review sitting");
+        press(cx, "Approve");
+        press(cx, "Sittings");
+        press(cx, "Open receipt");
+        cx.update(|_, cx| {
+            let state = view.read(cx);
+            let reviewed = state.voyage.as_ref().unwrap();
+            assert_eq!(*state.route.current(), Route::Review);
+            assert_eq!(reviewed.title, source);
+            assert_eq!(reviewed.decision, Some("onboarding.approved"));
+        });
+    }
+
+    #[gpui::test]
+    fn skiff_investigation_shares_evidence_back_to_the_failed_check(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            audit_capture::screen("pull-request").unwrap().prepare(this, window, cx);
+        }));
+        cx.run_until_parked();
         press(cx, "Investigate in a Skiff");
         press(cx, "Open check log");
         cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::CheckLog));
@@ -2772,32 +2813,7 @@ mod tests {
         });
         press(cx, "Open check log");
         press(cx, "Open pull request");
-        press(cx, "Retry fixture check");
-        cx.update(|_, cx| assert!(!view.read(cx).voyage.as_ref().unwrap().review_check_passed));
-        clock.advance_clock(Duration::from_millis(400));
-        cx.run_until_parked();
-        cx.update(|window, cx| {
-            let view = view.read(cx);
-            assert!(view.voyage.as_ref().unwrap().review_check_passed);
-            assert!(*view.route.current() == Route::PullRequest);
-            assert!(cx.global::<crate::labels::LabelBook>()
-                .find(window.window_handle().window_id(), Role::Button, "Dismiss").is_some());
-        });
-        press(cx, "Dismiss");
-        cx.update(|window, cx| assert!(cx.global::<crate::labels::LabelBook>()
-            .find(window.window_handle().window_id(), Role::Button, "Dismiss").is_none()));
-        press(cx, "Sittings");
-        press(cx, "Review sitting");
-        press(cx, "Approve");
-        press(cx, "Sittings");
-        press(cx, "Open receipt");
-        cx.update(|_, cx| {
-            let state = view.read(cx);
-            let reviewed = state.voyage.as_ref().unwrap();
-            assert_eq!(*state.route.current(), Route::Review);
-            assert_eq!(reviewed.title, source);
-            assert_eq!(reviewed.decision, Some("onboarding.approved"));
-        });
+        cx.update(|_, cx| assert_eq!(*view.read(cx).route.current(), Route::PullRequest));
     }
 
     #[gpui::test]

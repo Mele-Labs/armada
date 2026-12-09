@@ -46,6 +46,17 @@ impl Tokens {
             .and_then(|value| value.parse().ok()).map_or(Pixels::ZERO, px)
     }
 
+    pub fn overlay_shadow(&self) -> Vec<gpui::BoxShadow> {
+        let color = self.color("overlay-shadow-color");
+        [
+            ("overlay-shadow-offset", "overlay-shadow-blur", "overlay-shadow-spread"),
+            ("overlay-contact-offset", "overlay-contact-blur", "overlay-contact-spread"),
+        ].map(|(offset, blur, spread)| {
+            gpui::BoxShadow::new(Pixels::ZERO, self.length(offset), color)
+                .blur_radius(self.length(blur)).spread_radius(self.length(spread))
+        }).into()
+    }
+
     pub fn duration(&self, name: &str) -> std::time::Duration {
         let millis = self.values.get(name).and_then(|value| value.strip_suffix("ms"))
             .and_then(|value| value.parse().ok()).unwrap_or_default();

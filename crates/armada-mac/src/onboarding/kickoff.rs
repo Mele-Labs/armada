@@ -402,7 +402,7 @@ impl Onboarding {
                     .h((window.viewport_size().height - look.length("header-padding")).max(look.length("kickoff-thread-height")))
                     .w(look.length("kickoff-drawer-width")).max_w_full().occlude().p(look.length("panel-gap"))
                     .border_l(look.length("hairline")).border_color(look.color("outline-variant"))
-                    .bg(look.color("surface")).shadow_lg().flex().flex_col().gap(look.length("panel-gap"))
+                    .bg(look.color("surface")).shadow(look.overlay_shadow()).flex().flex_col().gap(look.length("panel-gap"))
                     .overflow_y_scroll()
                     .on_mouse_down_out(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
                         if event.button == gpui::MouseButton::Left {

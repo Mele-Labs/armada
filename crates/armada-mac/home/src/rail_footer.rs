@@ -120,7 +120,7 @@ pub fn render<T: 'static>(
             let card = div().id("rail.main-status-detail").flex().flex_col().gap(length("nav-row-vertical"))
                 .p(length("rail-padding")).bg(color("surface-container-high"))
                 .border(length("hairline")).border_color(color("outline-variant"))
-                .rounded(length("panel-radius")).shadow_lg()
+                .rounded(length("panel-radius")).shadow(look.overlay_shadow())
                 .child(div().flex().justify_between().gap(length("item-gap"))
                     .font_family("Fragment Mono").text_size(length("label-text")).line_height(length("date-line"))
                     .child(div().text_color(color("success")).child(word("rail.main_last_merged")))

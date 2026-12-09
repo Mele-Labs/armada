@@ -688,7 +688,8 @@ impl HomeFixture {
                     this.move_block(&drag.0, index);
                     cx.notify();
                 })));
-        self.label(gap, Role::Group, self.word("home_blocks.drop"))
+        let label = self.word("home_blocks.drop").replace("{position}", &(index + 1).to_string());
+        self.label(gap, Role::Group, label)
     }
 
     fn overview(&self, window: &Window, cx: &mut Context<Self>) -> Div {
