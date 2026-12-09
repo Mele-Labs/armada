@@ -194,16 +194,72 @@ impl Fleet {
     /// A name Kit already holds replaces that server's address and leaves both
     /// tiers of its reach alone: correcting a command is not re-granting it.
     pub async fn add_kit_server(&self, adding: ipc::AddKitServer) -> Result<(), NotInKit> {
+        self.save_kit_server(adding, None).await
+    }
+
+    pub(crate) async fn save_kit_server(
+        &self,
+        adding: ipc::AddKitServer,
+        served: Option<&crate::repositories::Served>,
+    ) -> Result<(), NotInKit> {
+        let failed = |cause: String| NotInKit::NotRecorded { cause };
         let name = self.server_named(&adding.name)?;
         let address = adding.address.to_domain().ok_or(NotInKit::NotAnAddress)?;
         let server = KitServer::added(name, address, self.now(), Actor::Human);
-        self.store()
-            .lock()
-            .await
-            .put_kit_server(&server)
-            .map_err(|cause| NotInKit::NotRecorded {
-                cause: cause.to_string(),
-            })
+        let mut store = self.store().lock().await;
+        let projects = match adding.scope {
+            None if adding.headers.is_empty() && adding.project_manifests.is_empty() => {
+                return store.put_kit_server(&server).map_err(|why| failed(why.to_string()));
+            }
+            Some(ipc::KitServerScope::AllProjects) if adding.project_manifests.is_empty() => Vec::new(),
+            Some(ipc::KitServerScope::ThisProject) if !adding.project_manifests.is_empty() => {
+                let selected = served.ok_or_else(|| failed("Choose a project for this server.".into()))?;
+                let mut manifests = Vec::new();
+                for id in &adding.project_manifests {
+                    let repository = self.repositories().serving(id.as_str())
+                        .ok_or_else(|| failed("One of the project's repositories is no longer available.".into()))?;
+                    manifests.push(repository.manifest().id().clone());
+                }
+                if !manifests.contains(selected.manifest().id()) {
+                    return Err(failed("The active repository is outside the selected project.".into()));
+                }
+                manifests
+            }
+            _ => return Err(failed("Choose where the server will be available.".into())),
+        };
+        if store.kit_servers().map_err(|why| failed(why.to_string()))?
+            .iter().any(|held| held.name == server.name)
+        {
+            return Err(failed("Kit already holds a server with that name.".into()));
+        }
+        let has_headers = !adding.headers.is_empty();
+        if has_headers {
+            let core_model::ServerAddress::Http { url } = &server.address else {
+                return Err(failed("HTTP headers need an HTTPS server.".into()));
+            };
+            if !adapters::McpHeaderKeys::valid_endpoint(url) {
+                return Err(failed("HTTP headers need an HTTPS server.".into()));
+            }
+            if !adding.headers.iter().all(|(name, value)| {
+                !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                    && !value.is_empty() && value.bytes().all(|b| (32..127).contains(&b))
+            }) {
+                return Err(failed("Enter valid HTTP header names and values.".into()));
+            }
+            let credentials = ipc::encode(&(url, adding.headers))
+                .map_err(|_| failed("The MCP headers could not be prepared.".into()))?;
+            adapters::McpHeaderKeys::keep(server.name.as_str(), adapter_traits::Secret::new(credentials))
+                .map_err(failed)?;
+        } else {
+            adapters::McpHeaderKeys::forget(server.name.as_str()).map_err(failed)?;
+        }
+        if let Err(why) = store.grant_new_kit_server(&server, &projects) {
+            if has_headers {
+                let _ = adapters::McpHeaderKeys::forget(server.name.as_str());
+            }
+            return Err(failed(why.to_string()));
+        }
+        Ok(())
     }
 
     /// `forget_kit_server` — take a server out of Kit, and every Manifest's
@@ -216,16 +272,18 @@ impl Fleet {
         forgetting: ipc::ForgetKitServer,
     ) -> Result<(), NotInKit> {
         let name = self.server_named(&forgetting.name)?;
-        let gone = self
-            .store()
-            .lock()
-            .await
-            .forget_kit_server(&name)
+        let mut store = self.store().lock().await;
+        let gone = store.forget_kit_server(&name)
             .map_err(|cause| NotInKit::NotRecorded {
                 cause: cause.to_string(),
             })?;
         match gone {
-            true => Ok(()),
+            true => {
+                // Forgetting the server is already durable. An orphaned credential
+                // can never be used by a new grant without resetting it first.
+                let _ = adapters::McpHeaderKeys::forget(name.as_str());
+                Ok(())
+            }
             false => Err(NotInKit::NoSuchServer {
                 name: forgetting.name,
             }),
@@ -291,7 +349,7 @@ impl Fleet {
         let name = ServerName::named(given).ok_or_else(|| NotInKit::NotAName {
             given: given.to_string(),
         })?;
-        match name.as_str() == ARMADA_SERVER {
+        match matches!(name.as_str(), ARMADA_SERVER | "armada-fleet") {
             true => Err(NotInKit::ArmadasOwnName),
             false => Ok(name),
         }

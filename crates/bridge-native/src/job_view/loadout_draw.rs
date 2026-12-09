@@ -297,7 +297,7 @@ impl LoadoutTab {
         let press = labelled(
             self.press(&reference, row, look, cx)
                 .child(name_cell(look, &server.name))
-                .child(mark_cell(look, &key, Some(Mark::of_live(server.state))))
+                .child(mark_cell(look, &key, Mark::of_server(server)))
                 .child(said_cell(look, model::server_said(server)))
                 .child(last_cell(look, &key, row)),
             Role::Button,
@@ -418,7 +418,7 @@ impl LoadoutTab {
         };
         let server = (item.kind == LoadoutKind::McpServer).then(|| self.server(&item.name)).flatten();
         let mark = match item.kind {
-            LoadoutKind::McpServer => server.map(|one| Mark::of_live(one.state)),
+            LoadoutKind::McpServer => server.and_then(Mark::of_server),
             _ if self.gone.contains_key(&key) => Some(Mark::Removed),
             _ => self.items().iter().find(|one| ItemRef::of(one) == *item).and_then(|one| Mark::of_report(one.state)),
         };
@@ -461,6 +461,7 @@ impl LoadoutTab {
                             .text_color(look.color(token::FG_MUTED))
                             .child(SharedString::from(model::source_said(item.source, item.from.as_deref())))
                             .children(mark.map(|mark| mark_cell(look, &format!("item:{key}"), Some(mark))))
+                            .children(server.filter(|server| model::from_codex_turn(server)).map(|server| div().child(model::server_said(server))))
                             .children(path.map(|path| div().min_w_0().font_family(mono(look)).child(SharedString::from(path)))),
                     ),
             )

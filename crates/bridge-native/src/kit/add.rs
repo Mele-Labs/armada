@@ -357,6 +357,6 @@ fn uninstall_of(inventory: &ipc::KitInventory, name: &str) -> Option<String> {
 }
 
 /// A dialog over a scrim, filling Kit.
-fn sheet(look: &Look, dialog: impl IntoElement) -> AnyElement {
+pub(super) fn sheet(look: &Look, dialog: impl IntoElement) -> AnyElement {
     div().absolute().top_0().left_0().size_full().flex().items_center().justify_center().bg(look.color(token::SCRIM)).occlude().child(dialog).into_any_element()
 }

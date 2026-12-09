@@ -198,7 +198,7 @@ impl Commands for Fleet {
         manifest_id: Option<ipc::ManifestId>,
     ) -> Result<ipc::KitServers, Refusal> {
         let served = self.served_named(manifest_id.as_ref())?;
-        Fleet::add_kit_server(self, adding)
+        self.save_kit_server(adding, Some(&served))
             .await
             .map_err(|why| self.kit_refusal(why))?;
         Ok(self.kit_servers_listed(&served).await)

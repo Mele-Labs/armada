@@ -227,3 +227,24 @@ fn when_a_server_was_added_is_kept() {
         Timestamp::from_rfc3339("2026-09-17T09:00:00.000Z".to_string())
     );
 }
+
+#[test]
+fn an_explicit_kit_grant_is_limited_to_its_selected_manifests() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    let first = manifest_id("01FIRST");
+    let second = manifest_id("01SECOND");
+    let other = manifest_id("01OTHER");
+    let configured = server("docs", program("docs-mcp", &["two words"]));
+
+    store.grant_new_kit_server(&configured, &[first.clone(), second.clone()]).expect("grant");
+    let saved = store.kit_servers().expect("Kit servers")[0].clone();
+    assert!(a_drone_resolves(&saved, said(&store, &first, "docs")));
+    assert!(a_drone_resolves(&saved, said(&store, &second, "docs")));
+    assert!(!a_drone_resolves(&saved, said(&store, &other, "docs")));
+
+    let global = server("global", ServerAddress::address("http://localhost:1999/mcp").expect("endpoint"));
+    store.grant_new_kit_server(&global, &[]).expect("grant");
+    let saved = store.kit_servers().expect("Kit servers").into_iter().find(|one| one.name == global.name).unwrap();
+    assert!(a_drone_resolves(&saved, said(&store, &other, "global")));
+}

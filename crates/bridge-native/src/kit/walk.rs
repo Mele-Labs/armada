@@ -61,3 +61,36 @@ pub static SYNC_STEPS: [Step; 20] = [
     step("Back in Skills", Verb::PressOn("option", "Skills"), "option", "pricing-review"),
     step("A row only on Work Mac has a switch too, and no file here: its facts say where it is", Verb::PressOn("option", "pricing-review"), "region", "Facts"),
 ];
+
+
+/// Add an HTTP server and a local command, then inspect what a Job reports.
+pub static MCP_SETUP_STEPS: &[Step] = &[
+    step("Open Kit", Verb::PressOn("tab", "Kit"), "listbox", "Kinds"),
+    step("Find the servers in Kit", Verb::PressOn("option", "MCP servers"), "listbox", "MCP servers"),
+    step("Open the server form", Verb::PressOn("button", "Add"), "dialog", "Add MCP server"),
+    step("Name the HTTP server", Verb::Type("stitch"), "textbox", "Name"),
+    step("Enter the Stitch endpoint", Verb::Type("https://stitch.googleapis.com/mcp"), "textbox", "URL"),
+    step("Add a header for the API key", Verb::PressOn("button", "Add header"), "textbox", "Header name"),
+    step("Name the header", Verb::Type("X-Goog-Api-Key"), "textbox", "Header name"),
+    step("Enter a fixture value in the masked field", Verb::Type("fixture-value"), "textbox", "Secret value"),
+    step("Make Stitch available in this project", Verb::Press, "button", "This project"),
+    step("Save Stitch", Verb::PressOn("button", "Add server"), "option", "stitch"),
+    step("Open the form for a second server", Verb::PressOn("button", "Add"), "dialog", "Add MCP server"),
+    step("Choose a local command", Verb::PressOn("button", "Local command"), "textbox", "Command"),
+    step("Name the local server", Verb::Type("design-tools"), "textbox", "Name"),
+    step("Enter the program to launch", Verb::Type("/usr/local/bin/design-tools"), "textbox", "Command"),
+    step("Add one argument", Verb::PressOn("button", "Add argument"), "textbox", "Argument"),
+    step("Enter the argument", Verb::Type("--stdio"), "textbox", "Argument"),
+    step("Make the command available across projects", Verb::Press, "button", "All projects"),
+    step("Save the local server", Verb::PressOn("button", "Add server"), "option", "design-tools"),
+    step("Open a Job", Verb::FreshIn(Screen::Jobs, "kit-mcp-loadout"), "row", "Fix the merge line freshness chip"),
+    step("Open the Job’s Loadout", Verb::PressOn("row", "Fix the merge line freshness chip"), "button", "Loadout"),
+    step("Find the server rows", Verb::PressOn("button", "Loadout"), "searchbox", "Search Loadout"),
+    step("A connected server shows the count the harness reported", Verb::Type("stitch"), "searchbox", "Search Loadout"),
+    step("Stitch reports twelve tools", Verb::Look, "button", "stitch"),
+    step("Find the Codex Job", Verb::Look, "row", "Audit the docs index"),
+    step("Open the Codex Job", Verb::PressOn("row", "Audit the docs index"), "button", "Loadout"),
+    step("Open its Loadout", Verb::PressOn("button", "Loadout"), "searchbox", "Search Loadout"),
+    step("Find the local server", Verb::Type("design-tools"), "searchbox", "Search Loadout"),
+    step("The connection remains unverified until a tool call succeeds", Verb::Look, "button", "design-tools"),
+];

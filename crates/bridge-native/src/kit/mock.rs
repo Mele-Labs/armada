@@ -18,7 +18,7 @@ pub const HOME: &str = "/Users/user/.claude";
 pub const USER: &str = "/Users/user";
 
 pub fn scope() -> Scope {
-    Scope { name: "armada".into(), repositories: vec!["armada".into()] }
+    Scope { selected: true, name: "armada".into(), repositories: vec!["armada".into()] }
 }
 
 fn item(name: &str, says: &str, source: &str, plugin: Option<&str>) -> SetupItem {

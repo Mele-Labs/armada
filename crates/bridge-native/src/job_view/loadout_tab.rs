@@ -335,7 +335,7 @@ impl LoadoutTab {
         let seq = self.mcp.gate.ask();
         match self.wire(cx) {
             Wire::Mock => {
-                let servers = self.mcp.servers.clone().unwrap_or_else(mock::servers);
+                let servers = self.mcp.servers.clone().unwrap_or_else(|| mock::servers_for(&self.job));
                 self.landed_mcp(seq, Ok(SessionMcp { servers }), cx);
             }
             Wire::Off => {}
@@ -375,7 +375,7 @@ impl LoadoutTab {
         cx.notify();
         match self.wire(cx) {
             Wire::Mock => {
-                let acted = mock::acted(self.mcp.servers.clone().unwrap_or_default(), &server, act);
+                let acted = mock::acted(self.mcp.servers.clone().unwrap_or_else(|| mock::servers_for(&self.job)), &server, act);
                 self.mcp_acted(server, act, Ok(acted), false, cx);
             }
             Wire::Off => self.mcp_acted(server, act, Err(Refused::said("Fleet is not connected")), false, cx),
@@ -419,6 +419,9 @@ impl LoadoutTab {
 
     /// What a server's row offers: the act on its face, the rest behind its caret, and whether the face is an act out.
     pub fn server_acts(&self, server: &SessionMcpServer) -> (Option<McpServerAct>, Vec<McpServerAct>, bool) {
+        if model::from_codex_turn(server) {
+            return (None, Vec::new(), false);
+        }
         let acts = model::mcp_acts_of(server.state, self.mcp.signed_in.contains(&server.name));
         let acting = self.mcp.acting.get(&server.name).copied();
         let face = acting.or_else(|| acts.first().copied());
@@ -943,6 +946,22 @@ mod mock {
             server("notion", McpServerState::Off, None, 0),
             server("github", McpServerState::Connecting, None, 0),
         ]
+    }
+
+    /// The Kit walk uses two hosted jobs because the harnesses report different connection details.
+    pub fn servers_for(job: &str) -> Vec<SessionMcpServer> {
+        if !crate::mock::scenario_is("kit-mcp-loadout") {
+            return servers();
+        }
+        match job {
+            "mock-01" => vec![SessionMcpServer {
+                name: "stitch".into(), state: McpServerState::Connected, error: None, scope: None, tools: 12,
+            }],
+            "mock-04" => vec![SessionMcpServer {
+                name: "design-tools".into(), state: McpServerState::Connecting, error: None, scope: Some("kit-codex".into()), tools: 0,
+            }],
+            _ => Vec::new(),
+        }
     }
 
     /// An act on mock data takes at once: the server goes where the act sends it, and Sign in hands back a page to open.
