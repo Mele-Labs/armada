@@ -1395,7 +1395,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
     let audit = stage.strip_prefix("audit-").map(audit_capture::screen).transpose()?;
     let route = match stage.as_str() {
         "inspector" | "splitter-home" => Route::Home,
-        "discovery" | "discovery-mid" | "discovery-results" | "discovery-stale" => Route::Discovery,
+        "discovery" | "discovery-mid" | "discovery-results" | "discovery-no-checks" | "discovery-stale" => Route::Discovery,
         "sitting" | "sitting-narrow" | "sitting-confirmed" => Route::SetupSitting,
         "first-voyage" => Route::FirstVoyage,
         "kickoff-entry" | "kickoff-scope" | "kickoff-checks" | "kickoff-environment" | "kickoff-checking" | "kickoff-approval" | "kickoff-running" => Route::Compose,
@@ -1436,6 +1436,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
                 view.policy_confirmed = true;
                 view.credential_ready = true;
             }
+            if stage == "discovery-no-checks" { view.checklist[0] = false; }
             view.discovery_stale = stage == "discovery-stale";
             if stage.starts_with("kickoff-") {
                 view.project.update(cx, |input, cx| input.set_value("Armada", window, cx));

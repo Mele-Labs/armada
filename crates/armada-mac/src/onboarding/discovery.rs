@@ -279,6 +279,11 @@ impl Onboarding {
             "shop-api" => ("setup.needs_credential", "error", "setup.api_checks", "setup.api_blocked", "error", "setup.api_landing"),
             _ => ("onboarding.unchecked", "on-surface-variant", "setup.docs_checks", "setup.docs_signals", "on-surface-variant", "setup.docs_landing"),
         };
+        let (status, tone) = if self.checklist[0] {
+            (status, tone)
+        } else {
+            ("onboarding.unchecked", "on-surface-variant")
+        };
         let look = &self.look;
         let card = self.card().id(("discovery-result", index)).flex_1().min_w_0().p(px(16.)).gap(px(10.))
             .border_color(if tone == "on-surface-variant" { look.color("outline-variant") } else { look.color(tone).opacity(0.5) })
@@ -288,7 +293,12 @@ impl Onboarding {
                     .bg(if tone == "on-surface-variant" { look.color("surface-container-highest") } else { look.color(tone).opacity(0.16) })
                     .child(words::get(status))))
             .when(self.checklist[0], |card| card.child(self.discovery_mono("on-surface-variant").child(words::get(checks))))
-            .when(self.checklist[3], |card| card.child(self.discovery_mono(signal_tone).child(words::get(signal))))
+            .when(self.checklist[3] && (self.checklist[0] || signal != "setup.docs_signals"), |card| {
+                let (signal, tone) = if !self.checklist[0] && repo.name == "shop-api" {
+                    ("setup.api_signals", "secondary")
+                } else { (signal, signal_tone) };
+                card.child(self.discovery_mono(tone).child(words::get(signal)))
+            })
             .when(self.checklist[2], |card| card.child(self.discovery_mono("on-surface").child(words::get(landing))));
         match self.discovery_phase {
             Some(phase) if index >= phase => card.opacity(0.45).into_any_element(),
