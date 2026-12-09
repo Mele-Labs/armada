@@ -2,37 +2,59 @@
 """Run the Mac preview compiler once, keeping its streams and exit status."""
 import datetime
 import json
+import os
 import platform
-import resource
 import shutil
+import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 
+def free_space():
+    try:
+        return shutil.disk_usage(".").free
+    except OSError:
+        return None
+
+
+def source_revision():
+    try:
+        result = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], capture_output=True, text=True)
+    except OSError:
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
 def main():
     output = Path(sys.argv[1])
-    before = shutil.disk_usage(".").free
+    command = sys.argv[2:]
+    revision = source_revision()
+    before = free_space()
+    started = datetime.datetime.now(datetime.timezone.utc)
     start = time.monotonic()
+    peak_bytes = None
     try:
-        code = subprocess.call(sys.argv[2:])
-    except FileNotFoundError as error:
+        pid = os.posix_spawnp(command[0], command, os.environ, setsigdef=(signal.SIGPIPE,))
+    except OSError as error:
         print(error, file=sys.stderr)
-        code = 127
+        code = 127 if isinstance(error, FileNotFoundError) else 126
+    else:
+        _, status, usage = os.wait4(pid, 0)
+        code = os.waitstatus_to_exitcode(status)
+        peak_bytes = usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024)
     elapsed = time.monotonic() - start
-    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
-    revision = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True)
     record = {
         "version": 1, "recipe": "armada-mac-preview-release",
-        "revision": revision.stdout.strip() or None, "arch": platform.machine(),
+        "started_utc": started.isoformat(), "revision": revision, "arch": platform.machine(),
         "finished_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "wall_seconds": round(elapsed, 3), "exit_code": code,
-        "peak_child_rss_bytes": usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024),
+        "peak_child_rss_bytes": peak_bytes,
         "volume_free_bytes_before": before,
     }
     try:
-        record["volume_free_bytes_after"] = shutil.disk_usage(".").free
+        record["volume_free_bytes_after"] = free_space()
         output.parent.mkdir(parents=True, exist_ok=True)
         with output.open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(record) + "\n")
