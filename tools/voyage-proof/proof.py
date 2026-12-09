@@ -115,6 +115,10 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 assert observe(**success) == released
                 history = call(directory, "events", voyage=voyage)["ok"]
                 reading = call(directory, "watch-get", voyage=voyage, watch=tracked["watch"])["ok"]
+                via_flags = subprocess.run([sys.executable, fleet, directory, "watch-get", "--voyage", voyage,
+                                            "--watch", tracked["watch"]], stdin=subprocess.DEVNULL, text=True,
+                                           capture_output=True, check=True)
+                assert json.loads(via_flags.stdout)["ok"] == reading
                 assert reading == {**tracked, "state": "passed", "evidence": "success"}
                 completions = [e for e in history if e["kind"] == "watch.finished"]
                 assert [e["payload"] for e in completions] == [reading]

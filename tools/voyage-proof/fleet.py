@@ -232,7 +232,15 @@ class Requests(socketserver.StreamRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("operation", choices=["watch-contract", *watches.CATALOG, *posts.OPS, "serve", "terminal-register", "terminal-status", "rename", "pause", "resume", "report_armada_issue", "create", "propose", "approve", "status", "events", "debug", "debug-runtime", "report-runtime", "landing-configure", "landing-observe", "landing-status", "worker-brief", "claim", "checkpoint", "handoff"])
+    commands = parser.add_subparsers(dest="operation", required=True)
+    for operation in ["watch-contract", *watches.CATALOG, *posts.OPS, "serve", "terminal-register", "terminal-status", "rename", "pause", "resume", "report_armada_issue", "create", "propose", "approve", "status", "events", "debug", "debug-runtime", "report-runtime", "landing-configure", "landing-observe", "landing-status", "worker-brief", "claim", "checkpoint", "handoff"]:
+        if operation in watches.CATALOG:
+            description, fields = watches.CATALOG[operation]
+            command = commands.add_parser(operation, help=description, description=description)
+            for field in fields:
+                command.add_argument("--" + field)
+        else:
+            commands.add_parser(operation)
     args = parser.parse_args()
     address = str(args.directory / "fleet.sock")
     if args.operation == "serve":
@@ -253,7 +261,10 @@ def main():
             finally:
                 os.unlink(address)
         return
-    request = json.load(sys.stdin)
+    request = {key: value for key, value in vars(args).items()
+               if key not in ("directory", "operation") and value is not None}
+    if not request:
+        request = {} if args.operation == "watch-contract" else json.load(sys.stdin)
     with socket.socket(socket.AF_UNIX) as client:
         client.connect(address)
         client.sendall(json.dumps({**request, "op": args.operation}).encode() + b"\n")
