@@ -410,8 +410,10 @@ impl Onboarding {
         &self, id: &'static str, enabled: bool, primary: bool, cx: &mut Context<Self>,
         press: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> AnyElement {
-        let label = words::get(id);
-        let mut button = Button::new(id).label(label).disabled(!enabled);
+        let label: gpui::SharedString = self.post_names.iter()
+            .find(|(post, _)| post.words().0 == id)
+            .map_or_else(|| words::get(id).into(), |(_, name)| name.clone().into());
+        let mut button = Button::new(id).label(label.clone()).disabled(!enabled);
         if id == "crew.assign" { button = button.track_focus(&self.assign_trigger_focus); }
         let look = &self.look;
         let fill = match id {
@@ -450,12 +452,13 @@ impl Onboarding {
             let glyph = gpui::svg().path(crate::assets::icon_path(icon)).size(gpui::px(16.))
                 .text_color(look.color(fill.map_or("secondary", |(_, foreground)| foreground)));
             let content = div().flex().items_center().gap(gpui::px(6.));
-            let content = if after { content.child(label).child(glyph) } else { content.child(glyph).child(label) };
-            button = button.label("").accessibility_label(label).child(content);
+            let content = if after { content.child(label.clone()).child(glyph) } else { content.child(glyph).child(label.clone()) };
+            button = button.label("").accessibility_label(label.clone()).child(content);
         }
         let button = button.on_click(cx.listener(move |this, _, window, cx| press(this, window, cx)));
         let inspecting = self.report_menu.as_ref().and_then(|(_, target, _)| target.as_ref())
             .is_some_and(|target| target.part == id);
+        let report_label = label.clone();
         labelled(div().id(id).self_start().relative()
             .child(armada_mac_ui::interaction::hover_feedback(&self.look, id, enabled, button))
             .when(inspecting, |part| part.child(div().absolute().inset_0()
@@ -463,7 +466,7 @@ impl Onboarding {
                 .border_color(self.look.color("primary"))))
             .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
                 this.show_part_report_menu(event.position, Some(reporting::Target {
-                    part: id.to_owned(), label: label.to_owned(),
+                    part: id.to_owned(), label: report_label.to_string(),
                 }), window, cx);
                 cx.stop_propagation();
             })), Role::Button, label).into_any_element()
@@ -2665,6 +2668,7 @@ mod tests {
         let (view, cx) = cx.add_window_view(Onboarding::new);
         cx.update(|window, cx| view.update(cx, |this, cx| {
             audit_capture::screen("voyages").unwrap().prepare(this, window, cx);
+            this.post_names.insert(Post::Carpenter, "Build crew".to_owned());
             this.post_enabled[Post::Carpenter.index()] = false;
             this.go(Route::Voyage, window, cx);
             this.run_crew(cx);
@@ -2679,7 +2683,7 @@ mod tests {
             assert!(voyage.disabled_assignment(&state.post_enabled) == Some(Post::Carpenter));
             voyage.title.clone()
         });
-        press(cx, "Carpenter");
+        press(cx, "Build crew");
         press(cx, "Enable post");
         clock.advance_clock(Duration::from_millis(1200));
         cx.run_until_parked();
