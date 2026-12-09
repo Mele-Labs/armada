@@ -38,6 +38,8 @@ const EVIDENCE: [(&str, &str); 6] = [
 struct Page {
     voyages: Vec<Entry>,
     next: Option<String>,
+    #[serde(skip)]
+    load_more_error: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -92,13 +94,28 @@ fn read_snapshot(path: PathBuf, voyage: String) -> Result<Snapshot, String> {
 impl Onboarding {
     fn list_debug_voyages(&mut self, path: PathBuf, project: String, before: Option<String>, cx: &mut Context<Self>) {
         let mut body = serde_json::json!({"op":"voyage-list","project":project});
-        if let Some(cursor) = before { body["before"] = cursor.into(); }
+        if let Some(cursor) = before.as_deref() { body["before"] = cursor.into(); }
         self.deployment_watches.loading = true;
         let task = cx.background_executor().spawn(async move { request::<Page>(path, body) });
         cx.spawn(async move |view, cx| {
             let listing = task.await;
             let _ = view.update(cx, |this, cx| {
-                this.deployment_watches.listing = Some((project, listing));
+                let existing = this.deployment_watches.listing.as_mut()
+                    .filter(|(scope, _)| scope == &project)
+                    .and_then(|(_, page)| page.as_mut().ok())
+                    .filter(|page| before.is_some() && page.next == before);
+                if let Some(page) = existing {
+                    match listing {
+                        Ok(next) => {
+                            page.voyages.extend(next.voyages);
+                            page.next = next.next;
+                            page.load_more_error = None;
+                        }
+                        Err(error) => page.load_more_error = Some(error),
+                    }
+                } else {
+                    this.deployment_watches.listing = Some((project, listing));
+                }
                 this.deployment_watches.loading = false;
                 cx.notify();
             });
@@ -255,6 +272,7 @@ impl Onboarding {
                             card = card.child(super::labelled(div().id(format!("voyage-picker-{}", entry.voyage)).child(button),
                                 super::Role::Button, entry.title.clone()));
                         }
+                        if let Some(error) = &page.load_more_error { card = card.child(error.clone()); }
                         if let Some(cursor) = page.next.clone() {
                             let scope = project.clone();
                             card = card.child(self.action("report.more_voyages", !panel.loading, false, cx, move |this, _, cx| {
@@ -431,7 +449,9 @@ mod tests {
         let server = std::thread::spawn(move || {
             let exchanges = [
                 (serde_json::json!({"op":"voyage-list","project":"Harbor"}),
-                 serde_json::json!({"voyages":[{"voyage":"v1","title":"Billing"},{"voyage":"v2","title":"Deploy search"}],"next":null})),
+                 serde_json::json!({"voyages":[{"voyage":"v1","title":"Billing"}],"next":"v1"})),
+                (serde_json::json!({"op":"voyage-list","project":"Harbor","before":"v1"}),
+                 serde_json::json!({"voyages":[{"voyage":"v2","title":"Deploy search"}],"next":null})),
                 (serde_json::json!({"op":"debug","voyage":"v2"}),
                  serde_json::json!({"voyage":"v2","title":"Deploy search","watches":[]})),
             ];
@@ -450,13 +470,16 @@ mod tests {
             audit_capture::screen("debug").unwrap().prepare(this, window, cx);
         }));
         cx.run_until_parked();
-        for label in [words::get("report.choose_voyage"), "Deploy search"] {
+        for label in [words::get("report.choose_voyage"), words::get("report.more_voyages"), "Deploy search"] {
             let point = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
                 .find(window.window_handle().window_id(), Role::Button, label).unwrap().bounds.center());
             cx.simulate_click(point, gpui::Modifiers::none());
             cx.run_until_parked();
         }
         cx.update(|_, cx| {
+            let listing = view.read(cx).deployment_watches.listing.as_ref().unwrap().1.as_ref().unwrap();
+            assert_eq!(listing.voyages.iter().map(|row| row.voyage.as_str()).collect::<Vec<_>>(), ["v1", "v2"]);
+            assert!(listing.next.is_none());
             let snapshot = view.read(cx).deployment_watches.reading.as_ref().unwrap().as_ref().unwrap();
             assert_eq!(snapshot.voyage, "v2");
             assert!(snapshot.watches.is_empty());
