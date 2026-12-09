@@ -402,12 +402,14 @@ impl Onboarding {
             .child(body), Role::Dialog, report.target.label.clone()))
     }
 
-    pub(super) fn cleanup(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn cleanup(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let query = self.report_query.read(cx).value().trim().to_lowercase();
         let selection = self.report_filter;
         let view = cx.entity().downgrade();
         let status_label = |status: Option<ReportStatus>| status.map_or(words::get("report.all_statuses"), ReportStatus::label);
-        let status_menu = Button::new("report.status-filter")
+        let narrow = window.viewport_size().width < self.look.length("report-filter-breakpoint");
+        let height = self.look.length("report-filter-height");
+        let status_menu = Button::new("report.status-filter").h(height)
             .accessibility_label(format!("{}: {}", words::get("report.status"), status_label(selection)))
             .child(div().flex().items_center().gap(self.look.length("item-gap"))
                 .child(status_label(selection)).child(gpui::svg().path(crate::assets::icon_path("chevron-down"))
@@ -428,9 +430,9 @@ impl Onboarding {
                 .iter().any(|text| text.to_lowercase().contains(&query)))
         }).peekable();
         let no_matches = matches.peek().is_none() && !self.reports.is_empty();
-        div().flex().flex_col().gap(self.look.length("item-gap")).child(div().flex().flex_wrap().items_center().gap(self.look.length("item-gap"))
-            .child(super::labelled(div().id("report.search-field").w(self.look.length("report-search-width"))
-                .child(gpui_component::input::Input::new(&self.report_query)), Role::TextInput, words::get("report.search")))
+        div().flex().flex_col().gap(self.look.length("item-gap")).child(div().flex().flex_wrap().items_center().gap(self.look.length("session-row-padding"))
+            .child(super::labelled(div().id("report.search-field").w(self.look.length("report-search-width")).when(narrow, |field| field.w_full())
+                .child(gpui_component::input::Input::new(&self.report_query).h(height)), Role::TextInput, words::get("report.search")))
             .child(super::labelled(div().id("report.status-label").child(status_menu), Role::Button, words::get("report.status"))))
             .when(no_matches, |card| card.child(words::get("report.no_matches")))
             .when(self.reports.is_empty(), |card| card.child(words::get("report.none")))

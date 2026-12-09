@@ -944,7 +944,7 @@ impl Onboarding {
                 })))
     }
 
-    fn debug_content(&self, cleanup: bool, cx: &mut Context<Self>) -> Div {
+    fn debug_content(&self, cleanup: bool, window: &Window, cx: &mut Context<Self>) -> Div {
         use gpui_component::Selectable;
         let tabs = [("report.sessions", Route::Debug, !cleanup), ("report.cleanup", Route::AppCleanup, cleanup)];
         div().flex().flex_col().pt(self.look.length("panel-gap")).gap(self.look.length("debug-tab-gap"))
@@ -956,7 +956,7 @@ impl Onboarding {
                         .on_click(cx.listener(move |this, _, window, cx| this.go(route, window, cx)));
                     labelled(div().id(format!("debug-tab-{key}")).child(button), Role::Button, title)
                 })))
-            .child(if cleanup { self.cleanup(cx) } else { self.debug_sessions(cx) })
+            .child(if cleanup { self.cleanup(window, cx) } else { self.debug_sessions(cx) })
     }
 
     fn post_name(&self, post: Post) -> String {
@@ -1265,8 +1265,8 @@ impl Render for Onboarding {
             Route::Review => ("onboarding.review", self.review(window, cx)),
             Route::Page(page) => (Self::page_words(*page).0, self.document_page(project_documents::Key::Fixture(*page), cx)),
             Route::LocalPage(id) => ("workspace_pages.new_page", self.document_page(project_documents::Key::Local(*id), cx)),
-            Route::Debug => ("report.debug", self.debug_content(false, cx)),
-            Route::AppCleanup => ("report.debug", self.debug_content(true, cx)),
+            Route::Debug => ("report.debug", self.debug_content(false, window, cx)),
+            Route::AppCleanup => ("report.debug", self.debug_content(true, window, cx)),
             Route::Updates => ("preview_update.title", preview_update::render(
                 self.install.clone(), &self.update_status, self.update_channel, &self.look, cx,
             ).children(self.update_error.clone())),
