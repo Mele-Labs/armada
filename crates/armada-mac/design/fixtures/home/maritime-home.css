@@ -194,6 +194,11 @@
   --hairline: 1px;
   --focus-width: 2px;
   --avatar: 56px;
+  --status-badge-gap: 6px;
+  --status-badge-dot: 6px;
+  --status-badge-inset: 10px;
+  --status-badge-pad-y: 2px;
+  --status-badge-line: 16px;
   --status-dot: 7px;
   --rank-mark: 10px;
   --title-weight: 600;

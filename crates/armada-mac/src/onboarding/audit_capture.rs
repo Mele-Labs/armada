@@ -33,6 +33,7 @@ pub(super) fn screen(name: &str) -> Result<Screen, String> {
         "voyage-dock" => (Route::OfflineRecoveryVoyage, Workspace),
         "voyage-dock-open" => (Route::OfflineRecoveryVoyage, VoyageDockOpen),
         "voyages" => (Route::Voyages, Running),
+        "voyages-gallery" => (Route::Voyages, Workspace),
         "inbox" => (Route::Inbox, ReviewReady),
         "triage-fixture" => (Route::PullRequests, Workspace),
         "pr-422-fixture" => (Route::FixturePullRequest(422), Workspace),

@@ -29,7 +29,7 @@ impl SampleVoyage {
             Self::FileViewer => ("voyage_gallery.file_viewer", "voyage_gallery.file_viewer_summary", "voyage_gallery.building", "secondary", "voyage_gallery.file_viewer_activity"),
             Self::Pacing => ("foundation.pacing", "voyage_gallery.pacing_summary", "voyage_gallery.plan_review", "warning", "voyage_gallery.pacing_activity"),
             Self::WindowTree => ("voyage_gallery.window_tree", "voyage_gallery.window_tree_summary", "voyage_gallery.landed", "success", "voyage_gallery.window_tree_activity"),
-            Self::MacApp => ("voyage_gallery.mac_app", "voyage_gallery.mac_app_summary", "voyage_gallery.designing", "secondary", "voyage_gallery.mac_app_activity"),
+            Self::MacApp => ("voyage_gallery.mac_app", "voyage_gallery.mac_app_summary", "voyage_gallery.designing", "tertiary", "voyage_gallery.mac_app_activity"),
         }
     }
 
@@ -159,12 +159,14 @@ impl Onboarding {
 
     pub(super) fn voyage_status(&self, status: &'static str, tone: &str) -> Div {
         let tint = self.look.color(tone);
-        div().flex_none().flex().items_center().gap(self.look.length("caption-gap"))
-            .px(self.look.length("item-gap")).rounded(self.look.length("pill-radius"))
+        div().flex_none().flex().items_center().gap(self.look.length("status-badge-gap"))
+            .px(self.look.length("status-badge-inset")).py(self.look.length("status-badge-pad-y"))
+            .rounded(self.look.length("pill-radius"))
             .border(self.look.length("hairline")).border_color(tint.opacity(0.3))
             .bg(tint.opacity(0.12)).text_color(tint)
-            .child(div().size(self.look.length("status-dot")).rounded(self.look.length("pill-radius")).bg(tint))
-            .text_size(self.look.length("label-text")).child(words::get(status))
+            .child(div().size(self.look.length("status-badge-dot")).rounded(self.look.length("pill-radius")).bg(tint))
+            .font_family("Voyage Label").font_weight(self.look.weight("title-weight"))
+            .text_size(self.look.length("label-text")).line_height(self.look.length("status-badge-line")).child(words::get(status))
     }
 
     fn voyage_index_item(&self, card: VoyageCard<'_>, cx: &mut Context<Self>) -> Div {
