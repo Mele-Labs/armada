@@ -105,8 +105,9 @@ pub(super) fn tools_said(tools: &ToolsMissing) -> String {
 
 /// The acts that put one piece right, where this build can do it: a label, and whether it restarts the
 /// agent. A door that will not reconnect has the restart to fall back on.
-fn piece_acts(piece: ToolMissing) -> &'static [(&'static str, bool)] {
+fn piece_acts(piece: ToolMissing, harness: &str) -> &'static [(&'static str, bool)] {
     match piece {
+        ToolMissing::Door if harness == "codex" => &[("Restart the agent", true)],
         ToolMissing::Mod => &[("Restart the agent", true)],
         ToolMissing::Door => &[("Reconnect", false), ("Restart the agent", true)],
         // The update runs in the Job's terminal, which the native Job has no pane for yet.
@@ -157,7 +158,7 @@ impl JobView {
         let mut column = div().flex().flex_col().flex_none().w_full();
         if shown.tools {
             if let Some(tools) = &record.tools_missing {
-                column = column.child(self.tools_band(id, tools, look, cx));
+                column = column.child(self.tools_band(id, tools, &record.harness, look, cx));
             }
         }
         // The bands stand in the box's column, as Electron's sit in the Needs you panel over it.
@@ -212,7 +213,7 @@ impl JobView {
 
     // ---- Tools missing ------------------------------------------------------------------------------
 
-    fn tools_band(&self, id: &SharedString, tools: &ToolsMissing, look: &Look, cx: &Context<Self>) -> AnyElement {
+    fn tools_band(&self, id: &SharedString, tools: &ToolsMissing, harness: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
         let hue = look.color(token::STATUS_COMPLETED_FAILED);
         let said = tools_said(tools);
         let head = tools.missing.iter().fold(said.clone(), |left, piece| left.replace(piece_said(*piece), "")).trim().to_string();
@@ -221,7 +222,7 @@ impl JobView {
             let piece = *piece;
             let running = page.is_some_and(|page| page.bands.mending.contains(piece_name(piece)));
             let error = page.and_then(|page| page.bands.said.get(&format!("tools:{}", piece_name(piece))).cloned());
-            let acts = piece_acts(piece).iter().map(|&(act, restart)| {
+            let acts = piece_acts(piece, harness).iter().map(|&(act, restart)| {
                 labelled(
                     button(look, SharedString::from(format!("tools-fix:{}:{}", piece_name(piece), restart)), act, Tone::Secondary, false, None, !running)
                         .on_click(cx.listener(move |this, _, window, cx| this.mend(piece, restart, window, cx))),
@@ -630,6 +631,15 @@ mod tests {
         assert!(!tools_shown(&[Mod], Some(&[Mod, Door])));
         assert!(tools_shown(&[Mod, Door], Some(&[Mod])));
         assert!(!tools_shown(&[], None));
+    }
+
+    #[test]
+    fn a_missing_codex_door_offers_restart_without_reconnect() {
+        assert_eq!(piece_acts(ToolMissing::Door, "codex"), [("Restart the agent", true)]);
+        assert_eq!(
+            piece_acts(ToolMissing::Door, "agent-cli"),
+            [("Reconnect", false), ("Restart the agent", true)],
+        );
     }
 
     #[test]

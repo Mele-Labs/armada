@@ -161,7 +161,13 @@
    "last_seen_at": "2026-11-08T21:40:00Z",
    "usage": {},
    "attachments": [],
-   "standing": "idle"
+   "standing": "idle",
+   "tools_missing": {
+    "harness": "Codex",
+    "update": "brew upgrade --cask codex",
+    "harness_version": "",
+    "missing": ["door"]
+   }
   }
  ]
 }

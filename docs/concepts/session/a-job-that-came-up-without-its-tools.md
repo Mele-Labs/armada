@@ -42,6 +42,7 @@ A copy that cannot be filled refuses the press with why and restarts nothing; a 
 The row's inspect card carries the same sentence as its Tools line.
 The row's column is kept for every row while one in the list has the mark, and an ended Job draws none.
 **The open Job shows a band over its message box**, `Tools missing`, in the Needs you band's look, with the CLI's version, a line for each piece missing and its act: Restart the agent, Reconnect for the door (`act_on_session_mcp`, with Restart the agent beside it), and Update Claude Code, which runs the update command the record names, `claude update`, in the Job's docked terminal.
+For a missing Codex door, the band offers Restart the agent because the hosted Codex runner opens its Fleet connection at launch.
 It stacks above the Needs you, handoff and end bands, and its dismiss is kept per Job in memory until a piece it did not cover goes missing.
 Wherever the band is not showing, dismissed or on the Job's row, the mark pulses as a needs-you row does, and pressing it opens the same acts.
 
