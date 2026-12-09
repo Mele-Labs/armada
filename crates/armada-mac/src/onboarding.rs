@@ -227,6 +227,18 @@ impl Voyage {
             .filter(|post| !self.stopped && !enabled[post.index()])
     }
 
+    fn work_status(&self, enabled: &[bool]) -> (&'static str, &'static str) {
+        if self.stopped { return ("repos.work_stopped", "on-surface-variant"); }
+        if self.disabled_assignment(enabled).is_some() { return ("kickoff.post_paused", "warning"); }
+        if self.crew_finished() { return ("onboarding.done", "success"); }
+        if self.completed_steps == Post::Surveyor.index() {
+            if self.change_holds_uat() { return ("plan_change.held", "warning"); }
+            if self.uat_held() { return ("kickoff.held", "warning"); }
+        }
+        if self.completed_steps == Post::Carpenter.index() { return ("kickoff.running_step_two", "secondary"); }
+        ("onboarding.working", "secondary")
+    }
+
     fn crew_finished(&self) -> bool {
         self.completed_steps == CREW_STEPS.len()
     }
@@ -1208,18 +1220,12 @@ impl Onboarding {
         let Some(voyage) = &self.voyage else { return div() };
         let ready = voyage.sitting_ready();
         let look = &self.look;
-        let status = if voyage.stopped { "repos.work_stopped" }
-            else if voyage.disabled_assignment(&self.post_enabled).is_some() { "kickoff.post_paused" }
-            else if voyage.crew_finished() { "onboarding.done" }
-            else if voyage.completed_steps == Post::Surveyor.index() && voyage.uat_held() { "kickoff.held" }
-            else if voyage.completed_steps == Post::Carpenter.index() { "kickoff.running_step_two" }
-            else { "onboarding.working" };
+        let (status, tone) = voyage.work_status(&self.post_enabled);
         let heading = div().flex().flex_col().gap(look.length("caption-gap"))
             .child(div().flex().flex_wrap().items_center().gap(look.length("item-gap"))
                 .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
                     .text_color(look.color("secondary")).child(words::get("kickoff.detail")))
-                .child(div().px(look.length("item-gap")).rounded(look.length("pill-radius"))
-                    .bg(look.color("success-container")).text_color(look.color("success")).child(words::get(status)))
+                .child(self.voyage_status(status, tone))
                 .children(voyage.approved_plan.as_ref().map(|plan| div().font_family("Fragment Mono")
                     .text_size(look.length("label-text")).child(format!("{} {}", words::get("kickoff.revision_id"), plan.short_id())))))
             .child(div().font_weight(look.weight("title-weight")).text_size(look.length("header-padding")).child(voyage.title.clone()))

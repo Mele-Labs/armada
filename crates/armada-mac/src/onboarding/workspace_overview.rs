@@ -103,7 +103,7 @@ impl Onboarding {
                 Some(decision) => (decision, "success"),
                 None if voyage.sitting_ready() => ("onboarding.sitting_ready", "warning"),
                 None if voyage.crew_finished() => ("pull_requests.failed", "error"),
-                None => ("onboarding.working", "secondary"),
+                None => voyage.work_status(&self.post_enabled),
             };
             cards.push(VoyageCard { id: "current", illustration: None, title: voyage.title.clone(), summary: &voyage.repo,
                 status, tone, activity: "voyage_gallery.current_activity", route: Route::Voyage });
