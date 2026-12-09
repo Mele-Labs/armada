@@ -282,7 +282,7 @@ impl Onboarding {
         let look = &self.look;
         let quiet = look.color("on-surface-variant");
         let row = || div().flex().gap(look.length("panel-gap"));
-        let card = || self.card().flex_1().min_w_0();
+        let card = || self.card().flex_1().min_w_0().p(look.length("setup-project-padding"));
         div().flex().flex_col().gap(look.length("card-padding"))
             .child(row()
                 .child(card().child(div().font_weight(look.weight("title-weight")).child(words::get("onboarding.project_name")))
