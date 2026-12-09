@@ -56,6 +56,12 @@ A Voyage is a subproject. Armada files each new document on the Voyage that prod
 
 **Prototype exercise.** From a new Voyage, ask the First mate for the document about project settings. When two documents match, show both links with their Voyage names and matching passages. Edit a shared document through one Voyage and open it through the other. Verify the update and the same changelog appear there. Then open an old Sitting receipt: it opens the reviewed revision and links to the current one. In the uncommon local case where access changed, the receipt offers Request access.
 
+### Handoff problems seen in the original Mac app thread
+
+Use the Armada Mac build conversation (session `7f6add35-bff4-4074-bde9-24224381dcf3`) as a source of regression cases during design review. Nick repeatedly had to ask where decisions were kept, how to open a document or diagram, and how to retrieve artifacts from a closed Job. When the design lead needed a handoff, the thread offered a 47 MB ZIP as a link to a Mac-local file. Nick could not download it and had to ask for its filesystem path. The file existed. The handoff still failed for the person receiving it.
+
+**Acceptance scenario for artifact delivery.** Give someone the same design handoff from a Voyage. From Mac, verify they can save the ZIP, reveal it in Finder, and copy its path. From Pocket, verify they can retrieve the ZIP through the connected project. If the host is unavailable or a transfer limit applies, show the reason on the artifact and an action that actually works in that situation. Open the saved ZIP to confirm it contains the promised files. After the Voyage closes, find the same handoff by searching the project. As other thread failures are reviewed, record the owner's attempted action and what would demonstrate success on their device.
+
 ## MVP risk decisions
 
 From Nick’s answers to the *Armada and Fleet MVP gaps and risks* quiz:
