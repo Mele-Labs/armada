@@ -56,7 +56,7 @@ pub(super) fn screen(name: &str) -> Result<Screen, String> {
         "receipt" => (Route::Review, ReviewRecorded),
         "plan-baseline" => (Route::PlanBaseline, PlanBaseline),
         "debug-session" => (Route::Debug, DebugSession),
-        "debug" => (Route::Debug, Workspace),
+        "debug" | "debug-proof" => (Route::Debug, Workspace),
         "theme-nord" => (Route::Foundation(Page::AppSettings), Theme("catalogue:nord")),
         "theme-nord-light" => (Route::Foundation(Page::AppSettings), Theme("catalogue:nord-light")),
         "app-cleanup-queue" | "app-cleanup-queue-narrow" => (Route::AppCleanup, CleanupQueue),

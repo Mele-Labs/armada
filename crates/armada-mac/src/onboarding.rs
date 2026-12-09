@@ -1539,7 +1539,8 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
             .map_err(|why| why.to_string())?;
     }
-    let repo_actions: &[(&str, usize)] = match stage.as_str() {
+    let capture_actions: &[(&str, usize)] = match stage.as_str() {
+        "audit-debug-proof" => &[(words::get("report.read_watches"), 0)],
         "repo-add" => &[("Add repository", 0)],
         "repo-add-existing" => &[("Add repository", 0), ("Add existing", 0)],
         "repo-fresh" => &[("Start fresh", 0)],
@@ -1566,13 +1567,13 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
             }
         }).map_err(|why| why.to_string())?;
     }
-    for &(label, index) in repo_actions {
+    for &(label, index) in capture_actions {
         cx.update_window(window.into(), |_, window, cx| {
             let position = cx.global::<crate::labels::LabelBook>()
                 .drawn(window.window_handle().window_id()).iter()
                 .filter(|element| element.role == Role::Button && element.name == label)
                 .nth(index).map(|element| element.bounds.center())
-                .ok_or_else(|| format!("Missing repository action {label}"))?;
+                .ok_or_else(|| format!("Missing capture action {label}"))?;
             let modifiers = gpui::Modifiers::none();
             window.dispatch_event(gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
                 position, button: MouseButton::Left, modifiers, click_count: 1, first_mouse: false,
