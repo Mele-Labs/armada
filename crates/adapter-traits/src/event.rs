@@ -266,6 +266,9 @@ pub enum DroneEvent {
     /// which is how Armada learns the model it *actually* got rather than the
     /// one it asked for.
     Started {
+        /// For runners with one prompt per turn, whether this turn started on its own.
+        /// Older runners may fold multiple prompts into one turn and leave this absent.
+        autonomous: Option<bool>,
         session: String,
         model: String,
         /// How many MCP servers the session came up with. **Armada injects

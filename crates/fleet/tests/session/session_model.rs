@@ -16,6 +16,7 @@ async fn resolved(rig: &Rig, id: &SessionId) -> Option<String> {
 
 fn init(model: &str) -> Vec<DroneEvent> {
     vec![DroneEvent::Started {
+        autonomous: None,
         session: String::new(),
         model: model.into(),
         mcp_servers: 1,
