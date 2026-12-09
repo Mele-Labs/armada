@@ -510,6 +510,7 @@ pub fn switched(off: &BTreeMap<String, Vec<String>>, repositories: &[String], sk
 pub struct Scope {
     pub name: String,
     pub repositories: Vec<String>,
+    pub selected: bool,
 }
 
 impl Row {

@@ -116,6 +116,38 @@ impl Store {
         Ok(())
     }
 
+    /// Add and grant a new server in one transaction.
+    pub fn grant_new_kit_server(
+        &mut self,
+        server: &KitServer,
+        projects: &[ManifestId],
+    ) -> Result<(), WriteError> {
+        self.conn.execute_batch("SAVEPOINT grant_kit_server")
+            .map_err(fault("starting a Kit server grant"))
+            .map_err(WriteError::Database)?;
+        let saved = self.put_kit_server(server).and_then(|()| {
+            if projects.is_empty() {
+                return self.set_kit_server_reach(&server.name, ReachesDrones::Yes).map(|_| ());
+            }
+            for project in projects {
+                self.set_manifest_server_reach(
+                    project, &server.name, Some(ManifestReach::Extended), &server.added_at, server.by,
+                )?;
+            }
+            Ok(())
+        });
+        if saved.is_err() {
+            self.conn.execute_batch("ROLLBACK TO grant_kit_server; RELEASE grant_kit_server")
+                .map_err(fault("rolling back a Kit server grant"))
+                .map_err(WriteError::Database)?;
+        } else {
+            self.conn.execute_batch("RELEASE grant_kit_server")
+                .map_err(fault("committing a Kit server grant"))
+                .map_err(WriteError::Database)?;
+        }
+        saved
+    }
+
     /// Take a server out of Kit. `true` where a row went.
     ///
     /// Every Manifest's word about it goes with it, by the cascade above.

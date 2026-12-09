@@ -112,6 +112,7 @@ fn job_named(session: &str) -> String {
 /// Everything one process of a hosted session is started with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostedLaunch {
+    pub(crate) kit_servers: Vec<crate::HostedMcpServer>,
     directory: String,
     session: String,
     resuming: bool,
@@ -220,6 +221,7 @@ impl HostedLaunch {
             skills_off: Vec::new(),
             thinking_summaries: false,
             operator: None,
+            kit_servers: Vec::new(),
         })
     }
 }
@@ -435,6 +437,11 @@ impl HostedLaunch {
 
     pub(crate) fn environment(&self) -> &Environment {
         &self.environment
+    }
+
+    pub fn with_kit_servers(mut self, servers: Vec<crate::HostedMcpServer>) -> Self {
+        self.kit_servers = servers;
+        self
     }
 
     pub(crate) fn model(&self) -> Option<&Model> {

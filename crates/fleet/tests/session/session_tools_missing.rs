@@ -18,7 +18,7 @@ const HARNESS: &str = "the harness";
 const UPDATE: &str = "harness update";
 
 fn init_reading(reading: HarnessReading) -> Vec<DroneEvent> {
-    vec![DroneEvent::Started { session: String::new(), model: String::from("stand-in"), mcp_servers: 1, harness: reading }]
+    vec![DroneEvent::Started { autonomous: None, session: String::new(), model: String::from("stand-in"), mcp_servers: 1, harness: reading }]
 }
 
 fn reading(mod_loaded: bool, door_connected: bool, task_tools: bool) -> HarnessReading {

@@ -15,6 +15,9 @@ type Fixture = Fleet;
 fn adding(name: &str) -> ipc::AddKitServer {
     ipc::AddKitServer {
         name: name.to_string(),
+        scope: None,
+        project_manifests: Vec::new(),
+        headers: Default::default(),
         address: ipc::ServerAddress::Http {
             url: format!("https://{name}.test/mcp"),
         },
@@ -51,6 +54,9 @@ async fn a_name_and_an_address_are_refused_where_a_drone_could_not_use_them() {
         fleet
             .add_kit_server(ipc::AddKitServer {
                 name: "nexus".to_string(),
+                scope: None,
+                project_manifests: Vec::new(),
+                headers: Default::default(),
                 address: ipc::ServerAddress::Http {
                     url: "nexus.test".to_string()
                 },

@@ -21,7 +21,7 @@ fn keeper_in(dir: &TempDir, script: &str, alone_for: Duration) -> Keeper {
         args: vec![String::from("-c"), script.to_string()],
         directory: Some(dir.path().to_path_buf()),
         alone_for,
-        ends_turn: Arc::new(|_| false),
+        turn_busy: Arc::new(|_| None),
         on_terminate: false,
     }
 }
@@ -120,4 +120,31 @@ async fn a_keeper_left_alone_keeps_what_nobody_heard_for_the_next_fleet() {
     assert_eq!(said, ["READY 0 0", r#"OUT 32 {"said":"while Fleet was away"}"#, "GONE"]);
     assert!(!spool.exists() && !keeper::acked_beside(&spool).exists(), "taken once");
     assert!(keeper::left_behind(&spool).is_none(), "nothing is played twice");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_keeper_reports_busy_when_an_agent_starts_without_input() {
+    let dir = TempDir::new();
+    let mut spec = keeper_in(&dir, "printf 'started\\n'; exec cat", Duration::from_secs(60));
+    spec.turn_busy = Arc::new(|line| (line.trim() == "started").then_some(true));
+    let first = tokio::spawn(keeper::keep(spec));
+    let socket = dir.path().join("k.sock");
+    let mut observer = answering(&socket).await;
+    observer.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    observer.write_all(b"ATTACH\n").unwrap();
+    let mut lines = BufReader::new(observer);
+    let mut line = String::new();
+    lines.read_line(&mut line).unwrap();
+    line.clear();
+    lines.read_line(&mut line).unwrap();
+    assert!(line.ends_with(" started\n"), "{line:?}");
+
+    let mut reattached = answering(&socket).await;
+    reattached.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    reattached.write_all(b"ATTACH\n").unwrap();
+    let mut ready = String::new();
+    BufReader::new(&reattached).read_line(&mut ready).unwrap();
+    assert!(ready.starts_with("READY ") && ready.ends_with(" 1\n"), "{ready:?}");
+    reattached.write_all(b"END\n").unwrap();
+    tokio::time::timeout(Duration::from_secs(20), first).await.unwrap().unwrap().unwrap();
 }

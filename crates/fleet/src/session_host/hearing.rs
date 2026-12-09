@@ -270,7 +270,9 @@ impl Fleet {
             self.signed_in_heard(id).await;
         }
         match event {
-            DroneEvent::Started { model, harness, .. } => {
+            DroneEvent::Started { model, harness, autonomous, .. } => {
+                let one_prompt_per_turn = autonomous.is_some();
+                let autonomous = autonomous.unwrap_or(false);
                 self.init_kept(id, &harness).await;
                 let arriving = runtime.state().arriving.take();
                 if let Some(slot) = arriving.filter(|slot| !harness.cwd.is_empty() && !runs_under(&harness.cwd, slot)) {
@@ -282,7 +284,12 @@ impl Fleet {
                     let _ = self.told_where_it_runs(id, &text).await;
                 }
                 // Before a mend reads them: what was written before the turn before this one is read by now.
-                runtime.state().unstarted.turn_began();
+                {
+                    let mut state = runtime.state();
+                    if !one_prompt_per_turn {
+                        state.unstarted.turn_began();
+                    }
+                }
                 // A process mended on this line has not started the turn: it is sent again to the next.
                 if self.tools_healed(id, runtime, &harness).await {
                     return;
@@ -292,8 +299,10 @@ impl Fleet {
                 let began_at = began.clone();
                 let noticed = {
                     let mut state = runtime.state();
-                    let noticed = state.fleet_told > 0;
-                    state.fleet_told = state.fleet_told.saturating_sub(1);
+                    let noticed = !autonomous && state.fleet_told > 0;
+                    if !autonomous {
+                        state.fleet_told = state.fleet_told.saturating_sub(1);
+                    }
                     noticed
                 };
                 // A turn begun again is work the agent had said was over. Fleet's own notice
@@ -302,6 +311,9 @@ impl Fleet {
                     self.done_cleared(id).await;
                     // And it ends the reply the turn before left.
                     self.turn_end_cleared(id).await;
+                }
+                if !model.trim().is_empty() {
+                    let _ = self.store().lock().await.keep_effective_session_model(id, &model);
                 }
                 {
                     let mut state = runtime.state();
@@ -312,14 +324,22 @@ impl Fleet {
                     state.carded = false;
                     state.resolved_model = (!model.is_empty()).then_some(model);
                     state.last_active = std::time::Instant::now();
-                    let counted = state.queued > 0;
-                    state.unstarted.began_with_a_line(counted);
-                    if state.queued > 0 {
+                    let counted = !autonomous && state.queued > 0;
+                    if !autonomous {
+                        if one_prompt_per_turn {
+                            if counted {
+                                state.unstarted.consume_one();
+                            }
+                        } else {
+                            state.unstarted.began_with_a_line(counted);
+                        }
+                    }
+                    if counted {
                         state.queued -= 1;
                         state.retried = false;
                         state.turn = SessionTurn::Working { woken_by: None };
                     } else {
-                        let by = (!state.woken_by.is_empty()).then(|| state.woken_by.remove(0));
+                        let by = (!autonomous && !state.woken_by.is_empty()).then(|| state.woken_by.remove(0));
                         state.turn = SessionTurn::Working { woken_by: by };
                     }
                 }

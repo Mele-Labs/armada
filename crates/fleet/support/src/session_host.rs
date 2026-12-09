@@ -143,6 +143,7 @@ impl StandIn {
         self.says(
             index,
             vec![DroneEvent::Started {
+                autonomous: None,
                 session: String::new(),
                 model: String::from("stand-in"),
                 mcp_servers: 1,

@@ -1043,18 +1043,28 @@ impl JobView {
                     labelled(self.chip(Some(tag_kind(tag.kind)), &tag.title, look).id(SharedString::from(format!("loose:{id}:{}", tag.id))), Role::Group, said).into_any_element()
                 }))
         });
-        // Where Fleet did not take it, Retry sends it again; gone while it goes.
-        let retry = match delivery {
+        // These actions belong to the failed pending row and disappear during Retry.
+        let failed_actions = match delivery {
             Some(Delivery::NotSent(key)) => self.shown.clone().map(|job| {
-                div().flex().child(labelled(
+                let retry_job = job.clone();
+                div().flex().gap(look.length(token::SPACE_2)).child(labelled(
                     super::acts::button(look, SharedString::from(format!("retry:{id}")), "Retry", super::acts::Tone::Secondary, false, None, true)
                         .h(look.length(token::H_CONTROL_SM))
                         .px(look.length(token::SPACE_2))
                         .text_size(look.length(token::TEXT_XS))
                         .line_height(look.length(token::LEADING_XS))
-                        .on_click(cx.listener(move |this, _, window, cx| this.retry(&job, key, window, cx))),
+                        .on_click(cx.listener(move |this, _, window, cx| this.retry(&retry_job, key, window, cx))),
                     Role::Button,
                     "Retry",
+                )).child(labelled(
+                    super::acts::button(look, SharedString::from(format!("delete-failed:{id}")), "Delete", super::acts::Tone::Secondary, false, None, true)
+                        .h(look.length(token::H_CONTROL_SM))
+                        .px(look.length(token::SPACE_2))
+                        .text_size(look.length(token::TEXT_XS))
+                        .line_height(look.length(token::LEADING_XS))
+                        .on_click(cx.listener(move |this, _, _, cx| this.delete_failed_message(&job, key, cx))),
+                    Role::Button,
+                    "Delete failed message",
                 ))
             }),
             _ => None,
@@ -1131,7 +1141,7 @@ impl JobView {
                                 .child(words)
                                 .children(debug)
                                 .children(sent)
-                                .children(retry)
+                                .children(failed_actions)
                                 .children(answer),
                             Role::Group,
                             "Message words",
@@ -1503,7 +1513,7 @@ const PROSE_GROUP: &str = "prose";
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Delivery {
     Sending,
-    /// Fleet did not take it; the pending message's key, for Retry.
+    /// Fleet did not take it; the pending message's key, for Retry or Delete.
     NotSent(u64),
 }
 

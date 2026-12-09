@@ -36,7 +36,7 @@ A sign-in that takes forgets any proxy kept before.
 **A proxy**: the URL, with or without its `/v1`, and a key.
 The key is asked of `<url>/v1/models` as a bearer token first; **only a list that answers keeps anything**, so a wrong key leaves what was kept before.
 Kept, the address and the key go in the macOS Keychain under `armada-codex-proxy`, one item each, written on `security -i`'s input.
-Every Codex Job started after runs through it: five `--config` values on `codex exec` (`model_provider`, and the provider's `name`, `base_url`, `env_key`, `wire_api = "responses"`) and the key on each turn's environment, read from the Keychain by the turn runner.
+Every Codex Job started after runs through it: five `--config` values on `codex app-server` (`model_provider`, and the provider's `name`, `base_url`, `env_key`, `wire_api = "responses"`) and the key in the App Server process's environment, read from Keychain by the turn runner.
 **The key is in no argument, no launch, no log and no file.** A turn that cannot read it fails with a sign-in-again message rather than running on the account.
 `list_models` serves the proxy's list as Codex's models while it is signed in through one.
 A review run or a Judge press on Codex goes through it the same way: the same `--config` values, and the key read from the Keychain by the call's own shell (`security`, then `exec codex`), because a call and its environment are printable and so carry no secret.

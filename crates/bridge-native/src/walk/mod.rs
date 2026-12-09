@@ -569,6 +569,13 @@ pub static WALKS: &[Walk] = &[
         steps: &crate::kit::walk::STEPS,
     },
     Walk {
+        name: "kit-mcp-setup",
+        title: "Add MCP servers in Kit",
+        screen: Screen::Reviews,
+        scenario: "jobs-many",
+        steps: crate::kit::walk::MCP_SETUP_STEPS,
+    },
+    Walk {
         name: "kit-sync",
         title: "Kit over the Mac link: what crosses to your other Macs, and a clash",
         screen: Screen::Reviews,
@@ -2617,6 +2624,19 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "delete-failed-message",
+        title: "Delete a message that failed to send",
+        screen: Screen::JobsInApp,
+        scenario: "sent-messages",
+        steps: &[
+            step("Open the Job thread", Verb::Press, "row", "Audit the docs index"),
+            step("Type a message for the Job", Verb::Type("This message can go."), "textbox", "Message"),
+            step("Send the message to see the failed row", Verb::PressOn("button", "Send"), "button", "Delete failed message"),
+            step("Delete removes the failed message from the thread", Verb::PressOn("button", "Delete failed message"), "region", "Thread"),
+            step("The failed row is gone", Verb::Absent("img", "Not sent"), "region", "Thread"),
+        ],
+    },
+    Walk {
         name: "native-open-where-left",
         title: "Opens where he left off",
         screen: Screen::Jobs,
@@ -3293,6 +3313,18 @@ pub static WALKS: &[Walk] = &[
             step("⌥X asks which waiting card, with the claim among them", Verb::Key("alt-x"), "radiogroup", "Waiting cards"),
             step("Esc puts the dialog away", Verb::Key("escape"), "button", "Send back"),
             step("Send back puts the caret in the box, which asks what is missing", Verb::Open("button", "Send back"), "textbox", "Message"),
+        ],
+    },
+    Walk {
+        name: "codex-fleet-tools",
+        title: "Fleet tools on a Codex Job",
+        screen: Screen::Jobs,
+        scenario: "job-bands",
+        steps: &[
+            step("Open a Job whose Fleet tools are missing", Verb::Press, "row", "Upgrade the router"),
+            step("Its Tools missing band offers Reconnect", Verb::Look, "button", "Reconnect"),
+            step("Open the Codex Job with working Fleet tools", Verb::Press, "row", "Check the preview build"),
+            step("The Codex Job has no Reconnect prompt", Verb::Absent("button", "Reconnect"), "textbox", "Message"),
         ],
     },
     Walk {

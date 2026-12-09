@@ -19,6 +19,11 @@ pub fn servers(port: u16, manifest: &str, cx: &App) -> Task<Result<KitServers, R
     request(port, Ask::Get(scoped("/kit/servers", manifest)), "KitServers", cx)
 }
 
+/// `POST /kit/servers/add`.
+pub fn add_server(port: u16, manifest: &str, server: &ipc::AddKitServer, cx: &App) -> Task<Result<KitServers, Refused>> {
+    request(port, Ask::Post(scoped("/kit/servers/add", manifest), body(server)), "KitServers", cx)
+}
+
 /// `GET /settings`, for the skills each repository's Jobs start without.
 pub fn settings(port: u16, cx: &App) -> Task<Result<SettingsList, Refused>> {
     request(port, Ask::Get("/settings".into()), "SettingsList", cx)

@@ -821,10 +821,16 @@ jobs:
   #
   # **It gates nothing.** `ci` does not need it, and `continue-on-error` keeps a
   # failure here from turning the run, and so main, red.
+  #
+  # **Turned off, 8 Dec 2026, by the owner.** From 2 Dec every recording but one
+  # hit the 360-minute limit, and a cancelled job marks the whole run cancelled,
+  # which reads as a red main. To turn it back on, restore the `if:` in the
+  # comment below.
   test_map:
     name: test_map
     needs: plan
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: false
     continue-on-error: true
     runs-on: ubuntu-latest
     # The one recording that finished took 175 minutes. A hosted job's limit

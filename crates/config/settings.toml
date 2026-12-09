@@ -1237,11 +1237,9 @@ peer_polarity = "Member of the Kit set"
 owner = "Fleet"
 read_by = "adapters, fleet"
 notes = """
-DECIDED 4 Oct 2026 (owner): sonnet. A Job's retro is written on the middle tier and no longer on the Judge's cheap one, after Job 3's retro, written on the cheap tier, was rejected as unreadable and wrong about whose fault each thing was. Its own row rather than a second reading of judge-model, for job-proposer-model's reason: a machine that raised the Judge to raise the retro would pay the raise on every criterion of every gate, and the retro is one call per ended Job.
+The owner chose Sonnet on 4 Oct 2026 after the cheap tier produced an unreadable retro. Sonnet remains the default for Logbook and lesson calls, which use the Judge's client and budget. A Job's own retro uses the Job's harness and effective model.
 
-The model is a stronger writer, and the prompt does the rest: it names no cause the record does not show, and the record hands it, as a fact, whether a Drone's own tool calls name a file a gate failure is about. A stronger model does not make the cause visible where the record has none.
-
-Overridden by ARMADA_RETRO_MODEL, resolved at the composition root, and nothing below Fleet reads it. The adapter states the default and a test holds it to the roster and above the Judge's. The call goes through the Judge's client and budget, so it counts against nothing: an unwatched call emits no cost readout, which is why judge-cost-cap-per-check is open, and it is not part of a Job's spend. It is one call per Job that had a Drone, made after the Job ended, so no Job waits on it.
+Overridden by ARMADA_RETRO_MODEL, resolved at the composition root, and nothing below Fleet reads it. The adapter states the default and a test holds it to the roster and above the Judge's.
 
 **The value lives in settings.json under `models.retro`** (live; `ARMADA_RETRO_MODEL` still wins), since the owner's decision of 10 Oct 2026 — `docs/concepts/machine.md`, *settings.json*.
 """

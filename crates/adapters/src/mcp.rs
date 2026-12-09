@@ -38,6 +38,23 @@ struct StdioServer<'a> {
     args: &'a [&'a str],
 }
 
+/// A server resolved from Kit for one Job. Its header helper reads from Keychain.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostedMcpServer {
+    pub name: String,
+    pub address: ipc::ServerAddress,
+    pub headers_helper: Option<String>,
+}
+
+#[derive(Serialize)]
+struct HttpServer<'a> {
+    #[serde(rename = "type")]
+    transport: &'static str,
+    url: &'a str,
+    #[serde(rename = "headersHelper", skip_serializing_if = "Option::is_none")]
+    headers_helper: Option<&'a str>,
+}
+
 /// What publishing did. **Said out loud rather than inferred**, so a boot can
 /// report a file it changed and stay quiet about one it did not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,7 +124,7 @@ pub fn publish_the_agents_door(
 /// One Job's own servers, written whole into `at`: the agent's door as [`publish_the_agents_door`] names it, and each
 /// plugin's server by the plugin's name, `run` its command and the words after it. **A file of the Job's alone**, so a
 /// plugin one project holds is never in another project's Job.
-pub fn publish_the_jobs_servers(at: &Path, command: &str, args: &[&str], plugins: &[(String, Vec<String>)]) -> Result<(), io::Error> {
+pub fn publish_the_jobs_servers(at: &Path, command: &str, args: &[&str], plugins: &[(String, Vec<String>)], kit: &[HostedMcpServer]) -> Result<(), io::Error> {
     let unmerged = |why: ipc::document::NotMerged| io::Error::new(io::ErrorKind::InvalidData, format!("{} was not written: {why}", at.display()));
     let mut written = ipc::document::merged_into(None, SERVERS, ipc::door::SERVER, &StdioServer { transport: Transport::Stdio, command, args })
         .map_err(unmerged)?;
@@ -119,6 +136,24 @@ pub fn publish_the_jobs_servers(at: &Path, command: &str, args: &[&str], plugins
     }
     if let Some(parent) = at.parent().filter(|parent| !parent.as_os_str().is_empty()) {
         fs::create_dir_all(parent)?;
+    }
+    for server in kit {
+        let previous = Some(written.as_bytes());
+        written = match &server.address {
+            ipc::ServerAddress::Stdio { command, args } => {
+                let args: Vec<_> = args.iter().map(String::as_str).collect();
+                let config = StdioServer { transport: Transport::Stdio, command, args: &args };
+                ipc::document::merged_into(previous, SERVERS, &server.name, &config)
+            }
+            ipc::ServerAddress::Http { url } => {
+                let config = HttpServer {
+                    transport: "http",
+                    url,
+                    headers_helper: server.headers_helper.as_deref(),
+                };
+                ipc::document::merged_into(previous, SERVERS, &server.name, &config)
+            }
+        }.map_err(unmerged)?;
     }
     fs::write(at, written)
 }
