@@ -417,6 +417,13 @@ impl Onboarding {
         let label: gpui::SharedString = self.post_names.iter()
             .find(|(post, _)| post.words().0 == id)
             .map_or_else(|| words::get(id).into(), |(_, name)| name.clone().into());
+        self.named_action(id, label, enabled, primary, cx, press)
+    }
+
+    fn named_action(
+        &self, id: &'static str, label: gpui::SharedString, enabled: bool, primary: bool, cx: &mut Context<Self>,
+        press: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> AnyElement {
         let mut button = Button::new(id).label(label.clone()).disabled(!enabled);
         if id == "crew.assign" { button = button.track_focus(&self.assign_trigger_focus); }
         let look = &self.look;
@@ -448,6 +455,7 @@ impl Onboarding {
         if let Some((icon, after)) = match id {
             "repos.add_repository" | "onboarding.new_voyage" => Some(("plus", false)),
             "onboarding.start_voyage" => Some(("sailboat", false)),
+            "pr_fixture.merge_ready" => Some(("git-merge", false)),
             "setup.read_again" | "pr_fixture.sync" | "pr_fixture.synced" => Some(("refresh-cw", false)),
             "onboarding.start" | "onboarding.open_setup" => Some(("arrow-right", true)),
             _ => None,
@@ -2701,6 +2709,27 @@ mod tests {
             .unwrap_or_else(|| panic!("Missing button {name}")).bounds.center());
         cx.simulate_click(point, gpui::Modifiers::none());
         cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn fixture_merge_ready_recounts_open_requests(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            audit_capture::screen("triage-fixture").unwrap().prepare(this, window, cx);
+        }));
+        cx.run_until_parked();
+        press(cx, &words::get("pr_fixture.merge_ready").replace("{count}", "2"));
+        cx.update(|window, cx| {
+            let labels = cx.global::<crate::labels::LabelBook>();
+            let id = window.window_handle().window_id();
+            assert!(labels.find(id, Role::Button, &words::get("pr_fixture.merge_ready").replace("{count}", "0")).is_some());
+            assert!(labels.find(id, Role::Label, &words::get("pr_fixture.repo_context").replace("{count}", "6").to_uppercase()).is_some());
+        });
     }
 
     #[gpui::test]

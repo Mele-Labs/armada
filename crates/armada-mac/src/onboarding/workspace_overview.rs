@@ -79,6 +79,19 @@ impl Onboarding {
             .child(div().text_color(look.color("on-surface-variant")).child(words::get(detail)))
     }
 
+    pub(super) fn workspace_page_header(&self, eyebrow: String, title: &'static str, detail: &'static str, controls: Div) -> Div {
+        let look = &self.look;
+        let heading = div().flex().flex_col().gap(look.length("caption-gap"))
+            .child(labelled(div().id("workspace.header.context").font_family("Fragment Mono").text_size(look.length("label-text"))
+                .line_height(look.length("status-badge-line")).text_color(look.color("secondary")).child(eyebrow.clone()), Role::Label, eyebrow))
+            .child(self.overview_title(title, detail));
+        div().px(look.length("shell-padding")).pt(look.length("header-padding"))
+            .pb(look.length("header-bottom")).border_b(look.length("hairline"))
+            .border_color(look.color("outline-variant").opacity(0.6))
+            .flex().flex_wrap().items_end().justify_between().gap(look.length("panel-gap"))
+            .child(heading).child(controls)
+    }
+
     pub(super) fn voyage_cards(&self) -> Vec<VoyageCard<'_>> {
         let mut cards = vec![VoyageCard {
             id: "offline-recovery",
@@ -137,15 +150,7 @@ impl Onboarding {
                 }));
         let cards = self.voyage_cards();
         let count = words::get("voyage_gallery.active_count").replace("{count}", &cards.len().to_string());
-        let heading = div().flex().flex_col().gap(look.length("caption-gap"))
-            .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
-                .line_height(look.length("status-badge-line")).text_color(look.color("secondary")).child(count))
-            .child(self.overview_title("onboarding.voyages", "onboarding.voyages_order"));
-        let header = div().px(look.length("shell-padding")).pt(look.length("header-padding"))
-            .pb(look.length("header-bottom")).border_b(look.length("hairline"))
-            .border_color(look.color("outline-variant").opacity(0.6))
-            .flex().flex_wrap().items_end().justify_between().gap(look.length("panel-gap"))
-            .child(heading).child(controls);
+        let header = self.workspace_page_header(count, "onboarding.voyages", "onboarding.voyages_order", controls);
         let width = window.viewport_size().width;
         let columns = if width >= look.length("voyage-gallery-wide") { 3 }
             else if width >= look.length("voyage-gallery-medium") { 2 } else { 1 };

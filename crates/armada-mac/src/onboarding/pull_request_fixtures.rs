@@ -358,7 +358,8 @@ impl Onboarding {
             .flex()
             .flex_col()
             .gap(self.look.length("panel-gap"))
-            .child(self.overview_heading(
+            .child(self.workspace_page_header(
+                words::get("pr_fixture.repo_context").replace("{count}", &REQUESTS.iter().filter(open).count().to_string()).to_uppercase(),
                 "pull_requests.title",
                 "pr_fixture.description",
                 div().flex().items_center().gap(look.length("item-gap"))
@@ -373,8 +374,9 @@ impl Onboarding {
                             }));
                             cx.notify();
                         }))
-                    .child(self.action(
+                    .child(self.named_action(
                     "pr_fixture.merge_ready",
+                    words::get("pr_fixture.merge_ready").replace("{count}", &ready.to_string()).into(),
                     ready > 0,
                     true,
                     cx,
@@ -388,7 +390,7 @@ impl Onboarding {
                         cx.notify();
                     },
                 )),
-            ))
+            ).mx(-look.length("shell-padding")).mt(-look.length("shell-padding")))
             .children(self.connected_pull_request_card(cx))
             .child(div().flex().flex_wrap().gap(look.length("panel-gap")).children([
                 (Filter::Review, "pr_fixture.review", "pr_fixture.awaiting", "primary", "message-square"),
