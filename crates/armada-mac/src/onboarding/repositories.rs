@@ -248,6 +248,9 @@ impl Onboarding {
         self.repositories.clear();
         self.repo = 0;
         self.repository_examples = false;
+        if self.kickoff_request.read(cx).value().as_str() == words::get("onboarding.request_example") {
+            self.kickoff_request.update(cx, |input, cx| input.set_value("", window, cx));
+        }
         self.repository_undo = None;
         if self.project.read(cx).value().as_str() == "Shop" {
             self.project.update(cx, |input, cx| input.set_value("", window, cx));

@@ -249,6 +249,12 @@ impl Voyage {
 impl Onboarding {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let sitting_question = cx.new(|cx| InputState::new(window, cx).placeholder(words::get("sitting_review.reply_hint")));
+        let kickoff_request = cx.new(|cx| {
+            let mut input = TextareaState::new(window, cx).placeholder(words::get("kickoff.placeholder"));
+            input.set_value(words::get("onboarding.request_example"), window, cx);
+            input
+        });
+        cx.observe(&kickoff_request, |_, _, cx| cx.notify()).detach();
         let project = cx.new(|cx| InputState::new(window, cx).default_value("Shop"));
         let credential_input = cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("DATABASE_URL"));
         cx.observe(&credential_input, |_, _, cx| cx.notify()).detach();
@@ -280,7 +286,7 @@ impl Onboarding {
             session_row_focus: std::array::from_fn(|_| cx.focus_handle()),
             palette: None, project_documents: project_documents::Documents::default(), triage: pull_request_fixtures::Triage::default(), voyage_dock: voyage_dock::Dock::default(), route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, artifact_query, file_query, pull_request_query, focus, repo: 0,
             repositories: repositories::Repository::fixtures(), repository_editor: None,
-            kickoff_request: cx.new(|cx| TextareaState::new(window, cx).placeholder(words::get("kickoff.placeholder"))),
+            kickoff_request,
             kickoff_reply: cx.new(|cx| InputState::new(window, cx).placeholder(words::get("kickoff.reply_placeholder"))),
             kickoff_thread_scroll: ScrollHandle::new(), kickoff_plan: None, kickoff_excluded: Default::default(), kickoff_context: Vec::new(), kickoff_transition: None,
             repository_add_open: false, repository_examples: true, repository_remove: None, repository_undo: None,
@@ -1710,6 +1716,18 @@ mod tests {
             assert!(state.credential_input.read(cx).value().is_empty());
             assert!(cx.global::<crate::labels::LabelBook>()
                 .find(window.window_handle().window_id(), Role::TextInput, "DATABASE_URL").is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn clearing_the_sample_brief_prevents_kickoff(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| gpui_component::init(cx));
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        view.update_in(cx, |view, window, cx| {
+            assert_eq!(view.kickoff_request.read(cx).value().as_str(), words::get("onboarding.request_example"));
+            view.kickoff_request.update(cx, |input, cx| input.set_value("  ", window, cx));
+            view.begin_kickoff(window, cx);
+            assert!(view.kickoff_plan.is_none());
         });
     }
 

@@ -85,7 +85,7 @@ impl Onboarding {
         let repositories = self.repositories.iter().filter(|repo| !self.kickoff_excluded.contains(&repo.name))
             .map(|repo| repo.name.clone()).collect::<Vec<_>>();
         let Some(primary_repo) = repositories.first().cloned() else { return };
-        let brief = if brief.is_empty() { words::get("onboarding.request_example").to_owned() } else { brief };
+        if brief.is_empty() { return; }
         self.kickoff_plan = Some(Plan {
             stage: Stage::Scope, history: vec![(true, brief.clone()), (false, words::get(Stage::Scope.copy().2).to_owned())],
             brief, primary_repo, repositories, rounds: 3, environment: Environment::Hold,
@@ -233,7 +233,7 @@ impl Onboarding {
                     })))
                 .child(div().flex().justify_between()
                     .child(self.action("onboarding.back", true, false, cx, |this, window, cx| this.go(Route::SetupSitting, window, cx)))
-                    .child(self.action("onboarding.start_voyage", !self.repositories.is_empty(), true, cx, |this, window, cx| {
+                    .child(self.action("onboarding.start_voyage", !self.repositories.is_empty() && !self.kickoff_request.read(cx).value().trim().is_empty(), true, cx, |this, window, cx| {
                         if let Some(repo) = this.repositories.get(this.repo) {
                             this.kickoff_excluded = this.repositories.iter().filter(|candidate| candidate.name != repo.name)
                                 .map(|repo| repo.name.clone()).collect();
@@ -298,7 +298,7 @@ impl Onboarding {
                                 .children(chips))
                             .child(div().flex().gap(look.length("item-gap"))
                                 .child(self.action("kickoff.context", true, false, cx, Self::pick_kickoff_context))
-                                .child(self.action("kickoff.talk", true, true, cx, Self::begin_kickoff))))
+                                .child(self.action("kickoff.talk", !self.kickoff_request.read(cx).value().trim().is_empty() && self.repositories.iter().any(|repo| !self.kickoff_excluded.contains(&repo.name)), true, cx, Self::begin_kickoff))))
                         .children(self.kickoff_context.iter().map(|path| crate::chartroom::list_row(look)
                             .child(path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()))))
                     .child(quiet("kickoff.defaults").font_family("Fragment Mono").text_size(look.length("label-text"))));
