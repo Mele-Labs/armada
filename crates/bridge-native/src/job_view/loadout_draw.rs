@@ -615,11 +615,11 @@ fn acted_row(look: &Look, press: impl IntoElement, acts: Option<AnyElement>, ref
 }
 
 fn name_cell(look: &Look, name: &str) -> AnyElement {
-    div().flex_1().min_w_0().font_family(mono(look)).child(SharedString::from(name.to_string())).into_any_element()
+    div().flex_1().min_w_0().truncate().font_family(mono(look)).child(SharedString::from(name.to_string())).into_any_element()
 }
 
 fn said_cell(look: &Look, said: String) -> AnyElement {
-    div().flex_none().max_w(relative(0.5)).text_color(look.color(token::FG_MUTED)).text_right().child(SharedString::from(said)).into_any_element()
+    div().min_w_0().max_w(relative(0.30)).truncate().text_color(look.color(token::FG_MUTED)).text_right().child(SharedString::from(said)).into_any_element()
 }
 
 /// The state's column: its glyph in its hue with its tooltip, or nothing, at one width down the list.
@@ -661,6 +661,8 @@ fn last_cell(look: &Look, key: &str, row: Option<&Row>) -> AnyElement {
             .id(SharedString::from(format!("loadout-last:{key}")))
             .flex_none()
             .w(look.length(token::H_CONTROL) * 2.5)
+            .max_w(relative(0.25))
+            .truncate()
             .text_right()
             .text_color(look.color(if used { token::FG_MUTED } else { token::FG_SUBTLE }))
             .child(SharedString::from(said)),
