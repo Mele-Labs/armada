@@ -179,15 +179,15 @@ impl Onboarding {
         let heading = div().flex_1().min_w_0().font_family("Voyage Label")
             .font_weight(look.weight("title-weight")).text_size(look.length("title-text"))
             .child(title.clone());
-        let description = div().text_color(quiet).text_size(look.length("small-text"))
+        let description = div().font_weight(look.weight("regular-weight")).text_color(quiet).text_size(look.length("small-text"))
             .whitespace_normal().child(summary.to_owned());
-        let activity = div().font_family("Fragment Mono").text_color(quiet)
+        let activity = div().font_weight(look.weight("regular-weight")).font_family("Fragment Mono").text_color(quiet)
             .text_size(look.length("label-text")).child(words::get(activity));
         let badge = self.voyage_status(status, tone);
         let body = if self.voyage_gallery {
-            div().flex().flex_col().gap(look.length("panel-gap")).p(look.length("card-padding"))
-                .child(div().flex().flex_col().gap(look.length("caption-gap"))
-                    .child(div().flex().items_start().justify_between().gap(look.length("item-gap"))
+            div().flex().flex_col().gap(look.length("voyage-card-gap")).p(look.length("voyage-card-padding"))
+                .child(div().flex().flex_col().gap(look.length("voyage-card-copy-gap"))
+                    .child(div().flex().items_start().justify_between().gap(look.length("voyage-card-gap"))
                         .child(heading).child(badge))
                     .child(description))
                 .child(div().flex().items_center().justify_between().pt(look.length("item-gap"))

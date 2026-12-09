@@ -97,6 +97,9 @@
   --regular-weight: 400;
   --repo-scope-list-height: 208px;
   --repo-choice-height: 105px;
+  --voyage-card-padding: 16px;
+  --voyage-card-gap: 12px;
+  --voyage-card-copy-gap: 6px;
   --voyage-gallery-preview-height: 204px;
   --voyage-gallery-medium: 768px;
   --voyage-gallery-wide: 1280px;
