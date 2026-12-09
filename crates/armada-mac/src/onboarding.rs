@@ -250,6 +250,8 @@ impl Onboarding {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let sitting_question = cx.new(|cx| InputState::new(window, cx).placeholder(words::get("sitting_review.reply_hint")));
         let project = cx.new(|cx| InputState::new(window, cx).default_value("Shop"));
+        let credential_input = cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("DATABASE_URL"));
+        cx.observe(&credential_input, |_, _, cx| cx.notify()).detach();
         cx.observe(&project, |_, _, cx| cx.notify()).detach();
         let report_query = cx.new(|cx| InputState::new(window, cx).placeholder(words::get("report.search")));
         cx.observe(&report_query, |_, _, cx| cx.notify()).detach();
@@ -282,7 +284,7 @@ impl Onboarding {
             kickoff_reply: cx.new(|cx| InputState::new(window, cx).placeholder(words::get("kickoff.reply_placeholder"))),
             kickoff_thread_scroll: ScrollHandle::new(), kickoff_plan: None, kickoff_excluded: Default::default(), kickoff_context: Vec::new(), kickoff_transition: None,
             repository_add_open: false, repository_examples: true, repository_remove: None, repository_undo: None,
-            furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], discovery_phase: None, discovery_task: None, discovery_motion_sample: None, discovery_stale: false, rollout: true, credential_ready: false, credential_input: cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("DATABASE_URL")), policy_confirmed: false, home: None, workspace_entered: false, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, recovery_policy: None, inbox_selection: 0, inbox_unread: [true, true, true, false], voyage_gallery: true, voyage_illustrations: BTreeMap::new(), foundation_pages: foundation_pages::Pages::load(), preview_theme: None, post_enabled: [true; 6], post_assignments: BTreeMap::new(), assigning_post: None, assign_trigger_focus: cx.focus_handle(), assign_choice_focus: std::array::from_fn(|_| cx.focus_handle()), post_names: BTreeMap::new(), renaming_post: None, crew_run: None, sitting_question, sitting_discussion_visible: false, fixture_check: None,
+            furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], discovery_phase: None, discovery_task: None, discovery_motion_sample: None, discovery_stale: false, rollout: true, credential_ready: false, credential_input, policy_confirmed: false, home: None, workspace_entered: false, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, recovery_policy: None, inbox_selection: 0, inbox_unread: [true, true, true, false], voyage_gallery: true, voyage_illustrations: BTreeMap::new(), foundation_pages: foundation_pages::Pages::load(), preview_theme: None, post_enabled: [true; 6], post_assignments: BTreeMap::new(), assigning_post: None, assign_trigger_focus: cx.focus_handle(), assign_choice_focus: std::array::from_fn(|_| cx.focus_handle()), post_names: BTreeMap::new(), renaming_post: None, crew_run: None, sitting_question, sitting_discussion_visible: false, fixture_check: None,
             boot_frame: None, boot_art: boot::Art::load(&look), crew, look,
             install, update_channel, events, toast: events::Toast::default(),
             report_menu_focus: cx.focus_handle(), report_menu: None, report: None, reports: Vec::new(), report_query, report_filter: None, report_detail: None,
@@ -601,16 +603,24 @@ impl Onboarding {
             .line_height(look.length("date-line")).text_color(look.color("on-surface-variant"));
         div().flex().flex_col().gap(look.length("panel-gap"))
             .child(div().flex().gap(self.look.length("panel-gap"))
-                .when(needs_credential, |row| row.child(self.card().flex_1().min_w_0().border_color(look.color("error").opacity(0.45))
-                    .child(heading("setup.credential_title", "setup.for_testing", "warning", "warning-container"))
-                    .child(div().text_color(look.color("on-surface-variant")).child(words::get("onboarding.credential_fixture")))
-                    .child(labelled(div().id("setup.database-url").child(Input::new(&self.credential_input)),
-                        Role::TextInput, "DATABASE_URL"))
-                    .child(self.action("setup.save_credential", !self.credential_ready, true, cx, |this, window, cx| {
-                        this.credential_input.update(cx, |input, cx| input.set_value("", window, cx));
-                        this.credential_ready = true;
-                        cx.notify();
-                    }))))
+                .when(needs_credential, |row| {
+                    let card = self.card().flex_1().min_w_0();
+                    if self.credential_ready {
+                        return row.child(card.border_color(look.color("success").opacity(0.45))
+                            .child(heading("setup.database_checks", "setup.verified", "success", "surface-container"))
+                            .child(words::get("setup.sample_checks_passed")));
+                    }
+                    row.child(card.border_color(look.color("warning").opacity(0.45))
+                        .child(heading("setup.credential_title", "setup.for_testing", "warning", "warning-container"))
+                        .child(div().text_color(look.color("on-surface-variant")).child(words::get("onboarding.credential_fixture")))
+                        .child(labelled(div().id("setup.database-url").child(Input::new(&self.credential_input)),
+                            Role::TextInput, "DATABASE_URL"))
+                        .child(self.action("setup.save_credential", !self.credential_input.read(cx).value().trim().is_empty(), true, cx, |this, window, cx| {
+                            this.credential_input.update(cx, |input, cx| input.set_value("", window, cx));
+                            this.credential_ready = true;
+                            cx.notify();
+                        })))
+                })
                 .when(self.checklist[2], |row| row.child(self.card().flex_1().min_w_0().border_color(look.color("warning").opacity(0.45))
                     .child(heading("setup.uat_title", "setup.confirm", "warning", "warning-container"))
                     .when(self.policy_confirmed, |card| card.child(words::get("onboarding.policy_confirmed")))
@@ -1655,6 +1665,33 @@ pub(crate) fn open(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn setup_sitting_verifies_a_sample_only_after_input(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| gpui_component::init(cx));
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        view.update_in(cx, |view, window, cx| view.go(Route::SetupSitting, window, cx));
+        cx.run_until_parked();
+        let save = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::Button, words::get("setup.save_credential"))
+            .unwrap().bounds.center());
+        cx.simulate_click(save, gpui::Modifiers::none());
+        cx.run_until_parked();
+        view.update_in(cx, |view, window, cx| {
+            assert!(!view.credential_ready);
+            view.credential_input.update(cx, |input, cx| input.set_value("sample", window, cx));
+        });
+        cx.run_until_parked();
+        cx.simulate_click(save, gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let state = view.read(cx);
+            assert!(state.credential_ready);
+            assert!(state.credential_input.read(cx).value().is_empty());
+            assert!(cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::TextInput, "DATABASE_URL").is_none());
+        });
+    }
 
     #[gpui::test]
     fn setup_sitting_allows_a_voyage_with_database_checks_pending(cx: &mut gpui::TestAppContext) {
