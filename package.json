@@ -14,7 +14,7 @@
     "format:check": "biome ci",
     "gate": "cargo xtask verify-foundations",
     "gitnexus": "pnpm --allow-build=@ladybugdb/core --allow-build=gitnexus --allow-build=tree-sitter dlx gitnexus@1.6.12",
-    "gitnexus:index": "pnpm gitnexus analyze --skip-agents-md --skip-skills",
+    "gitnexus:index": "pnpm gitnexus analyze --force --skip-agents-md --skip-skills",
     "typecheck": "pnpm -C packages/brand typecheck"
   },
   "devDependencies": {

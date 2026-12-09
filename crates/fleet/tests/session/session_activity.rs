@@ -390,6 +390,50 @@ async fn the_task_list_a_hosted_jobs_mod_reports_is_its_activity_list() {
 }
 
 #[tokio::test]
+async fn codex_plan_updates_reach_the_hosted_jobs_activity() {
+    use adapter_traits::PlanStatus;
+    use ipc::{SessionMode, StartSession};
+
+    let rig = rig_placing(None);
+    rig.fleet.hosts().processes().codex_installed_at("/usr/bin/true".into());
+    let id = rig.fleet.start_session(StartSession {
+        harness: Some(adapters::HostedHarness::Codex.name().into()),
+        model: None,
+        manifest_id: rig.manifest.clone(),
+        mode: Some(SessionMode::Plan),
+        title: None,
+        project: None,
+        effort: None,
+        root: None,
+        fork: None,
+        request: None,
+        after: None,
+        held: false,
+        project_rows: Vec::new(),
+        on_your_words: None,
+        workflow: None,
+    }).await.expect("started").id;
+    rig.send(&id, "Work through the plan.").await;
+    rig.stand_in.init(0);
+
+    rig.stand_in.says(0, vec![DroneEvent::PlanUpdated {
+        tasks: vec![
+            ("Write code".into(), PlanStatus::Completed),
+            ("Verify behavior".into(), PlanStatus::InProgress),
+            ("Land change".into(), PlanStatus::Pending),
+        ],
+    }]);
+    let expected = [
+        SessionTodo { text: "Write code".into(), state: SessionTodoState::Done, task: None },
+        SessionTodo { text: "Verify behavior".into(), state: SessionTodoState::Doing, task: None },
+        SessionTodo { text: "Land change".into(), state: SessionTodoState::Todo, task: None },
+    ];
+    eventually(|| async { activity(&rig, &id).await.is_some_and(|seen| seen.todos == expected) }).await;
+    rig.stand_in.says(0, vec![DroneEvent::PlanUpdated { tasks: vec![] }]);
+    eventually(|| async { activity(&rig, &id).await.is_none_or(|seen| seen.todos.is_empty()) }).await;
+}
+
+#[tokio::test]
 async fn a_task_with_no_text_is_dropped_and_a_long_one_is_cut() {
     use ipc::ReportedTaskStatus::Pending;
     let rig = rig_placing(None);

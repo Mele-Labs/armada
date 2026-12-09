@@ -92,7 +92,7 @@ pub use test_map::{
 pub use text_model::{NotEmbedded, TextModel, TextReading};
 pub use adapter_error::AdapterError;
 pub use forge::{AccountRepositories, Compared, Forge, ForgeRepository, LandingOnTheForge};
-pub use event::{CallDetail, DroneEvent, FileAct, HarnessReading, Reach, Speaker, TaskStatus, ToolUse};
+pub use event::{CallDetail, DroneEvent, FileAct, HarnessReading, PlanStatus, Reach, Speaker, TaskStatus, ToolUse};
 pub use harness::{
     DroneHandle, DroneSpawnConfig, Effort, Environment, Launch, McpConfig,
     Model, Prompt, SpawnConfigRefused,

@@ -7,7 +7,8 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{DroneEvent, Speaker};
+use adapter_traits::{DroneEvent, PlanStatus, Speaker};
+use api::Sessions;
 use ipc::{SessionRow, SessionTurn, SessionVoice, SessionVoiceNamed};
 
 use super::message_reach::{refused_to, Carrier, Side, Unreachable};
@@ -386,6 +387,21 @@ impl Fleet {
                     },
                 )
                 .await;
+            }
+            DroneEvent::PlanUpdated { tasks } => {
+                let tasks = tasks.into_iter().enumerate().map(|(index, (text, status))| {
+                    let status = match status {
+                        PlanStatus::Pending => ipc::ReportedTaskStatus::Pending,
+                        PlanStatus::InProgress => ipc::ReportedTaskStatus::InProgress,
+                        PlanStatus::Completed => ipc::ReportedTaskStatus::Completed,
+                    };
+                    ipc::ReportedTask { id: index.to_string(), text, status, by: None }
+                }).collect();
+                let _ = self.report_session(ipc::SessionReport {
+                    harness: adapters::CODEX_HARNESS.into(),
+                    session_id: ipc::SessionId::carried(id),
+                    fact: ipc::SessionFact::Tasks { tasks },
+                }).await;
             }
             DroneEvent::Reasoned { text } => {
                 // Drawn as the words around it are: not while the agent stands down for a move.

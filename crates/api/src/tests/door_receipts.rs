@@ -398,7 +398,7 @@ async fn record_plan_answers_the_version_and_each_id_fleet_gave() {
     assert!(said.len() < MOST_A_RECEIPT_MAY_WEIGH, "{} bytes: {said}", said.len());
     assert_eq!(
         said,
-        r#"{"session_id":"session-1","plan":{"version":2,"task_list":"Your task list is this plan: TaskCreate each task word for word, and TaskUpdate it as you work.","groups":[{"id":"g1","title":"Rotate","tasks":[{"id":"t1","title":"Rotate at midnight"}]}]}}"#
+        r#"{"session_id":"session-1","plan":{"version":2,"task_list":"Your task list is this plan. Keep each task word for word and update its status as you work. In Codex use update_plan. Use TaskCreate and TaskUpdate where the harness provides them.","groups":[{"id":"g1","title":"Rotate","tasks":[{"id":"t1","title":"Rotate at midnight"}]}]}}"#
     );
 }
 

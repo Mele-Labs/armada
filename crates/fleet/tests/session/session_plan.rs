@@ -206,7 +206,7 @@ async fn an_approval_tells_the_agent_its_task_list_is_the_plans_tasks_word_for_w
     eventually(|| async { told(&rig, "approved plan v1 with changes") == 1 }).await;
     let once = |line: &&String| line.contains("approved plan v1 with changes");
     let said = rig.stand_in.process(0).sent.lock().unwrap().iter().find(once).cloned().unwrap();
-    assert!(said.contains("Your task list is this plan: TaskCreate each task word for word, and TaskUpdate it as you work."), "{said}");
+    assert!(said.contains("Your task list is this plan. Keep each task word for word and update its status as you work. In Codex use update_plan. Use TaskCreate and TaskUpdate where the harness provides them."), "{said}");
     for task in ["- Add the tables", "- Add the migration", "- Record it"] {
         assert!(said.contains(task), "{task} in {said}");
     }
@@ -217,7 +217,7 @@ async fn an_approval_tells_the_agent_its_task_list_is_the_plans_tasks_word_for_w
     Arc::clone(&rig.fleet).approve_plan(ApprovePlan { session_id: id.clone(), version: 2 }).await.unwrap();
     eventually(|| async { told(&rig, "approved plan v2") == 1 }).await;
     let said = rig.stand_in.process(0).sent.lock().unwrap().iter().find(|line| line.contains("approved plan v2")).cloned().unwrap();
-    assert!(said.contains("TaskCreate each task word for word"), "{said}");
+    assert!(said.contains("Keep each task word for word"), "{said}");
     assert!(said.contains("- Add the tables, revised"), "{said}");
     assert!(!said.contains("- Record it"), "only the plan being built: {said}");
 }
