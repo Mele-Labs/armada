@@ -66,6 +66,7 @@ Each ends with the questions it found and did not answer.
 - [`practices/armada-mac.md`](practices/armada-mac.md) — the new Mac app's build,
   test and code rules: rebuild time as a budget, crates split by place without
   losing run-time speed, dependencies, and tests that are useful and fast.
+- [Original Armada handoffs](../crates/armada-mac/design/decision-archive/README.md) and [artifact catalogue](../crates/armada-mac/design/decision-archive/CATALOGUE.md) — versioned sources, stable IDs and recovery limits.
 - [New Armada product guide](../crates/armada-mac/README.md) — start here for the roadmap, decisions, original artifacts, and design handoffs.
 - [Armada Mac foundations](../crates/armada-mac/FOUNDATIONS.md) — accessibility,
   customization, themes, pages, keybindings, macros, plugins, and iteration.

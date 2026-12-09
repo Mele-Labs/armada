@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="armada-for" content="Records the Debug and reporting decisions and defines the bundle that implementation will use.">
+<title>Debug and reporting decisions</title>
+</head>
+<body>
+<main>
+<h1>Debug and reporting decisions</h1>
+<h2>Approved workflow</h2>
+<ul>
+<li>Debug stays in the rail on Mac and Pocket. It has Sessions and App cleanup tabs. App cleanup is where you review submitted reports.</li>
+<li>The Report key opens a preview for an issue with Armada. Review the capture and add notes before sending. Send routes the report to the Armada project, where you or a Post can pick it up.</li>
+<li>When reporting from another project, the preview starts with Armada diagnostics. Attach context from that project explicitly, including its Voyage or any screenshot, events or log excerpts that disclose its contents.</li>
+<li>One Carpenter session works the report queue in order. It asks before every fix by default. Projects can grant standing permissions as they learn what the Carpenter can safely handle. Feature requests become ideas or Voyage items for a Sitting.</li>
+</ul>
+<h2>Capture and preview</h2>
+<p>At keypress, freeze the target, app build, timestamp and diagnostic window. Capture the visible app surface when it contains only Armada diagnostics. If it shows another project's data, keep that screenshot local to the preview until the reporter chooses to attach it. Show the destination, screenshot, included diagnostics, optional project context and a notes field. Send only the reviewed payload. Cancel discards the draft capture.</p>
+<h2>Bundle and identifiers</h2>
+<p>Store the report ID, bundle version, timestamp, app build, platform, notes, target part ID, source reference when available, selected screenshot, and selected wire events and log lines. Include the project and Voyage IDs for the Voyage in view only when its context is included. Keep the report ID stable across submission retries.</p>
+<p>Use the same semantic part ID for the HTML <code>data-part</code> and gpui inspection. Include the component instance ID where a part repeats. Resolve the source from build metadata as a repository-relative path and line paired with the source revision. Preserve the part ID when source metadata is unavailable.</p>
+<h2>Diagnostic window and access</h2>
+<p>Start with the 30 seconds leading up to keypress, capped at the most recent 200 wire events and 200 log lines. Filter by capture scope before applying the caps. Show when a stream is unavailable or truncated. Strip credentials before preview and strip project payloads from the default Armada diagnostics.</p>
+<p>Keep the preview local until Send. On submission, enforce access through the Armada project. Grant a Post or Carpenter processing the report access through its Armada assignment. Opening the report grants no access to the source project. Its context is limited to the excerpts and attachments the reporter selected.</p>
+<p>The diagnostic limits, source lookup and access enforcement above are implementation defaults.</p>
+</main>
+</body>
+</html>

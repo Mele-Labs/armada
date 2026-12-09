@@ -13,7 +13,7 @@ Start with the [build roadmap and page map](WORKING-MODEL.md#build-roadmap). The
 
 ## Where the originals live
 
-The [working model](WORKING-MODEL.md) cites the closed *Armada Way of Working* Job’s source artifacts under their topics. The Voyage discovery handoff above is a full repo copy. Other linked Job artifacts have summaries here and may have additional detail in Bridge.
+Open the [original handoff archive](design/decision-archive/README.md) for the saved documents and their revision history, or the [Fleet artifact catalogue](design/decision-archive/CATALOGUE.md) to find an original by title or stable ID. The catalogue links the original **Rules in project Settings** sketch and the other source artifacts cited by the working model.
 
 The large design exports are stored on Nick’s Mac under `~/Development/armada-design-reference/`. The saved December 7 handoff is in `stitch-handoff-2026-12-07/`; the later full export is `stitch_armada_ai_workspace_ui(5).zip`. The [engineering handoff](design/stitch-engineering-handoff.md) explains which reference applies to each surface.
 
