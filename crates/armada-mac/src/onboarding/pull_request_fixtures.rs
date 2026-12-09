@@ -850,6 +850,7 @@ impl Onboarding {
         panel.child(div().flex().items_center().justify_between().child(heading)
             .child(super::labelled(div().id("pr.required").child(self.evidence_chip(count.clone(),
                 if self.triage.review_decision.is_some() { owner_tone } else { "primary" }, None)
+                .py(look.length("hairline")).line_height(look.length("body-text"))
                 .rounded(look.length("pill-radius"))), super::Role::Label, count)))
             .child(div().flex().flex_col().gap(look.length("item-gap")).children([
                 (None, "pr_fixture.code_owner_name", owner_state, owner_tone, owner_icon),
@@ -857,7 +858,7 @@ impl Onboarding {
                 (Some(Post::FirstMate), "onboarding.first_mate", "pr_fixture.approved", "success", Some("circle-check")),
             ].into_iter().map(|(post, name, state, tone, icon)| {
                 let ink = look.color(tone);
-                crate::chartroom::list_row(look).p(look.length("pr-search-gap")).gap(look.length("pr-search-gap"))
+                crate::chartroom::list_row(look).px(look.length("pr-search-gap")).py(look.length("item-gap")).gap(look.length("pr-search-gap"))
                     .border(look.length("hairline")).border_color(look.color("outline-variant"))
                     .when(post.is_none(), |row| row.bg(ink.opacity(0.09)).border_color(ink.opacity(0.35)))
                     .child(div().size(look.length("pr-review-avatar")).flex_none().flex().items_center().justify_center()
