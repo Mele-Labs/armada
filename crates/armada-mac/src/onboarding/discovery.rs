@@ -101,7 +101,7 @@ impl Onboarding {
         let quiet = look.color("on-surface-variant");
         let warning = look.color("warning");
         let has_sample_api = self.repositories.iter().any(|repo| repo.name == "shop-api");
-        let needs_credential = has_sample_api && !self.credential_ready;
+        let needs_credential = self.checklist[0] && has_sample_api && !self.credential_ready;
         let heading = words::get("setup.discovery_title");
         let action_row = || div().flex().items_center().gap(px(8.));
         let banner = |fill, opacity| self.card().flex_row().flex_wrap().justify_between().items_center()
@@ -123,7 +123,7 @@ impl Onboarding {
                         .child(div().text_color(quiet).child(words::get("setup.discovery_intro")))))
                 .child(action_row()
                     .child(self.action("setup.read_again", true, false, cx, Self::scan_repositories))
-                    .child(self.action("setup.simulate_ci", has_sample_api, false, cx, |this, _, cx| {
+                    .child(self.action("setup.simulate_ci", self.checklist[2] && has_sample_api, false, cx, |this, _, cx| {
                         this.discovery_stale = true;
                         cx.notify();
                     }))))

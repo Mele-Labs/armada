@@ -590,7 +590,7 @@ impl Onboarding {
     }
 
     fn setup_sitting(&self, cx: &mut Context<Self>) -> Div {
-        let needs_credential = self.repositories.iter().any(|repo| repo.name == "shop-api");
+        let needs_credential = self.checklist[0] && self.repositories.iter().any(|repo| repo.name == "shop-api");
         let look = &self.look;
         let heading = |title, status, tone, fill| div().flex().items_center().justify_between().gap(look.length("item-gap"))
             .child(div().font_family("Voyage Label").font_weight(look.weight("title-weight")).child(words::get(title)))
@@ -602,7 +602,7 @@ impl Onboarding {
         div().flex().flex_col().gap(look.length("panel-gap"))
             .child(div().flex().gap(self.look.length("panel-gap"))
                 .when(needs_credential, |row| row.child(self.card().flex_1().min_w_0().border_color(look.color("error").opacity(0.45))
-                    .child(heading("setup.credential_title", "setup.required", "error", "error-container"))
+                    .child(heading("setup.credential_title", "setup.for_testing", "warning", "warning-container"))
                     .child(div().text_color(look.color("on-surface-variant")).child(words::get("onboarding.credential_fixture")))
                     .child(labelled(div().id("setup.database-url").child(Input::new(&self.credential_input)),
                         Role::TextInput, "DATABASE_URL"))
@@ -611,7 +611,7 @@ impl Onboarding {
                         this.credential_ready = true;
                         cx.notify();
                     }))))
-                .child(self.card().flex_1().min_w_0().border_color(look.color("warning").opacity(0.45))
+                .when(self.checklist[2], |row| row.child(self.card().flex_1().min_w_0().border_color(look.color("warning").opacity(0.45))
                     .child(heading("setup.uat_title", "setup.confirm", "warning", "warning-container"))
                     .when(self.policy_confirmed, |card| card.child(words::get("onboarding.policy_confirmed")))
                     .when(!self.policy_confirmed, |card| card.child(div().flex().flex_col()
@@ -620,7 +620,7 @@ impl Onboarding {
                     .child(self.action("setup.confirm_landing", !self.policy_confirmed, false, cx, |this, _, cx| {
                         this.policy_confirmed = true;
                         cx.notify();
-                    }))))
+                    })))))
             .when(self.discovery_stale, |page| page.child(self.card()
                 .child(words::get("setup.stale_ci"))
                 .child(self.action("setup.read_again", true, false, cx, |this, window, cx| {
@@ -629,13 +629,14 @@ impl Onboarding {
                 }))))
             .child(self.card().flex_row().flex_wrap().items_center().justify_between()
                 .p(look.length("item-gap"))
-                .child(mono().text_color(look.color("success")).child(words::get("setup.found_verified")))
+                .when(self.checklist[..4].iter().all(|selected| *selected) && self.repositories.iter().any(|repo| repo.name == "shop-web"), |card|
+                    card.child(mono().text_color(look.color("success")).child(words::get("setup.found_verified"))))
                 .child(self.action("setup.project_settings", true, false, cx, |this, window, cx| {
                     this.go(Route::ProjectSettings, window, cx);
                 })))
             .child(div().flex().justify_between()
                 .child(self.action("onboarding.back", true, false, cx, |this, window, cx| this.go(Route::Discovery, window, cx)))
-                .child(self.action("setup.continue_voyage", (!needs_credential || self.credential_ready) && self.policy_confirmed, true, cx,
+                .child(self.action("setup.continue_voyage", !self.checklist[2] || self.policy_confirmed, true, cx,
                     |this, window, cx| this.go(Route::FirstVoyage, window, cx))))
     }
 
@@ -1654,6 +1655,27 @@ pub(crate) fn open(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn setup_sitting_allows_a_voyage_with_database_checks_pending(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| gpui_component::init(cx));
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        view.update_in(cx, |view, window, cx| {
+            view.checklist[2] = false;
+            view.go(Route::SetupSitting, window, cx);
+        });
+        cx.run_until_parked();
+        let next = cx.update(|window, cx| {
+            let book = cx.global::<crate::labels::LabelBook>();
+            let id = window.window_handle().window_id();
+            assert!(book.find(id, Role::Button, words::get("setup.confirm_landing")).is_none());
+            assert!(book.find(id, Role::TextInput, "DATABASE_URL").is_some());
+            book.find(id, Role::Button, words::get("setup.continue_voyage")).unwrap().bounds.center()
+        });
+        cx.simulate_click(next, gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(*view.read(cx).route.current(), Route::FirstVoyage));
+    }
 
     #[gpui::test]
     fn quartermaster_scans_only_selected_probes(cx: &mut gpui::TestAppContext) {
