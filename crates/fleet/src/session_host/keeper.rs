@@ -47,9 +47,9 @@ pub struct Keeper {
     /// Where the agent runs. `None` is the keeper's own, which Fleet set.
     pub directory: Option<PathBuf>,
     pub alone_for: Duration,
-    /// Whether an agent line ends a turn, so a Fleet that attaches mid-turn is
-    /// told so. Supplied, because this file parses no agent line.
-    pub ends_turn: Arc<dyn Fn(&str) -> bool + Send + Sync>,
+    /// Whether an agent line starts or ends a turn, so a reattaching Fleet can
+    /// tell whether a turn is running even when Codex started it on its own.
+    pub turn_busy: Arc<dyn Fn(&str) -> Option<bool> + Send + Sync>,
     /// Whether `SIGTERM` ends the agent and then the keeper: the process's own
     /// keeper only, since a test's keeper shares the test's process.
     pub on_terminate: bool,
@@ -243,7 +243,7 @@ pub async fn keep(keeper: Keeper) -> io::Result<()> {
     });
     let log = keeper.log.clone();
     let speaking = Arc::clone(&shared);
-    let ends_turn = Arc::clone(&keeper.ends_turn);
+    let turn_busy = Arc::clone(&keeper.turn_busy);
     tokio::spawn(async move {
         let mut reading = BufReader::new(stdout).lines();
         let mut written = 0u64;
@@ -276,11 +276,10 @@ pub async fn keep(keeper: Keeper) -> io::Result<()> {
                             break;
                         }
                         written += whole.len() as u64;
-                        // Only a turn's end clears it: a line after the result
-                        // (a rate-limit notice, a hook) is not a new turn, and
-                        // setting busy on it left a finished agent Working.
-                        if ends_turn(&whole) {
-                            speaking.busy.store(false, Ordering::SeqCst);
+                        // Only a turn boundary moves this flag. Rate-limit notices
+                        // and other output after a result do not start another turn.
+                        if let Some(busy) = turn_busy(&whole) {
+                            speaking.busy.store(busy, Ordering::SeqCst);
                         }
                         speaking.progress.send_modify(|p| p.written = written);
                     }
@@ -536,11 +535,12 @@ pub async fn run(args: Vec<String>) -> Result<(), String> {
         directory: None,
         alone_for,
         on_terminate: true,
-        ends_turn: Arc::new(move |line| {
-            reading
-                .read(line)
-                .iter()
-                .any(|event| matches!(event, DroneEvent::Ended { .. }))
+        turn_busy: Arc::new(move |line| {
+            reading.read(line).iter().rev().find_map(|event| match event {
+                DroneEvent::Started { .. } => Some(true),
+                DroneEvent::Ended { .. } => Some(false),
+                _ => None,
+            })
         }),
     })
     .await

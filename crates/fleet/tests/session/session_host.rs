@@ -1262,6 +1262,7 @@ async fn a_moved_job_whose_process_runs_outside_its_slot_is_told_where_it_is() {
     rig.stand_in.says(
         1,
         vec![DroneEvent::Started {
+            autonomous: None,
             session: String::new(),
             model: String::from("stand-in"),
             mcp_servers: 1,
@@ -1299,4 +1300,34 @@ async fn a_sent_sketch_is_kept_on_the_message_row() {
         _ => None,
     });
     assert_eq!(kept, Some((vec![ipc::SentSketch { id: "sk-1".into(), title: "Header".into() }], 1)), "the chip and the picture are on his row");
+}
+
+#[tokio::test]
+async fn an_autonomous_turn_does_not_consume_a_queued_prompt() {
+    let rig = rig();
+    let id = rig.start().await;
+    rig.send(&id, "start work").await;
+    rig.stand_in.init(0);
+    rig.stand_in.finishes(0, "first turn");
+    eventually(|| async { rig.turn(&id).await == SessionTurn::Idle }).await;
+
+    rig.send(&id, "a queued owner message").await;
+    rig.stand_in.says(0, vec![DroneEvent::Started {
+        autonomous: Some(true),
+        session: id.as_str().into(),
+        model: "stand-in".into(),
+        mcp_servers: 1,
+        harness: whole(),
+    }]);
+    rig.stand_in.finishes(0, "autonomous turn");
+    eventually(|| async {
+        let read = Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap();
+        read.rows.iter().any(|row| matches!(row, SessionRow::Message { text, .. } if text == "autonomous turn"))
+    }).await;
+    assert_eq!(rig.fleet.hosts().of(id.as_str()).state().queued, 1);
+
+    rig.stand_in.init(0);
+    rig.stand_in.finishes(0, "owner message turn");
+    eventually(|| async { rig.turn(&id).await == SessionTurn::Idle }).await;
+    assert_eq!(rig.stand_in.starts().len(), 1, "all turns ran on the same process");
 }

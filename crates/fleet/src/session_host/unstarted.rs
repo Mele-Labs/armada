@@ -45,6 +45,13 @@ impl Unstarted {
         self.before_last_start = 0;
     }
 
+    /// Codex starts one turn per prompted line and never folds in the rest of the queue.
+    pub fn consume_one(&mut self) {
+        if !self.lines.is_empty() {
+            self.lines.remove(0);
+        }
+    }
+
     /// The turn that began was one of Fleet's lines: it is counted off, and what is left was written
     /// before this turn began.
     pub fn began_with_a_line(&mut self, counted: bool) {

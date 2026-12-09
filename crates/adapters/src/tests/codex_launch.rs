@@ -3,7 +3,6 @@
 use adapter_traits::{Environment, McpConfig};
 use ipc::SessionMode;
 
-use super::harness::value_after;
 use crate::hosted_session::HostedLaunch;
 
 pub(super) fn launching(model: Option<&str>) -> HostedLaunch {
@@ -32,10 +31,10 @@ fn rendered(model: Option<&str>) -> Vec<String> {
 
 #[test]
 fn a_codex_job_is_started_on_the_model_it_names() {
-    assert_eq!(value_after(&rendered(Some("gpt-5-codex")), "--model").as_deref(), Some("gpt-5-codex"));
+    assert!(rendered(Some("gpt-5-codex")).iter().any(|arg| arg == "model=\"gpt-5-codex\""));
 }
 
 #[test]
 fn a_codex_job_naming_no_model_runs_on_codexs_own() {
-    assert!(!rendered(None).iter().any(|arg| arg == "--model"));
+    assert!(!rendered(None).iter().any(|arg| arg.starts_with("model=")));
 }

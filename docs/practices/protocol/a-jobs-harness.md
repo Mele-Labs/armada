@@ -32,6 +32,11 @@ Switching off a model on the Models page moves no Job that is on Codex.
 `adapters::ask_codex_models` is where a way to ask goes once one is measured.
 Signed in through a proxy, Codex's models are the proxy's own list, read from its `/v1/models`: [a harness installed and signed in](a-harness-installed-and-signed-in.md).
 
+A hosted Codex Job keeps a single App Server connection for the life of its keeper.
+The keeper stores the thread ID so a replacement process can resume it.
+Codex can start another turn on an active goal without an incoming prompt.
+Fleet reports that turn and keeps queued messages for their own prompted turns.
+
 A Job moved to a repository, and a Job's successor, keep the harness.
 A fork does not: it copies the agent CLI's conversation, so it runs on the machine's own.
 A Job moved to another Mac starts on that Mac's own.

@@ -161,6 +161,7 @@ fn system_event(system: SystemLine) -> DroneEvent {
         "init" => {
             let harness = harness_read(&system);
             DroneEvent::Started {
+                autonomous: system.autonomous,
                 session: system.session_id.unwrap_or_default(),
                 model: system.model.unwrap_or_default(),
                 mcp_servers: system.mcp_servers.len(),
@@ -533,6 +534,7 @@ enum Line {
 #[derive(Deserialize)]
 struct SystemLine {
     subtype: String,
+    autonomous: Option<bool>,
     session_id: Option<String>,
     model: Option<String>,
     /// Present on `init`: the directory the process runs in.
