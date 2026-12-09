@@ -177,6 +177,9 @@
   --assignment-row-height: 68px;
   --assignment-count-text: 24px;
   --post-height: 164px;
+  --action-icon-size: 16px;
+  --action-icon-gap: 6px;
+  --voyage-heading-inset: 6px;
   --glyph-size: 17px;
   --page-glyph-size: 15px;
   --page-indent: 36px;

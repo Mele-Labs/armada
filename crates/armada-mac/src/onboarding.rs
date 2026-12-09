@@ -453,9 +453,9 @@ impl Onboarding {
             _ => None,
         } {
             // The shared button owns focus, activation, and the accessible label.
-            let glyph = gpui::svg().path(crate::assets::icon_path(icon)).size(gpui::px(16.))
+            let glyph = gpui::svg().path(crate::assets::icon_path(icon)).size(look.length("action-icon-size"))
                 .text_color(look.color(fill.map_or("secondary", |(_, foreground)| foreground)));
-            let content = div().flex().items_center().gap(gpui::px(6.));
+            let content = div().flex().items_center().gap(look.length("action-icon-gap"));
             let content = if after { content.child(label.clone()).child(glyph) } else { content.child(glyph).child(label.clone()) };
             button = button.label("").accessibility_label(label.clone()).child(content);
         }
@@ -733,7 +733,7 @@ impl Onboarding {
                     .child(words::get("pull_requests.voyage_stack")))
                 .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
                     .text_color(look.color("on-surface-variant")).child(voyage.repo.clone())))
-            .child(crate::chartroom::list_row(look).border_1().border_color(look.color(tone).opacity(0.4))
+            .child(crate::chartroom::list_row(look).border(look.length("hairline")).border_color(look.color(tone).opacity(0.4))
                 .child(div().flex_1().min_w_0().flex().flex_col()
                     .child(div().font_weight(look.weight("title-weight")).child(voyage.title.clone()))
                     .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
@@ -991,7 +991,7 @@ impl Onboarding {
         let look = &self.look;
         crate::chartroom::card(look, look.color("surface-container-low")).flex_1().min_w_0()
             .items_center().gap(look.length("caption-gap")).border_color(look.color(tone).opacity(0.35))
-            .child(img(self.crew[post.index()].clone()).size(look.length("avatar")).rounded_full())
+            .child(img(self.crew[post.index()].clone()).size(look.length("avatar")).rounded(look.length("status-pill-radius")))
             .child(div().flex().justify_center()
                 .child(self.source_link(name, self.post_name(post), cx, move |this, window, cx| this.go(Route::Post(post), window, cx))))
             .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
@@ -1053,7 +1053,7 @@ impl Onboarding {
         let look = &self.look;
         let accessible = words::get("crew.assigned_voyage").replace("{title}", &title);
         let row = crate::chartroom::list_row(look).w_full().min_h(look.length("assignment-row-height")).gap(look.length("item-gap"))
-            .child(img(self.crew[post.index()].clone()).size(look.length("mark-size")).rounded_full())
+            .child(img(self.crew[post.index()].clone()).size(look.length("mark-size")).rounded(look.length("status-pill-radius")))
             .child(div().flex_1().min_w_0().flex().flex_col().items_start()
                 .child(div().font_weight(look.weight("title-weight")).child(title.clone()))
                 .child(div().text_size(look.length("small-text")).text_color(look.color("on-surface-variant")).child(subtitle)))
@@ -1107,7 +1107,7 @@ impl Onboarding {
             .child(div().flex().child(self.workspace_breadcrumb("crew.title", Route::Crew, cx)))
             .child(div().flex().items_center().flex_wrap().gap(look.length("panel-gap"))
                 .pb(look.length("card-padding")).border_b(look.length("hairline")).border_color(look.color("outline-variant"))
-                .child(img(self.crew[post.index()].clone()).size(look.length("avatar")).rounded_full())
+                .child(img(self.crew[post.index()].clone()).size(look.length("avatar")).rounded(look.length("status-pill-radius")))
                 .child(div().flex_1().min_w_0().flex().flex_col()
                     .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
                         .text_color(look.color("secondary")).child(words::get("crew.post_eyebrow")))
@@ -1257,7 +1257,7 @@ impl Onboarding {
                 }))
                 .child(self.action("artifacts.open_log", true, false, cx, |this, window, cx| this.go(Route::CheckLog, window, cx)))));
         div().flex().flex_col().gap(look.length("panel-gap"))
-            .child(div().flex().items_center().gap(look.length("item-gap")).pb(gpui::px(6.))
+            .child(div().flex().items_center().gap(look.length("item-gap")).pb(look.length("voyage-heading-inset"))
                 .border_b_1().border_color(look.color("outline-variant"))
                 .child(self.workspace_breadcrumb("onboarding.voyages", Route::Voyages, cx))
                 .child(div().text_color(look.color("on-surface-variant")).child(voyage.title.clone())))
@@ -1674,7 +1674,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
     }
     if dismiss_menu {
         cx.update_window(window.into(), |_, window, cx| {
-            let position = gpui::point(window.viewport_size().width / 2., gpui::px(90.));
+            let position = gpui::point(window.viewport_size().width / 2., window.viewport_size().height / 2.);
             let modifiers = gpui::Modifiers::none();
             window.dispatch_event(gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
                 position, button: MouseButton::Left, modifiers, click_count: 1, first_mouse: false,
