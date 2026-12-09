@@ -493,10 +493,10 @@ impl Onboarding {
                                     .filter(open)
                                     .filter(|request| request.matches(Filter::Stack))
                                     .map(|request| {
-                                        let (rank, name) = match request.number {
-                                            418 => ("pr_fixture.first", "pr_fixture.stack_ids"),
-                                            419 => ("pr_fixture.second", "pr_fixture.stack_pocket"),
-                                            _ => ("pr_fixture.third", "pr_fixture.stack_trace"),
+                                        let (rank, name, evidence) = match request.number {
+                                            418 => ("pr_fixture.rank_first", "pr_fixture.stack_ids", "pr_fixture.stack_approved"),
+                                            419 => ("pr_fixture.rank_second", "pr_fixture.stack_pocket", "pr_fixture.stack_review"),
+                                            _ => ("pr_fixture.rank_third", "pr_fixture.stack_trace", "pr_fixture.stack_running"),
                                         };
                                         let title =
                                             format!("#{} {}", request.number, words::get(name));
@@ -545,14 +545,8 @@ impl Onboarding {
                                                                     .text_size(
                                                                         look.length("label-text"),
                                                                     )
-                                                                    .text_color(look.color(
-                                                                        "on-surface-variant",
-                                                                    ))
-                                                                    .child(format!(
-                                                                        "{} · {}",
-                                                                        words::get(request.status),
-                                                                        words::get(request.checks)
-                                                                    )),
+                                                                    .text_color(look.color(request.accent))
+                                                                    .child(words::get(evidence)),
                                                             ),
                                                     )
                                                     .child(
@@ -560,7 +554,7 @@ impl Onboarding {
                                                             .path(crate::assets::icon_path(
                                                                 "chevron-right",
                                                             ))
-                                                            .size(look.length("page-glyph-size"))
+                                                            .size(look.length("page-glyph-size")).text_color(look.color("on-surface-variant"))
                                                             .flex_none(),
                                                     ),
                                             )
