@@ -63,5 +63,7 @@ def recover(root, voyage, pid):
 
 
 def reconnect_all(root, db):
-    for voyage, pid in db.execute("SELECT voyage,pid FROM terminal WHERE state!='exited'"):
+    with db:
+        db.execute("UPDATE terminal SET state='reconnecting' WHERE state!='exited'")
+    for voyage, pid in db.execute("SELECT voyage,pid FROM terminal WHERE state='reconnecting'"):
         threading.Thread(target=recover, args=(Path(root), voyage, pid), daemon=True).start()

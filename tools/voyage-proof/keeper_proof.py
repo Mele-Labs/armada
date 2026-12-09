@@ -54,15 +54,14 @@ def available(root, voyage):
         return False
 
 
-with tempfile.TemporaryDirectory(dir="/tmp") as directory:
-    root = Path(directory)
+def verify(root, finishes_offline):
     fleet = start_fleet(root)
     wait_for(lambda: (root / "fleet.sock").exists())
     voyage = call(root, "create", brief="Check terminal continuity")["voyage"]
     endpoint = root / (voyage + ".term")
     keeper = subprocess.Popen([shutil.which("armada") or "armada", "terminal-keep", endpoint,
                                root / "output", "20", "80", "24", root],
-                              env={**os.environ, "SHELL": "/bin/sh", "HOME": directory},
+                              env={**os.environ, "SHELL": "/bin/sh", "HOME": str(root)},
                               start_new_session=True)
     try:
         wait_for(lambda: (root / "fleet.sock").exists() and endpoint.exists())
@@ -75,21 +74,34 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
             call(root, "terminal-register", voyage=voyage, pid=int.from_bytes(original_pid, "big"))
             send(stream, b"I", b"echo started >> launches; while [ ! -f proceed ]; do sleep .05; done; echo ran-offline; exit 17\n")
             wait_for((root / "launches").exists)
+        missing = call(root, "create", brief="Unavailable keeper")["voyage"]
+        call(root, "terminal-register", voyage=missing, pid=1)
         fleet.kill()
         fleet.wait()
-        (root / "proceed").touch()
-        wait_for(lambda: b'\nran-offline\r\n' in (root / "output").read_bytes())
+        if finishes_offline:
+            (root / "proceed").touch()
+            wait_for(lambda: b'\nran-offline\r\n' in (root / "output").read_bytes())
         fleet = start_fleet(root)
         wait_for(lambda: fleet.poll() is None and available(root, voyage))
+        if not finishes_offline:
+            wait_for(lambda: call(root, "terminal-status", voyage=voyage)["state"] == "attached")
+            (root / "proceed").touch()
         assert call(root, "status", voyage=voyage)["brief"] == "Check terminal continuity"
         wait_for(lambda: call(root, "terminal-status", voyage=voyage)["state"] == "exited")
         result = call(root, "terminal-status", voyage=voyage)
         assert result["pid"] == int.from_bytes(original_pid, "big")
         assert result["exit_code"] == 17 and "\nran-offline\r\n" in result["output"]
+        wait_for(lambda: call(root, "terminal-status", voyage=missing)["state"] == "unknown")
+        assert call(root, "terminal-status", voyage=missing)["exit_code"] is None
         assert (root / "launches").read_text() == "started\n"
     finally:
         fleet.kill()
         fleet.wait()
         keeper.terminate()
         keeper.wait(timeout=8)
-print("PASS: same terminal keeper, one shell command, offline output and exit 17 recovered.")
+
+
+for finishes_offline in (True, False):
+    with tempfile.TemporaryDirectory(dir="/tmp") as directory:
+        verify(Path(directory), finishes_offline)
+print("PASS: recovered offline exit and reattached live shell; missing keeper reported unknown.")
