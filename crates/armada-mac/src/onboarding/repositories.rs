@@ -7,6 +7,7 @@ pub(super) struct Repository {
     pub(super) name: String,
     pub(super) location: String,
     pub(super) folders: Vec<String>,
+    pub(super) sample: Option<&'static str>,
     source: &'static str,
 }
 
@@ -19,14 +20,14 @@ impl Repository {
     pub(super) fn kickoff_examples() -> Vec<Self> {
         ["armada-mac", "fleetd", "armada-pocket"].into_iter().map(|name| Self {
             name: name.to_owned(), location: format!("~/Code/{name}"), folders: Vec::new(),
-            source: "repos.source_local",
+            sample: None, source: "repos.source_local",
         }).collect()
     }
 
     pub(super) fn fixtures() -> Vec<Self> {
         [("shop-web", &[][..]), ("shop-api", &["crates/api", "crates/ipc"][..]), ("shop-docs", &[][..])]
             .into_iter().map(|(name, folders)| Self {
-                name: name.to_owned(),
+                sample: Some(name), name: name.to_owned(),
                 location: format!("~/Code/{name}"),
                 source: "repos.source_local",
                 folders: folders.iter().map(|folder| (*folder).to_owned()).collect(),
@@ -146,7 +147,9 @@ impl Onboarding {
             Edit::New => "repos.source_new",
             Edit::Update(index) => self.repositories.get(index).map_or("repos.source_local", |repo| repo.source),
         };
-        let repo = Repository { name, location, folders, source };
+        let sample = index.and_then(|index| self.repositories.get(index))
+            .filter(|old| old.name == name && old.location == location).and_then(|old| old.sample);
+        let repo = Repository { name, location, folders, source, sample };
         if let Some(row) = index.and_then(|index| self.repositories.get_mut(index)) {
             if let Some(voyage) = self.voyage.as_mut().filter(|voyage| voyage.repo == row.name) {
                 voyage.repo = repo.name.clone();
@@ -292,10 +295,10 @@ impl Onboarding {
         let mut folders = editor.scope.clone();
         if let Edit::Update(index) = editor.kind {
             if let Some(repo) = self.repositories.get(index) {
-                let examples = match repo.name.as_str() {
-                    "shop-web" => &["src", "tests", "docs"][..],
-                    "shop-api" => &["crates/api", "crates/ipc", "crates/shared", "docs", "scripts", ".config"][..],
-                    "shop-docs" => &["docs", "assets"][..],
+                let examples = match repo.sample {
+                    Some("shop-web") => &["src", "tests", "docs"][..],
+                    Some("shop-api") => &["crates/api", "crates/ipc", "crates/shared", "docs", "scripts", ".config"][..],
+                    Some("shop-docs") => &["docs", "assets"][..],
                     _ => &[],
                 };
                 for candidate in examples {
@@ -478,7 +481,7 @@ impl Onboarding {
                     let card = crate::chartroom::card(look, look.color("surface-container-low"))
                         .id(format!("setup.repo:{}", repo.name)).relative().rounded(look.length("item-radius"))
                         .flex_1().min_w_0().p(look.length("repo-card-padding")).gap(look.length("repo-section-gap"))
-                        .when(matches!(repo.name.as_str(), "shop-web" | "shop-api"), |card| {
+                        .when(matches!(repo.sample, Some("shop-web" | "shop-api")), |card| {
                             card.border_color(look.color("primary").opacity(0.4))
                         })
                         .when(visual_probe::fault(cx, Fault::Corners), |mut card| {

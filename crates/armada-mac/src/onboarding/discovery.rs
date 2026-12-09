@@ -100,7 +100,7 @@ impl Onboarding {
         let look = &self.look;
         let quiet = look.color("on-surface-variant");
         let warning = look.color("warning");
-        let has_sample_api = self.repositories.iter().any(|repo| repo.name == "shop-api");
+        let has_sample_api = self.repositories.iter().any(|repo| repo.sample == Some("shop-api"));
         let needs_credential = self.checklist[0] && has_sample_api && !self.credential_ready;
         let heading = words::get("setup.discovery_title");
         let action_row = || div().flex().items_center().gap(px(8.));
@@ -273,11 +273,12 @@ impl Onboarding {
     }
 
     fn discovery_result(&self, repo: &Repository, index: usize, reduced_motion: bool) -> AnyElement {
-        let (status, tone, checks, signal, signal_tone, landing) = match repo.name.as_str() {
-            "shop-web" => ("setup.verified", "success", "setup.web_checks", "setup.web_signals", "secondary", "setup.web_landing"),
-            "shop-api" if self.credential_ready => ("setup.verified", "success", "setup.api_checks", "setup.api_signals", "secondary", "setup.api_landing"),
-            "shop-api" => ("setup.needs_credential", "error", "setup.api_checks", "setup.api_blocked", "error", "setup.api_landing"),
-            _ => ("onboarding.unchecked", "on-surface-variant", "setup.docs_checks", "setup.docs_signals", "on-surface-variant", "setup.docs_landing"),
+        let (status, tone, checks, signal, signal_tone, landing) = match repo.sample {
+            Some("shop-web") => ("setup.verified", "success", "setup.web_checks", "setup.web_signals", "secondary", "setup.web_landing"),
+            Some("shop-api") if self.credential_ready => ("setup.verified", "success", "setup.api_checks", "setup.api_signals", "secondary", "setup.api_landing"),
+            Some("shop-api") => ("setup.needs_credential", "error", "setup.api_checks", "setup.api_blocked", "error", "setup.api_landing"),
+            Some("shop-docs") => ("onboarding.unchecked", "on-surface-variant", "setup.docs_checks", "setup.docs_signals", "on-surface-variant", "setup.docs_landing"),
+            _ => ("onboarding.unchecked", "on-surface-variant", "setup.no_command_evidence", "setup.no_signal_evidence", "on-surface-variant", "setup.no_landing_evidence"),
         };
         let (status, tone) = if self.checklist[0] {
             (status, tone)
@@ -294,7 +295,7 @@ impl Onboarding {
                     .child(words::get(status))))
             .when(self.checklist[0], |card| card.child(self.discovery_mono("on-surface-variant").child(words::get(checks))))
             .when(self.checklist[3] && (self.checklist[0] || signal != "setup.docs_signals"), |card| {
-                let (signal, tone) = if !self.checklist[0] && repo.name == "shop-api" {
+                let (signal, tone) = if !self.checklist[0] && repo.sample == Some("shop-api") {
                     ("setup.api_signals", "secondary")
                 } else { (signal, signal_tone) };
                 card.child(self.discovery_mono(tone).child(words::get(signal)))

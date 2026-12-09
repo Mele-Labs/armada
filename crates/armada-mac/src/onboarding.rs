@@ -607,7 +607,7 @@ impl Onboarding {
     }
 
     fn setup_sitting(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let has_sample_api = self.repositories.iter().any(|repo| repo.name == "shop-api");
+        let has_sample_api = self.repositories.iter().any(|repo| repo.sample == Some("shop-api"));
         let needs_credential = self.checklist[0] && has_sample_api;
         let wide = window.viewport_size().width >= self.look.length("setup-repo-breakpoint");
         let decision_card = || self.card().min_w_0().when(wide, |card| card.flex_1());
@@ -666,7 +666,7 @@ impl Onboarding {
                 }))))
             .child(self.card().flex_row().flex_wrap().items_center().justify_between()
                 .p(look.length("item-gap"))
-                .when(self.checklist[..4].iter().all(|selected| *selected) && self.repositories.iter().any(|repo| repo.name == "shop-web"), |card|
+                .when(self.checklist[..4].iter().all(|selected| *selected) && self.repositories.iter().any(|repo| repo.sample == Some("shop-web")), |card|
                     card.child(mono().min_w_0().max_w_full().text_color(look.color("success")).child(words::get("setup.found_verified"))))
                 .child(self.action("setup.project_settings", true, false, cx, |this, window, cx| {
                     this.go(Route::ProjectSettings, window, cx);
@@ -1942,14 +1942,15 @@ mod tests {
             let editor = state.repository_editor.as_ref().unwrap();
             let name = editor.name.clone();
             let location = editor.location.clone();
-            name.update(cx, |input, cx| input.set_value("first-app", window, cx));
-            location.update(cx, |input, cx| input.set_value("~/Code/first-app", window, cx));
+            name.update(cx, |input, cx| input.set_value("shop-api", window, cx));
+            location.update(cx, |input, cx| input.set_value("~/Code/shop-api", window, cx));
         });
         click(cx, "Save repository");
         cx.update(|_, cx| {
             let repositories = &view.read(cx).repositories;
             assert_eq!(repositories.len(), 1);
-            assert_eq!(repositories[0].name, "first-app");
+            assert_eq!(repositories[0].name, "shop-api");
+            assert!(repositories[0].sample.is_none(), "A matching name cannot grant sample evidence");
         });
     }
 
