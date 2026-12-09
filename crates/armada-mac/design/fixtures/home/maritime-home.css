@@ -199,6 +199,8 @@
   --status-badge-inset: 10px;
   --status-badge-pad-y: 2px;
   --status-badge-line: 16px;
+  --pr-queue-avatar: 36px;
+  --pr-queue-header-inset: 14px;
   --pr-summary-headline: 20px;
   --pr-summary-line: 26px;
   --pr-summary-radius: 16px;

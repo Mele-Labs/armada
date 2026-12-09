@@ -7,7 +7,7 @@ use gpui_component::{
     Selectable,
 };
 
-use super::{div, words, Button, Context, Div, Onboarding, Route};
+use super::{div, words, Button, Context, Div, Onboarding, Post, Route};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Filter {
@@ -43,6 +43,8 @@ struct Request {
     status: &'static str,
     checks: &'static str,
     check_tone: &'static str,
+    badge: Option<Post>,
+    accent: &'static str,
     additions: u16,
     deletions: u16,
 }
@@ -53,6 +55,8 @@ const REQUESTS: &[Request] = &[
         title: "Fix Window tree focus ring on macOS Sequoia",
         branch: "fix/window-tree-focus",
         author: "Alex Rivera",
+        badge: Some(Post::Lookout),
+        accent: "primary",
         pocket: false,
         filter: Filter::Review,
         status: "pr_fixture.review",
@@ -66,6 +70,8 @@ const REQUESTS: &[Request] = &[
         title: "Pin stable operation IDs in recovery journal",
         branch: "voyage/offline-recovery-1",
         author: "Carpenter",
+        badge: Some(Post::Carpenter),
+        accent: "success",
         pocket: false,
         filter: Filter::Ready,
         status: "pr_fixture.first",
@@ -79,6 +85,8 @@ const REQUESTS: &[Request] = &[
         title: "Defer v1.4 Pocket writes until Mac lease syncs",
         branch: "voyage/offline-recovery-2",
         author: "First mate",
+        badge: Some(Post::FirstMate),
+        accent: "warning",
         pocket: true,
         filter: Filter::Review,
         status: "pr_fixture.review",
@@ -92,6 +100,8 @@ const REQUESTS: &[Request] = &[
         title: "Add composer harness, model, and effort toolbar",
         branch: "feat/composer-toolbar",
         author: "You",
+        badge: Some(Post::Navigator),
+        accent: "success",
         pocket: false,
         filter: Filter::Ready,
         status: "pr_fixture.approved_two",
@@ -105,6 +115,8 @@ const REQUESTS: &[Request] = &[
         title: "Attach replay trace logs to Surveyor evidence",
         branch: "voyage/offline-recovery-3",
         author: "Surveyor",
+        badge: Some(Post::Surveyor),
+        accent: "secondary",
         pocket: false,
         filter: Filter::Stack,
         status: "pr_fixture.third",
@@ -118,6 +130,8 @@ const REQUESTS: &[Request] = &[
         title: "Batch Pocket sitting notifications over APNs",
         branch: "feat/apns-batch",
         author: "Samira Chen",
+        badge: Some(Post::Bosun),
+        accent: "error",
         pocket: true,
         filter: Filter::All,
         status: "pr_fixture.changes",
@@ -131,6 +145,8 @@ const REQUESTS: &[Request] = &[
         title: "Update Flagship Formation app icon assets",
         branch: "chore/flagship-icons",
         author: "You",
+        badge: None,
+        accent: "on-surface-variant",
         pocket: false,
         filter: Filter::Mine,
         status: "pr_fixture.draft",
@@ -144,6 +160,8 @@ const REQUESTS: &[Request] = &[
         title: "Clean up stale skiff worktree locks on exit",
         branch: "fix/skiff-locks",
         author: "Devon Park",
+        badge: None,
+        accent: "success",
         pocket: false,
         filter: Filter::All,
         status: "pr_fixture.auto_merge",
@@ -550,7 +568,7 @@ impl Onboarding {
                     .child(
                         div().flex().flex_wrap().items_center().justify_between()
                             .gap(look.length("item-gap")).px(look.length("card-padding"))
-                            .py(look.length("item-gap"))
+                            .py(look.length("pr-queue-header-inset"))
                             .child(div().flex().items_center().gap(look.length("item-gap"))
                                 .child(div().font_family("Voyage Label")
                                     .font_weight(look.weight("title-weight"))
@@ -577,6 +595,21 @@ impl Onboarding {
                             .rounded_none().flex_wrap().p(look.length("panel-gap"))
                             .bg(look.color("surface-container"))
                             .border_t(look.length("hairline")).border_color(look.color("outline-variant"))
+                            .relative()
+                            .child(div().absolute().left_0().top_0().bottom_0()
+                                .w(look.length("focus-width")).bg(look.color(request.accent)))
+                            .child(div().size(look.length("pr-queue-avatar")).flex_none()
+                                .flex().items_center().justify_center().rounded(look.length("pill-radius"))
+                                .bg(look.color("surface-container-high")).border(look.length("hairline"))
+                                .border_color(look.color(request.accent).opacity(0.4))
+                                .map(|badge| match request.badge {
+                                    Some(post) => badge.child(gpui::img(self.crew[post.index()].clone())
+                                        .size_full().rounded(look.length("pill-radius"))),
+                                    None if request.number == 415 => badge.child(gpui::svg()
+                                        .path(crate::assets::icon_path("sailboat")).size(look.length("glyph-size"))),
+                                    None => badge.child(request.author.split_whitespace()
+                                        .filter_map(|name| name.chars().next()).collect::<String>()),
+                                }))
                             .child(
                                 div()
                                     .flex_1()
@@ -585,7 +618,7 @@ impl Onboarding {
                                     .flex_col()
                                     .child(div().flex().flex_wrap().items_center().gap(look.length("item-gap"))
                                         .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
-                                            .text_color(look.color("primary")).child(format!("#{}", request.number)))
+                                            .text_color(look.color(request.accent)).child(format!("#{}", request.number)))
                                         .child(Button::new(("pr.title", usize::from(request.number))).ghost().p_0().h_auto()
                                             .label(request.title).text_color(look.color("on-surface"))
                                             .on_click(cx.listener(move |this, _, window, cx| {
