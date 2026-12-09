@@ -312,6 +312,9 @@ impl Fleet {
                     // And it ends the reply the turn before left.
                     self.turn_end_cleared(id).await;
                 }
+                if !model.trim().is_empty() {
+                    let _ = self.store().lock().await.keep_effective_session_model(id, &model);
+                }
                 {
                     let mut state = runtime.state();
                     // A turn Fleet's own notice began is a new turn all the same.

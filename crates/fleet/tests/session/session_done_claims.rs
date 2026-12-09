@@ -123,7 +123,10 @@ async fn a_claims_retro_that_fails_keeps_fleets_words_for_why() {
 /// The retro starts with the claim and nobody's press, and a claim made again after his words asks again.
 #[tokio::test]
 async fn each_claim_starts_a_retro_of_its_own_unasked() {
-    let rig = rig_placing(None);
+    let judge = Arc::new(testkit::FakeJudge::answering(&[
+        ("Write the retro:", r#"{"items":[]}"#),
+    ]));
+    let rig = rig_fitted(move |fittings| fittings.judge = judge);
     let id = rig.start().await;
     let _tap = fleet::done_claims::keep_the_done_claims(Arc::clone(&rig.fleet));
     let asked = || async { rig.stand_in.process(0).sent.lock().unwrap().iter().filter(|line| line.contains(RETRO_ASKED)).count() };
@@ -139,6 +142,7 @@ async fn each_claim_starts_a_retro_of_its_own_unasked() {
             }
         };
         tokio::time::timeout(std::time::Duration::from_secs(30), settled).await.expect("the retro settles");
+        assert_eq!(retro(&rig, &id).await, Some(ClaimRetro::Written));
     }
 }
 

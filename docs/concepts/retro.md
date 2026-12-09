@@ -260,8 +260,9 @@ Each is then kept handed, and Bridge marks it with the Job until it lands.
 
 ## The retro call
 
-**One model call per retro, on a model of its own.** It takes the Judge's client
-and budget, reads no repository, and is handed only the record. Its instructions
+**One writing call per retro.** A Job retro uses the Job's harness and effective model.
+Fleet keeps the agent's answer until the retro is saved, so a retry reuses that answer.
+The writing call reads no repository and receives only the record. Its instructions
 carry the table under *Where the fix lands*, in plain words, and say this is a
 conversation with a person. An item citing a row the record does not hold loses
 that citation; one citing nothing the record holds is dropped, and so is one
@@ -269,11 +270,9 @@ naming no place its fix lands or a place that is not one of the three. **The
 place is never defaulted.** An item that will not read is dropped alone, and the
 items beside it are kept.
 
-**The model is Sonnet**, the owner's decision on 4 Oct 2026 after the cheap
-tier wrote an unreadable retro. It is `settings.retro-model`, overridden by
-`ARMADA_RETRO_MODEL`, and the Judge's own dial does not move with it. The call
-is not metered: an unwatched call reports no cost, so it counts against no cost
-cap, as the Judge's calls never have.
+**Logbook and lesson calls use the Judge's client and budget.** Their
+model defaults to Sonnet and is set by `settings.retro-model` or overridden by
+`ARMADA_RETRO_MODEL`. These calls count against no cost cap.
 
 **The instructions refuse to guess.** They say, in plain words:
 
