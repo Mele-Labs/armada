@@ -8,6 +8,8 @@ Older mocks and implementation proposals are reference material for the behavior
 
 ## Build roadmap
 
+The [product plan](PRODUCT-PLAN.md) translates these decisions into connected user journeys and proposed prototype and MVP milestones.
+
 Approved plan v8 is the source for the page scope. The latest owner direction puts native fixture use and Voyage planning decisions ahead of Fleet implementation.
 
 1. Finish onboarding and Home first, then prove the full path from first launch to reviewing a Sitting. Keep the Mac foundation and first-run path working together. Boot, project and repository setup, Setup Sitting, Home, typed navigation and history, shared Chartroom components, customization and keyboard access, and tested preview updates.

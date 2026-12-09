@@ -1,5 +1,7 @@
 # New Armada product guide
 
+Read the [Armada and Fleet product plan](PRODUCT-PLAN.md) for the user journeys, prototype sequence, proposed MVP cut and Fleet obligations.
+
 Start with the [build roadmap and page map](WORKING-MODEL.md#build-roadmap). They describe what Nick wants to be able to do, the order to build it in, and where live Fleet work requires his approval. A page appearing on the roadmap or in a fixture does not establish that Nick has accepted its UX.
 
 | When you want to find… | Open |
