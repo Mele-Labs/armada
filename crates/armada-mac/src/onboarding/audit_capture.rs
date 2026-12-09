@@ -16,11 +16,13 @@ enum Sample {
     ReviewReady,
     ReviewRecorded,
     PlanBaseline,
+    Theme(&'static str),
 }
 
 pub(super) fn screen(name: &str) -> Result<Screen, String> {
     use armada_mac_home::PageId;
     use Sample::*;
+    use armada_mac_ui::workspace_page::Page;
     let (route, sample) = match name {
         "home" => (Route::Home, Workspace),
         "project-settings" => (Route::ProjectSettings, Workspace),
@@ -43,9 +45,15 @@ pub(super) fn screen(name: &str) -> Result<Screen, String> {
         "receipt" => (Route::Review, ReviewRecorded),
         "plan-baseline" => (Route::PlanBaseline, PlanBaseline),
         "debug" => (Route::Debug, Workspace),
+        "theme-nord" => (Route::Foundation(Page::AppSettings), Theme("catalogue:nord")),
+        "theme-nord-light" => (Route::Foundation(Page::AppSettings), Theme("catalogue:nord-light")),
         "app-cleanup" => (Route::AppCleanup, Workspace),
         "offline-recovery" => (Route::Page(PageId::OfflineRecovery), Workspace),
-        _ => return Err(format!("unknown audit screen {name}")),
+        _ => {
+            let page = Page::ALL.into_iter().find(|page| page.id() == name)
+                .ok_or_else(|| format!("unknown audit screen {name}"))?;
+            (Route::Foundation(page), Workspace)
+        }
     };
     Ok(Screen { route, sample })
 }
@@ -55,7 +63,9 @@ impl Screen {
         view.open_home(window, cx);
         view.update_status = preview_update::Status::fixture();
         view.refresh_update_entry(cx);
-        if !matches!(self.sample, Sample::Workspace) {
+        if let Sample::Theme(id) = self.sample {
+            view.select_preview_theme(Some(id), cx);
+        } else if !matches!(self.sample, Sample::Workspace) {
             view.begin_kickoff(window, cx);
             view.answer_kickoff("kickoff.selected_repo", cx);
             view.answer_kickoff("kickoff.three_rounds", cx);

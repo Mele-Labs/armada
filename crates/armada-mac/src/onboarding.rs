@@ -7,6 +7,8 @@ mod setup_layout;
 mod visual_probe;
 mod audit_capture;
 mod workspace_overview;
+mod foundation_pages;
+mod preview_theme;
 mod repositories;
 mod kickoff;
 mod plan_change;
@@ -29,6 +31,7 @@ enum Route {
     SetupSitting,
     FirstVoyage,
     ProjectSettings,
+    Foundation(armada_mac_ui::workspace_page::Page),
     Home,
     Voyages,
     Inbox,
@@ -138,6 +141,8 @@ pub(crate) struct Onboarding {
     _home_routes: Option<gpui::Subscription>,
     voyage: Option<Voyage>,
     voyage_gallery: bool,
+    foundation_pages: foundation_pages::Pages,
+    preview_theme: Option<String>,
     crew_run: Option<Task<()>>,
     sitting_question: Entity<InputState>,
     fixture_check: Option<Task<()>>,
@@ -226,7 +231,7 @@ impl Onboarding {
             kickoff_reply: cx.new(|cx| InputState::new(window, cx).placeholder(words::get("kickoff.reply_placeholder"))),
             kickoff_thread_scroll: ScrollHandle::new(), kickoff_plan: None, kickoff_excluded: Default::default(), kickoff_context: Vec::new(), kickoff_transition: None,
             repository_add_open: false, repository_examples: true, repository_remove: None, repository_undo: None,
-            furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], discovery_phase: None, discovery_task: None, discovery_motion_sample: None, discovery_stale: false, rollout: true, credential_ready: false, credential_input: cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("DATABASE_URL")), policy_confirmed: false, home: None, workspace_entered: false, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, voyage_gallery: true, crew_run: None, sitting_question, fixture_check: None,
+            furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], discovery_phase: None, discovery_task: None, discovery_motion_sample: None, discovery_stale: false, rollout: true, credential_ready: false, credential_input: cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("DATABASE_URL")), policy_confirmed: false, home: None, workspace_entered: false, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, voyage_gallery: true, foundation_pages: foundation_pages::Pages::load(), preview_theme: None, crew_run: None, sitting_question, fixture_check: None,
             boot_frame: None, boot_art: boot::Art::load(&look), crew, look,
             install, update_channel, events, toast: events::Toast::default(),
             report_menu_focus: cx.focus_handle(), report_menu: None, report: None, reports: Vec::new(),
@@ -393,6 +398,7 @@ impl Onboarding {
                     armada_mac_home::Destination::Sitting => Route::Sittings,
                     armada_mac_home::Destination::Updates => Route::Updates,
                     armada_mac_home::Destination::Settings => Route::ProjectSettings,
+                    armada_mac_home::Destination::Foundation(page) => Route::Foundation(*page),
                     armada_mac_home::Destination::Debug => Route::Debug,
                     armada_mac_home::Destination::ApplyUpdate => {
                         this.apply_rail_update(cx);
@@ -450,6 +456,7 @@ impl Onboarding {
                 Route::Updates => Some(Destination::Updates),
                 Route::Debug | Route::AppCleanup => Some(Destination::Debug),
                 Route::ProjectSettings => Some(Destination::Settings),
+                Route::Foundation(page) => Some(Destination::Foundation(page)),
                 Route::Page(page) => Some(Destination::Page(page)),
                 _ => None,
             };
@@ -464,9 +471,16 @@ impl Onboarding {
         self.focus.focus(window, cx);
     }
 
+    fn open_workspace_settings(&mut self, _: &navigation::OpenAppSettings, window: &mut Window, cx: &mut Context<Self>) {
+        if self.report.is_none() {
+            self.go(Route::Foundation(armada_mac_ui::workspace_page::Page::AppSettings), window, cx);
+        }
+    }
+
     fn go(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
         self.report_menu = None;
         if self.route.open(route) {
+            self.foundation_pages.close_controls();
             if let Some(step) = self.setup_step() {
                 self.furthest_setup_step = self.furthest_setup_step.max(step);
             }
@@ -480,6 +494,7 @@ impl Onboarding {
             return;
         }
         if self.route.forward() {
+            self.foundation_pages.close_controls();
             self.focus_route(window, cx);
             cx.notify();
         }
@@ -490,6 +505,7 @@ impl Onboarding {
             return;
         }
         if self.route.back() {
+            self.foundation_pages.close_controls();
             self.focus_route(window, cx);
             cx.notify();
         }
@@ -925,6 +941,7 @@ impl Render for Onboarding {
             return label_root(div().id("workspace").relative().size_full().track_focus(&self.focus).key_context(navigation::CONTEXT)
                 .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
                 .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
+                .on_action(cx.listener(Self::open_workspace_settings))
                 .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))
                 .children(self.home.clone()).children(self.toast(cx)).children(self.report_menu(cx)).children(self.report_preview(window, cx))).into_any_element();
         }
@@ -933,12 +950,8 @@ impl Render for Onboarding {
             Route::Discovery => ("onboarding.discovery", self.discovery(cx)),
             Route::SetupSitting => ("onboarding.setup_sitting", self.setup_sitting(cx)),
             Route::FirstVoyage => ("setup.first_voyage", self.first_voyage_setup(cx)),
-            Route::ProjectSettings => ("setup.project_settings", self.card()
-                .child(words::get("setup.rollout"))
-                .child(words::get(if self.rollout { "setup.enabled" } else { "setup.disabled" }))
-                .child(words::get("onboarding.effective_policy"))
-                .child(words::get("setup.docs_checks"))
-                .child(self.repository_cards(cx))),
+            Route::ProjectSettings => ("setup.project_settings", self.project_settings_page(cx)),
+            Route::Foundation(page) => (page.title_key(), self.foundation_page(*page, cx)),
             Route::Home => ("onboarding.home", div()),
             Route::Voyages => ("onboarding.voyages", self.voyages(cx)),
             Route::Inbox => ("inbox.title", self.inbox(cx)),
@@ -988,8 +1001,15 @@ impl Render for Onboarding {
             .child(content);
         label_root(div().id("workspace").relative().size_full().flex().track_focus(&self.focus).key_context(navigation::CONTEXT)
             .on_key_down(cx.listener(Self::sitting_key))
+            .on_key_down(navigation::tab)
             .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
             .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
+            .on_action(cx.listener(Self::open_workspace_settings))
+            .on_action(cx.listener(|this, _: &navigation::TogglePageControls, window, cx| {
+                if this.report.is_none() {
+                    this.toggle_foundation_controls(window, cx);
+                }
+            }))
             .children(self.home.clone().filter(|_| in_workspace))
             .when(!in_workspace, |shell| shell
                 .child(self.setup_rail(self.furthest_setup_step, window, cx))

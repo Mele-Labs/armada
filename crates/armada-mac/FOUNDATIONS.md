@@ -145,6 +145,29 @@ Use a new output directory each time. The normal comparison exits 1 when it find
 
 For a release-wide survey, [the screen audit runner](design/fixtures/visual-check/audit.py) captures a JSON suite of named states using the same pixel comparator. Supply a built Mac binary and a new output directory. A suite entry has `state`, and optionally `stage`, `boot_frame`, or `motion_ms` for the native fixture. Pair it with a `reference` PNG, its `sha256`, and `source`, or give a `note` for a capture without a comparable reference. Paths in the suite are relative to the suite file. Keep the approved references pinned with the review. A regional pixel score indicates where to look, and a capture without a comparable reference is coverage of the native state only.
 
+
+### Design handoff and cheap checks
+
+Use the [component interchange contract](../../docs/contracts/component-interchange.md) as the handoff. Export stable part IDs, registered operations, tokens, focus order, and typed slots alongside the approved Stitch reference and its named fixture state. Keep these IDs fixed when sketches change. An agent maps the spec to Chartroom components and changes only the relevant page composition. Coordinate from the same spec on a redesign so a new layout does not silently drop an action or a focus target.
+
+[The interchange preflight](design/fixtures/interchange/check.py) runs locally with the Python standard library. It checks version, registered tokens, allowed operation IDs, accessible names, keyboard entries, slot ownership, and the inventory of a static annotated HTML export. Pass the host operation IDs using `--operation` and the approved annotated export using `--html`. The existing Voyage row adapter still owns the round trip. A checker that validates a handoff cannot certify the GPUI implementation. Pair it with native keyboard and focus checks, semantic labels, the scoped screenshot comparison, and the required independent review.
+
+From the repo root, the Voyage row is a small working example.
+
+```bash
+python3 crates/armada-mac/design/fixtures/interchange/check.py \
+  crates/armada-mac/design/fixtures/voyage-row/edited.json \
+  --html crates/armada-mac/design/fixtures/voyage-row/edited.html --operation voyage.review
+```
+
+Keep native assertions on focus, action dispatch, navigation, invalid inputs and layout or theme persistence. Put changing labels and sample values in fixture data. Inspect only the flagged screenshot regions. [Playwright ARIA snapshots](https://playwright.dev/docs/aria-snapshots) can check the HTML side. A browser accessibility scan can supplement that pass. Use the native accessibility tree and VoiceOver for GPUI. If designers move their component library to Figma, [Code Connect](https://help.figma.com/hc/en-us/articles/23920389749655-Code-Connect) can map component names and properties to shared implementations.
+
+### Classic catalogue palette preview
+
+App settings previews Nord and Nord Light from the existing catalogue. Translate Classic color roles into the Chartroom surface ladder, on-surface text, outlines, accent, and status roles. Leave Chartroom sizing, typography, motion, and component structure in place. Derive related containers from a mapped surface and accent, and check readable text on the normal surfaces and primary action. Keep the Chartroom option available as the default. This pilot changes the active Preview window and its controls. It does not import a Classic layout or migrate Classic's saved preferences.
+
+The first workspace foundations use the same validated layout model as Home for section order, visibility, and surface overrides. The Preview installation saves those edits per page. Open the page controls from the page, right-click a section, or use Command-Shift-P; Escape returns focus. Command-comma opens app settings. The Shortcuts page documents the existing bindings. Rebinding and macro editing remain a separate operation-registry change.
+
 ## Interactive feedback
 
 Use Chartroom hover feedback for actionable rows and buttons. Ease the surface emphasis in and out using the design's state-change duration. Keep the hit area, layout, and keyboard focus treatment stable throughout. Disabled controls stay quiet. Reduce Motion keeps the hover state visible and applies it immediately.

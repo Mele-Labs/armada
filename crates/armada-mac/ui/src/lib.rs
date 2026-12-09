@@ -5,3 +5,4 @@ pub mod interaction;
 pub mod navigation;
 pub mod rail;
 pub mod tokens;
+pub mod workspace_page;

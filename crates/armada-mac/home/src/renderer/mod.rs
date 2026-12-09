@@ -47,6 +47,7 @@ pub enum Destination {
     ApplyUpdate,
     Debug,
     Settings,
+    Foundation(armada_mac_ui::workspace_page::Page),
     Report,
     Page(crate::PageId),
 }
@@ -69,6 +70,7 @@ pub struct HomeFixture {
     rail_width: Pixels,
     rail_focus: FocusHandle,
     more_places: bool,
+    more_places_focus: FocusHandle,
     update_entry: Option<bool>,
     update_includes_fleet: bool,
     rail_footer: crate::rail_footer::State,
@@ -137,9 +139,10 @@ impl HomeFixture {
             destination_focus: [Destination::Home, Destination::Voyages, Destination::Inbox, Destination::PullRequests, Destination::Artifacts, Destination::Files, Destination::Skiffs, Destination::Crew, Destination::Sitting, Destination::Updates, Destination::Debug, Destination::Settings,
                 Destination::Page(crate::PageId::FileViewerNotes), Destination::Page(crate::PageId::OfflineRecovery),
                 Destination::Page(crate::PageId::SequoiaFocusSpec), Destination::Page(crate::PageId::ChangelogDraft)]
-                .into_iter().map(|destination| (destination, cx.focus_handle())).collect(),
+                .into_iter().chain(armada_mac_ui::workspace_page::Page::ALL.into_iter().map(Destination::Foundation))
+                .map(|destination| (destination, cx.focus_handle())).collect(),
             avatars, flagship, routes: History::new(Place::Home), focus, action: cx.focus_handle(),
-            rail_width, rail_focus: cx.focus_handle(), rail_drag: None, dragged_block: None, more_places: false, update_entry: None, update_includes_fleet: false, rail_footer: crate::rail_footer::State::new(cx),
+            rail_width, rail_focus: cx.focus_handle(), rail_drag: None, dragged_block: None, more_places: false, more_places_focus: cx.focus_handle(), update_entry: None, update_includes_fleet: false, rail_footer: crate::rail_footer::State::new(cx),
             closed_folders: ["Window tree polish".to_owned(), "Release v1.4 notes".to_owned()].into(), pages_filter: None,
             layout, defaults, layout_path, block_resize: None, inspector: None, picker: None,
         }))
@@ -194,6 +197,11 @@ impl HomeFixture {
             self.workspace_destination = Some(destination);
             cx.notify();
         }
+    }
+
+    pub fn set_chartroom_tokens(&mut self, tokens: tokens::Tokens, cx: &mut Context<Self>) {
+        self.look = tokens;
+        cx.notify();
     }
 
     pub fn set_flow_navigation(&mut self, setup: bool, compact: bool, cx: &mut Context<Self>) {
@@ -295,6 +303,7 @@ impl HomeFixture {
             return;
         }
         if key.key == "tab" && self.workspace {
+            cx.stop_propagation();
             if key.modifiers.shift {
                 window.focus_prev(cx);
             } else {

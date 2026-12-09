@@ -43,10 +43,16 @@ impl HomeFixture {
 
     fn rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let data = &self.spec.fields;
+        let hairline = self.length("hairline");
+        let focus_color = self.color("primary");
         let glyphs = ["house", "sailboat", "git-pull-request", "inbox", "users", "calendar",
             "files", "ship", "layers", "plug", "bug"];
         let places = data.places.iter().map(String::as_str).zip(glyphs)
-            .chain(self.workspace.then_some(("Files", "folder-open")));
+            .chain(self.workspace.then_some(("Files", "folder-open")))
+            .chain(armada_mac_ui::workspace_page::Page::ALL.into_iter()
+                .filter(|page| self.workspace && !matches!(page, armada_mac_ui::workspace_page::Page::Design | armada_mac_ui::workspace_page::Page::Plugins))
+                .filter_map(|page| page.rail()));
+        let first_more = places.clone().nth(6).and_then(|(place, _)| Self::destination_for_place(place));
         div().w(self.rail_width).flex_none().flex().flex_col()
             .p(self.length("rail-padding")).pb(self.length("rail-padding") - self.length("caption-gap"))
             .gap(self.length("card-padding")).bg(self.color("surface-dim"))
@@ -60,7 +66,9 @@ impl HomeFixture {
                 .child(div().flex().items_center().gap(self.length("item-gap"))
                     .child(self.icon("search", "on-surface-variant")).child(self.quiet("Find")))
                 .child(self.quiet("⌘K")))
-            .child(div().flex().flex_col().gap(self.length("caption-gap"))
+            .child(div().id("home.rail-content").flex_1().min_h_0().flex().flex_col().overflow_y_scroll()
+                .gap(self.length("card-padding"))
+                .child(div().flex().flex_col().gap(self.length("caption-gap"))
                 .child(div().flex().justify_between().child(self.quiet("PLACES")).child(self.quiet("Edit")))
                 .children(places.clone().take(6).map(|(place, glyph)| {
                     if self.compact_navigation && place == "Sittings" {
@@ -71,6 +79,26 @@ impl HomeFixture {
                 }))
                 .when(!self.compact_navigation, |list| list.child(armada_mac_ui::interaction::hover_feedback(&self.look, "home.rail.more", true,
                     self.label(div().id("home.rail.more").flex().items_center().justify_between()
+                    .track_focus(&self.more_places_focus).tab_stop(true).aria_expanded(self.more_places)
+                    .focus(move |style| style.border(hairline).border_color(focus_color))
+                    .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
+                        if !this.more_places_focus.is_focused(window) {
+                            return;
+                        }
+                        match event.keystroke.key.as_str() {
+                            "enter" | "space" => {
+                                this.more_places = !this.more_places;
+                                cx.notify();
+                            }
+                            "down" if this.more_places => {
+                                if let Some(first) = first_more.and_then(|destination| this.destination_focus.get(&destination)) {
+                                    first.focus(window, cx);
+                                }
+                            }
+                            _ => return,
+                        }
+                        cx.stop_propagation();
+                    }))
                     .px(self.length("item-gap")).py(self.length("nav-row-vertical")).cursor_pointer()
                     .child(div().flex().gap(self.length("item-gap")).items_center()
                         .child(self.icon("ellipsis", "on-surface-variant")).child(format!("More ({})", places.clone().count().saturating_sub(6))))
@@ -82,8 +110,7 @@ impl HomeFixture {
                 .when(self.more_places && !self.compact_navigation, |rail| rail.child(div().pl(self.length("item-gap"))
                     .children(places.skip(6).map(|(place, glyph)| self.place_row(place, glyph, cx))))))
             .when(self.compact_navigation, |rail| rail.child(self.compact_pages(&data.pages, cx)))
-            .when(!self.compact_navigation, |rail| rail.child(self.pages(&data.pages, cx)))
-            .child(div().flex_1())
+            .when(!self.compact_navigation, |rail| rail.child(self.pages(&data.pages, cx))))
             .child(self.rail_footer(cx))
     }
 
@@ -149,8 +176,8 @@ impl HomeFixture {
         armada_mac_ui::interaction::hover_feedback(&self.look, id, true, target)
     }
 
-    fn place_row(&self, place: &str, glyph: &str, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let destination = match place {
+    fn destination_for_place(place: &str) -> Option<Destination> {
+        match place {
             "Home" => Some(Destination::Home),
             "Voyages" => Some(Destination::Voyages),
             "Inbox" => Some(Destination::Inbox),
@@ -162,7 +189,17 @@ impl HomeFixture {
             "Crew" => Some(Destination::Crew),
             "Settings" => Some(Destination::Settings),
             "Sittings" => Some(Destination::Sitting),
-            _ => None,
+            _ => armada_mac_ui::workspace_page::Page::ALL.into_iter()
+                .find(|page| page.rail().is_some_and(|(label, _)| label == place))
+                .map(Destination::Foundation),
+        }
+    }
+
+    fn place_row(&self, place: &str, glyph: &str, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let destination = Self::destination_for_place(place);
+        let label = match destination {
+            Some(Destination::Foundation(page)) => self.word(page.title_key()),
+            _ => place,
         };
         let active = if self.setup_navigation { place == "Home" }
             else if self.workspace { destination.is_some() && destination == self.workspace_destination }
@@ -171,13 +208,13 @@ impl HomeFixture {
             .py(self.length("rail-workspace-row-pad")).rounded(self.length("item-radius"))
             .when(active, |row| row.bg(self.color("panel")))
             .child(self.icon(glyph, if active { "primary" } else { "on-surface-variant" }))
-            .child(self.quiet(place.to_owned()))
+            .child(self.quiet(label.to_owned()))
             .when_some(match place { "Pull requests" if !self.workspace || self.compact_navigation => Some("8"), "Inbox" if !self.workspace || self.compact_navigation => Some("3"), _ => None }, |row, count| {
                 row.child(div().flex_1()).child(self.quiet(count).px(self.length("caption-gap"))
                     .rounded(self.length("pill-radius")).bg(self.color("primary-container")).text_color(self.color("primary")))
             });
         if let Some(destination) = destination.filter(|_| self.workspace) {
-            self.destination_link(row, destination, place, cx)
+            self.destination_link(row, destination, label, cx)
         } else {
             row.into_any_element()
         }

@@ -2,7 +2,10 @@
 
 use gpui::{actions, App, KeyBinding};
 
-actions!(armada_mac_navigation, [Back, Forward]);
+actions!(armada_mac_navigation, [Back, Forward, OpenAppSettings, TogglePageControls]);
+
+pub const SETTINGS_KEY: &str = "cmd-,";
+pub const PAGE_CONTROLS_KEY: &str = "cmd-shift-p";
 
 pub const CONTEXT: &str = "ArmadaNavigation";
 
@@ -10,7 +13,23 @@ pub fn bind(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("cmd-[", Back, Some(CONTEXT)),
         KeyBinding::new("cmd-]", Forward, Some(CONTEXT)),
+        KeyBinding::new(SETTINGS_KEY, OpenAppSettings, Some(CONTEXT)),
+        KeyBinding::new(PAGE_CONTROLS_KEY, TogglePageControls, Some(CONTEXT)),
     ]);
+}
+
+pub fn tab(event: &gpui::KeyDownEvent, window: &mut gpui::Window, cx: &mut App) {
+    if event.keystroke.key != "tab" || event.keystroke.modifiers.platform
+        || event.keystroke.modifiers.alt || event.keystroke.modifiers.control
+    {
+        return;
+    }
+    if event.keystroke.modifiers.shift {
+        window.focus_prev(cx);
+    } else {
+        window.focus_next(cx);
+    }
+    cx.stop_propagation();
 }
 
 pub struct History<Route> {

@@ -74,6 +74,7 @@ impl Onboarding {
             .font_family("Maritime Body").text_size(look.length("body-text"))
             .line_height(look.length("body-line")).bg(look.color("surface")).text_color(look.color("on-surface"))
             .track_focus(&self.focus).key_context(navigation::CONTEXT)
+            .on_key_down(navigation::tab)
             .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
             .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))
