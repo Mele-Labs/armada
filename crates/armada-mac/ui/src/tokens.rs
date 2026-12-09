@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use gpui::{px, rgb, FontWeight, Hsla, Pixels};
+use gpui::{px, rgb, rgba, FontWeight, Hsla, Pixels};
 
 const CSS: &str = include_str!("../../design/fixtures/home/maritime-home.css");
 
@@ -31,8 +31,14 @@ impl Tokens {
             return *color;
         }
         self.values.get(name).and_then(|value| value.strip_prefix('#'))
-            .and_then(|value| u32::from_str_radix(value, 16).ok())
-            .map_or(Hsla::default(), |color| rgb(color).into())
+            .and_then(|hex| {
+                let value = u32::from_str_radix(hex, 16).ok()?;
+                match hex.len() {
+                    6 => Some(rgb(value).into()),
+                    8 => Some(rgba(value).into()),
+                    _ => None,
+                }
+            }).unwrap_or_default()
     }
 
     pub fn length(&self, name: &str) -> Pixels {

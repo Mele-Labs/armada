@@ -203,7 +203,7 @@ impl Onboarding {
                 }))
                 .child(self.action("report.close_session", true, false, cx, Self::dismiss_session)));
         Some(super::labelled(div().id("debug.session-dialog").absolute().inset_0().occlude().tab_group()
-            .track_focus(&session.focus).bg(gpui::black().opacity(0.62))
+            .track_focus(&session.focus).bg(self.look.color("dialog-backdrop"))
             .flex().items_center().justify_center()
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {

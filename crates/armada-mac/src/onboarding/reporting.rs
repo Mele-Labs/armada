@@ -390,7 +390,7 @@ impl Onboarding {
             })
             .child(self.action("report.close_session", true, false, cx, Self::close_report_detail));
         Some(super::labelled(div().id("report.detail-dialog").absolute().inset_0().occlude().tab_group()
-            .track_focus(&detail.focus).bg(gpui::black().opacity(0.62)).flex().items_center().justify_center()
+            .track_focus(&detail.focus).bg(self.look.color("dialog-backdrop")).flex().items_center().justify_center()
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
                     this.close_report_detail(window, cx);
@@ -450,7 +450,7 @@ impl Onboarding {
                         .child(div().font_weight(look.weight("title-weight")).child(report.target.label.clone()))
                         .child(div().text_size(look.length("small-text")).text_color(look.color("on-surface-variant"))
                             .child(report.note.chars().take(120).collect::<String>())))
-                    .child(div().flex_shrink_0().rounded_full().px(look.length("item-gap")).text_size(look.length("label-text")).bg(look.color("surface-container-high"))
+                    .child(div().flex_shrink_0().rounded(look.length("status-pill-radius")).px(look.length("item-gap")).text_size(look.length("label-text")).bg(look.color("surface-container-high"))
                         .child(report.status.label()));
                 let button = Button::new(("report.receipt", index)).ghost().w_full().h_auto().p(gpui::Pixels::ZERO)
                     .track_focus(&report.row_focus).accessibility_label(report.target.label.clone())

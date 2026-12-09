@@ -1,6 +1,8 @@
 :root {
   --background: #11161d;
   --surface: #11161d;
+  --dialog-backdrop: #0000009e;
+  --status-pill-radius: 999px;
   --surface-dim: #0b0f14;
   --surface-container-low: #151b23;
   --surface-container: #1b222c;
