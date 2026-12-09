@@ -56,20 +56,23 @@ def available(root, voyage):
 
 with tempfile.TemporaryDirectory(dir="/tmp") as directory:
     root = Path(directory)
-    endpoint = root / "keeper.sock"
+    fleet = start_fleet(root)
+    wait_for(lambda: (root / "fleet.sock").exists())
+    voyage = call(root, "create", brief="Check terminal continuity")["voyage"]
+    endpoint = root / (voyage + ".term")
     keeper = subprocess.Popen([shutil.which("armada") or "armada", "terminal-keep", endpoint,
                                root / "output", "20", "80", "24", root],
                               env={**os.environ, "SHELL": "/bin/sh", "HOME": directory},
                               start_new_session=True)
-    fleet = start_fleet(root)
     try:
         wait_for(lambda: (root / "fleet.sock").exists() and endpoint.exists())
-        voyage = call(root, "create", brief="Check terminal continuity")["voyage"]
+
         with attach(endpoint) as stream:
             for kind, data in frames(stream):
                 if kind == b"Y":
                     original_pid = data[:4]
                     break
+            call(root, "terminal-register", voyage=voyage, pid=int.from_bytes(original_pid, "big"))
             send(stream, b"I", b"echo started >> launches; while [ ! -f proceed ]; do sleep .05; done; echo ran-offline; exit 17\n")
             wait_for((root / "launches").exists)
         fleet.kill()
@@ -79,21 +82,10 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
         fleet = start_fleet(root)
         wait_for(lambda: fleet.poll() is None and available(root, voyage))
         assert call(root, "status", voyage=voyage)["brief"] == "Check terminal continuity"
-        with attach(endpoint) as stream:
-            replay = bytearray()
-            restored_pid = None
-            for kind, data in frames(stream):
-                if kind == b"Y":
-                    restored_pid = data[:4]
-                elif kind == b"O":
-                    replay.extend(data)
-                elif kind == b"X":
-                    assert data == b"\x01" + struct.pack(">i", 17)
-                    break
-            else:
-                raise AssertionError("missing exit record")
-            assert restored_pid == original_pid
-            assert b"\nran-offline\r\n" in replay
+        wait_for(lambda: call(root, "terminal-status", voyage=voyage)["state"] == "exited")
+        result = call(root, "terminal-status", voyage=voyage)
+        assert result["pid"] == int.from_bytes(original_pid, "big")
+        assert result["exit_code"] == 17 and "\nran-offline\r\n" in result["output"]
         assert (root / "launches").read_text() == "started\n"
     finally:
         fleet.kill()

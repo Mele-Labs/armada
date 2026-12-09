@@ -1,6 +1,7 @@
 """Local Voyage proof. Serve a private directory or call an operation with JSON on stdin."""
 import landing
 import posts
+import terminals
 import argparse
 import fcntl
 import json
@@ -77,6 +78,11 @@ def handle(db, request):
         return {"voyage": voyage, "title": next_title, "paused": next_paused}
     if paused and op in ("claim", "handoff"):
         raise ValueError("Voyage paused; resume before dispatch")
+    if op == "terminal-register":
+        terminals.register(db, voyage, request.get("pid"))
+        return terminals.status(db, voyage)
+    if op == "terminal-status":
+        return terminals.status(db, voyage)
     if op == "report_armada_issue":
         key, summary = words(request, "request"), words(request, "summary")
         existing = db.execute("SELECT receipt,summary FROM report_receipt WHERE voyage=? AND request=?", (voyage,key)).fetchone()
@@ -218,7 +224,7 @@ class Requests(socketserver.StreamRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("operation", choices=[*posts.OPS, "serve", "rename", "pause", "resume", "report_armada_issue", "create", "propose", "approve", "status", "events", "debug", "debug-runtime", "report-runtime", "landing-configure", "landing-observe", "landing-status", "worker-brief", "claim", "checkpoint", "handoff"])
+    parser.add_argument("operation", choices=[*posts.OPS, "serve", "terminal-register", "terminal-status", "rename", "pause", "resume", "report_armada_issue", "create", "propose", "approve", "status", "events", "debug", "debug-runtime", "report-runtime", "landing-configure", "landing-observe", "landing-status", "worker-brief", "claim", "checkpoint", "handoff"])
     args = parser.parse_args()
     address = str(args.directory / "fleet.sock")
     if args.operation == "serve":
@@ -233,7 +239,8 @@ def main():
             try:
                 server.db = sqlite3.connect(args.directory / "voyages.sqlite")
                 server.db.row_factory = sqlite3.Row
-                server.db.executescript(SCHEMA + posts.SCHEMA)
+                server.db.executescript(SCHEMA + posts.SCHEMA + terminals.SCHEMA)
+                terminals.reconnect_all(args.directory, server.db)
                 server.serve_forever()
             finally:
                 os.unlink(address)
