@@ -119,11 +119,8 @@ impl HomeFixture {
                         .text_size(self.length("label-text")).line_height(self.length("rail-heading-line"))
                         .font_weight(self.look.weight("title-weight"))))
                 .children(places.clone().take(6).map(|(place, glyph)| {
-                    if self.compact_navigation && place == "Sittings" {
-                        div().child(self.place_row("Settings", "settings", cx))
-                    } else {
-                        div().child(self.place_drop_gap(Some(place), cx)).child(self.place_row(place, glyph, cx))
-                    }
+                    div().when(!self.compact_navigation, |row| row.child(self.place_drop_gap(Some(place), cx)))
+                        .child(self.place_row(place, glyph, cx))
                 }))
                 .when(self.more_places && !self.compact_navigation, |rail| {
                     let row_height = self.length("rail-workspace-row-pad") * 2.
@@ -192,7 +189,7 @@ impl HomeFixture {
         use gpui_component::button::{Button, ButtonVariants};
         let project = &self.spec.fields.project;
         let name = self.word("rail.project_switcher");
-        let uses_picker = self.workspace && !self.setup_navigation;
+        let uses_picker = self.workspace;
         let content = div().w_full().flex().items_center().gap(self.length("item-gap"))
             .child(img(self.flagship.clone()).size(self.length("header-padding")).rounded(self.length("item-radius")))
             .child(div().flex_1().min_w_0()

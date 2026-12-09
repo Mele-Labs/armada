@@ -1414,7 +1414,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         gpui_component::init(cx);
         crate::look::init(cx);
         load_chartroom_fonts(cx);
-        cx.set_reduce_motion(true);
+        cx.set_reduce_motion(discovery_motion_time.is_none());
         navigation::bind(cx);
     });
     let look = tokens::Tokens::load();
@@ -2399,12 +2399,12 @@ mod tests {
         cx.run_until_parked();
         cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::Discovery));
 
-        let settings = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
-            .find(window.window_handle().window_id(), Role::Button, "Settings")
-            .expect("onboarding settings link").bounds.center());
-        cx.simulate_click(settings, gpui::Modifiers::none());
+        let sittings = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::Button, "Sittings")
+            .expect("onboarding Sittings link").bounds.center());
+        cx.simulate_click(sittings, gpui::Modifiers::none());
         cx.run_until_parked();
-        cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::ProjectSettings));
+        cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::Sittings));
         cx.simulate_keystrokes("cmd-[");
         cx.run_until_parked();
         cx.update(|_, cx| assert!(*view.read(cx).route.current() == Route::Discovery));
