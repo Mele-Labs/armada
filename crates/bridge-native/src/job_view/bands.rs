@@ -204,7 +204,8 @@ impl JobView {
     fn frame(&self, name: &'static str, panel: AnyElement, bar: gpui::Div) -> gpui::Stateful<gpui::Div> {
         div()
             .id(SharedString::from(format!("{name}-band")))
-            .relative()
+            .flex()
+            .flex_col()
             .flex_none()
             .w_full()
             .child(bar)
