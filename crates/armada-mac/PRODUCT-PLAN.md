@@ -86,6 +86,14 @@ The first implementation slice should cover submitting a brief, reading a propos
 | I can leave and come back. | Persist events, decision state, artifacts and receipts; let the Mac reconcile missed events after reconnect. Provide project-scoped search to people and agents. | Receive the same event twice or miss it offline; return to one decision with its current state and original evidence. |
 | Armada can operate independently of Classic. | Separate Fleet daemons, APIs, CLIs, agents, slots and histories. Share Rust harness/tool/worktree code and a machine-capacity service. Each daemon owns its launches. | While capacity is unavailable, active work continues and expensive background starts queue. A direct start offers Wait or Start when locally safe. On recovery eligible starts resume once. Cleanup explains what it freed or kept. |
 
+## Automatic Lookout review when a PR opens
+
+Every crew PR, including a draft, triggers a review against its head commit and the approved plan steps it claims to deliver. This complements the earlier risk-triggered reviews. Read the original problem, accepted decisions, applicable project contracts, diff, and linked evidence together. For a multi-PR Voyage, distinguish work promised by this PR from work assigned to later steps.
+
+Lookout checks whether the change solves the stated problem, honors approved decisions, preserves contracts outside its scope, follows established code patterns, introduces bugs, or adds complexity without a requirement. Cite the relevant decision, code location, or check result for findings. Report missing evidence as unverified. A passing suite alone cannot establish that a change solves the reported problem.
+
+Proposed additional checks include reproducing the original failure through the real entry point, handling old data and existing callers, safe retries and partial failures, and verifying dependencies on other PRs. Select deeper checks according to the changed behavior and project rules. Expose the same review record in the API, Voyage, PR and Sitting. Use the existing Lookout decision and landing rules for confirmed risk.
+
 ## Design work that still needs judgment
 
 Start with three connected design briefs: the first-run handoff into Home, the plan approval and running-revision comparison, and the Sitting with agenda, item evidence and First mate discussion visible together. For each, specify the user’s intent, entry state, primary action, resulting state and route back. Then design pending kickoff, held outcomes, exhausted retries and Skiff sharing in that same context.
