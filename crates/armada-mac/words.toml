@@ -881,6 +881,7 @@ blocked_check = "Blocked check · Staging UAT smoke test returned ENOENT for .ar
 carpenter_activity = "Step 2 · Fixture worktree"
 surveyor_activity = "Step 3 · Staging UAT"
 target_repo = "Target repo:"
+edit_settings = "Edit in Project Settings →"
 applied_rules = "Applied rules · Ship language · Staging UAT → main · Ask before merge"
 revision_id = "Plan ID"
 recovery_evidence = "Recovery test · Idempotent replay · Offline-replay guardrail"

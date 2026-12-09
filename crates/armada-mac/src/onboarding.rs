@@ -410,7 +410,7 @@ impl Onboarding {
         if id == "repos.add_repository" {
             button = button.border(look.length("hairline")).border_color(look.color("primary").opacity(0.4));
         }
-        if id == "onboarding.start" {
+        if matches!(id, "onboarding.start" | "onboarding.start_voyage") {
             button = button.h(look.length("setup-start-height"));
         }
         if matches!(id, "repos.edit" | "repos.remove") {
@@ -419,6 +419,7 @@ impl Onboarding {
         }
         if let Some((icon, after)) = match id {
             "repos.add_repository" => Some(("plus", false)),
+            "onboarding.start_voyage" => Some(("sailboat", false)),
             "setup.read_again" => Some(("refresh-cw", false)),
             "onboarding.start" | "onboarding.open_setup" => Some(("arrow-right", true)),
             _ => None,

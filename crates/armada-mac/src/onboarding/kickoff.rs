@@ -224,11 +224,12 @@ impl Onboarding {
                             });
                         row.child(super::labelled(div().id("setup.target-selector").child(menu), gpui::Role::Button, label))
                     })))
-                .child(Textarea::new(&self.kickoff_request).h(look.length("setup-voyage-prompt-height")))
-                .child(crate::chartroom::list_row(look).flex_wrap().justify_between()
-                    .child(div().min_w_0().font_family("Fragment Mono").text_size(look.length("label-text"))
+                .child(div().rounded(look.length("item-radius")).border(look.length("hairline")).border_color(look.color("outline-variant"))
+                    .bg(look.color("surface-dim")).child(Textarea::new(&self.kickoff_request).appearance(false).h(look.length("setup-voyage-prompt-height"))))
+                .child(crate::chartroom::list_row(look).flex_wrap().justify_between().border(look.length("hairline")).border_color(look.color("outline-variant"))
+                    .child(div().min_w_0().text_color(look.color("on-surface-variant")).font_family("Fragment Mono").text_size(look.length("label-text"))
                         .child(words::get("kickoff.applied_rules")))
-                    .child(self.action("setup.project_settings", true, false, cx, |this, window, cx| {
+                    .child(self.source_link("setup.project_settings", words::get("kickoff.edit_settings").to_owned(), cx, |this, window, cx| {
                         this.go(Route::ProjectSettings, window, cx)
                     })))
                 .child(div().flex().justify_between()
