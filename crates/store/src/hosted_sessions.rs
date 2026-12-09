@@ -116,6 +116,27 @@ fn kept(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptHosting> {
 }
 
 impl Store {
+    /// The model the most recent turn reported on this harness.
+    pub fn effective_session_model(&self, session: &str, harness: &str) -> Result<Option<String>, WriteError> {
+        self.conn.query_row(
+            "SELECT model FROM session_effective_models WHERE session_id = ?1 AND harness = ?2",
+            params![session, harness],
+            |row| row.get(0),
+        ).optional().map_err(fault("read the Job's effective model")).map_err(WriteError::Database)
+    }
+
+    /// Keep an observed model apart from the selected launch model.
+    pub fn keep_effective_session_model(&mut self, session: &str, model: &str) -> Result<(), WriteError> {
+        self.conn.execute(
+            "INSERT INTO session_effective_models (session_id, harness, model)
+                SELECT id, harness, ?2 FROM sessions WHERE id = ?1 AND harness != ?2
+             ON CONFLICT(session_id, harness) DO UPDATE SET model = excluded.model
+              WHERE session_effective_models.model != excluded.model",
+            params![session, model],
+        ).map_err(fault("keep the Job's effective model")).map_err(WriteError::Database)?;
+        Ok(())
+    }
+
     pub fn keep_hosting(&mut self, hosting: &KeptHosting) -> Result<(), WriteError> {
         self.conn
             .execute(

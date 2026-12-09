@@ -314,7 +314,7 @@ enum Out {
         subtype: &'static str,
         autonomous: bool,
         session_id: String,
-        model: &'static str,
+        model: String,
         mcp_servers: Vec<Server>,
     },
     Assistant {
@@ -405,12 +405,12 @@ fn ended(usage: Usage, failed: Option<String>) -> String {
 }
 
 /// The line each turn opens on, as the Claude CLI's `init`: the Job's id and its one server.
-fn init(session: &str, autonomous: bool) -> String {
+fn init(session: &str, autonomous: bool, model: Option<&str>) -> String {
     encoded(&Out::System {
         subtype: "init",
         autonomous,
         session_id: session.to_string(),
-        model: MODEL,
+        model: model.unwrap_or(MODEL).to_string(),
         mcp_servers: vec![Server { name: DOOR_NAME, status: "connected" }],
     })
 }
@@ -688,7 +688,7 @@ mod tests {
 
     #[test]
     fn the_init_line_names_the_job_and_its_door() {
-        let events = crate::transcript::read(&init("job-1", false));
+        let events = crate::transcript::read(&init("job-1", false, None));
         assert!(matches!(
             &events[..],
             [DroneEvent::Started { session, mcp_servers: 1, harness, .. }]

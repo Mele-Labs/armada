@@ -122,6 +122,41 @@ async fn retro_written(rig: &Rig, id: &SessionId) {
     writing.await.expect("ran").expect("written");
 }
 
+#[tokio::test]
+async fn a_failed_retro_reuses_the_agent_note_on_retry() {
+    let judge = Arc::new(FakeJudge::answering_in_turn(&["invalid retro", WRITTEN]));
+    let fitted = Arc::clone(&judge);
+    let rig = rig_fitted(move |fittings| fittings.judge = fitted);
+    let id = rig.start().await;
+    rig.send(&id, "do the thing").await;
+    rig.stand_in.init(0);
+    rig.stand_in.finishes(0, "done");
+    eventually(|| async { rig.turn(&id).await == ipc::SessionTurn::Idle }).await;
+
+    let first = {
+        let fleet = Arc::clone(&rig.fleet);
+        let id = id.as_str().to_string();
+        tokio::spawn(async move { fleet.write_session_retro(id).await })
+    };
+    eventually(|| async { sent(&rig, &id, RETRO_ASKED) }).await;
+    let note = "The build timed out twice.";
+    rig.stand_in.finishes(0, note);
+    assert!(first.await.expect("ran").is_err());
+    let pending = rig.fleet.store().lock().await
+        .pending_session_retro_note(id.as_str(), None).expect("read pending note");
+    assert_eq!(pending.as_ref().map(|(_, text)| text.as_str()), Some(note));
+
+    Arc::clone(&rig.fleet).write_session_retro(id.as_str().to_string()).await.expect("retry wrote retro");
+    let prompts = judge.asked();
+    let writes: Vec<_> = prompts.iter().filter(|prompt| prompt.contains("What it worked with")).collect();
+    assert_eq!(writes.len(), 2);
+    assert!(writes.iter().all(|prompt| prompt.contains(note)));
+    let process = rig.stand_in.process_of(id.as_str()).expect("hosted process");
+    assert_eq!(process.sent.lock().unwrap().iter().filter(|line| line.contains(RETRO_ASKED)).count(), 1);
+    assert!(rig.fleet.store().lock().await
+        .pending_session_retro_note(id.as_str(), None).expect("read pending note").is_none());
+}
+
 async fn read(rig: &Rig, id: &SessionId) -> WorkedWith {
     rig.fleet.get_retro_worked_with(id.as_str().to_string()).await.expect("read")
 }
@@ -293,3 +328,6 @@ async fn the_entries_it_suggested_nothing_for_are_named_in_the_records_order() {
     assert_eq!(worked.entries.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["feature:snooze"]);
     assert_eq!(worked.nothing_to_add, ["Merge queue", "Jobs list"]);
 }
+
+#[path = "retro_worked/routing.rs"]
+mod routing;

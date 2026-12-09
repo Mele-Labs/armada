@@ -40,6 +40,7 @@ struct Payload {
     thread_id: Option<String>,
     turn_id: Option<String>,
     thread: Option<Named>,
+    model: Option<String>,
     turn: Option<Turn>,
     item: Option<AppItem>,
     token_usage: Option<TokenUsage>,
@@ -260,6 +261,7 @@ struct Active {
 struct Stream<'a> {
     session: &'a str,
     thread: String,
+    model: Option<String>,
     active: Option<Active>,
     total: Usage,
     previous: Usage,
@@ -288,7 +290,7 @@ impl Stream<'_> {
                     id: turn.id,
                     translator: Translator::default(),
                 });
-                vec![init(self.session, autonomous)]
+                vec![init(self.session, autonomous, self.model.as_deref())]
             }
             "thread/tokenUsage/updated" => {
                 if let Some(usage) = payload.token_usage {
@@ -446,6 +448,7 @@ fn drive(
     let mut stream = Stream {
         session,
         thread: String::new(),
+        model: None,
         active: None,
         total: Usage::default(),
         previous: Usage::default(),
@@ -509,7 +512,7 @@ fn drive(
                 Err(mpsc::RecvTimeoutError::Timeout) => {
                     busy_until = None;
                     waiting.pop_front();
-                    emit(&init(session, false));
+                    emit(&init(session, false, stream.model.as_deref()));
                     failed_turn("Codex was busy and did not report the active turn".into())
                         .iter()
                         .for_each(|line| emit(line));
@@ -629,10 +632,9 @@ fn drive(
                     )?;
                     next += 1;
                 } else if id == 2 {
-                    stream.thread = result
-                        .and_then(|result| result.thread)
-                        .ok_or("Codex did not name the opened thread")?
-                        .id;
+                    let opened = result.ok_or("Codex did not return the opened thread")?;
+                    stream.thread = opened.thread.ok_or("Codex did not name the opened thread")?.id;
+                    stream.model = opened.model;
                     std::fs::write(thread_path, &stream.thread)
                         .map_err(|why| format!("The Codex thread could not be recorded: {why}"))?;
                     opening = false;
@@ -680,7 +682,7 @@ fn drive(
                         }
                     } else if stream.active.is_none() {
                         waiting.pop_front();
-                        emit(&init(session, false));
+                        emit(&init(session, false, stream.model.as_deref()));
                         failed_turn(why).iter().for_each(|line| emit(line));
                     }
                 }
@@ -757,7 +759,7 @@ mod tests {
         for event in [
             Heard::Fleet(Asked::Turn("Begin".into())),
             server(r#"{"id":1,"result":{}}"#),
-            server(r#"{"id":2,"result":{"thread":{"id":"thread"}}}"#),
+            server(r#"{"id":2,"result":{"thread":{"id":"thread"},"model":"codex-fixture-model"}}"#),
             // App Server may publish the notification before answering turn/start.
             server(
                 r#"{"method":"turn/started","params":{"threadId":"thread","turn":{"id":"prompted","status":"inProgress"}}}"#,
@@ -801,6 +803,8 @@ mod tests {
         assert_eq!(lines.len(), 5);
         assert!(lines[0].contains("\"autonomous\":false"));
         assert!(lines[2].contains("\"autonomous\":true"));
+        assert!(lines[0].contains("\"model\":\"codex-fixture-model\""));
+        assert!(lines[2].contains("\"model\":\"codex-fixture-model\""));
         assert!(lines[3].contains("Goal continued."));
     }
     #[test]
@@ -817,7 +821,7 @@ mod tests {
             server(
                 r#"{"method":"turn/started","params":{"threadId":"kept-thread","turn":{"id":"goal","status":"inProgress"}}}"#,
             ),
-            server(r#"{"id":2,"result":{"thread":{"id":"kept-thread"}}}"#),
+            server(r#"{"id":2,"result":{"thread":{"id":"kept-thread"},"model":"codex-resumed-model"}}"#),
             Heard::Fleet(Asked::Control {
                 id: "fleet-stop".into(),
                 interrupt: true,
@@ -849,6 +853,7 @@ mod tests {
         assert!(requested.contains(r#""method":"turn/interrupt""#));
         assert!(requested.contains(r#""turnId":"goal""#));
         assert!(lines[0].contains(r#""autonomous":true"#));
+        assert!(lines[0].contains(r#""model":"codex-resumed-model""#));
         assert!(lines[1].contains(r#""request_id":"fleet-stop""#));
         assert!(lines[2].contains("The turn was stopped"));
     }
@@ -935,6 +940,7 @@ mod tests {
         let mut stream = Stream {
             session: "job",
             thread: "thread".into(),
+            model: None,
             active: Some(Active {
                 id: "turn".into(),
                 translator: Translator::default(),

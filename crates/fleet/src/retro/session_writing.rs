@@ -9,7 +9,8 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant as Clock};
 
-use adapter_traits::Ask;
+use adapter_traits::{Ask, Model};
+use adapters::HostedHarness;
 use api::Refusal;
 use ipc::{
     ManifestId, PlanLandsInState, RecordLanded, Retro, RetroRecord, RetroStage, RetroState, SessionRow,
@@ -27,6 +28,7 @@ use fleet_retro::session_writing::{note_asked, session_of};
 use super::session_files::transcripts_of;
 use crate::clashing::{base_of, Who};
 use crate::daemon::Fleet;
+use crate::judging::Explaining;
 use crate::plan_keeping::pulls_read;
 use crate::session_host::replacing::held_healed;
 
@@ -84,7 +86,10 @@ impl Fleet {
                 None => Err(self.retro_book().nothing_new(session_id)),
             };
         }
-        let asking = self.askable(session_id).await;
+        let pending = self.store().lock().await
+            .pending_session_retro_note(session_id, since.as_deref())
+            .map_err(|why| self.refusal(crate::adrift::Adrift::Reading(store::ReadError::Unreadable(why))))?;
+        let asking = if pending.is_none() { self.askable(session_id).await } else { None };
         let first = if asking.is_some() {
             RetroStage::AskingAgent
         } else {
@@ -93,12 +98,24 @@ impl Fleet {
         let mut live = self.retro_opened(session_id, first).await;
         let wrote = async {
             let note = match asking {
-                Some(runtime) => self.agent_note(session_id, since.as_deref(), runtime).await,
-                None => None,
+                Some(runtime) => {
+                    let note = self.agent_note(session_id, since.as_deref(), runtime).await;
+                    if let Some((at, said)) = &note {
+                        self.store().lock().await
+                            .keep_pending_session_retro_note(session_id, since.as_deref(), at, said)
+                            .map_err(|why| self.refusal(crate::adrift::Adrift::Writing(why)))?;
+                    }
+                    note
+                }
+                None => pending,
             };
             self.retro_staged(&mut live, RetroStage::ReadingRecord)
                 .await;
             let until = self.now().as_str().to_string();
+            let note = note.filter(|(_, text)| {
+                let plain = text.trim_matches(|c: char| !c.is_alphanumeric());
+                !plain.is_empty() && !plain.eq_ignore_ascii_case("nothing")
+            });
             self.written_for(&session, since.as_deref(), &until, note, &mut live)
                 .await
         }
@@ -161,6 +178,44 @@ impl Fleet {
         Ok((session, last))
     }
 
+    /// Retros use the harness in the Job's ledger and the model from its last turn.
+    async fn writing_for_job(&self, session: &KeptSession) -> Result<Explaining, String> {
+        let harness = HostedHarness::named(&session.harness)
+            .ok_or_else(|| format!("the Job's harness is unknown: {}", session.harness))?;
+        let (hosting, reported) = {
+            let store = self.store().lock().await;
+            let hosting = store.hosting(&session.id)
+                .map_err(|why| format!("the Job's hosting could not be read: {why}"))?;
+            let reported = store.effective_session_model(&session.id, harness.ledger())
+                .map_err(|why| format!("the Job's effective model could not be read: {why}"))?;
+            (hosting, reported)
+        };
+        let reported = reported.or_else(|| self.hosts().terminals().facts_of(&session.id).and_then(|facts| facts.model));
+        let named = reported.or_else(|| {
+            let hosting = hosting.as_ref()?;
+            match hosting.turn_model.as_ref() {
+                Some(model) => (!model.trim().is_empty()).then(|| model.clone()),
+                None => self.model_for(harness, hosting),
+            }
+        });
+        let mut explaining = self.explaining()
+            .map_err(|_| String::from("the call could not be put together on this machine"))?;
+        let model = match harness {
+            HostedHarness::AgentCli => named.unwrap_or_else(|| self.session_model()),
+            HostedHarness::Codex => {
+                let codex = self.hosts().processes().codex_path()
+                    .ok_or_else(|| String::from("Codex is not installed on this Mac"))?;
+                let model = named.or_else(|| self.codex_models_held(Some(&codex)).0.into_iter().next().map(|model| model.name))
+                    .ok_or_else(|| String::from("Codex offers no model to write the retro"))?;
+                explaining.client = Arc::new(adapters::CodexAsk::at(codex).through(self.harness_setup().proxy()));
+                model
+            }
+        };
+        explaining.model = Model::named(&model)
+            .map_err(|_| format!("the Job's model could not be used: {model}"))?;
+        Ok(explaining)
+    }
+
     /// The model call over the record, and the retro kept.
     async fn written_for(
         &self,
@@ -179,8 +234,9 @@ impl Fleet {
         let failed =
             |why: &str| Refusal::Fault(WireError::raised(RETRO_FAILED, why, self.run_id()));
         let explaining = self
-            .writing_retros()
-            .map_err(|_| failed("the call could not be put together on this machine"))?;
+            .writing_for_job(session)
+            .await
+            .map_err(|why| failed(&why))?;
         // A store that will not say what the Job worked with costs that part, never the retro.
         let worked = fleet_retro::worked::listed(&*self.store().lock().await, &session.id, &gathered.thread).unwrap_or_default();
         let question = question_with(&self.prompts(), &gathered.record, session.title.as_deref(), &resolved, &worked)
@@ -409,7 +465,7 @@ impl Fleet {
             }
         }
         let rows = self.rows_of(id).await.ok()?;
-        let reply = rows.iter().rev().find_map(|row| match row {
+        rows.iter().rev().find_map(|row| match row {
             SessionRow::Message {
                 at,
                 from: SessionVoice::Agent,
@@ -419,12 +475,7 @@ impl Fleet {
                 Some((at.as_str().to_string(), text.trim().to_string()))
             }
             _ => None,
-        })?;
-        let plain = reply
-            .1
-            .trim_matches(|c: char| !c.is_alphanumeric())
-            .to_lowercase();
-        (!plain.is_empty() && plain != "nothing").then_some(reply)
+        })
     }
 
     /// The wire's retro of a Session: the record the retro was written from,
