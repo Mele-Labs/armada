@@ -329,7 +329,7 @@ impl Onboarding {
             Some(Ok(snapshot)) => {
                 card = card.child(div().child(snapshot.title.clone()));
                 if snapshot.paused == Some(true) {
-                    card = card.child(self.voyage_status("report.voyage_paused", "warning"));
+                    card = card.child(self.voyage_status("report.voyage_paused", "warning").self_start());
                 }
                 if let Some(brief) = &snapshot.brief {
                     card = card.child(div().child(words::get("crew.brief")).child(div().whitespace_normal().child(brief.clone())));
