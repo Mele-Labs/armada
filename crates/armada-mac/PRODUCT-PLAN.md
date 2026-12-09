@@ -124,6 +124,9 @@ The [operation catalog](../../tools/voyage-proof/watches.py) defines the watch v
 
 **Visual comparison at revision `674a55206d`.** At 1440 × 1024 the December 7 Stitch Debug screen shows the session rows Offline recovery, Navigator, Replay evidence, and App cleanup. The proof-connected native screen initially shows a single card with a Voyage chooser. Its active tab is amber and its header includes Back and Forward controls. The full-screen comparator counted 72,336 pixels with a channel difference above 16 out of 1,474,560. Most of the viewport is empty background. The session list structure remains different, and the historical reference does not show the new picker or its selected state. Use the replacement design revision for visual sign-off.
 
+**Debug interaction review.** In the December 7 Debug prototype, opening Offline recovery, Navigator, or Replay evidence keeps Debug in place and opens a session dialog. It starts on Thread and offers Tool calls, Wire events, Terminal, Checks, Log, and Report this session. App cleanup switches to the report queue. The native fixture currently navigates the first three rows to source pages. Its click-through regression covers those destinations, leaving session inspection, dismissal with focus restoration, and targeted report capture outstanding.
+
+
 ## Automatic Lookout review when a PR opens
 
 Every crew PR, including a draft, triggers a review against its head commit and the approved plan steps it claims to deliver. This complements the earlier risk-triggered reviews. Read the original problem, accepted decisions, applicable project contracts, diff, and linked evidence together. For a multi-PR Voyage, distinguish work promised by this PR from work assigned to later steps.

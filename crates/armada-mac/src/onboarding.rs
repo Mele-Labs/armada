@@ -940,7 +940,7 @@ impl Onboarding {
     fn debug_content(&self, cleanup: bool, cx: &mut Context<Self>) -> Div {
         use gpui_component::Selectable;
         let tabs = [("report.sessions", Route::Debug, !cleanup), ("report.cleanup", Route::AppCleanup, cleanup)];
-        div().flex().flex_col().gap(self.look.length("debug-tab-gap"))
+        div().flex().flex_col().pt(self.look.length("panel-gap")).gap(self.look.length("debug-tab-gap"))
             .child(div().flex().items_center().gap(self.look.length("item-gap"))
                 .children(tabs.into_iter().map(|(key, route, active)| {
                     let title = words::get(key);
