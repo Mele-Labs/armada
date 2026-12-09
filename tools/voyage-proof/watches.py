@@ -50,6 +50,19 @@ def result(row):
             "evidence": row["evidence"]}
 
 
+def debug(db, voyage):
+    rows = db.execute("SELECT w.*, s.due FROM deploy_watch w LEFT JOIN github_watch_schedule s "
+                      "ON w.id=s.watch WHERE w.voyage=? ORDER BY w.rowid", (voyage,))
+    failures = {}
+    for position, payload in db.execute("SELECT position,payload FROM event WHERE voyage=? "
+                                        "AND kind='watch.provider-error' ORDER BY position", (voyage,)):
+        error = json.loads(payload)
+        failures[error["watch"]] = {"position": position, "message": error["message"]}
+    return [{**result(row), "provider": "github" if row["due"] is not None else "external",
+             "next_read_unix": row["due"] if row["evidence"] is None else None,
+             "last_provider_error": failures.get(row["id"])} for row in rows]
+
+
 def observe(db, voyage, fact, emit):
     if fact.get("kind") != "deployment" or fact.get("result") != "passed":
         return

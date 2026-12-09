@@ -122,6 +122,7 @@ def handle(db, request):
         return {"schema": 1, "voyage": voyage, "title": title, "paused": paused, "brief": row["brief"], "plans": plans,
                 "assignment": dict(assignment) if assignment else None,
                 "checkpoint": dict(checkpoint) if checkpoint else None,
+                "watches": watches.debug(db, voyage),
                 "landing": landing.operate(db, voyage, "landing-status", request, emit),
                 "events": {"operation": "events", "after": 0, "through": maximum},
                 "runtime": {"operation": "debug-runtime", "through": maximum},
@@ -224,6 +225,8 @@ class Requests(socketserver.StreamRequestHandler):
             if not isinstance(request, dict):
                 raise ValueError("expected a JSON object")
             with self.server.db as db:
+                if request.get("op") == "debug":
+                    db.execute("BEGIN")  # Pin all snapshot reads to the same event cursor.
                 result = {"ok": handle(db, request)}
         except (ValueError, TypeError) as exc:
             result = {"error": str(exc)}
