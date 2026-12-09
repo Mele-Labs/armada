@@ -94,6 +94,14 @@ Lookout checks whether the change solves the stated problem, honors approved dec
 
 Proposed additional checks include reproducing the original failure through the real entry point, handling old data and existing callers, safe retries and partial failures, and verifying dependencies on other PRs. Select deeper checks according to the changed behavior and project rules. Expose the same review record in the API, Voyage, PR and Sitting. Use the existing Lookout decision and landing rules for confirmed risk.
 
+## Investigate a Voyage and report an Armada fault
+
+A terminal client or a linked diagnostic Skiff starts with the same Voyage snapshot and event cursor. The launch adapter should record process start, exit, assignment, harness session ID and checkpoint. Keep logs in bounded chunks indexed by stream and cursor. Record the repository, base and working revision for file changes. Capture uncommitted evidence at the checkpoint if later reads must reproduce it. Expose scoped records and paged file lists through the diagnostic API. Load log ranges and diffs on demand. A Skiff links to the affected item and evidence and shares findings back on request.
+
+A First mate or Fleet detector in Chariot can send an Armada product report. Route it to the configured Armada project. Include product diagnostics by default and share Chariot context only when explicitly attached. Persist the outgoing report and delivery ID before attempting transport. Retry until the receiving project acknowledges durable receipt. When Fleet itself is unavailable, a local app spool must survive restart. App cleanup should show the receipt and subsequent disposition.
+
+A project can start or stop a Post that subscribes to named signals. Armada Cleanup can subscribe to incoming product reports and a red main build, then queue work for its Carpenter. Other projects can subscribe to production deployments or ticket assignments filtered to the configured user. Adapters own source authentication, filters and resume cursors. Store source delivery IDs before dispatch, recognize repeat deliveries, and preserve source links. Dispatch within project policy and keep automatically assigned investigations distinct from permission to change or land code.
+
 ## Design work that still needs judgment
 
 Start with three connected design briefs: the first-run handoff into Home, the plan approval and running-revision comparison, and the Sitting with agenda, item evidence and First mate discussion visible together. For each, specify the user’s intent, entry state, primary action, resulting state and route back. Then design pending kickoff, held outcomes, exhausted retries and Skiff sharing in that same context.

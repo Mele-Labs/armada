@@ -1,5 +1,6 @@
 """Local Voyage proof. Serve a private directory or call an operation with JSON on stdin."""
 import landing
+import posts
 import argparse
 import fcntl
 import json
@@ -44,6 +45,8 @@ def words(request, key):
 
 def handle(db, request):
     op = words(request, "op")
+    if op in posts.OPS:
+        return posts.handle(db, op, request, words)
     if op == "create":
         voyage = identifier()
         brief = words(request, "brief")
@@ -184,7 +187,7 @@ class Requests(socketserver.StreamRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("operation", choices=["serve", "create", "propose", "approve", "status", "events", "debug", "debug-runtime", "report-runtime", "landing-configure", "landing-observe", "landing-status", "worker-brief", "claim", "checkpoint", "handoff"])
+    parser.add_argument("operation", choices=[*posts.OPS, "serve", "create", "propose", "approve", "status", "events", "debug", "debug-runtime", "report-runtime", "landing-configure", "landing-observe", "landing-status", "worker-brief", "claim", "checkpoint", "handoff"])
     args = parser.parse_args()
     address = str(args.directory / "fleet.sock")
     if args.operation == "serve":
@@ -199,7 +202,7 @@ def main():
             try:
                 server.db = sqlite3.connect(args.directory / "voyages.sqlite")
                 server.db.row_factory = sqlite3.Row
-                server.db.executescript(SCHEMA)
+                server.db.executescript(SCHEMA + posts.SCHEMA)
                 server.serve_forever()
             finally:
                 os.unlink(address)

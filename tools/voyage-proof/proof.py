@@ -84,9 +84,31 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 assert observe(**success) == released
                 history = call(directory, "events", voyage=voyage)["ok"]
                 assert sum(e["kind"] == "landing.dependencies-met" for e in history) == 1
+                with tempfile.TemporaryDirectory(dir="/tmp") as target:
+                    listener = subprocess.Popen([sys.executable, fleet, target, "serve"])
+                    try:
+                        for _ in range(100):
+                            try:
+                                call(target, "post-start", post="Cleanup", kind="armada.bug", crew="Carpenter")
+                                break
+                            except json.JSONDecodeError:
+                                time.sleep(0.02)
+                        report = Path(fleet).with_name("report.py")
+                        for _ in range(2):
+                            subprocess.run([sys.executable, report, directory, target, voyage,
+                                            "report-123", "Fleet lost its window connection"],
+                                           stdout=subprocess.PIPE, check=True)
+                        queue = call(target, "post-queue", post="Cleanup")["ok"]
+                        assert len(queue) == 1 and queue[0]["crew"] == "Carpenter"
+                        assert voyage not in json.dumps(queue) and "fixture://" not in json.dumps(queue)
+                        assert call(directory, "post-queue", post="Cleanup")["ok"] == []
+                    finally:
+                        listener.kill()
+                        listener.wait()
         finally:
             daemon.kill()
             daemon.wait()
 print("PASS: stale approval rejected; one queued assignment and stable receipt across restart; ordered replay resumes at cursor.")
 print("PASS: competing claim rejected; checkpoint and evidence survive restart and transfer; stale worker update rejected.")
 print("PASS: ten-PR queue preserves deployment holds across restart and releases the dependent PR once.")
+print("PASS: report between isolated project stores creates one Carpenter queue item after two deliveries.")
