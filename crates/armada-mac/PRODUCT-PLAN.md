@@ -30,6 +30,14 @@ Use **Offline recovery** as one continuous example. Keep the project, repo scope
 | **7. Capture an idea and find it later.** | Save an idea or note to the project → open its block page from the tree or board → link a file, feature, or acceptance case → start related work → later use ⌘K or ask an agent to retrieve the page. | Ideas remain distinct from agent-filed faults. Stage changes identify who moved them and can be undone. Sign-off traces back to versioned acceptance cases and the feature the idea became. [Original decisions](design/decision-archive/QUIZ-SUMMARIES.md) |
 | **8. Make the workspace mine and keep it running.** | Rearrange Home with visible drop gaps, resize a block, change a label, switch themes and restore a named layout. From an element, preview a report with notes and optional project context. From the rail, inspect a tested update, apply it, or revert. | Layout changes survive reopening; keyboard users can reach the same controls. Reports go to the Armada project and have a receipt in App cleanup. Updates appear for the selected channel and apply on my click; a required Fleet update is disclosed. [Foundations](FOUNDATIONS.md) · [Reports](WORKING-MODEL.md#reporting-armada-issues) · [Updates](PREVIEW-UPDATES.md) |
 
+## Find the work after the Voyage ends
+
+Nick identified organizing project knowledge over time as a primary reason for building Armada, alongside planning Voyages and working with crew. The top-level project can contain several smaller efforts. Files, links, decisions and agent artifacts should remain useful in the context of those efforts across multiple Voyages. Knowing the originating agent, filename or Voyage should be optional for retrieval.
+
+**Proposed prototype exercise.** In one project, “Offline recovery” and “Pocket sync” both use a service contract. One Voyage produces a draft and evidence; a later Voyage revises the contract and closes. Weeks later, start from either effort. Find the applicable contract, explain why it changed, and open the evidence behind the earlier decision. Ask a crew member to find it from a new Voyage and compare the answer with what the user found. Observe whether either person has to reconstruct which conversation held the link.
+
+**Dedicated quiz round queued after MVP risks round 2.** Existing decisions already cover project ownership, stable links, revision history, subproject pages and project-wide search. The open UX decisions are where newly produced material appears within a smaller effort, how one artifact is organized when several efforts use it, and how a returning user recognizes the applicable version while retaining access to the one an earlier decision used. Use the shared contract scenario to settle these before choosing the navigation or storage model.
+
 ## MVP risk decisions
 
 From Nick’s first round of the *Armada and Fleet MVP gaps and risks* quiz:
