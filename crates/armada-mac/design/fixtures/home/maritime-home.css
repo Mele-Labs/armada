@@ -87,6 +87,8 @@
   --repo-folder-icon: 14px;
   --repo-editor-icon: 16px;
   --repo-editor-padding: 16px;
+  --repo-action-height: 27px;
+  --repo-action-inset: 10px;
   --repo-card-padding: 14px;
   --regular-weight: 400;
   --repo-scope-list-height: 208px;

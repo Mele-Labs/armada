@@ -490,7 +490,7 @@ impl Onboarding {
                     let card = card.child(div().flex().flex_col().gap(look.length("caption-gap"))
                         .child(div().flex().items_center().justify_between().gap(look.length("item-gap"))
                             .child(title)
-                            .child(mono().flex_shrink_0().text_color(look.color("secondary")).child(words::get(repo.source))))
+                            .child(mono().flex_shrink_0().text_color(look.color(if repo.source == "repos.source_local" { "secondary" } else { "primary" })).child(words::get(repo.source))))
                         .child(mono().truncate().text_color(look.color("on-surface-variant")).child(repo.location.clone()))
                         .child(mono().truncate().text_color(look.color(if explicit_scope { "primary" } else { "on-surface-variant" }))
                             .child(if explicit_scope { repo.folders.join(", ") } else { words::get("repos.all").to_owned() })));

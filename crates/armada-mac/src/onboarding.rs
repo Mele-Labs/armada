@@ -399,10 +399,10 @@ impl Onboarding {
             }
         }
         if id == "repos.add_repository" {
-            button = button.border_1().border_color(look.color("primary").opacity(0.4));
+            button = button.border(look.length("hairline")).border_color(look.color("primary").opacity(0.4));
         }
         if matches!(id, "repos.edit" | "repos.remove") {
-            button = button.h(gpui::px(24.)).px(gpui::px(10.)).text_size(gpui::px(11.))
+            button = button.h(look.length("repo-action-height")).px(look.length("repo-action-inset")).text_size(look.length("label-text"))
                 .bg(look.color("surface-container"));
         }
         if let Some((icon, after)) = match id {
