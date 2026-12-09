@@ -22,7 +22,7 @@ struct VoyageCard<'a> {
 }
 
 impl SampleVoyage {
-    const ALL: [Self; 4] = [Self::FileViewer, Self::Pacing, Self::WindowTree, Self::MacApp];
+    pub(super) const ALL: [Self; 4] = [Self::FileViewer, Self::Pacing, Self::WindowTree, Self::MacApp];
 
     fn labels(self) -> (&'static str, &'static str, &'static str, &'static str, &'static str) {
         match self {
