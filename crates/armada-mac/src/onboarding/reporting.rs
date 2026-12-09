@@ -3,6 +3,8 @@ use std::sync::Arc;
 use gpui::{div, img, prelude::*, Context, Div, Entity, FocusHandle, KeyDownEvent, Role, Image, MouseDownEvent, Point, Window};
 use gpui_component::{button::{Button, ButtonVariants}, input::{Textarea, TextareaState}, switch::Switch};
 
+use gpui_component::menu::{DropdownMenu, PopupMenuItem};
+
 use super::{words, Onboarding, Route};
 
 #[derive(Clone)]
@@ -37,7 +39,21 @@ impl ReportDraft {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ReportStatus { Waiting, Resolved, Reopened }
+
+impl ReportStatus {
+    fn label(self) -> &'static str {
+        words::get(match self {
+            Self::Waiting => "report.waiting",
+            Self::Resolved => "report.resolved",
+            Self::Reopened => "report.reopened",
+        })
+    }
+}
+
 pub(super) struct ReportReceipt {
+    status: ReportStatus,
     pub(super) target: Target,
     note: String,
     screenshot: Option<ReportCapture>,
@@ -151,12 +167,14 @@ impl Onboarding {
     fn save_report(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(draft) = self.report.take() {
             self.reports.push(ReportReceipt {
+                status: ReportStatus::Waiting,
                 target: draft.target,
                 note: draft.note.read(cx).value().to_string(),
                 screenshot: draft.screenshot.filter(|_| draft.include_screenshot),
                 project: draft.project_context.then_some(draft.project),
                 voyage: draft.voyage.filter(|_| draft.project_context),
             });
+            self.report_filter = None;
             self.report_query.update(cx, |input, cx| input.set_value("", window, cx));
             self.go(Route::AppCleanup, window, cx);
         }
@@ -276,18 +294,39 @@ impl Onboarding {
 
     pub(super) fn cleanup(&self, cx: &mut Context<Self>) -> Div {
         let query = self.report_query.read(cx).value().trim().to_lowercase();
+        let selection = self.report_filter;
+        let view = cx.entity().downgrade();
+        let status_label = |status: Option<ReportStatus>| status.map_or(words::get("report.all_statuses"), ReportStatus::label);
+        let status_menu = Button::new("report.status-filter")
+            .accessibility_label(format!("{}: {}", words::get("report.status"), status_label(selection)))
+            .child(div().flex().items_center().gap(self.look.length("item-gap"))
+                .child(status_label(selection)).child(gpui::svg().path(crate::assets::icon_path("chevron-down"))
+                    .size(self.look.length("page-glyph-size"))))
+            .dropdown_menu(move |menu, _, _| {
+                [None, Some(ReportStatus::Waiting), Some(ReportStatus::Resolved), Some(ReportStatus::Reopened)]
+                    .into_iter().fold(menu, |menu, status| {
+                        let view = view.clone();
+                        menu.item(PopupMenuItem::new(status_label(status)).checked(status == selection)
+                            .on_click(move |_, _, cx| { let _ = view.update(cx, |this, cx| {
+                                this.report_filter = status;
+                                cx.notify();
+                            }); }))
+                    })
+            });
         let mut matches = self.reports.iter().filter(|report| {
-            query.is_empty() || [report.target.label.as_str(), &report.target.part, &report.note]
-                .iter().any(|text| text.to_lowercase().contains(&query))
+            selection.is_none_or(|status| report.status == status) && (query.is_empty() || [report.target.label.as_str(), &report.target.part, &report.note]
+                .iter().any(|text| text.to_lowercase().contains(&query)))
         }).peekable();
         let no_matches = matches.peek().is_none() && !self.reports.is_empty();
-        self.card().child(super::labelled(div().id("report.search-field").max_w(self.look.length("report-search-width"))
+        self.card().child(div().flex().flex_wrap().items_center().gap(self.look.length("item-gap"))
+            .child(super::labelled(div().id("report.search-field").w(self.look.length("report-search-width"))
                 .child(gpui_component::input::Input::new(&self.report_query)), Role::TextInput, words::get("report.search")))
+            .child(status_menu))
             .child(words::get("report.fixture"))
             .when(no_matches, |card| card.child(words::get("report.no_matches")))
             .when(self.reports.is_empty(), |card| card.child(words::get("report.none")))
             .children(matches.map(|report| self.card()
-                .child(report.target.label.clone()).child(report.target.part.clone()).child(report.note.clone())
+                .child(report.target.label.clone()).child(report.status.label()).child(report.target.part.clone()).child(report.note.clone())
                 .children(report.project.clone()).children(report.voyage.clone())
                 .child(self.report_image(report.screenshot.as_ref()))))
             .child(self.action("report.open", true, false, cx, |this, window, cx| this.open_report(None, window, cx)))

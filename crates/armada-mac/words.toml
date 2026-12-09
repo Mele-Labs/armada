@@ -772,6 +772,11 @@ required = "Enter a name and a path or URL."
 duplicate = "A repository with that name is already in the project."
 
 [report]
+status = "Report status"
+all_statuses = "All statuses"
+waiting = "Waiting"
+resolved = "Resolved"
+reopened = "Reopened"
 search = "Search reports"
 no_matches = "No matching reports"
 thread = "Thread"

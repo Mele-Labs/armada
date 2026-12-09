@@ -199,6 +199,7 @@ pub(crate) struct Onboarding {
     report: Option<reporting::ReportDraft>,
     reports: Vec<reporting::ReportReceipt>,
     report_query: Entity<InputState>,
+    report_filter: Option<reporting::ReportStatus>,
     update_error: Option<String>,
 }
 
@@ -282,7 +283,7 @@ impl Onboarding {
             furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], discovery_phase: None, discovery_task: None, discovery_motion_sample: None, discovery_stale: false, rollout: true, credential_ready: false, credential_input: cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("DATABASE_URL")), policy_confirmed: false, home: None, workspace_entered: false, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, recovery_policy: None, inbox_selection: 0, inbox_unread: [true, true, true, false], voyage_gallery: true, voyage_illustrations: BTreeMap::new(), foundation_pages: foundation_pages::Pages::load(), preview_theme: None, post_enabled: [true; 6], post_assignments: BTreeMap::new(), assigning_post: None, assign_trigger_focus: cx.focus_handle(), assign_choice_focus: std::array::from_fn(|_| cx.focus_handle()), post_names: BTreeMap::new(), renaming_post: None, crew_run: None, sitting_question, sitting_discussion_visible: false, fixture_check: None,
             boot_frame: None, boot_art: boot::Art::load(&look), crew, look,
             install, update_channel, events, toast: events::Toast::default(),
-            report_menu_focus: cx.focus_handle(), report_menu: None, report: None, reports: Vec::new(), report_query,
+            report_menu_focus: cx.focus_handle(), report_menu: None, report: None, reports: Vec::new(), report_query, report_filter: None,
             update_status: preview_update::Status::default(), update_error: None,
         };
         view.receive_events(receiver, cx);
