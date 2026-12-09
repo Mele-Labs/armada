@@ -2,3 +2,12 @@
 # second is stopped and fails: `crates/armada-mac/CLAUDE.md`, tests under a second.
 [profile.default]
 slow-timeout = { period = "1s", terminate-after = 1 }
+
+# Headless onboarding journeys render with the same platform resources. Limit
+# competing renderers while the lighter model and token tests run in parallel.
+[test-groups.native-journeys]
+max-threads = 1
+
+[[profile.default.overrides]]
+filter = 'test(/^onboarding::/)'
+test-group = "native-journeys"

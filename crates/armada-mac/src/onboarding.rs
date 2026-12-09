@@ -1352,6 +1352,7 @@ impl Render for Onboarding {
         let main = div().id("workspace-content").flex_1().min_w_0().h_full()
             .overflow_y_scroll().track_scroll(&scroll).bg(self.look.color("surface")).text_color(self.look.color("on-surface"))
             .p(self.look.length("shell-padding")).flex().flex_col().gap(self.look.length("grid-gap"))
+            .when(route == Route::Voyages, |main| main.p_0())
             .when(matches!(route, Route::Updates | Route::Compose), |main| main.pt(self.look.length("sitting-padding")))
             .font_family("Maritime Body").text_size(self.look.length("body-text")).line_height(self.look.length("body-line"))
             .when(!matches!(route, Route::Updates | Route::Compose | Route::Voyage | Route::OfflineRecoveryVoyage | Route::SampleVoyage(_) | Route::Review | Route::Voyages | Route::Sittings | Route::Crew | Route::Post(_) | Route::Inbox | Route::PullRequests | Route::PullRequest | Route::FixturePullRequest(_)), |main| main.child(div().flex().items_center().justify_between()

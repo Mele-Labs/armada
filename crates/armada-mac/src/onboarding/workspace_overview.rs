@@ -66,12 +66,17 @@ impl Onboarding {
         let look = &self.look;
         div().flex().flex_wrap().items_end().justify_between().gap(look.length("rail-padding"))
             .pb(look.length("rail-padding")).border_b_1().border_color(look.color("outline-variant"))
-            .child(div().flex().flex_col().gap(look.length("caption-gap"))
-                .child(labelled(div().id("workspace.heading").font_family("Voyage Label")
-                    .font_weight(look.weight("title-weight")).text_size(look.length("display-text"))
-                    .line_height(look.length("display-line")).child(words::get(key)), Role::Heading, words::get(key)))
-                .child(div().text_color(look.color("on-surface-variant")).child(words::get(detail))))
+            .child(self.overview_title(key, detail))
             .child(actions)
+    }
+
+    fn overview_title(&self, key: &'static str, detail: &'static str) -> Div {
+        let look = &self.look;
+        div().flex().flex_col().gap(look.length("caption-gap"))
+            .child(labelled(div().id("workspace.heading").font_family("Voyage Label")
+                .font_weight(look.weight("title-weight")).text_size(look.length("display-text"))
+                .line_height(look.length("display-line")).child(words::get(key)), Role::Heading, words::get(key)))
+            .child(div().text_color(look.color("on-surface-variant")).child(words::get(detail)))
     }
 
     pub(super) fn voyage_cards(&self) -> Vec<VoyageCard<'_>> {
@@ -132,15 +137,20 @@ impl Onboarding {
                 }));
         let cards = self.voyage_cards();
         let count = words::get("voyage_gallery.active_count").replace("{count}", &cards.len().to_string());
-        let header = div().flex().flex_col().gap(look.length("caption-gap"))
+        let heading = div().flex().flex_col().gap(look.length("caption-gap"))
             .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
-                .text_color(look.color("secondary")).child(count))
-            .child(self.overview_heading("onboarding.voyages", "onboarding.voyages_order", controls));
+                .line_height(look.length("status-badge-line")).text_color(look.color("secondary")).child(count))
+            .child(self.overview_title("onboarding.voyages", "onboarding.voyages_order"));
+        let header = div().px(look.length("shell-padding")).pt(look.length("header-padding"))
+            .pb(look.length("header-bottom")).border_b(look.length("hairline"))
+            .border_color(look.color("outline-variant").opacity(0.6))
+            .flex().flex_wrap().items_end().justify_between().gap(look.length("panel-gap"))
+            .child(heading).child(controls);
         let width = window.viewport_size().width;
         let columns = if width >= look.length("voyage-gallery-wide") { 3 }
             else if width >= look.length("voyage-gallery-medium") { 2 } else { 1 };
         div().flex().flex_col().gap(look.length("voyage-gallery-header-gap")).child(header)
-            .child(div().gap(look.length("card-padding"))
+            .child(div().px(look.length("shell-padding")).pb(look.length("header-padding")).gap(look.length("card-padding"))
                 .when(self.voyage_gallery, |grid| grid.grid().grid_cols(columns))
                 .when(!self.voyage_gallery, |list| list.flex().flex_col())
                 .children(cards.into_iter().map(|card| self.voyage_index_item(card, cx))))
