@@ -631,10 +631,9 @@ impl Onboarding {
                     } else {
                         heading("setup.uat_title", "setup.confirm", "warning", "warning-container")
                     })
-                    .when(self.policy_confirmed, |card| card.child(words::get("onboarding.policy_confirmed")))
-                    .when(!self.policy_confirmed, |card| card.child(div().flex().flex_col()
+                    .child(div().flex().flex_col().gap(look.length("caption-gap"))
                         .children(["setup.proposed_uat", "setup.deploy_path", "setup.after_signoff"]
-                            .into_iter().map(|key| mono().child(words::get(key))))))
+                            .into_iter().map(|key| mono().child(words::get(key)))))
                     .child(self.action("setup.confirm_landing", !self.policy_confirmed, false, cx, |this, _, cx| {
                         this.policy_confirmed = true;
                         cx.notify();
