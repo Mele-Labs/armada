@@ -602,8 +602,12 @@ impl Onboarding {
         self.scan_repositories(window, cx);
     }
 
+    fn has_setup_landing_policy(&self) -> bool {
+        self.checklist[2] && self.repositories.iter().any(|repo| repo.sample.is_some())
+    }
+
     fn setup_decisions_ready(&self) -> bool {
-        !self.checklist[2] || self.policy_confirmed
+        !self.has_setup_landing_policy() || self.policy_confirmed
     }
 
     fn setup_sitting(&self, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -640,7 +644,7 @@ impl Onboarding {
                             cx.notify();
                         })))
                 })
-                .when(self.checklist[2], |row| row.child(decision_card().border_color(look.color(if self.policy_confirmed { "success" } else { "warning" }).opacity(0.45))
+                .when(self.has_setup_landing_policy(), |row| row.child(decision_card().border_color(look.color(if self.policy_confirmed { "success" } else { "warning" }).opacity(0.45))
                     .child(if self.policy_confirmed {
                         heading("setup.landing_summary", "setup.confirmed", "success", "success-container")
                     } else {
@@ -668,6 +672,7 @@ impl Onboarding {
                 .p(look.length("item-gap"))
                 .when(self.checklist[..4].iter().all(|selected| *selected) && self.repositories.iter().any(|repo| repo.sample == Some("shop-web")), |card|
                     card.child(mono().min_w_0().max_w_full().text_color(look.color("success")).child(words::get("setup.found_verified"))))
+                .when(!self.has_setup_landing_policy(), |card| card.child(mono().child(words::get("setup.no_landing_evidence"))))
                 .child(self.action("setup.project_settings", true, false, cx, |this, window, cx| {
                     this.go(Route::ProjectSettings, window, cx);
                 })))
@@ -1951,6 +1956,8 @@ mod tests {
             assert_eq!(repositories.len(), 1);
             assert_eq!(repositories[0].name, "shop-api");
             assert!(repositories[0].sample.is_none(), "A matching name cannot grant sample evidence");
+            assert!(!view.read(cx).has_setup_landing_policy());
+            assert!(view.read(cx).setup_decisions_ready());
         });
     }
 

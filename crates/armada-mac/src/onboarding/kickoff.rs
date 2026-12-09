@@ -228,7 +228,7 @@ impl Onboarding {
                     .bg(look.color("surface-dim")).child(Textarea::new(&self.kickoff_request).appearance(false).h(look.length("setup-voyage-prompt-height"))))
                 .child(crate::chartroom::list_row(look).flex_wrap().justify_between().border(look.length("hairline")).border_color(look.color("outline-variant"))
                     .child(div().min_w_0().text_color(look.color("on-surface-variant")).font_family("Fragment Mono").text_size(look.length("label-text"))
-                        .child(words::get("kickoff.applied_rules")))
+                        .child(words::get(if self.has_setup_landing_policy() && self.policy_confirmed { "kickoff.applied_rules" } else { "kickoff.no_confirmed_policy" })))
                     .child(self.source_link("setup.project_settings", words::get("kickoff.edit_settings").to_owned(), cx, |this, window, cx| {
                         this.go(Route::ProjectSettings, window, cx)
                     })))

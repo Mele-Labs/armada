@@ -185,8 +185,9 @@ impl Onboarding {
                             cx.notify();
                         })))))
                 .child(self.card().flex_1().min_w_0().child(title("onboarding.policy"))
-                    .child(quiet("onboarding.policy_detail"))
-                    .child(quiet(if self.policy_confirmed { "onboarding.policy_confirmed" } else { "foundation.landing_pending" }))))
+                    .when(self.has_setup_landing_policy(), |card| card.child(quiet("onboarding.policy_detail"))
+                        .child(quiet(if self.policy_confirmed { "onboarding.policy_confirmed" } else { "foundation.landing_pending" })))
+                    .when(!self.has_setup_landing_policy(), |card| card.child(quiet("setup.no_landing_evidence")))))
             .child(self.card().child(self.repository_cards(3, cx)));
         page.child(div().flex().flex_wrap().gap(look.length("item-gap"))
             .child(self.foundation_link(Page::AppSettings, cx)).child(self.foundation_link(Page::Pacing, cx)))
