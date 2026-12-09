@@ -19,6 +19,16 @@
   --on-primary: #281900;
   --on-primary-container: #ffd992;
   --primary-container: #3b2d14;
+  --sitting-status-dot: 8px;
+  --sitting-section-space: 24px;
+  --sitting-agenda-avatar: 32px;
+  --sitting-option-gap: 12px;
+  --sitting-radio-offset: 3px;
+  --sitting-radio-size: 14px;
+  --sitting-evidence-inset: 14px;
+  --sitting-evidence-padding: 10px;
+  --sitting-evidence-rule: 2px;
+  --sitting-evidence-avatar: 20px;
   --sitting-tint: #1e1d1a;
   --sitting-border: #594520;
   --secondary: #79b8fe;

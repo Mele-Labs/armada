@@ -21,13 +21,13 @@ impl Onboarding {
         let wide = self.sitting_is_wide(window, cx);
         let decision_visible = wide || !self.sitting_discussion_visible;
         let mono = || div().font_family("Fragment Mono").text_size(look.length("label-text"));
-        let marker = |tone| div().size(gpui::px(8.)).rounded_full().bg(look.color(tone));
+        let marker = |tone| div().size(look.length("sitting-status-dot")).rounded(look.length("pill-radius")).bg(look.color(tone));
         let status = voyage.decision.unwrap_or("sitting_review.waiting");
         let title = |key| div().font_weight(look.weight("title-weight")).child(words::get(key));
         let quiet = |key| div().text_color(look.color("on-surface-variant")).child(words::get(key));
 
         let selected_action = if voyage.hold_selected { "sitting_review.record_hold" } else { "onboarding.approve" };
-        let header = div().flex().flex_col().gap(gpui::px(24.))
+        let header = div().flex().flex_col().gap(look.length("sitting-section-space"))
             .child(div().flex().items_center().justify_between()
                 .child(self.workspace_breadcrumb("onboarding.sittings", Route::Sittings, cx))
                 .when(decision_visible && wide, |bar| bar.child(mono().text_color(look.color("on-surface-variant"))
@@ -40,7 +40,7 @@ impl Onboarding {
                             .text_size(look.length(if wide { "display-text" } else { "title-text" }))
                             .line_height(look.length(if wide { "display-line" } else { "title-line" }))
                             .whitespace_normal().child(Self::sitting_name(voyage)))
-                        .child(div().rounded_full().px(gpui::px(8.)).bg(look.color("warning-container"))
+                        .child(div().rounded(look.length("pill-radius")).px(look.length("item-gap")).bg(look.color("warning-container"))
                             .text_color(look.color("on-warning-container")).child(words::get(status))))
                     .child(quiet("sitting_review.prepared")))
                 .child(div().flex().flex_wrap().flex_shrink_0().gap(look.length("item-gap"))
@@ -53,13 +53,13 @@ impl Onboarding {
                         .child(quiet("sitting_review.agenda"))
                         .child(mono().child(words::get("sitting_review.one_item"))))
                     .child(self.card().flex_row().items_start().border_color(look.color("primary").opacity(0.5))
-                        .child(img(self.crew[0].clone()).size(gpui::px(32.)).rounded_full())
+                        .child(img(self.crew[0].clone()).size(look.length("sitting-agenda-avatar")).rounded(look.length("pill-radius")))
                         .child(div().min_w_0().flex_1().child(voyage.title.clone()).child(quiet("sitting_review.question")))
                         .child(marker(if recorded { "success" } else { "warning" })));
-        let detail = div().min_w_0().flex().flex_col().gap(gpui::px(24.))
-                    .child(self.card().p(gpui::px(24.))
+        let detail = div().min_w_0().flex().flex_col().gap(look.length("sitting-section-space"))
+                    .child(self.card().p(look.length("sitting-section-space"))
                         .child(div().flex().flex_wrap().items_start().justify_between().gap(look.length("panel-gap"))
-                            .child(div().min_w_0().flex_1().flex().flex_col().gap(gpui::px(4.))
+                            .child(div().min_w_0().flex_1().flex().flex_col().gap(look.length("caption-gap"))
                                 .child(mono().text_color(look.color("primary")).child(voyage.repo.clone()))
                                 .child(title("sitting_review.question").text_size(look.length("title-text")))
                                 .child(quiet("sitting_review.context"))
@@ -79,36 +79,36 @@ impl Onboarding {
                                 }
                             });
                             let option = gpui_base::Radio::new(label).checked(selected).w_full()
-                                .p(gpui::px(16.)).rounded(look.length("item-radius"))
-                                .border_1().border_color(look.color(if selected { "primary" } else { "outline-variant" }).opacity(0.5))
+                                .p(look.length("panel-gap")).rounded(look.length("item-radius"))
+                                .border(look.length("hairline")).border_color(look.color(if selected { "primary" } else { "outline-variant" }).opacity(0.5))
                                 .bg(if selected { look.color("primary-container").opacity(0.25) } else { look.color("surface-container-low") })
                                 .cursor_pointer().accessibility_label(words::get(label))
-                                .child(div().flex().w_full().items_start().gap(gpui::px(12.))
-                                    .child(div().mt(gpui::px(3.)).size(gpui::px(14.)).flex_shrink_0().rounded_full()
-                                        .border_1().border_color(look.color(if selected { "primary" } else { "outline-variant" }))
+                                .child(div().flex().w_full().items_start().gap(look.length("sitting-option-gap"))
+                                    .child(div().mt(look.length("sitting-radio-offset")).size(look.length("sitting-radio-size")).flex_shrink_0().rounded(look.length("pill-radius"))
+                                        .border(look.length("hairline")).border_color(look.color(if selected { "primary" } else { "outline-variant" }))
                                         .flex().items_center().justify_center()
-                                        .when(selected, |mark| mark.child(div().size(gpui::px(8.)).rounded_full().bg(look.color("primary")))))
+                                        .when(selected, |mark| mark.child(div().size(look.length("sitting-status-dot")).rounded(look.length("pill-radius")).bg(look.color("primary")))))
                                     .child(div().min_w_0().flex().flex_col().items_start()
-                                        .child(div().flex().items_center().gap(gpui::px(8.)).child(title(label))
-                                            .when(!hold, |row| row.child(div().rounded_full().px(gpui::px(8.))
+                                        .child(div().flex().items_center().gap(look.length("item-gap")).child(title(label))
+                                            .when(!hold, |row| row.child(div().rounded(look.length("pill-radius")).px(look.length("item-gap"))
                                                 .bg(look.color("primary-container")).text_color(look.color("on-primary-container"))
                                                 .text_size(look.length("label-text")).child(words::get("sitting_review.first_mate_pick")))))
                                         .child(quiet(description))))
                                 .on_change(move |checked, _, window, cx| change(&checked, window, cx));
                             labelled(div().id(label).child(option), Role::RadioButton, words::get(label))
                         }))))
-                    .child(div().flex().flex_col().gap(gpui::px(12.))
+                    .child(div().flex().flex_col().gap(look.length("sitting-option-gap"))
                         .child(quiet("sitting_review.evidence"))
-                        .child(div().pl(gpui::px(14.)).py(gpui::px(10.)).border_l_2()
+                        .child(div().pl(look.length("sitting-evidence-inset")).py(look.length("sitting-evidence-padding")).border_l(look.length("sitting-evidence-rule"))
                             .border_color(look.color("secondary").opacity(0.5))
-                            .child(div().flex().items_center().gap(gpui::px(8.))
-                                .child(img(self.crew[Post::Surveyor.index()].clone()).size(gpui::px(20.)).rounded_full())
+                            .child(div().flex().items_center().gap(look.length("item-gap"))
+                                .child(img(self.crew[Post::Surveyor.index()].clone()).size(look.length("sitting-evidence-avatar")).rounded(look.length("pill-radius")))
                                 .child(mono().text_color(look.color("secondary")).child(words::get("sitting_review.staging"))))
                             .child(quiet(if voyage.uat_skipped() { "sitting_review.uat_skipped" } else if voyage.change.is_some() { "plan_change.fresh_uat_passed" } else { "sitting_review.uat_passed" })))
-                        .child(div().pl(gpui::px(14.)).py(gpui::px(10.)).border_l_2()
+                        .child(div().pl(look.length("sitting-evidence-inset")).py(look.length("sitting-evidence-padding")).border_l(look.length("sitting-evidence-rule"))
                             .border_color(look.color("primary").opacity(0.6))
                             .child(mono().text_color(look.color("primary")).child(words::get("sitting_review.checks")))
-                            .child(div().flex().items_center().justify_between().gap(gpui::px(8.))
+                            .child(div().flex().items_center().justify_between().gap(look.length("item-gap"))
                                 .child(quiet("sitting_review.check_passed"))
                                 .child(self.action("artifacts.open_log", true, false, cx, |this, window, cx| this.go(Route::CheckLog, window, cx)))))
                         .when(voyage.change.is_some(), |evidence| evidence.child(self.change_alert(cx))));
@@ -168,14 +168,14 @@ impl Onboarding {
                     .child(div().text_size(look.length("small-text")).text_color(look.color("on-surface-variant"))
                         .child(words::get("sitting_review.scoped")))))
             .child(div().id("sitting-review-thread").flex().flex_col().gap(look.length("item-gap"))
-                .max_h(look.length("sitting-thread-scroll")).overflow_y_scroll().border_l_2().border_color(look.color("outline-variant"))
-                .pl(gpui::px(14.))
+                .max_h(look.length("sitting-thread-scroll")).overflow_y_scroll().border_l(look.length("sitting-evidence-rule")).border_color(look.color("outline-variant"))
+                .pl(look.length("sitting-evidence-inset"))
                 .child(words::get("sitting_review.example_question"))
                 .child(words::get("sitting_review.answer"))
                 .children(voyage.sitting_questions.iter().map(|question| div()
                     .child(format!("{} {question}", words::get("kickoff.you")))
                     .child(words::get("sitting_review.answer")))))
-            .child(div().id("sitting-review-reply").flex().items_center().gap(gpui::px(8.))
+            .child(div().id("sitting-review-reply").flex().items_center().gap(look.length("item-gap"))
                 .on_key_down(cx.listener(|_, event: &gpui::KeyDownEvent, _, cx| {
                     if matches!(event.keystroke.key.as_str(), "1" | "2" | "enter") {
                         cx.stop_propagation();
