@@ -191,6 +191,7 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         cx.update(|cx| {
+            cx.set_reduce_motion(true);
             gpui_component::init(cx);
             navigation::bind(cx);
         });

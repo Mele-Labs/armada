@@ -3,11 +3,11 @@
 [profile.default]
 slow-timeout = { period = "1s", terminate-after = 1 }
 
-# Headless onboarding journeys render with the same platform resources. Limit
+# Headless Mac UI tests render with the same platform resources. Limit
 # competing renderers while the lighter model and token tests run in parallel.
 [test-groups.native-journeys]
 max-threads = 1
 
 [[profile.default.overrides]]
-filter = 'test(/^onboarding::/)'
+filter = 'test(/^(onboarding|walk|customise|button_row|cards|interchange_fixture|labels)::/)'
 test-group = "native-journeys"

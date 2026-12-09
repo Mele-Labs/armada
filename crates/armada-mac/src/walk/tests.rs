@@ -93,6 +93,7 @@ fn mac_home_drag_handle_inserts_at_a_gap(cx: &mut TestAppContext) {
 fn mac_home_can_inspect_rename_and_resize_a_block(cx: &mut TestAppContext) {
     let path = std::env::temp_dir().join(format!("armada-home-layout-{}.json", std::process::id()));
     let home = cx.update(|cx| {
+        cx.set_reduce_motion(true);
         gpui_component::init(cx);
         crate::home_fixture::with_layout(cx, Some(path.clone())).expect("the Home fixture")
     });
