@@ -18,6 +18,8 @@ def dispatch(directory, method, params):
                           for name, spec in contract()["operations"].items()]}
     if method != "tools/call":
         raise LookupError("unknown method")
+    if not isinstance(params.get("name"), str) or not isinstance(params.get("arguments"), dict):
+        raise ValueError("tools/call requires a tool name and an arguments object")
     op = params["name"].replace("_", "-")
     if op not in CATALOG:
         raise ValueError("unknown watch tool")
@@ -32,17 +34,40 @@ def dispatch(directory, method, params):
     return result
 
 
-def main():
-    for line in sys.stdin:
+def error(request_id, code, message):
+    return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
+
+
+def answer(directory, line):
+    try:
         request = json.loads(line)
-        if "id" not in request:
-            continue
-        response = {"jsonrpc": "2.0", "id": request["id"]}
-        try:
-            response["result"] = dispatch(Path(sys.argv[1]), request["method"], request.get("params", {}))
-        except (OSError, ValueError, KeyError, TypeError, LookupError) as exc:
-            response["error"] = {"code": -32601 if type(exc) is LookupError else -32602, "message": str(exc)}
-        print(json.dumps(response), flush=True)
+    except ValueError:
+        return error(None, -32700, "Invalid JSON")
+    if not isinstance(request, dict) or request.get("jsonrpc") != "2.0" or not isinstance(request.get("method"), str):
+        return error(None, -32600, "Invalid JSON-RPC request")
+    if "id" not in request:
+        return None
+    request_id = request["id"]
+    params = request.get("params", {})
+    if not isinstance(params, dict):
+        return error(request_id, -32602, "Expected a parameters object")
+    try:
+        result = dispatch(directory, request["method"], params)
+    except LookupError as exc:
+        return error(request_id, -32601, str(exc))
+    except ValueError as exc:
+        return error(request_id, -32602, str(exc))
+    except OSError as exc:
+        return error(request_id, -32603, f"Fleet connection failed: {exc}")
+    return {"jsonrpc": "2.0", "id": request_id, "result": result}
+
+
+def main():
+    directory = Path(sys.argv[1])
+    for line in sys.stdin:
+        response = answer(directory, line)
+        if response is not None:
+            print(json.dumps(response), flush=True)
 
 
 if __name__ == "__main__":
