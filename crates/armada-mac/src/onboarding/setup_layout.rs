@@ -325,11 +325,15 @@ impl Onboarding {
                                             .checked(checked).accessibility_label(words::get(item))
                                             .cursor_pointer().h(look.length("setup-check-row")).w_full()
                                             .flex().items_center().gap(look.length("item-gap"))
-                                            .child(indicator).child(words::get(item))
+                                            .text_size(look.length("small-text")).child(indicator).child(words::get(item))
                                             .on_change(move |state, _, window, cx| change(&state, window, cx))),
                                         Role::CheckBox, words::get(item))
                                 }))
                     })))))
-            .child(div().flex().justify_end().child(self.action("onboarding.start", !self.repositories.is_empty() && self.repository_editor.is_none(), true, cx, Self::start)))
+            .child(div().flex().items_center().justify_end().gap(look.length("item-gap"))
+                .when(self.repositories.is_empty(), |row| row.child(div().flex_1().font_family("Fragment Mono")
+                    .text_size(look.length("label-text")).text_color(look.color("warning"))
+                    .child(words::get("setup.repository_required"))))
+                .child(self.action("onboarding.start", !self.project.read(cx).value().trim().is_empty() && !self.repositories.is_empty() && self.repository_editor.is_none(), true, cx, Self::start)))
     }
 }

@@ -250,6 +250,7 @@ impl Onboarding {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let sitting_question = cx.new(|cx| InputState::new(window, cx).placeholder(words::get("sitting_review.reply_hint")));
         let project = cx.new(|cx| InputState::new(window, cx).default_value("Shop"));
+        cx.observe(&project, |_, _, cx| cx.notify()).detach();
         let report_query = cx.new(|cx| InputState::new(window, cx).placeholder(words::get("report.search")));
         cx.observe(&report_query, |_, _, cx| cx.notify()).detach();
         let artifact_query = cx.new(|cx| InputState::new(window, cx));
@@ -400,6 +401,9 @@ impl Onboarding {
         }
         if id == "repos.add_repository" {
             button = button.border(look.length("hairline")).border_color(look.color("primary").opacity(0.4));
+        }
+        if id == "onboarding.start" {
+            button = button.h(look.length("setup-start-height"));
         }
         if matches!(id, "repos.edit" | "repos.remove") {
             button = button.h(look.length("repo-action-height")).px(look.length("repo-action-inset")).text_size(look.length("label-text"))

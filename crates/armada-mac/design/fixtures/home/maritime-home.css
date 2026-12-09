@@ -54,6 +54,7 @@
   --on-warning-container: #fcd34d;
   --setup-reference-width: 1440px;
   --setup-reference-height: 1024px;
+  --setup-start-height: 38px;
   --setup-project-padding: 16px;
   --setup-content-width: 1024px;
   --setup-heading-weight: 700;
