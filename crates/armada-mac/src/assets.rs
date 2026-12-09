@@ -27,7 +27,15 @@ impl AssetSource for Assets {
         if path == MARK {
             return Ok(Some(Cow::Borrowed(include_bytes!("../../../packages/brand/svg/armada-mark.svg"))));
         }
-        Ok(AllAssets.load(path).unwrap_or(None))
+        let illustration: &[u8] = match path {
+            "voyages/recovery.webp" => include_bytes!("../design/fixtures/voyages/recovery.webp"),
+            "voyages/viewer.webp" => include_bytes!("../design/fixtures/voyages/viewer.webp"),
+            "voyages/pacing.webp" => include_bytes!("../design/fixtures/voyages/pacing.webp"),
+            "voyages/tree.webp" => include_bytes!("../design/fixtures/voyages/tree.webp"),
+            "voyages/mac.webp" => include_bytes!("../design/fixtures/voyages/mac.webp"),
+            _ => return Ok(AllAssets.load(path).unwrap_or(None)),
+        };
+        Ok(Some(Cow::Borrowed(illustration)))
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {

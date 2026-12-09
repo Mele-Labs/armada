@@ -160,6 +160,25 @@ impl Onboarding {
             .unwrap_or(request.status)
     }
 
+    fn fixture_pr_status_chip(&self, request: &Request) -> Div {
+        let status = self.fixture_pr_status(request);
+        let (fill, ink) = match status {
+            "pr_fixture.approved" | "pr_fixture.first" => ("success-container", "success"),
+            "pr_fixture.changes" => ("error-container", "error"),
+            "pr_fixture.review" | "pr_fixture.third" => ("warning-container", "warning"),
+            _ => ("surface-container-highest", "on-surface-variant"),
+        };
+        div()
+            .flex_none()
+            .px(self.look.length("item-gap"))
+            .py(self.look.length("hairline"))
+            .rounded(self.look.length("pill-radius"))
+            .bg(self.look.color(fill))
+            .text_size(self.look.length("label-text"))
+            .text_color(self.look.color(ink))
+            .child(words::get(status))
+    }
+
     pub(super) fn fixture_pull_requests(&self, cx: &mut Context<Self>) -> Div {
         let open = |request: &&Request| !self.triage.merged.contains(&request.number);
         let ready = REQUESTS
@@ -478,8 +497,15 @@ impl Onboarding {
                                             )),
                                     ),
                             )
-                            .child(words::get(self.fixture_pr_status(request)))
-                            .child(request.checks)
+                            .child(self.fixture_pr_status_chip(request))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .font_family("Fragment Mono")
+                                    .text_size(self.look.length("label-text"))
+                                    .text_color(self.look.color("on-surface-variant"))
+                                    .child(request.checks),
+                            )
                             .child(
                                 Button::new(("pr.inspect", u32::from(request.number)))
                                     .ghost()
@@ -498,6 +524,20 @@ impl Onboarding {
                                         )
                                     })),
                             )
+                            .when(request.matches(Filter::Ready), |row| {
+                                let name = words::get("pr_fixture.merge_named")
+                                    .replace("{number}", &request.number.to_string());
+                                row.child(
+                                    Button::new(("pr.merge_one", usize::from(request.number)))
+                                        .label(words::get("pr_fixture.merge"))
+                                        .accessibility_label(name)
+                                        .primary()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.triage.merged.insert(request.number);
+                                            cx.notify();
+                                        })),
+                                )
+                            })
                     })),
             )
     }

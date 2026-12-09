@@ -71,6 +71,9 @@
   --repo-scope-list-height: 208px;
   --repo-choice-height: 105px;
   --voyage-gallery-preview-height: 204px;
+  --voyage-gallery-medium: 768px;
+  --voyage-gallery-wide: 1280px;
+  --voyage-gallery-header-gap: 28px;
   --repo-card-min: 174px;
   --setup-check-glyph: 11px;
   --rail-workspace-inset: 10px;
@@ -148,5 +151,8 @@
   --small-line: 18px;
   --date-line: 14px;
   --date-text: 11px;
+  --inbox-portrait: 40px;
+  --inbox-detail-padding: 24px;
+  --inbox-pane-gap: 28px;
   --mark-size: 28px;
 }

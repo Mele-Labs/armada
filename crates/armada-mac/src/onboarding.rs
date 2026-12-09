@@ -11,6 +11,7 @@ mod setup_layout;
 mod visual_probe;
 mod audit_capture;
 mod workspace_overview;
+mod inbox;
 mod foundation_pages;
 mod preview_theme;
 mod repositories;
@@ -53,6 +54,9 @@ enum Route {
     Compose,
     Voyage,
     OfflineRecoveryVoyage,
+    RecoveryPolicySitting,
+    RecoveryReplayLog,
+    SampleVoyage(workspace_overview::SampleVoyage),
     PlanChange,
     PlanBaseline,
     PlanEvidence,
@@ -159,7 +163,11 @@ pub(crate) struct Onboarding {
     skiffs: BTreeMap<SkiffKind, Skiff>,
     _home_routes: Option<gpui::Subscription>,
     voyage: Option<Voyage>,
+    recovery_policy: Option<&'static str>,
+    inbox_selection: usize,
+    inbox_unread: [bool; 4],
     voyage_gallery: bool,
+    voyage_illustrations: BTreeMap<&'static str, std::path::PathBuf>,
     foundation_pages: foundation_pages::Pages,
     preview_theme: Option<String>,
     crew_run: Option<Task<()>>,
@@ -256,7 +264,7 @@ impl Onboarding {
             kickoff_reply: cx.new(|cx| InputState::new(window, cx).placeholder(words::get("kickoff.reply_placeholder"))),
             kickoff_thread_scroll: ScrollHandle::new(), kickoff_plan: None, kickoff_excluded: Default::default(), kickoff_context: Vec::new(), kickoff_transition: None,
             repository_add_open: false, repository_examples: true, repository_remove: None, repository_undo: None,
-            furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], discovery_phase: None, discovery_task: None, discovery_motion_sample: None, discovery_stale: false, rollout: true, credential_ready: false, credential_input: cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("DATABASE_URL")), policy_confirmed: false, home: None, workspace_entered: false, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, voyage_gallery: true, foundation_pages: foundation_pages::Pages::load(), preview_theme: None, crew_run: None, sitting_question, sitting_discussion_visible: false, fixture_check: None,
+            furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], discovery_phase: None, discovery_task: None, discovery_motion_sample: None, discovery_stale: false, rollout: true, credential_ready: false, credential_input: cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("DATABASE_URL")), policy_confirmed: false, home: None, workspace_entered: false, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, recovery_policy: None, inbox_selection: 0, inbox_unread: [true, true, true, false], voyage_gallery: true, voyage_illustrations: BTreeMap::new(), foundation_pages: foundation_pages::Pages::load(), preview_theme: None, crew_run: None, sitting_question, sitting_discussion_visible: false, fixture_check: None,
             boot_frame: None, boot_art: boot::Art::load(&look), crew, look,
             install, update_channel, events, toast: events::Toast::default(),
             report_menu_focus: cx.focus_handle(), report_menu: None, report: None, reports: Vec::new(),
@@ -483,11 +491,11 @@ impl Onboarding {
             });
             let destination = match *self.route.current() {
                 Route::Home => Some(Destination::Home),
-                Route::Voyages | Route::Compose | Route::Voyage | Route::OfflineRecoveryVoyage | Route::PlanChange | Route::PlanBaseline | Route::PlanEvidence => Some(Destination::Voyages),
-                Route::Sittings | Route::Review => Some(Destination::Sitting),
+                Route::Voyages | Route::Compose | Route::Voyage | Route::OfflineRecoveryVoyage | Route::SampleVoyage(_) | Route::PlanChange | Route::PlanBaseline | Route::PlanEvidence => Some(Destination::Voyages),
+                Route::Sittings | Route::Review | Route::RecoveryPolicySitting => Some(Destination::Sitting),
                 Route::Inbox => Some(Destination::Inbox),
                 Route::PullRequests | Route::PullRequest | Route::FixturePullRequest(_) => Some(Destination::PullRequests),
-                Route::Artifacts | Route::CheckLog => Some(Destination::Artifacts),
+                Route::Artifacts | Route::CheckLog | Route::RecoveryReplayLog => Some(Destination::Artifacts),
                 Route::Files(_) => Some(Destination::Files),
                 Route::Skiffs | Route::Skiff(_) => Some(Destination::Skiffs),
                 Route::Crew | Route::Post(_) => Some(Destination::Crew),
@@ -1058,7 +1066,7 @@ impl Render for Onboarding {
             Route::ProjectSettings => ("setup.project_settings", self.project_settings_page(cx)),
             Route::Foundation(page) => (page.title_key(), self.foundation_page(*page, cx)),
             Route::Home => ("onboarding.home", div()),
-            Route::Voyages => ("onboarding.voyages", self.voyages(cx)),
+            Route::Voyages => ("onboarding.voyages", self.voyages(window, cx)),
             Route::Inbox => ("inbox.title", self.inbox(cx)),
             Route::PullRequests => ("pull_requests.title", self.pull_requests(cx)),
             Route::PullRequest => ("pull_requests.review", self.pull_request(cx)),
@@ -1077,6 +1085,9 @@ impl Render for Onboarding {
             Route::PlanChange => ("plan_change.title", self.plan_change(cx)),
             Route::Voyage => ("onboarding.voyage", self.voyage(cx)),
             Route::OfflineRecoveryVoyage => ("workspace_pages.offline_recovery", self.offline_recovery_voyage(cx)),
+            Route::RecoveryPolicySitting => ("inbox.policy", self.recovery_policy_sitting(cx)),
+            Route::RecoveryReplayLog => ("inbox.replay_file", self.recovery_log(cx)),
+            Route::SampleVoyage(sample) => (sample.title(), self.sample_voyage(*sample, cx)),
             Route::Review => ("onboarding.review", self.review(window, cx)),
             Route::Page(page) => (Self::page_words(*page).0, self.document_page(project_documents::Key::Fixture(*page), cx)),
             Route::LocalPage(id) => ("workspace_pages.new_page", self.document_page(project_documents::Key::Local(*id), cx)),
@@ -1098,7 +1109,7 @@ impl Render for Onboarding {
             .p(self.look.length("shell-padding")).flex().flex_col().gap(self.look.length("grid-gap"))
             .when(matches!(route, Route::Updates | Route::Compose), |main| main.pt(self.look.length("sitting-padding")))
             .font_family("Maritime Body").text_size(self.look.length("body-text")).line_height(self.look.length("body-line"))
-            .when(!matches!(route, Route::Updates | Route::Compose | Route::Voyage | Route::OfflineRecoveryVoyage | Route::Review | Route::Voyages | Route::Sittings | Route::Crew | Route::Post(_) | Route::Inbox | Route::PullRequests | Route::PullRequest | Route::FixturePullRequest(_)), |main| main.child(div().flex().items_center().justify_between()
+            .when(!matches!(route, Route::Updates | Route::Compose | Route::Voyage | Route::OfflineRecoveryVoyage | Route::SampleVoyage(_) | Route::Review | Route::Voyages | Route::Sittings | Route::Crew | Route::Post(_) | Route::Inbox | Route::PullRequests | Route::PullRequest | Route::FixturePullRequest(_)), |main| main.child(div().flex().items_center().justify_between()
                 .child(labelled(div().id("workspace.heading").font_family("Voyage Label")
                     .font_weight(self.look.weight("title-weight")).text_size(self.look.length("display-text"))
                     .line_height(self.look.length("display-line")).child(words::get(title)), Role::Heading, words::get(title)))
@@ -2334,6 +2345,7 @@ mod tests {
         cx.update(|window, cx| view.update(cx, |this, cx| fixture.prepare(this, window, cx)));
         cx.run_until_parked();
         let sitting = cx.update(|_, cx| Onboarding::sitting_name(view.read(cx).voyage.as_ref().unwrap()));
+        press(cx, words::get("inbox.sitting_ready"));
         press(cx, &sitting);
         cx.update(|_, cx| {
             let view = view.read(cx);
