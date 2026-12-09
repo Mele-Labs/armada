@@ -487,7 +487,10 @@ impl Onboarding {
 
     pub(super) fn kickoff_receipt(&self, plan: &Plan, voyage: &super::Voyage, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
-        let (post, activity) = if voyage.completed_steps > super::Post::Carpenter.index() && !voyage.uat_held() {
+        let disabled = voyage.disabled_assignment(&self.post_enabled);
+        let (post, activity) = if let Some(post) = disabled {
+            (post, "kickoff.enable_post")
+        } else if voyage.completed_steps > super::Post::Carpenter.index() && !voyage.uat_held() {
             (super::Post::Surveyor, "kickoff.surveyor_activity")
         } else {
             (super::Post::Carpenter, "kickoff.carpenter_activity")
@@ -527,6 +530,8 @@ impl Onboarding {
                 ("kickoff.step_three", "kickoff.step_three_detail"),
             ].into_iter().enumerate().map(|(index, (step, detail))| {
                 let (status, tone) = match (index, plan.environment) {
+                    _ if voyage.and_then(|v| v.disabled_assignment(&self.post_enabled)).is_some_and(|post| post.index() == index)
+                        => ("kickoff.post_paused", "warning"),
                     (0, _) if voyage.is_some_and(|voyage| voyage.staging_confirmed) => ("onboarding.done", "success"),
                     (1, _) if voyage.is_some_and(|voyage| voyage.completed_steps == 1 && !voyage.stopped)
                         => ("kickoff.running", "success"),

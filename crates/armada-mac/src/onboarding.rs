@@ -222,6 +222,11 @@ struct Voyage {
 }
 
 impl Voyage {
+    fn disabled_assignment(&self, enabled: &[bool]) -> Option<Post> {
+        CREW_STEPS.get(self.completed_steps).copied()
+            .filter(|post| !self.stopped && !enabled[post.index()])
+    }
+
     fn crew_finished(&self) -> bool {
         self.completed_steps == CREW_STEPS.len()
     }
@@ -1204,6 +1209,7 @@ impl Onboarding {
         let ready = voyage.sitting_ready();
         let look = &self.look;
         let status = if voyage.stopped { "repos.work_stopped" }
+            else if voyage.disabled_assignment(&self.post_enabled).is_some() { "kickoff.post_paused" }
             else if voyage.crew_finished() { "onboarding.done" }
             else if voyage.completed_steps == Post::Surveyor.index() && voyage.uat_held() { "kickoff.held" }
             else if voyage.completed_steps == Post::Carpenter.index() { "kickoff.running_step_two" }
