@@ -2892,6 +2892,17 @@ pub static WALKS: &[Walk] = &[
         steps: &title_bar::STEPS,
     },
     Walk {
+        name: "codex-only-usage",
+        title: "Usage with only a Codex reading",
+        screen: Screen::Jobs,
+        scenario: "jobs-many",
+        steps: &[
+            scene("The meter sweeps before any usage reading arrives", "rings-loading", "img", "Analyzing Usage"),
+            scene("The Codex reading replaces the sweep with a usage ring", "rings-codex-only", "button", "Usage by agent"),
+            press_on("Open the meter to see the Codex weekly reading", "button", "Usage by agent", "group", "Usage by agent"),
+        ],
+    },
+    Walk {
         name: "build-switcher-live",
         title: "The build switcher on Fleet's report",
         screen: Screen::Marks,

@@ -102,7 +102,10 @@ pub fn usage_of(read: Option<&ipc::PlanUsage>, now: DateTime<Utc>) -> Usage {
             Some(if window.kind == "seven_day" { limit.with_pace(mark_of(read)) } else { limit })
         })
         .collect();
-    if !limits.is_empty() {
+    let has_harness_reading = read.harnesses.iter().any(|harness| {
+        harness.windows.iter().any(|window| matches!(window.kind.as_str(), "five_hour" | "seven_day" | "spend_limit"))
+    });
+    if !limits.is_empty() || has_harness_reading {
         Usage::Limits(limits)
     } else if read.windows.is_empty() && read.read_at.is_some() {
         Usage::Hidden
@@ -251,6 +254,9 @@ pub enum Usage {
 impl Usage {
     /// The meter button's name: each limit and its percent, joined by `, `.
     pub fn meter_name(limits: &[Limit]) -> String {
+        if limits.is_empty() {
+            return String::from("Usage by agent");
+        }
         let mut said: Vec<String> = limits.iter().map(|one| format!("{} {}%", one.name, one.percent)).collect();
         said.extend(super::pace::ahead_said(limits).map(String::from));
         said.join(", ")
@@ -1216,6 +1222,18 @@ mod tests {
             agent_icon: agent_icon.into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_harness_reading_clears_loading_without_primary_windows() {
+        let mut reading = second_agent_reading("", "");
+        reading.windows.clear();
+        let now = Utc::now();
+        assert_eq!(usage_of(Some(&reading), now), Usage::Limits(Vec::new()));
+        assert_eq!(harnesses_of(Some(&reading), &[], now)[1].five.as_ref().unwrap().percent, 18);
+
+        reading.harnesses[0].windows.clear();
+        assert_eq!(usage_of(Some(&reading), now), Usage::Loading);
     }
 
     #[test]

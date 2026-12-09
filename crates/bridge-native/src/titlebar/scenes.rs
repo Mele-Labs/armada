@@ -546,6 +546,29 @@ pub fn apply(name: &str, cx: &mut App) -> Result<(), String> {
             face.downshift = None;
             face.harnesses = harnesses_fixture();
         },
+        "rings-codex-only" => |face| {
+            let usage = ipc::PlanUsage {
+                harnesses: vec![ipc::HarnessUsage {
+                    name: "Codex".into(),
+                    mark: ipc::HarnessMark::SecondAgent,
+                    icon: crate::assets::MARKS.get(1).map(|(id, _)| (*id).to_string()).unwrap_or_default(),
+                    jobs_on: "codex".into(),
+                    windows: vec![ipc::PlanWindow {
+                        kind: "seven_day".into(),
+                        percent_used: 61,
+                        resets_at: None,
+                        band: ipc::RingBand::Normal,
+                    }],
+                    spend: None,
+                    read_at: None,
+                }],
+                ..Default::default()
+            };
+            let now = chrono::Utc::now();
+            face.usage = super::face::usage_of(Some(&usage), now);
+            face.harnesses = super::face::harnesses_of(Some(&usage), &[], now);
+            face.downshift = None;
+        },
         "rings-warning" => |face| face.usage = limits((62, Band::Normal, "1h 40m"), (84, Band::Warning, "2d 17h")),
         "rings-danger" => |face| face.usage = limits((97, Band::Danger, "9m"), (96, Band::Danger, "17h 3m")),
         "rings-off" => |face| face.usage = Usage::Hidden,
