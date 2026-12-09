@@ -346,6 +346,9 @@ impl Onboarding {
                     } else {
                         card = card.child(words::get("report.awaiting_worker"));
                     }
+                } else if let Some(proposal) = snapshot.plans.iter().max_by_key(|plan| plan.revision) {
+                    card = card.child(words::get("report.proposed_revision").replace("{revision}", &proposal.revision.to_string()))
+                        .child(div().whitespace_normal().child(proposal.task.clone()));
                 }
                 if !snapshot.landing.is_empty() {
                     card = card.child(words::get("report.landing_dependencies"));
