@@ -386,7 +386,7 @@ impl Onboarding {
         div()
             .flex()
             .flex_col()
-            .gap(self.look.length("panel-gap"))
+            .gap(look.length("grid-gap"))
             .child(self.workspace_page_header(
                 words::get("pr_fixture.repo_context").replace("{count}", &REQUESTS.iter().filter(open).count().to_string()).to_uppercase(),
                 "pull_requests.title",
@@ -470,19 +470,18 @@ impl Onboarding {
             })))
             .child(filters)
             .child(
-                self.card()
-                    .child(
-                        div()
-                            .font_family("Voyage Label")
-                            .font_weight(self.look.weight("title-weight"))
-                            .text_size(self.look.length("title-text"))
-                            .child(words::get("pr_fixture.merge_order")),
-                    )
-                    .child(
-                        div()
-                            .text_color(self.look.color("on-surface-variant"))
-                            .child(words::get("pr_fixture.merge_order_hint")),
-                    )
+                self.card().p(look.length("voyage-card-padding")).gap(look.length("repo-column-gap"))
+                    .child(div().flex().flex_wrap().items_center().justify_between().gap(look.length("item-gap"))
+                        .child(div().flex().flex_wrap().items_center().gap(look.length("pr-search-gap"))
+                            .child(gpui::svg().path(crate::assets::icon_path("sailboat"))
+                                .size(look.length("page-glyph-size")).text_color(look.color("primary")))
+                            .child(div().font_family("Voyage Label").font_weight(look.weight("title-weight"))
+                                .text_size(look.length("body-text")).child(words::get("pr_fixture.merge_order")))
+                            .child(self.evidence_chip(words::get("pr_fixture.stacked").replace("{count}",
+                                &REQUESTS.iter().filter(open).filter(|request| request.matches(Filter::Stack)).count().to_string()),
+                                "secondary", None)))
+                        .child(div().text_size(look.length("small-text")).text_color(look.color("on-surface-variant"))
+                            .child(words::get("pr_fixture.merge_order_hint"))))
                     .child(
                         div()
                             .flex()
@@ -508,7 +507,8 @@ impl Onboarding {
                                             ))
                                             .ghost()
                                             .w_full()
-                                            .h(look.length("setup-bar-height"))
+                                            .h(look.length("pr-stack-row-height"))
+                                            .border(look.length("hairline")).border_color(look.color(request.accent).opacity(0.35))
                                             .accessibility_label(title.clone())
                                             .bg(look.color("surface-container-low"))
                                             .child(
@@ -522,7 +522,9 @@ impl Onboarding {
                                                         div()
                                                             .flex_none()
                                                             .text_size(look.length("label-text"))
-                                                            .text_color(look.color("primary"))
+                                                            .px(look.length("item-gap")).rounded(look.length("caption-gap"))
+                                                            .bg(look.color(request.accent).opacity(0.15))
+                                                            .text_color(look.color(request.accent))
                                                             .child(words::get(rank)),
                                                     )
                                                     .child(

@@ -199,6 +199,7 @@
   --status-badge-inset: 10px;
   --status-badge-pad-y: 2px;
   --status-badge-line: 16px;
+  --pr-stack-row-height: 62px;
   --pr-search-width: 256px;
   --pr-repo-width: 117px;
   --pr-search-gap: 10px;
