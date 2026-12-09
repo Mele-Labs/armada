@@ -12,6 +12,7 @@ Start with the [build roadmap and page map](WORKING-MODEL.md#build-roadmap). The
 | --- | --- |
 | How projects are created, how repositories and folders are managed, and which rules a project can override | [Project setup and Settings](WORKING-MODEL.md#project-setup-and-settings). This section cites the original *Rules in project Settings* artifact. |
 | How the First mate plans a Voyage, what approval starts, and how changes, evidence and Sittings work | [Working model](WORKING-MODEL.md#voyages-crew-and-sittings). The [complete revision 18 discovery handoff](VOYAGE-DISCOVERY-HANDOFF.md) preserves the original rulings, including Skiffs and the Fleet boundary. |
+| How a PR waits for deployment, agents use the API, CLI and MCP, and the Mac reads the evidence | [Deployment watches in the Fleet proof](PRODUCT-PLAN.md#deployment-watches-in-the-fleet-proof) |
 | What Lookout flags, who decides, and how findings reach Nick | [Lookout review](WORKING-MODEL.md#lookout-review-before-a-pull-request) |
 | Accessibility, editable words, themes, reusable components, Notion-like pages, navigation, keyboard shortcuts, macros, plugins and cross-Voyage search | [Mac foundations](FOUNDATIONS.md) |
 | What a screen should look like and how it should behave | [Chartroom design contract](../../docs/contracts/design-system/maritime-command.md), [Stitch reference map](design/stitch-engineering-handoff.md), and the [Home handoff](design/home-handoff.html). The screen handoff identifies the approved revision. |

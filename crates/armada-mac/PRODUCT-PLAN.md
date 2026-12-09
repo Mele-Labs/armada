@@ -102,6 +102,26 @@ Acceptance requires a real running agent and a terminal command in an isolated p
 | I can leave and come back. | Persist events, decision state, artifacts and receipts; let the Mac reconcile missed events after reconnect. Provide project-scoped search to people and agents. | Receive the same event twice or miss it offline; return to one decision with its current state and original evidence. |
 | Armada can operate independently of Classic. | Separate Fleet daemons, APIs, CLIs, agents, slots and histories. Share Rust harness/tool/worktree code and a machine-capacity service. Each daemon owns its launches. | While capacity is unavailable, active work continues and expensive background starts queue. A direct start offers Wait or Start when locally safe. On recovery eligible starts resume once. Cleanup explains what it freed or kept. |
 
+## Deployment watches in the Fleet proof
+
+A Voyage can hold a dependent PR until the prerequisite PR’s merged commit reaches a named environment. Fleet keeps the dependency graph, watch identity, observations and event cursor in its private store. The proof daemon owns scheduled GitHub reads while Armada is closed. An external provider can also deliver observations through the same socket. This vertical slice runs under [tools/voyage-proof](../../tools/voyage-proof/) on the development branch.
+
+The [operation catalog](../../tools/voyage-proof/watches.py) defines the watch verbs, required fields, result shape and lifecycle events. The CLI generates flags from it. The stdio MCP adapter publishes the same operations with underscores in their names. Both send commands to the same daemon. To inspect the current discovery contract, run `python3 tools/voyage-proof/fleet.py "$store" watch-contract` against a running proof store.
+
+| Operation | Effect |
+| --- | --- |
+| `watch-start` | Create or retrieve a watch keyed by Voyage, PR, commit and environment. External providers can submit observations. |
+| `watch-start-github` | Start Fleet polling for that target. Use an owner/repository-qualified PR number. Fleet remembers the next read across restart. |
+| `watch-observe` | Record a provider’s stable observation ID and result. A successful match records the evidence and reevaluates landing dependencies. Duplicate delivery is safe. |
+| `watch-get` | Read the current state and evidence ID for a watch in its Voyage. |
+| `watch-stop` | End collection and retain the watch in history. An in-flight delivery to the stopped watch cannot clear the dependency. |
+
+**Reproduce the proof.** From the repository root, run `python3 tools/voyage-proof/proof.py`. It creates a disposable store and exercises a ten-PR graph, checks the selected commit and environment, restarts the daemon, and checks duplicate delivery and stop behavior. Its deployment observations are simulated.
+
+**Inspect a running proof from the Mac.** Start the development app with both `ARMADA_VOYAGE_PROOF_DIR` set to the daemon’s private directory and `ARMADA_VOYAGE_PROOF_ID` set to the ID returned by the proof’s `create` operation. In **Debug → Sessions**, press **Read deployment watches**. Press it again for a fresh snapshot. The read-only panel shows the Voyage title and each watch’s PR, commit, environment, state and evidence ID. The CLI’s `debug` operation also returns the next scheduled read and last recorded provider error. The proof uses its own socket and store.
+
+**Evidence still needed for delivery.** The native GPUI button has been exercised against a running proof daemon with seeded evidence. The GitHub adapter has made a live read against a repository with no deployments. Successful live provider evidence, a matched visual review, and selection of the current Voyage through normal app navigation remain open.
+
 ## Automatic Lookout review when a PR opens
 
 Every crew PR, including a draft, triggers a review against its head commit and the approved plan steps it claims to deliver. This complements the earlier risk-triggered reviews. Read the original problem, accepted decisions, applicable project contracts, diff, and linked evidence together. For a multi-PR Voyage, distinguish work promised by this PR from work assigned to later steps.
