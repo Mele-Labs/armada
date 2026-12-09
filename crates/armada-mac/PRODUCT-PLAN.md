@@ -66,7 +66,7 @@ From Nick’s answers to the *Armada and Fleet MVP gaps and risks* quiz:
 
 ## MVP delivery sequence
 
-The first proof is a Voyage run through the new Fleet interface with the Mac app closed. The CLI and a replaceable Mac client use the same operations, reads and events. Fleet owns project and Voyage state, authorization, policy, crew continuation and receipts. The client owns presentation, navigation and unsent input. Replacing the client midway through a Voyage must preserve the work.
+The first proof is a Voyage run through the new Fleet interface with the Mac app closed. The CLI is a test client for Fleet today and a scripting interface for agents in the future. Any authorized agent or UI can use the same public operations, reads and events directly. An end-to-end CLI test exercises the same Fleet behavior that a UI relies on. Fleet owns project and Voyage state, authorization, policy, crew continuation and receipts. The client owns presentation, navigation and unsent input. Replacing the client midway through a Voyage must preserve the work.
 
 1. **Trace the interface.** Map each step below to an existing capability or a missing one. Identify which code can be shared with Classic and which contracts belong to the independent Armada daemon. Run the trace through a CLI against an isolated project before treating it as supported.
 2. **Run one real Voyage.** Create a project, attach a scoped repository, submit a brief, read and approve an exact plan revision, follow a crew assignment, inspect check results and evidence, review a Sitting and land the approved PR under project rules. Verify the merge in the repository and retrieve the receipt after the Voyage closes.
