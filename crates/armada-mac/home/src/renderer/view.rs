@@ -106,7 +106,7 @@ impl HomeFixture {
         let ordered = self.ordered_places();
         let places = ordered.iter().copied();
         let first_more = places.clone().nth(6).and_then(|(place, _)| Self::destination_for_place(place));
-        div().w(self.rail_width).flex_none().flex().flex_col()
+        div().w(self.rail_width - self.length("rail-splitter-width")).flex_none().flex().flex_col()
             .p(self.length("rail-padding")).pb(self.length("rail-padding") - self.length("caption-gap"))
             .gap(self.length("card-padding")).bg(self.color("surface-dim"))
             .child(self.project_switcher(cx))
@@ -758,7 +758,7 @@ impl Render for HomeFixture {
                     .child(div().flex().child(self.action(BACK, window, cx))))),
         }) };
         let root = div().id("home-fixture").h_full().flex()
-            .when(self.rail_only(), |root| root.w(self.rail_width + self.length("rail-splitter-width")).flex_none())
+            .when(self.rail_only(), |root| root.w(self.rail_width).flex_none())
             .when(!self.rail_only(), |root| root.size_full())
             .track_focus(&self.focus)
             .font_family("Maritime Body").text_size(self.length("body-text")).line_height(self.length("body-line"))
