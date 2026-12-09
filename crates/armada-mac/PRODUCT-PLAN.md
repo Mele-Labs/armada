@@ -30,6 +30,14 @@ Use **Offline recovery** as one continuous example. Keep the project, repo scope
 | **7. Capture an idea and find it later.** | Save an idea or note to the project → open its block page from the tree or board → link a file, feature, or acceptance case → start related work → later use ⌘K or ask an agent to retrieve the page. | Ideas remain distinct from agent-filed faults. Stage changes identify who moved them and can be undone. Sign-off traces back to versioned acceptance cases and the feature the idea became. [Original decisions](design/decision-archive/QUIZ-SUMMARIES.md) |
 | **8. Make the workspace mine and keep it running.** | Rearrange Home with visible drop gaps, resize a block, change a label, switch themes and restore a named layout. From an element, preview a report with notes and optional project context. From the rail, inspect a tested update, apply it, or revert. | Layout changes survive reopening; keyboard users can reach the same controls. Reports go to the Armada project and have a receipt in App cleanup. Updates appear for the selected channel and apply on my click; a required Fleet update is disclosed. [Foundations](FOUNDATIONS.md) · [Reports](WORKING-MODEL.md#reporting-armada-issues) · [Updates](PREVIEW-UPDATES.md) |
 
+## MVP risk decisions
+
+From Nick’s first round of the *Armada and Fleet MVP gaps and risks* quiz:
+
+- **Project setup.** The Quartermaster records which operation needs each prerequisite and makes that information available to future crew. Missing staging credentials for testing allow project setup and code changes to proceed; the affected test waits when it needs them. If a particular project genuinely needs credentials to change code, hold that work. An inaccessible repository or inability to open a PR warrants more urgent visibility. Show which repository and operation are affected.
+- **Interrupted deployment.** Reconnect the crew and check the project pipeline for the request. Follow an existing run. If the result remains unknown and retrying could deploy twice, bring the uncertainty to the owner before another attempt.
+- **Lost PR connection.** Create an Inbox alert as soon as Fleet detects the failure, even if the next required Voyage step can still run. The alert should identify the affected integration.
+
 ## Proposed delivery sequence
 
 | Milestone | Prototype or MVP deliverable | Exit evidence |
