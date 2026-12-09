@@ -18,6 +18,17 @@ A crate that is fast on its first day stays fast only if each change is held to 
 
 ## Rebuild time is a budget
 
+### What to record for builds, checks and tests
+
+Compare the same recipe, machine class, toolchain, profile and cache state. Keep each attempt with its revision, input identity and exit status. Separate queue time from execution wall time. Record user and system CPU seconds, peak memory, available disk space, output and cache sizes, bytes written and host load. Include cache hits and misses and the number of crates rebuilt when available.
+
+The Mac preview receipt currently captures elapsed time, child resource usage, volume free space and host load at both ends. Peak child RSS can miss simultaneous memory peaks across compiler processes. Filesystem output operations count operations, not bytes. Volume free-space changes include unrelated activity. Record unavailable byte counters as unknown. Measure artifact and cache footprints outside the timed command.
+
+For flake tracking, retain the first failure even if a retry passes. Link attempts by check or test identity and unchanged inputs. Report first-attempt failure rate and fail-then-pass count with their denominators. Classify runner loss separately. A retry after a source change is a new observation.
+
+When a guard warns, inspect its receipt against comparable successful runs, identify the affected crate or check, and record the cause or an issue with the evidence before moving on.
+
+
 **Two numbers are kept: an edit's incremental rebuild and the cold build.**
 Both are measured the same way every time.
 The method is the plan's task, "Measure an edit's rebuild time before and after".
