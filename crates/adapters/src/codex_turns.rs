@@ -311,6 +311,11 @@ struct Change {
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Out {
     #[serde(rename = "system")]
+    FleetDoor {
+        subtype: &'static str,
+        ready: bool,
+    },
+    #[serde(rename = "system")]
     Plan {
         subtype: &'static str,
         plan: Vec<(String, ipc::ReportedTaskStatus)>,
@@ -413,14 +418,19 @@ fn ended(usage: Usage, failed: Option<String>) -> String {
     })
 }
 
-/// The line each turn opens on, as the Claude CLI's `init`: the Job's id and its one server.
-fn init(session: &str, autonomous: bool, model: Option<&str>) -> String {
+/// The result of listing Fleet's tools on the saved thread.
+fn fleet_door_checked(ready: bool) -> String {
+    encoded(&Out::FleetDoor { subtype: "fleet_door_checked", ready })
+}
+
+/// The line each turn opens on, with the latest catalog reading.
+fn init(session: &str, autonomous: bool, model: Option<&str>, door: &'static str) -> String {
     encoded(&Out::System {
         subtype: "init",
         autonomous,
         session_id: session.to_string(),
         model: model.unwrap_or(MODEL).to_string(),
-        mcp_servers: vec![Server { name: DOOR_NAME, status: "connected" }],
+        mcp_servers: vec![Server { name: DOOR_NAME, status: door }],
     })
 }
 
@@ -697,7 +707,7 @@ mod tests {
 
     #[test]
     fn the_init_line_names_the_job_and_its_door() {
-        let events = crate::transcript::read(&init("job-1", false, None));
+        let events = crate::transcript::read(&init("job-1", false, Some("fixture-model"), "connected"));
         assert!(matches!(
             &events[..],
             [DroneEvent::Started { session, mcp_servers: 1, harness, .. }]

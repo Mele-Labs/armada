@@ -27,7 +27,7 @@ const MENDED: &str = "Fleet restarted your process with the armada mod. Nothing 
 /// Who asked for a restart onto Fleet's copy of the mod.
 pub(super) enum Restart<'a> {
     /// The person pressed Restart the agent, and the process is let go whatever it is doing.
-    Pressed,
+    Pressed { notice: &'static str },
     /// Fleet, because the mod the process reported is older than the copy `to`: only between turns,
     /// and with no replacement started, since the Job's next line starts one.
     Moved { to: &'a str },
@@ -63,11 +63,15 @@ impl Fleet {
     /// **The restart is once per process Fleet started for it.** The replacement is marked by its
     /// generation, so its own failure keeps the mark and does not loop, and a process started later
     /// for any other reason is mended again.
-    pub async fn tools_healed(self: &Arc<Self>, id: &str, runtime: &Arc<Runtime>, reading: &HarnessReading) -> bool {
+    pub async fn tools_healed(self: &Arc<Self>, id: &str, runtime: &Arc<Runtime>, reading: &HarnessReading, one_prompt_per_turn: bool) -> bool {
         let harness = match self.store().lock().await.hosting(id) {
             Ok(Some(hosting)) => self.harness_of(&hosting),
             _ => HostedHarness::AgentCli,
         };
+        // The catalog request can outlive turn startup. Preserve the last actual reading.
+        if harness == HostedHarness::Codex && one_prompt_per_turn {
+            return false;
+        }
         let missing = missing_of(reading, harness);
         let mendable = missing.contains(&ToolMissing::Door)
             || (missing.contains(&ToolMissing::Mod) && self.launch_loads_mod());
@@ -95,6 +99,24 @@ impl Fleet {
         true
     }
 
+    /// Keep a catalog result independently of turn startup. A probe cannot consume or restart a turn.
+    pub(super) async fn codex_door_checked(self: &Arc<Self>, id: &str, runtime: &Arc<Runtime>, ready: bool) {
+        let harness = HostedHarness::Codex;
+        let reading = HarnessReading {
+            door: String::from(if ready { "connected" } else { "failed" }),
+            door_connected: ready,
+            ..HarnessReading::default()
+        };
+        self.init_kept(id, &reading).await;
+        runtime.state().tools_missing = (!ready).then(|| ToolsMissing {
+            harness: harness.name().to_string(),
+            update: harness.update_command(),
+            harness_version: String::new(),
+            missing: vec![ToolMissing::Door],
+        });
+        let _ = self.published_hosted(id).await;
+    }
+
     /// `mend_session_tools`: Fleet's copy of the mod filled, then the Job's process restarted so it
     /// loads it. **Answers once the restart is under way**, and clears no mark: the next `init` does.
     ///
@@ -114,11 +136,16 @@ impl Fleet {
         if session.state == store::SessionState::Ended {
             return Err(self.closed(id));
         }
-        self.mod_filled().await.map_err(|said| {
-            self.hosted_refusal(SESSION_MOD_NOT_FILLED, &format!("the armada mod's copy could not be filled: {said}"))
-        })?;
+        let notice = if self.harness_of(&hosting) == HostedHarness::Codex {
+            "Fleet restarted your process to reconnect its tools. Nothing is asked of you."
+        } else {
+            self.mod_filled().await.map_err(|said| {
+                self.hosted_refusal(SESSION_MOD_NOT_FILLED, &format!("the armada mod's copy could not be filled: {said}"))
+            })?;
+            MENDED
+        };
         let runtime = self.hosts().of(id);
-        self.restarted_onto_mod(id, &runtime, hosting.paused_at.is_some(), Restart::Pressed).await;
+        self.restarted_onto_mod(id, &runtime, hosting.paused_at.is_some(), Restart::Pressed { notice }).await;
         self.published_hosted(id).await
     }
 
@@ -154,10 +181,10 @@ impl Fleet {
         self.calls_let_go(id).await;
         match why {
             Restart::Moved { .. } => {}
-            Restart::Pressed if lines.is_empty() => {
-                let _ = self.told_of_a_mend(id, MENDED).await;
+            Restart::Pressed { notice } if lines.is_empty() => {
+                let _ = self.told_of_a_mend(id, notice).await;
             }
-            Restart::Pressed => self.send_again(id, runtime, lines).await,
+            Restart::Pressed { .. } => self.send_again(id, runtime, lines).await,
         }
         true
     }

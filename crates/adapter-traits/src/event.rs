@@ -270,6 +270,8 @@ pub enum PlanStatus {
 /// One line of a Drone's output.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DroneEvent {
+    /// The Codex runner checked Fleet's MCP tool catalog on its current thread.
+    FleetDoorChecked { ready: bool },
     /// The whole list from the agent's planning tool, in its own order.
     PlanUpdated { tasks: Vec<(String, PlanStatus)> },
     /// The session opened. Carries what the harness says it is running as,

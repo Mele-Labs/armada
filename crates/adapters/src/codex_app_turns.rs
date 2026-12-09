@@ -10,11 +10,12 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    asked, configured_servers, control_answer, ended, failed_turn, init, mcp_status, plan_updated, written,
-    Asked, Change, Failure, Item, Translator, Usage,
+    asked, configured_servers, control_answer, ended, failed_turn, fleet_door_checked, init, mcp_status, plan_updated, written,
+    Asked, Change, Failure, Item, Translator, Usage, DOOR_NAME,
 };
 use crate::codex_setup::{proxy_key_into, CodexProxyKeys};
 
+const DOOR_PROBE: u64 = 0;
 const INITIALIZE: &str = r#"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"armada","title":"Armada","version":"0"},"capabilities":{"experimentalApi":true}}}"#;
 const INITIALIZED: &str = r#"{"method":"initialized"}"#;
 
@@ -45,6 +46,22 @@ struct Payload {
     item: Option<AppItem>,
     token_usage: Option<TokenUsage>,
     plan: Option<Vec<PlanStep>>,
+    data: Option<Vec<ServerCatalog>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ServerCatalog {
+    name: String,
+    tools: BTreeMap<String, serde::de::IgnoredAny>,
+    tools_error: Option<serde::de::IgnoredAny>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DoorCatalog<'a> {
+    thread_id: &'a str,
+    server_name: &'static str,
 }
 
 #[derive(Deserialize)]
@@ -291,6 +308,7 @@ struct Stream<'a> {
     total: Usage,
     previous: Usage,
     servers: BTreeMap<String, bool>,
+    door: &'static str,
 }
 
 impl Stream<'_> {
@@ -315,7 +333,7 @@ impl Stream<'_> {
                     id: turn.id,
                     translator: Translator::default(),
                 });
-                vec![init(self.session, autonomous, self.model.as_deref())]
+                vec![init(self.session, autonomous, self.model.as_deref(), self.door)]
             }
             "turn/plan/updated" => {
                 if !self.active.as_ref().is_some_and(|turn| {
@@ -488,6 +506,7 @@ fn drive(
         total: Usage::default(),
         previous: Usage::default(),
         servers,
+        door: "pending",
     };
     let mut waiting = VecDeque::<String>::new();
     let mut opening = true;
@@ -547,7 +566,7 @@ fn drive(
                 Err(mpsc::RecvTimeoutError::Timeout) => {
                     busy_until = None;
                     waiting.pop_front();
-                    emit(&init(session, false, stream.model.as_deref()));
+                    emit(&init(session, false, stream.model.as_deref(), stream.door));
                     failed_turn("Codex was busy and did not report the active turn".into())
                         .iter()
                         .for_each(|line| emit(line));
@@ -673,6 +692,12 @@ fn drive(
                     std::fs::write(thread_path, &stream.thread)
                         .map_err(|why| format!("The Codex thread could not be recorded: {why}"))?;
                     opening = false;
+                    rpc(
+                        &mut stdin,
+                        DOOR_PROBE,
+                        "mcpServerStatus/list",
+                        DoorCatalog { thread_id: &stream.thread, server_name: DOOR_NAME },
+                    )?;
                     for (method, payload) in std::mem::take(&mut deferred) {
                         stream
                             .notice(&method, payload, None)
@@ -680,6 +705,18 @@ fn drive(
                             .for_each(|line| emit(line));
                     }
                 }
+            }
+            Heard::Server(Frame {
+                id: Some(Id::Number(id)),
+                result,
+                error,
+                ..
+            }) if id == DOOR_PROBE => {
+                let ready = error.is_none() && result.and_then(|result| result.data).is_some_and(|servers| {
+                    servers.iter().any(|server| server.name == DOOR_NAME && server.tools_error.is_none() && !server.tools.is_empty())
+                });
+                stream.door = if ready { "connected" } else { "failed" };
+                emit(&fleet_door_checked(ready));
             }
             Heard::Server(Frame {
                 id: Some(Id::Number(id)),
@@ -717,7 +754,7 @@ fn drive(
                         }
                     } else if stream.active.is_none() {
                         waiting.pop_front();
-                        emit(&init(session, false, stream.model.as_deref()));
+                        emit(&init(session, false, stream.model.as_deref(), stream.door));
                         failed_turn(why).iter().for_each(|line| emit(line));
                     }
                 }
@@ -796,6 +833,7 @@ mod tests {
             total: Usage::default(),
             previous: Usage::default(),
             servers: BTreeMap::new(),
+            door: "pending",
         };
         let mut notice = |method, json: &str| {
             stream.notice(method, ipc::decode("fixture", json.as_bytes()).unwrap(), Some("turn"))
@@ -985,6 +1023,40 @@ mod tests {
         assert!(lines[2].contains(r#""autonomous":false"#));
     }
     #[test]
+    fn codex_checks_the_resumed_threads_fleet_tool_catalog() {
+        use adapter_traits::DroneEvent;
+
+        let dir = std::env::temp_dir().join(format!("armada-codex-door-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let thread = dir.join("thread");
+        std::fs::write(&thread, "kept-thread").unwrap();
+        let server = |json: &str| Heard::Server(ipc::decode("fixture", json.as_bytes()).unwrap());
+        for (catalog, ready) in [
+            (r#"{"id":0,"result":{"data":[{"name":"armada-fleet","tools":{},"toolsError":"not reachable"}]}}"#, false),
+            (r#"{"id":0,"result":{"data":[{"name":"armada-fleet","tools":{"waiting_for":{}},"toolsError":null}]}}"#, true),
+        ] {
+            let (send, heard) = mpsc::channel();
+            for event in [
+                server(r#"{"id":1,"result":{}}"#),
+                server(r#"{"id":2,"result":{"thread":{"id":"kept-thread"},"model":"a-model"}}"#),
+                server(catalog),
+                Heard::Closed,
+            ] {
+                send.send(event).unwrap();
+            }
+            let mut requested = Vec::new();
+            let mut events = Vec::new();
+            drive("job", thread.to_str().unwrap(), &dir, BTreeMap::new(),
+                &mut requested, heard, |line| events.extend(crate::transcript::read(line))).unwrap();
+            let requested = String::from_utf8(requested).unwrap();
+            assert!(requested.contains(r#""method":"thread/resume""#));
+            assert!(requested.contains(r#""method":"mcpServerStatus/list","params":{"threadId":"kept-thread","serverName":"armada-fleet"}"#));
+            assert_eq!(events, [DroneEvent::FleetDoorChecked { ready }]);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn codex_status_is_unverified_until_a_successful_call() {
         use crate::{Answered, McpState};
 
@@ -1019,6 +1091,7 @@ mod tests {
             total: Usage::default(),
             previous: Usage::default(),
             servers,
+            door: "pending",
         };
         for (json, expected) in [
             (

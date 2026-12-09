@@ -3334,8 +3334,10 @@ pub static WALKS: &[Walk] = &[
         steps: &[
             step("Open a Job whose Fleet tools are missing", Verb::Press, "row", "Upgrade the router"),
             step("Its Tools missing band offers Reconnect", Verb::Look, "button", "Reconnect"),
-            step("Open the Codex Job with working Fleet tools", Verb::Press, "row", "Check the preview build"),
-            step("The Codex Job has no Reconnect prompt", Verb::Absent("button", "Reconnect"), "textbox", "Message"),
+            step("Open the Codex Job whose Fleet tools are missing", Verb::Press, "row", "Check the preview build"),
+            step("The Codex Job offers Restart the agent", Verb::Absent("button", "Reconnect"), "button", "Restart the agent"),
+            step("Restart the agent to restore Fleet tools", Verb::Gone, "button", "Restart the agent"),
+            step("The band clears when Fleet tools are ready", Verb::Absent("label", "Tools missing"), "textbox", "Message"),
         ],
     },
     Walk {
