@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::look::Look;
-use gpui::{rgb, Hsla, Rgba};
+use gpui::{Hsla, Rgba};
 use gpui_component::Theme;
 
 fn blend(background: Hsla, foreground: Hsla, share: f32) -> Hsla {
@@ -28,17 +28,16 @@ fn contrast(a: Hsla, b: Hsla) -> f32 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-fn readable(text: Hsla, surface: Hsla) -> Hsla {
-    if contrast(text, surface) >= 4.5 {
-        return text;
-    }
-    let black = rgb(0).into();
-    let white = rgb(0xffffff).into();
-    if contrast(black, surface) >= contrast(white, surface) { black } else { white }
-}
-
 pub(super) fn project(id: &str) -> Option<tokens::Tokens> {
     let classic = Look::catalogue(id)?;
+    let tokens = tokens::Tokens::load();
+    let dark = tokens.color("contrast-dark");
+    let light = tokens.color("contrast-light");
+    let readable = |text, surface| {
+        if contrast(text, surface) >= 4.5 { text }
+        else if contrast(dark, surface) >= contrast(light, surface) { dark }
+        else { light }
+    };
     let read = |name| classic.color_named(name).ok();
     let base = read("bg-base")?;
     let panel = read("bg-raised")?;
@@ -53,7 +52,7 @@ pub(super) fn project(id: &str) -> Option<tokens::Tokens> {
     let low = blend(base, panel, 0.5);
     // Find text that works over all normal surfaces used by inherited text.
     let shared_text = |preferred| {
-        [preferred, ink, rgb(0).into(), rgb(0xffffff).into()].into_iter()
+        [preferred, ink, dark, light].into_iter()
             .find(|color| [base, panel, high, highest, dim, low].into_iter().all(|fill| contrast(*color, fill) >= 4.5))
     };
     let fg = shared_text(ink)?;
@@ -66,7 +65,7 @@ pub(super) fn project(id: &str) -> Option<tokens::Tokens> {
     let warning = status("status-awaiting-review")?;
     let accent_container = blend(panel, accent, 0.18);
     let hover_ink = readable(ink, accent);
-    Some(tokens::Tokens::load().with_colors([
+    Some(tokens.with_colors([
         ("background", base), ("surface", base), ("surface-dim", dim),
         ("surface-container-low", low), ("surface-container", panel), ("surface-container-high", high),
         ("surface-container-highest", highest), ("on-surface", fg), ("on-surface-variant", quiet),

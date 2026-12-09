@@ -1,4 +1,6 @@
 :root {
+  --contrast-dark: #000000;
+  --contrast-light: #ffffff;
   --background: #11161d;
   --surface: #11161d;
   --dialog-backdrop: #0000009e;
