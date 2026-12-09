@@ -160,6 +160,8 @@ impl Onboarding {
         }
         self.repository_editor = None;
         self.repository_examples = false;
+        self.crew_initialized = false;
+        self.post_enabled.fill(false);
         cx.notify();
     }
 
@@ -393,6 +395,8 @@ impl Onboarding {
                             this.repositories = Repository::fixtures();
                             this.project.update(cx, |input, cx| input.set_value("Shop", window, cx));
                             this.repository_examples = true;
+                            this.crew_initialized = true;
+                            this.post_enabled.fill(true);
                             this.repository_editor = None;
                             this.repository_add_open = false;
                             cx.notify();

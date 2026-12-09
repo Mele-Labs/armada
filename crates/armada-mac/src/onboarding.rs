@@ -180,6 +180,7 @@ pub(crate) struct Onboarding {
     boot_frame: Option<usize>,
     boot_art: boot::Art,
     crew: [Arc<Image>; 6],
+    crew_initialized: bool,
     post_enabled: [bool; 6],
     post_assignments: BTreeMap<Post, Vec<Route>>,
     assigning_post: Option<Post>,
@@ -290,7 +291,7 @@ impl Onboarding {
             kickoff_reply: cx.new(|cx| InputState::new(window, cx).placeholder(words::get("kickoff.reply_placeholder"))),
             kickoff_thread_scroll: ScrollHandle::new(), kickoff_plan: None, kickoff_excluded: Default::default(), kickoff_context: Vec::new(), kickoff_transition: None,
             repository_add_open: false, repository_examples: true, repository_remove: None, repository_undo: None,
-            furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], discovery_phase: None, discovery_task: None, discovery_motion_sample: None, discovery_stale: false, rollout: true, credential_ready: false, credential_input, policy_confirmed: false, home: None, workspace_entered: false, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, recovery_policy: None, inbox_selection: 0, inbox_unread: [true, true, true, false], voyage_gallery: true, voyage_illustrations: BTreeMap::new(), foundation_pages: foundation_pages::Pages::load(), preview_theme: None, post_enabled: [true; 6], post_assignments: BTreeMap::new(), assigning_post: None, assign_trigger_focus: cx.focus_handle(), assign_choice_focus: std::array::from_fn(|_| cx.focus_handle()), post_names: BTreeMap::new(), renaming_post: None, crew_run: None, sitting_question, sitting_discussion_visible: false, fixture_check: None,
+            furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], discovery_phase: None, discovery_task: None, discovery_motion_sample: None, discovery_stale: false, rollout: true, credential_ready: false, credential_input, policy_confirmed: false, home: None, workspace_entered: false, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, recovery_policy: None, inbox_selection: 0, inbox_unread: [true, true, true, false], voyage_gallery: true, voyage_illustrations: BTreeMap::new(), foundation_pages: foundation_pages::Pages::load(), preview_theme: None, crew_initialized: true, post_enabled: [true; 6], post_assignments: BTreeMap::new(), assigning_post: None, assign_trigger_focus: cx.focus_handle(), assign_choice_focus: std::array::from_fn(|_| cx.focus_handle()), post_names: BTreeMap::new(), renaming_post: None, crew_run: None, sitting_question, sitting_discussion_visible: false, fixture_check: None,
             boot_frame: None, boot_art: boot::Art::load(&look), crew, look,
             install, update_channel, events, toast: events::Toast::default(),
             report_menu_focus: cx.focus_handle(), report_menu: None, report: None, reports: Vec::new(), report_query, report_filter: None, report_detail: None,
@@ -597,6 +598,10 @@ impl Onboarding {
     fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.project.read(cx).value().trim().is_empty() || self.repositories.is_empty() {
             return;
+        }
+        if self.checklist[4] && !self.crew_initialized {
+            self.post_enabled.fill(true);
+            self.crew_initialized = true;
         }
         self.go(Route::Discovery, window, cx);
         self.scan_repositories(window, cx);
@@ -1958,6 +1963,18 @@ mod tests {
             assert!(repositories[0].sample.is_none(), "A matching name cannot grant sample evidence");
             assert!(!view.read(cx).has_setup_landing_policy());
             assert!(view.read(cx).setup_decisions_ready());
+        });
+        view.update_in(cx, |state, window, cx| {
+            state.project.update(cx, |input, cx| input.set_value("New project", window, cx));
+            state.checklist[4] = false;
+            state.start(window, cx);
+            assert!(!state.post_enabled.iter().any(|enabled| *enabled));
+            state.checklist[4] = true;
+            state.start(window, cx);
+            assert!(state.post_enabled.iter().all(|enabled| *enabled));
+            state.post_enabled[Post::Surveyor.index()] = false;
+            state.start(window, cx);
+            assert!(!state.post_enabled[Post::Surveyor.index()]);
         });
     }
 
