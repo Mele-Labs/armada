@@ -125,14 +125,16 @@ impl Onboarding {
                         for entry in &page.voyages {
                             let source = (path.clone(), entry.voyage.clone());
                             let scope = project.clone();
-                            card = card.child(super::Button::new(format!("debug-voyage-{}", entry.voyage))
+                            let button = super::Button::new(format!("debug-voyage-{}", entry.voyage))
                                 .label(entry.title.clone()).disabled(panel.loading)
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.deployment_watches.source = Some(source.clone());
                                     this.deployment_watches.selection_project = Some(scope.clone());
                                     this.deployment_watches.reading = None;
                                     this.load_debug_watches(source.0.clone(), source.1.clone(), cx);
-                                })));
+                                }));
+                            card = card.child(super::labelled(div().id(format!("voyage-picker-{}", entry.voyage)).child(button),
+                                super::Role::Button, entry.title.clone()));
                         }
                         if let Some(cursor) = page.next.clone() {
                             let scope = project.clone();
@@ -228,6 +230,53 @@ mod tests {
             server.join().unwrap();
             std::fs::remove_file(path).unwrap();
         }
+    }
+
+    #[gpui::test]
+    fn debug_picker_opens_the_second_voyage_by_id(cx: &mut gpui::TestAppContext) {
+        use super::super::{audit_capture, navigation, Role};
+
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+        });
+        let path = PathBuf::from(format!("/tmp/armada-picker-{}.sock", std::process::id()));
+        let listener = UnixListener::bind(&path).unwrap();
+        let server = std::thread::spawn(move || {
+            let exchanges = [
+                (serde_json::json!({"op":"voyage-list","project":"Harbor"}),
+                 serde_json::json!({"voyages":[{"voyage":"v1","title":"Billing"},{"voyage":"v2","title":"Deploy search"}],"next":null})),
+                (serde_json::json!({"op":"debug","voyage":"v2"}),
+                 serde_json::json!({"voyage":"v2","title":"Deploy search","watches":[]})),
+            ];
+            for (expected, reply) in exchanges {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                assert_eq!(ipc::decode::<serde_json::Value>("request", line.as_bytes()).unwrap(), expected);
+                writeln!(stream, "{}", serde_json::json!({"ok":reply})).unwrap();
+            }
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            this.project.update(cx, |input, cx| input.set_value("Harbor", window, cx));
+            this.deployment_watches = Panel { directory: Some(path.clone()), ..Panel::default() };
+            audit_capture::screen("debug").unwrap().prepare(this, window, cx);
+        }));
+        cx.run_until_parked();
+        for label in [words::get("report.choose_voyage"), "Deploy search"] {
+            let point = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, label).unwrap().bounds.center());
+            cx.simulate_click(point, gpui::Modifiers::none());
+            cx.run_until_parked();
+        }
+        cx.update(|_, cx| {
+            let snapshot = view.read(cx).deployment_watches.reading.as_ref().unwrap().as_ref().unwrap();
+            assert_eq!(snapshot.voyage, "v2");
+            assert!(snapshot.watches.is_empty());
+        });
+        server.join().unwrap();
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
