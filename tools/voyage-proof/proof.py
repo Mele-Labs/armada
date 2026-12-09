@@ -57,6 +57,14 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 adapter = Path(__file__).with_name("watch_mcp.py")
                 response = subprocess.run([sys.executable, adapter, directory], input=json.dumps(rpc) + "\n",
                                           text=True, capture_output=True, check=True)
+                contract = call(directory, "watch-contract")["ok"]
+                discovery = subprocess.run([sys.executable, adapter, directory],
+                                           input=json.dumps({**rpc, "method": "tools/list"}) + "\n",
+                                           text=True, capture_output=True, check=True)
+                tools = json.loads(discovery.stdout)["result"]["tools"]
+                assert contract["version"] == 1
+                assert tools == [{"name": name.replace("-", "_"), **spec}
+                                 for name, spec in contract["operations"].items()]
                 tracked = json.loads(response.stdout)["result"]["structuredContent"]
                 assert tracked["state"] == "waiting"
                 held = observe(id="failed", kind="deployment", commit="abc", environment="staging", result="failed")
@@ -108,7 +116,11 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 history = call(directory, "events", voyage=voyage)["ok"]
                 reading = call(directory, "watch-get", voyage=voyage, watch=tracked["watch"])["ok"]
                 assert reading == {**tracked, "state": "passed", "evidence": "success"}
-                assert sum(e["kind"] == "watch.finished" for e in history) == 1
+                completions = [e for e in history if e["kind"] == "watch.finished"]
+                assert [e["payload"] for e in completions] == [reading]
+                matches = [e["payload"] for e in history if e["kind"] == "landing.observed"
+                           and e["payload"]["id"] == reading["evidence"]]
+                assert matches == [{**success, "pr": target["pr"]}]
                 assert sum(e["kind"] == "landing.dependencies-met" for e in history) == 1
                 assert call(directory, "report_armada_issue", **report)["ok"] == report_receipt
                 assert "ok" in call(directory, "post-start", **watch)

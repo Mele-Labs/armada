@@ -4,7 +4,7 @@ from pathlib import Path
 import socket
 import sys
 
-from watches import CATALOG
+from watches import CATALOG, contract
 
 
 def dispatch(directory, method, params):
@@ -14,10 +14,8 @@ def dispatch(directory, method, params):
     if method == "ping":
         return {}
     if method == "tools/list":
-        return {"tools": [{"name": name.replace("-", "_"), "description": description,
-                           "inputSchema": {"type": "object", "required": list(fields),
-                                           "properties": {k: {"type": "string"} for k in fields}}}
-                          for name, (description, fields) in CATALOG.items()]}
+        return {"tools": [{"name": name.replace("-", "_"), **spec}
+                          for name, spec in contract()["operations"].items()]}
     if method != "tools/call":
         raise LookupError("unknown method")
     op = params["name"].replace("_", "-")
@@ -28,8 +26,10 @@ def dispatch(directory, method, params):
         client.sendall(json.dumps({**params["arguments"], "op": op}).encode() + b"\n")
         reply = json.loads(client.makefile("rb").readline())
     value = reply.get("ok", reply)
-    return {"content": [{"type": "text", "text": json.dumps(value)}],
-            "structuredContent": value, "isError": "error" in reply}
+    result = {"content": [{"type": "text", "text": json.dumps(value)}], "isError": "error" in reply}
+    if "ok" in reply:
+        result["structuredContent"] = value
+    return result
 
 
 def main():

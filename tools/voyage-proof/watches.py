@@ -7,6 +7,28 @@ CATALOG = {
                     ("voyage", "pr", "commit", "environment")),
     "watch-get": ("Read the watch state and its matching deployment evidence.", ("voyage", "watch")),
 }
+WATCH_RESULT = {
+    "type": "object",
+    "properties": {
+        **{field: {"type": "string"} for field in ("voyage", "watch", "pr", "commit", "environment")},
+        "state": {"enum": ["waiting", "passed"]},
+        "evidence": {"type": ["string", "null"], "description": "ID of the matching landing.observed fact."},
+    },
+    "required": ["voyage", "watch", "pr", "commit", "environment", "state", "evidence"],
+}
+
+
+def contract():
+    operations = {}
+    for name, (description, fields) in CATALOG.items():
+        operations[name] = {"description": description,
+                            "inputSchema": {"type": "object", "required": list(fields),
+                                            "properties": {field: {"type": "string"} for field in fields}},
+                            "outputSchema": WATCH_RESULT}
+    return {"version": 1, "operations": operations,
+            "events": {"watch.started": WATCH_RESULT, "watch.finished": WATCH_RESULT}}
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS deploy_watch (
     id TEXT PRIMARY KEY, voyage TEXT NOT NULL, pr TEXT NOT NULL, sha TEXT NOT NULL,
