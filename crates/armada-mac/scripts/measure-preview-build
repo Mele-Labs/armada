@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the Mac preview compiler once, keeping its streams and exit status."""
 import argparse
+import ctypes
 import datetime
 import json
 import os
@@ -45,6 +46,29 @@ def compiler_cache():
     return {"size_bytes": size, "limit_bytes": limit if type(limit) is int and limit >= 0 else None}
 
 
+def mac_process_write_bytes(pid):
+    """Read the exited command's own disk I/O while the kernel still holds it."""
+    if sys.platform != "darwin" or not hasattr(os, "waitid"):
+        return None
+    try:
+        os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT)
+        libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
+        # Darwin sys/resource.h, rusage_info_v2 ends with the two disk counters.
+        class UsageV2(ctypes.Structure):
+            _fields_ = [
+                ("uuid", ctypes.c_uint8 * 16),
+                ("process_and_child_usage", ctypes.c_uint64 * 16),
+                ("disk_read_bytes", ctypes.c_uint64),
+                ("disk_write_bytes", ctypes.c_uint64),
+            ]
+        usage = UsageV2()
+        if libproc.proc_pid_rusage(pid, 2, ctypes.byref(usage)) == 0:
+            return usage.disk_write_bytes
+    except (AttributeError, OSError):
+        pass
+    return None
+
+
 def source_revision():
     try:
         result = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], capture_output=True, text=True)
@@ -69,12 +93,14 @@ def main():
     start = time.monotonic()
     peak_bytes = None
     usage = None
+    process_write_bytes = None
     try:
         pid = os.posix_spawnp(command[0], command, os.environ, setsigdef=(signal.SIGPIPE,))
     except OSError as error:
         print(error, file=sys.stderr)
         code = 127 if isinstance(error, FileNotFoundError) else 126
     else:
+        process_write_bytes = mac_process_write_bytes(pid)
         _, status, usage = os.wait4(pid, 0)
         code = os.waitstatus_to_exitcode(status)
         peak_bytes = usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024)
@@ -87,6 +113,7 @@ def main():
         "peak_child_rss_bytes": peak_bytes,
         "cpu_user_seconds": usage.ru_utime if usage else None,
         "cpu_system_seconds": usage.ru_stime if usage else None,
+        "command_disk_write_bytes": process_write_bytes,
         "filesystem_output_operations": usage.ru_oublock if usage else None,
         "logical_cpu_count": os.cpu_count(),
         "load_average_1m_5m_15m_before": load_before,
