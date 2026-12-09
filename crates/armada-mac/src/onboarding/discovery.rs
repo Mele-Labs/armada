@@ -103,16 +103,16 @@ impl Onboarding {
         let has_sample_api = self.repositories.iter().any(|repo| repo.sample == Some("shop-api"));
         let needs_credential = self.checklist[0] && has_sample_api && !self.credential_ready;
         let heading = words::get("setup.discovery_title");
-        let action_row = || div().flex().items_center().gap(px(8.));
+        let action_row = || div().flex().items_center().gap(self.look.length("item-gap"));
         let banner = |fill, opacity| self.card().flex_row().flex_wrap().justify_between().items_center()
-            .p(px(12.)).gap(px(12.)).bg(look.color("warning-container").opacity(fill))
+            .p(self.look.length("discovery-section-gap")).gap(self.look.length("discovery-section-gap")).bg(look.color("warning-container").opacity(fill))
             .border_color(warning.opacity(opacity));
-        div().flex().flex_col().pt(px(8.)).gap(px(20.))
-            .child(div().flex().flex_wrap().items_start().justify_between().gap(px(12.))
-                .child(action_row().min_w_0().gap(px(12.))
+        div().flex().flex_col().pt(self.look.length("item-gap")).gap(self.look.length("card-padding"))
+            .child(div().flex().flex_wrap().items_start().justify_between().gap(self.look.length("discovery-section-gap"))
+                .child(action_row().min_w_0().gap(self.look.length("discovery-section-gap"))
                     .child(self.discovery_avatar(40.))
                     .child(div().min_w_0().flex().flex_col()
-                        .child(div().font_family("Fragment Mono").text_size(px(11.))
+                        .child(div().font_family("Fragment Mono").text_size(self.look.length("label-text"))
                             .text_color(look.color("secondary"))
                             .child(format!("{} · {} {}", words::get("setup.discovery_step"),
                                 self.project.read(cx).value().trim(), words::get("setup.project_page")).to_uppercase()))
@@ -146,7 +146,7 @@ impl Onboarding {
                         cx.notify();
                     })))))
             .children(self.repositories.chunks(3).enumerate().map(|(row, repos)| {
-                div().flex().gap(px(16.)).children((0..3).map(|column| {
+                div().flex().gap(self.look.length("panel-gap")).children((0..3).map(|column| {
                     let Some(repo) = repos.get(column) else { return div().flex_1().min_w_0().into_any_element(); };
                     self.discovery_result(repo, row * 3 + column, cx.reduce_motion())
                 }))
@@ -160,8 +160,8 @@ impl Onboarding {
 
     fn discovery_avatar(&self, size: f32) -> Div {
         div().relative().flex_shrink_0().size(px(size))
-            .child(img(AVATAR.clone()).size_full().rounded_full())
-            .child(div().absolute().inset_0().rounded_full().border_2()
+            .child(img(AVATAR.clone()).size_full().rounded(self.look.length("status-pill-radius")))
+            .child(div().absolute().inset_0().rounded(self.look.length("status-pill-radius")).border(self.look.length("discovery-ring-border"))
                 .border_color(self.look.color("primary")))
     }
 
@@ -177,8 +177,8 @@ impl Onboarding {
         let sample = |period: u64| self.discovery_motion_sample.map(|time| {
             (time.as_millis() % period as u128) as f32 / period as f32
         });
-        let ring = div().id("discovery-radar").absolute().size(px(56.)).rounded_full()
-            .border_2().border_color(look.color("primary").opacity(0.5));
+        let ring = div().id("discovery-radar").absolute().size(self.look.length("discovery-radar-size")).rounded(self.look.length("status-pill-radius"))
+            .border(self.look.length("discovery-ring-border")).border_color(look.color("primary").opacity(0.5));
         let ring = if let Some(time) = sample(1800) {
             visual_probe::part(radar(ring, time), cx, "scan.radar".to_owned(), Some("scan".to_owned())).into_any_element()
         } else if reduced_motion {
@@ -186,8 +186,8 @@ impl Onboarding {
         } else {
             ring.with_animation("radar", Animation::new(Duration::from_millis(1800)).repeat(), radar).into_any_element()
         };
-        let avatar = div().id("discovery-peek").relative().size(px(48.))
-            .border_2().border_color(look.color("primary")).rounded_full();
+        let avatar = div().id("discovery-peek").relative().size(self.look.length("discovery-avatar-size"))
+            .border(self.look.length("discovery-ring-border")).border_color(look.color("primary")).rounded(self.look.length("status-pill-radius"));
         let avatar = if let Some(time) = sample(1600) {
             let time = if visual_probe::fault(cx, visual_probe::Fault::Motion) { 0. } else { time };
             visual_probe::part(peek(avatar, time), cx, "scan.avatar".to_owned(), Some("scan".to_owned()))
@@ -205,8 +205,8 @@ impl Onboarding {
         } else {
             icon.with_animation("discovery-lens", Animation::new(Duration::from_millis(1200)).repeat_synced(), lens).into_any_element()
         };
-        let badge = div().id("discovery-spyglass").absolute().bottom(px(-2.)).right(px(-2.))
-            .size(px(24.)).rounded_full().flex().items_center().justify_center().border_1()
+        let badge = div().id("discovery-spyglass").absolute().bottom(-self.look.length("discovery-spyglass-overhang")).right(-self.look.length("discovery-spyglass-overhang"))
+            .size(self.look.length("discovery-spyglass-size")).rounded(self.look.length("status-pill-radius")).flex().items_center().justify_center().border(self.look.length("hairline"))
             .border_color(look.color("primary").opacity(0.6)).bg(look.color("surface-container-high"))
             .child(icon);
         let badge = if let Some(time) = sample(1200) {
@@ -216,13 +216,13 @@ impl Onboarding {
         } else {
             badge.with_animation("spyglass", Animation::new(Duration::from_millis(1200)).repeat_synced(), spyglass).into_any_element()
         };
-        let bar = div().id(("discovery-progress", phase)).h_full().rounded_full().bg(look.color("primary"));
-        let card = self.card().relative().p(px(20.)).gap(px(16.)).border_color(look.color("primary").opacity(0.5))
-            .child(div().flex().flex_wrap().justify_between().items_center().gap(px(16.))
-                .child(div().flex().min_w_0().items_center().gap(px(16.))
-                    .child(div().relative().size(px(56.)).flex_shrink_0().flex().justify_center().items_center()
+        let bar = div().id(("discovery-progress", phase)).h_full().rounded(self.look.length("status-pill-radius")).bg(look.color("primary"));
+        let card = self.card().relative().p(self.look.length("card-padding")).gap(self.look.length("panel-gap")).border_color(look.color("primary").opacity(0.5))
+            .child(div().flex().flex_wrap().justify_between().items_center().gap(self.look.length("panel-gap"))
+                .child(div().flex().min_w_0().items_center().gap(self.look.length("panel-gap"))
+                    .child(div().relative().size(self.look.length("discovery-radar-size")).flex_shrink_0().flex().justify_center().items_center()
                         .child(ring).child(avatar).child(badge))
-                    .child(div().flex().flex_col().gap(px(2.))
+                    .child(div().flex().flex_col().gap(self.look.length("discovery-tight-gap"))
                         .child(div().font_weight(look.weight("title-weight")).child(words::get("setup.scanning")))
                         .child(labelled(self.discovery_mono("secondary").id("discovery-activity").child(words::get(activity)),
                             Role::Status, words::get(activity)))))
@@ -231,13 +231,13 @@ impl Onboarding {
                     this.discovery_phase = None;
                     cx.notify();
                 })))
-            .child(labelled(div().id("discovery-progress-track").h(px(6.)).rounded_full().overflow_hidden()
+            .child(labelled(div().id("discovery-progress-track").h(self.look.length("compact-meter-height")).rounded(self.look.length("status-pill-radius")).overflow_hidden()
                 .bg(look.color("surface-container-highest"))
                 .child(if reduced_motion { bar.w(relative(progress)).into_any_element() } else {
                     bar.with_animation("fill", Animation::new(Duration::from_millis(500)),
                         move |bar, time| bar.w(relative(previous + (progress - previous) * time))).into_any_element()
                 }), Role::Status, format!("{} {}%", words::get("setup.scan_progress"), (progress * 100.).round())))
-            .child(div().flex().gap(px(10.)).children(self.selected_probes().map(|index| {
+            .child(div().flex().gap(self.look.length("discovery-result-gap")).children(self.selected_probes().map(|index| {
                 let label = PROBES[index].0;
                 let (icon, tone, fill, border, state) = match index.cmp(&phase) {
                     std::cmp::Ordering::Less => ("circle-check", "success", look.color("success").opacity(0.08),
@@ -248,8 +248,8 @@ impl Onboarding {
                         look.color("outline-variant"), "setup.probe_waiting"),
                 };
                 labelled(crate::chartroom::list_row(look).id(("discovery-probe-state", index))
-                    .flex_1().min_w_0().px(px(12.)).py(px(8.))
-                    .bg(fill).border_1().border_color(border)
+                    .flex_1().min_w_0().px(self.look.length("discovery-section-gap")).py(self.look.length("item-gap"))
+                    .bg(fill).border(self.look.length("hairline")).border_color(border)
                     .child({
                         let icon = self.discovery_icon(icon, tone, 15.).flex_shrink_0();
                         if index == phase && !reduced_motion {
@@ -268,7 +268,7 @@ impl Onboarding {
     }
 
     fn discovery_mono(&self, tone: &str) -> Div {
-        div().font_family("Fragment Mono").text_size(px(11.)).line_height(px(16.))
+        div().font_family("Fragment Mono").text_size(self.look.length("label-text")).line_height(self.look.length("discovery-label-line"))
             .text_color(self.look.color(tone))
     }
 
@@ -286,11 +286,11 @@ impl Onboarding {
             ("onboarding.unchecked", "on-surface-variant")
         };
         let look = &self.look;
-        let card = self.card().id(("discovery-result", index)).flex_1().min_w_0().p(px(16.)).gap(px(10.))
+        let card = self.card().id(("discovery-result", index)).flex_1().min_w_0().p(self.look.length("panel-gap")).gap(self.look.length("discovery-result-gap"))
             .border_color(if tone == "on-surface-variant" { look.color("outline-variant") } else { look.color(tone).opacity(0.5) })
-            .child(div().flex().justify_between().items_start().gap(px(8.))
+            .child(div().flex().justify_between().items_start().gap(self.look.length("item-gap"))
                 .child(div().min_w_0().font_weight(look.weight("title-weight")).child(repo.name.clone()))
-                .child(self.discovery_mono(tone).flex_shrink_0().px(px(8.)).py(px(2.)).rounded_full()
+                .child(self.discovery_mono(tone).flex_shrink_0().px(self.look.length("item-gap")).py(self.look.length("discovery-tight-gap")).rounded(self.look.length("status-pill-radius"))
                     .bg(if tone == "on-surface-variant" { look.color("surface-container-highest") } else { look.color(tone).opacity(0.16) })
                     .child(words::get(status))))
             .when(self.checklist[0], |card| card.child(self.discovery_mono("on-surface-variant").child(words::get(checks))))

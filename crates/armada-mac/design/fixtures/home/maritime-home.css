@@ -54,6 +54,15 @@
   --review-height: 1024px;
   --warning-container: #332611;
   --on-warning-container: #fcd34d;
+  --discovery-radar-size: 56px;
+  --discovery-avatar-size: 48px;
+  --discovery-spyglass-size: 24px;
+  --discovery-section-gap: 12px;
+  --discovery-result-gap: 10px;
+  --discovery-tight-gap: 2px;
+  --discovery-spyglass-overhang: 2px;
+  --discovery-ring-border: 2px;
+  --discovery-label-line: 16px;
   --setup-reference-width: 1440px;
   --setup-reference-height: 1024px;
   --setup-start-height: 38px;
