@@ -2,16 +2,29 @@
 use std::{io::{BufRead, BufReader, Read, Write}, os::unix::net::UnixStream, path::PathBuf, time::Duration};
 
 use gpui::prelude::*;
+use gpui_component::Disableable;
 use serde::Deserialize;
 
 use super::{div, words, Context, Div, Onboarding};
 
 #[derive(Default)]
 pub(super) struct Panel {
+    directory: Option<PathBuf>,
+    listing: Option<(String, Result<Page, String>)>,
+    selection_project: Option<String>,
     source: Option<(PathBuf, String)>,
     loading: bool,
     reading: Option<Result<Snapshot, String>>,
 }
+
+#[derive(Deserialize)]
+struct Page {
+    voyages: Vec<Entry>,
+    next: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Entry { voyage: String, title: String }
 
 #[derive(Deserialize)]
 struct Snapshot {
@@ -33,47 +46,110 @@ impl Panel {
     pub(super) fn configured() -> Self {
         let source = std::env::var_os("ARMADA_VOYAGE_PROOF_DIR").zip(std::env::var("ARMADA_VOYAGE_PROOF_ID").ok())
             .map(|(dir, id)| (PathBuf::from(dir).join("fleet.sock"), id));
-        Self { source, ..Self::default() }
+        let directory = std::env::var_os("ARMADA_VOYAGE_PROOF_DIR").map(|dir| PathBuf::from(dir).join("fleet.sock"));
+        Self { directory, source, ..Self::default() }
     }
 }
 
-fn read_snapshot(path: PathBuf, voyage: String) -> Result<Snapshot, String> {
+fn request<T: serde::de::DeserializeOwned>(path: PathBuf, body: serde_json::Value) -> Result<T, String> {
     #[derive(Deserialize)]
-    struct Reply { ok: Option<Snapshot>, error: Option<String> }
+    struct Reply<T> { ok: Option<T>, error: Option<String> }
     let io_error = |why: std::io::Error| why.to_string();
     let mut stream = UnixStream::connect(path).map_err(io_error)?;
     let timeout = Some(Duration::from_secs(3));
     stream.set_read_timeout(timeout).and_then(|()| stream.set_write_timeout(timeout)).map_err(io_error)?;
-    writeln!(stream, "{}", serde_json::json!({"op": "debug", "voyage": voyage})).map_err(io_error)?;
+    writeln!(stream, "{}", body).map_err(io_error)?;
     let mut bytes = Vec::new();
     BufReader::new(stream.take(4 * 1024 * 1024)).read_until(b'\n', &mut bytes).map_err(io_error)?;
-    let reply: Reply = ipc::decode("Voyage debug snapshot", &bytes).map_err(|why| why.to_string())?;
-    reply.ok.filter(|snapshot| snapshot.voyage == voyage)
+    let reply: Reply<T> = ipc::decode("Voyage debug snapshot", &bytes).map_err(|why| why.to_string())?;
+    reply.ok
         .ok_or_else(|| reply.error.unwrap_or_else(|| words::get("report.unexpected_voyage").to_owned()))
 }
 
+fn read_snapshot(path: PathBuf, voyage: String) -> Result<Snapshot, String> {
+    let snapshot: Snapshot = request(path, serde_json::json!({"op":"debug","voyage":voyage}))?;
+    if snapshot.voyage != voyage { return Err(words::get("report.unexpected_voyage").to_owned()); }
+    Ok(snapshot)
+}
+
 impl Onboarding {
+    fn list_debug_voyages(&mut self, path: PathBuf, project: String, before: Option<String>, cx: &mut Context<Self>) {
+        let mut body = serde_json::json!({"op":"voyage-list","project":project});
+        if let Some(cursor) = before { body["before"] = cursor.into(); }
+        self.deployment_watches.loading = true;
+        let task = cx.background_executor().spawn(async move { request::<Page>(path, body) });
+        cx.spawn(async move |view, cx| {
+            let listing = task.await;
+            let _ = view.update(cx, |this, cx| {
+                this.deployment_watches.listing = Some((project, listing));
+                this.deployment_watches.loading = false;
+                cx.notify();
+            });
+        }).detach();
+        cx.notify();
+    }
+
+    fn load_debug_watches(&mut self, path: PathBuf, voyage: String, cx: &mut Context<Self>) {
+        self.deployment_watches.loading = true;
+        let task = cx.background_executor().spawn({
+            let path = path.clone();
+            let voyage = voyage.clone();
+            async move { read_snapshot(path, voyage) }
+        });
+        cx.spawn(async move |view, cx| {
+            let reading = task.await;
+            let _ = view.update(cx, |this, cx| {
+                this.deployment_watches.reading = Some(reading);
+                this.deployment_watches.loading = false;
+                cx.notify();
+            });
+        }).detach();
+        cx.notify();
+    }
+
     pub(super) fn debug_sessions(&self, cx: &mut Context<Self>) -> Div {
         let panel = &self.deployment_watches;
+        let project = self.project.read(cx).value().trim().to_owned();
+        let mut card = self.card();
+        if let Some(path) = panel.directory.clone() {
+            let selection = project.clone();
+            let socket = path.clone();
+            card = card.child(self.action("report.choose_voyage", !project.is_empty() && !panel.loading, false, cx, move |this, _, cx| {
+                this.list_debug_voyages(socket.clone(), selection.clone(), None, cx);
+            }));
+            if let Some((_, listing)) = panel.listing.as_ref().filter(|(key, _)| key == &project) {
+                match listing {
+                    Err(error) => card = card.child(div().child(error.clone())),
+                    Ok(page) => {
+                        if page.voyages.is_empty() { card = card.child(words::get("report.no_project_voyages")); }
+                        for entry in &page.voyages {
+                            let source = (path.clone(), entry.voyage.clone());
+                            let scope = project.clone();
+                            card = card.child(super::Button::new(format!("debug-voyage-{}", entry.voyage))
+                                .label(entry.title.clone()).disabled(panel.loading)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.deployment_watches.source = Some(source.clone());
+                                    this.deployment_watches.selection_project = Some(scope.clone());
+                                    this.deployment_watches.reading = None;
+                                    this.load_debug_watches(source.0.clone(), source.1.clone(), cx);
+                                })));
+                        }
+                        if let Some(cursor) = page.next.clone() {
+                            let scope = project.clone();
+                            card = card.child(self.action("report.more_voyages", !panel.loading, false, cx, move |this, _, cx| {
+                                this.list_debug_voyages(path.clone(), scope.clone(), Some(cursor.clone()), cx);
+                            }));
+                        }
+                    }
+                }
+            }
+        }
         let Some((path, voyage)) = panel.source.clone() else {
-            return self.card().child(words::get("report.sessions_fixture"));
+            return if panel.directory.is_some() { card } else { card.child(words::get("report.sessions_fixture")) };
         };
-        let mut card = self.card().child(self.action("report.read_watches", !panel.loading, false, cx, move |this, _, cx| {
-            this.deployment_watches.loading = true;
-            let task = cx.background_executor().spawn({
-                let path = path.clone();
-                let voyage = voyage.clone();
-                async move { read_snapshot(path, voyage) }
-            });
-            cx.spawn(async move |view, cx| {
-                let reading = task.await;
-                let _ = view.update(cx, |this, cx| {
-                    this.deployment_watches.reading = Some(reading);
-                    this.deployment_watches.loading = false;
-                    cx.notify();
-                });
-            }).detach();
-            cx.notify();
+        if panel.selection_project.as_ref().is_some_and(|scope| scope != &project) { return card; }
+        let mut card = card.child(self.action("report.read_watches", !panel.loading, false, cx, move |this, _, cx| {
+            this.load_debug_watches(path.clone(), voyage.clone(), cx);
         }));
         match &panel.reading {
             Some(Ok(snapshot)) => {
