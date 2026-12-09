@@ -81,7 +81,7 @@ impl Screen {
         } else if matches!(self.sample, Sample::VoyageDockOpen) {
             view.voyage_dock.open_fixture_reference();
         } else if matches!(self.sample, Sample::CleanupQueue) {
-            view.reports = reporting::audit_reports();
+            view.reports = reporting::audit_reports(cx);
         } else if !matches!(self.sample, Sample::Workspace | Sample::DebugSession) {
             view.begin_kickoff(window, cx);
             view.answer_kickoff("kickoff.selected_repo", cx);

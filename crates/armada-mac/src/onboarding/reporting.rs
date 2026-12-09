@@ -59,6 +59,7 @@ pub(super) struct ReportDetail {
 }
 
 pub(super) struct ReportReceipt {
+    row_focus: FocusHandle,
     resolution: Option<String>,
     reopen_reason: Option<&'static str>,
     status: ReportStatus,
@@ -69,7 +70,7 @@ pub(super) struct ReportReceipt {
     voyage: Option<String>,
 }
 
-pub(super) fn audit_reports() -> Vec<ReportReceipt> {
+pub(super) fn audit_reports(cx: &gpui::App) -> Vec<ReportReceipt> {
     #[derive(serde::Deserialize)]
     struct Queue { reports: Vec<Report> }
     #[derive(serde::Deserialize)]
@@ -85,6 +86,7 @@ pub(super) fn audit_reports() -> Vec<ReportReceipt> {
     let queue: Queue = serde_json::from_str(include_str!("../../design/fixtures/debug/reports.json"))
         .expect("valid App cleanup audit fixture");
     queue.reports.into_iter().map(|report| ReportReceipt {
+        row_focus: cx.focus_handle(),
         status: if report.reopened { ReportStatus::Reopened } else if report.resolution.is_some() {
             ReportStatus::Resolved
         } else { ReportStatus::Waiting },
@@ -200,6 +202,7 @@ impl Onboarding {
     fn save_report(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(draft) = self.report.take() {
             self.reports.push(ReportReceipt {
+                row_focus: cx.focus_handle(),
                 status: ReportStatus::Waiting, resolution: None, reopen_reason: None,
                 target: draft.target,
                 note: draft.note.read(cx).value().to_string(),
@@ -336,9 +339,21 @@ impl Onboarding {
         }
     }
 
+    fn open_report_detail(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
+        self.report_detail = Some(ReportDetail { index, focus, reason: None });
+        cx.notify();
+    }
+
     fn close_report_detail(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.report_detail = None;
-        self.focus.focus(window, cx);
+        let Some(detail) = self.report_detail.take() else { return; };
+        if let Some(row) = self.reports.get(detail.index)
+            .filter(|row| self.report_filter.is_none_or(|status| row.status == status)) {
+            row.row_focus.focus(window, cx);
+        } else {
+            gpui::Focusable::focus_handle(self.report_query.read(cx), cx).focus(window, cx);
+        }
         cx.notify();
     }
 
@@ -436,13 +451,16 @@ impl Onboarding {
                     .child(div().rounded_full().px(look.length("item-gap")).bg(look.color("surface-container-high"))
                         .child(report.status.label()));
                 let button = Button::new(("report.receipt", index)).ghost().w_full().h_auto().p(gpui::Pixels::ZERO)
-                    .accessibility_label(report.target.label.clone()).child(row).on_click(cx.listener(move |this, _, window, cx| {
-                        let focus = cx.focus_handle();
-                        focus.focus(window, cx);
-                        this.report_detail = Some(ReportDetail { index, focus, reason: None });
-                        cx.notify();
-                    }));
-                super::labelled(div().id(("report.row", index)).child(button), Role::Button, report.target.label.clone())
+                    .track_focus(&report.row_focus).accessibility_label(report.target.label.clone())
+                    .child(row).on_click(cx.listener(move |this, _, window, cx| this.open_report_detail(index, window, cx)));
+                super::labelled(div().id(("report.row", index)).child(button)
+                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") && event.keystroke.modifiers == gpui::Modifiers::none() {
+                            this.open_report_detail(index, window, cx);
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        }
+                    })), Role::Button, report.target.label.clone())
             }))
             .child(self.action("report.open", true, false, cx, |this, window, cx| this.open_report(None, window, cx)))
     }
@@ -470,11 +488,30 @@ mod tests {
     use super::*;
 
     #[gpui::test]
+    fn keyboard_reopens_the_report_that_was_dismissed(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| { gpui_component::init(cx); cx.set_reduce_motion(true); });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            super::super::audit_capture::screen("app-cleanup-queue").unwrap().prepare(this, window, cx);
+            this.reports[1].row_focus.focus(window, cx);
+        }));
+        cx.run_until_parked();
+        for key in ["space", "enter"] {
+            cx.simulate_keystrokes(key);
+            cx.run_until_parked();
+            cx.update(|_, cx| assert_eq!(view.read(cx).report_detail.as_ref().map(|detail| detail.index), Some(1)));
+            cx.simulate_keystrokes("escape");
+            cx.run_until_parked();
+            cx.update(|window, cx| assert!(view.read(cx).reports[1].row_focus.is_focused(window)));
+        }
+    }
+
+    #[gpui::test]
     fn reopening_keeps_the_resolution_and_requires_a_reason(cx: &mut gpui::TestAppContext) {
         cx.update(gpui_component::init);
         let (view, cx) = cx.add_window_view(Onboarding::new);
         cx.update(|window, cx| view.update(cx, |this, cx| {
-            this.reports = audit_reports();
+            this.reports = audit_reports(cx);
             this.report_detail = Some(ReportDetail { index: 1, focus: cx.focus_handle(), reason: None });
             this.reopen_report(window, cx);
             assert!(this.reports[1].status == ReportStatus::Resolved);
