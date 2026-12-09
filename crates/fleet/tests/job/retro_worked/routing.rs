@@ -3,6 +3,7 @@ use std::os::unix::fs::PermissionsExt;
 use adapter_traits::DroneEvent;
 use adapters::HostedHarness;
 use api::HostedSessions;
+use fleet::test_support::tmp::TempDir;
 use fleet_support::session_host::whole;
 use ipc::{SessionMode, StartSession};
 
@@ -61,7 +62,7 @@ async fn agent_cli_retro_uses_the_model_reported_by_the_job() {
 #[tokio::test]
 async fn codex_retro_uses_the_codex_binary_and_the_reported_model() {
     let (rig, judge) = rig_answering(r#"{"items":[],"worked":[]}"#);
-    let bin = tempfile::tempdir().expect("fixture directory");
+    let bin = TempDir::new();
     let codex = bin.path().join("codex");
     std::fs::write(&codex, r##"#!/bin/sh
 [ "$1" = exec ] || exit 2
