@@ -45,7 +45,7 @@ impl HomeFixture {
     }
 
     fn ordered_places(&self) -> Vec<(&str, &'static str)> {
-        let glyphs = ["house", "sailboat", "git-pull-request", "inbox", "users", "calendar",
+        let glyphs = ["house", "sailboat", "git-pull-request", "inbox", "users", "clock",
             "files", "ship", "layers", "plug", "bug"];
         let mut places: Vec<_> = self.spec.fields.places.iter().map(String::as_str).zip(glyphs)
             .chain(self.workspace.then_some(("Files", "folder-open")))
@@ -107,9 +107,9 @@ impl HomeFixture {
         let places = ordered.iter().copied();
         let first_more = places.clone().nth(6).and_then(|(place, _)| Self::destination_for_place(place));
         div().w(self.rail_width - self.length("rail-splitter-width")).flex_none().flex().flex_col()
-            .p(self.length("rail-padding")).pb(self.length("rail-padding") - self.length("caption-gap"))
-            .gap(self.length("card-padding")).bg(self.color("surface-dim"))
-            .child(div().flex().items_center()
+            .p(self.length("rail-padding")).pr(self.length("rail-padding") - self.length("rail-splitter-width") + self.length("hairline")).pb(self.length("rail-padding") - self.length("caption-gap"))
+            .gap(self.length("rail-section-gap")).bg(self.color("surface-dim"))
+            .child(div().flex().items_center().pr(self.length("rail-workspace-row-pad"))
                 .child(div().flex_1().min_w_0().child(self.project_switcher(cx)))
                 .child(self.rail_toggle(cx)))
             .child(self.find_button(window.modifiers().platform, cx))
@@ -224,7 +224,7 @@ impl HomeFixture {
             .child(if uses_picker {
                 self.label(div().id("rail.project-switcher.label")
                     .aria_expanded(self.project_menu_open)
-                    .child(Button::new("rail.project-switcher").ghost().w_full().h(self.length("setup-bar-height"))
+                    .child(Button::new("rail.project-switcher").ghost().w_full().h(self.length("rail-project-height"))
                         .accessibility_label(name).child(content)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.project_menu_open = !this.project_menu_open;
@@ -259,8 +259,9 @@ impl HomeFixture {
         let focus = self.color("primary");
         let hairline = self.length("hairline");
         self.label(div().id("home.rail.find").track_focus(&self.find_focus).tab_stop(true)
-            .focus(move |style| style.border(hairline).border_color(focus))
-            .flex().items_center().justify_between().p(self.length("item-gap")).cursor_pointer()
+            .border(hairline).border_color(self.color("outline-variant"))
+            .focus(move |style| style.border_color(focus))
+            .flex().items_center().justify_between().h(self.length("rail-find-height")).px(self.length("rail-workspace-inset")).cursor_pointer()
             .bg(self.color("surface-container-low")).rounded(self.length("item-radius"))
             .child(div().flex().items_center().gap(self.length("item-gap"))
                 .child(self.icon("search", "on-surface-variant")).child(self.quiet(label)))

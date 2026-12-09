@@ -40,7 +40,7 @@
       "name": "File viewer Voyage",
       "children": [
         {"route": "file-viewer-notes", "name": "File viewer notes", "icon": "file-text"},
-        {"route": "offline-recovery", "name": "Offline recovery", "icon": "clock"}
+        {"route": "offline-recovery", "name": "Offline recovery", "icon": "rotate-ccw-clock"}
       ]
     }, {
       "name": "Window tree polish",

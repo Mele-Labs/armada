@@ -88,6 +88,9 @@
   --update-display-weight: 700;
   --rail-update-stack: 214px;
   --rail-status-tooltip: 248px;
+  --rail-section-gap: 16px;
+  --rail-project-height: 43px;
+  --rail-find-height: 36px;
   --rail-toggle-size: 28px;
   --rail-update-action: 28px;
   --report-menu-width: 200px;
