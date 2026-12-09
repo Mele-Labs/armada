@@ -938,7 +938,7 @@ if [[ -z "$app" ]] && mac_present; then
     say "Building Armada, the new Mac app — $mac_why"
     mkdir -p "$mac_dir/target/release"
     : >"$mac_pending"
-    if (cd "$src" && CARGO_PROFILE_RELEASE_INCREMENTAL=true cargo build --release --manifest-path crates/armada-mac/Cargo.toml --target-dir crates/armada-mac/target --message-format=json-render-diagnostics) | units_from \
+    if (cd "$src" && CARGO_PROFILE_RELEASE_INCREMENTAL=true "$root/crates/armada-mac/scripts/measure-preview-build" "$home/Library/Logs/Armada/mac-preview-builds.jsonl" cargo build --release --manifest-path crates/armada-mac/Cargo.toml --target-dir crates/armada-mac/target --message-format=json-render-diagnostics) | units_from \
         && [[ -f "$mac_binary" ]]; then
       prune_build "$mac_dir/target/release"
       mv -f "$mac_pending" "$mac_stamp"

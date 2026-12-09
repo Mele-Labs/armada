@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Run the Mac preview compiler once, keeping its streams and exit status."""
+import datetime
+import json
+import platform
+import resource
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+def main():
+    output = Path(sys.argv[1])
+    before = shutil.disk_usage(".").free
+    start = time.monotonic()
+    try:
+        code = subprocess.call(sys.argv[2:])
+    except FileNotFoundError as error:
+        print(error, file=sys.stderr)
+        code = 127
+    elapsed = time.monotonic() - start
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    revision = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True)
+    record = {
+        "version": 1, "recipe": "armada-mac-preview-release",
+        "revision": revision.stdout.strip() or None, "arch": platform.machine(),
+        "finished_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "wall_seconds": round(elapsed, 3), "exit_code": code,
+        "peak_child_rss_bytes": usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024),
+        "volume_free_bytes_before": before,
+    }
+    try:
+        record["volume_free_bytes_after"] = shutil.disk_usage(".").free
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with output.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record) + "\n")
+    except OSError as error:
+        print(f"Could not record preview build metrics: {error}", file=sys.stderr)
+    return code if code >= 0 else 128 - code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
