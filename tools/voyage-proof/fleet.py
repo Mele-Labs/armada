@@ -19,6 +19,8 @@ def identifier():
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS voyage (id TEXT PRIMARY KEY, brief TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS voyage_project (voyage TEXT PRIMARY KEY, project TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS report_receipt (voyage TEXT, request TEXT, receipt TEXT UNIQUE, summary TEXT NOT NULL, PRIMARY KEY(voyage,request));
 CREATE TABLE IF NOT EXISTS plan (voyage TEXT, revision INTEGER, task TEXT NOT NULL,
     PRIMARY KEY(voyage, revision));
 CREATE TABLE IF NOT EXISTS assignment (voyage TEXT PRIMARY KEY, revision INTEGER,
@@ -51,6 +53,8 @@ def handle(db, request):
         voyage = identifier()
         brief = words(request, "brief")
         db.execute("INSERT INTO voyage VALUES(?,?)", (voyage, brief))
+        if "project" in request:
+            db.execute("INSERT INTO voyage_project VALUES(?,?)", (voyage, words(request, "project")))
         emit(db, voyage, "voyage.created", {"brief": brief})
         return {"voyage": voyage}
 
@@ -58,6 +62,18 @@ def handle(db, request):
     row = db.execute("SELECT brief FROM voyage WHERE id=?", (voyage,)).fetchone()
     if row is None:
         raise ValueError("unknown voyage")
+    if op == "report_armada_issue":
+        key, summary = words(request, "request"), words(request, "summary")
+        existing = db.execute("SELECT receipt,summary FROM report_receipt WHERE voyage=? AND request=?", (voyage,key)).fetchone()
+        if existing and existing["summary"] != summary:
+            raise ValueError("report request already used for different content")
+        receipt = existing["receipt"] if existing else identifier()
+        if not existing:
+            db.execute("INSERT INTO report_receipt VALUES(?,?,?,?)", (voyage,key,receipt,summary))
+            posts.handle(db, "signal-deliver", {"source":"armada-reporter","delivery":receipt,
+                         "kind":"armada.bug","summary":summary}, words)
+            emit(db, voyage, "issue.reported", {"receipt": receipt})
+        return {"receipt": receipt}
     plan = db.execute("SELECT revision,task FROM plan WHERE voyage=? ORDER BY revision DESC LIMIT 1",
                       (voyage,)).fetchone()
     assignment = db.execute("SELECT revision,id,receipt FROM assignment WHERE voyage=?", (voyage,)).fetchone()
@@ -187,7 +203,7 @@ class Requests(socketserver.StreamRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("operation", choices=[*posts.OPS, "serve", "create", "propose", "approve", "status", "events", "debug", "debug-runtime", "report-runtime", "landing-configure", "landing-observe", "landing-status", "worker-brief", "claim", "checkpoint", "handoff"])
+    parser.add_argument("operation", choices=[*posts.OPS, "serve", "report_armada_issue", "create", "propose", "approve", "status", "events", "debug", "debug-runtime", "report-runtime", "landing-configure", "landing-observe", "landing-status", "worker-brief", "claim", "checkpoint", "handoff"])
     args = parser.parse_args()
     address = str(args.directory / "fleet.sock")
     if args.operation == "serve":

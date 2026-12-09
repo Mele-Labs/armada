@@ -15,10 +15,9 @@ def call(directory, op, **fields):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for field in ("source_store", "armada_store", "voyage", "report_id", "product_summary"):
+    for field in ("store", "voyage", "report_id", "product_summary"):
         parser.add_argument(field)
     args = parser.parse_args()
-    call(args.source_store, "status", voyage=args.voyage)
-    receipt = call(args.armada_store, "signal-deliver", source="armada-reporter",
-                   delivery=args.report_id, kind="armada.bug", summary=args.product_summary)
+    receipt = call(args.store, "report_armada_issue", voyage=args.voyage, request=args.report_id,
+                   summary=args.product_summary)
     print(json.dumps(receipt))

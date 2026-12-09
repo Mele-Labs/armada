@@ -20,7 +20,14 @@ def handle(db, op, req, words):
             raise ValueError("delivery identity already used for different content")
         db.execute("INSERT OR IGNORE INTO signal VALUES(?,?,?,?)", values)
     else:
-        post = words(req, "post")
+        name = words(req, "post")
+        project = req.get("project", "default")
+        if not isinstance(project, str) or not project.strip():
+            raise ValueError("project requires text")
+        # Existing proof stores used plain Post names for their default project.
+        if chr(0) in name or chr(0) in project:
+            raise ValueError("invalid Post or project name")
+        post = name if project == "default" else project + chr(0) + name
         if op == "post-start":
             db.execute("INSERT INTO subscription VALUES(?,?,?,1) ON CONFLICT(post,kind) DO UPDATE "
                        "SET crew=excluded.crew, active=1", (post, words(req, "kind"), words(req, "crew")))
@@ -34,4 +41,4 @@ def handle(db, op, req, words):
                "FROM subscription p JOIN signal s USING(kind) WHERE p.active=1")
     if op == "signal-deliver":
         return {"source": values[0], "delivery": values[1]}
-    return {"post": post}
+    return {"post": name, "project": project}

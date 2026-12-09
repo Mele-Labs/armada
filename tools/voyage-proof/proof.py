@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 except json.JSONDecodeError:
                     time.sleep(0.02)
             if attempt == 0:
-                voyage = call(directory, "create", brief="Share the setup guide")["ok"]["voyage"]
+                voyage = call(directory, "create", project="Chariot", brief="Share the setup guide")["ok"]["voyage"]
                 for task in ["Draft the guide", "Verify both links"]:
                     call(directory, "propose", voyage=voyage, task=task, acceptance=["Both links open the same guide"],
                          scope=["docs/"], inputs=["fixture://guide/revision/1"])
@@ -54,6 +54,12 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 for kind, detail in [("process", "exited 0"), ("log", child.stdout.strip())]:
                     assert "ok" in call(directory, "report-runtime", voyage=voyage, worker="Claude",
                                         kind=kind, source=child.stdout.strip(), detail=detail)
+                watch = dict(project="Armada", post="Cleanup", kind="armada.bug", crew="Carpenter")
+                assert "ok" in call(directory, "post-start", **watch)
+                assert "ok" in call(directory, "post-stop", project="Armada", post="Cleanup")
+                report = dict(voyage=voyage, request="retry-key", summary="Fleet lost its window connection")
+                report_receipt = call(directory, "report_armada_issue", **report)["ok"]
+                assert call(directory, "post-queue", project="Armada", post="Cleanup")["ok"] == []
                 snapshot = call(directory, "debug", voyage=voyage)["ok"]
                 assert snapshot["landing"] == held and len(snapshot["plans"]) == 2
                 events = call(directory, "events", voyage=voyage)["ok"]
@@ -84,31 +90,16 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 assert observe(**success) == released
                 history = call(directory, "events", voyage=voyage)["ok"]
                 assert sum(e["kind"] == "landing.dependencies-met" for e in history) == 1
-                with tempfile.TemporaryDirectory(dir="/tmp") as target:
-                    listener = subprocess.Popen([sys.executable, fleet, target, "serve"])
-                    try:
-                        for _ in range(100):
-                            try:
-                                call(target, "post-start", post="Cleanup", kind="armada.bug", crew="Carpenter")
-                                break
-                            except json.JSONDecodeError:
-                                time.sleep(0.02)
-                        report = Path(fleet).with_name("report.py")
-                        for _ in range(2):
-                            subprocess.run([sys.executable, report, directory, target, voyage,
-                                            "report-123", "Fleet lost its window connection"],
-                                           stdout=subprocess.PIPE, check=True)
-                        queue = call(target, "post-queue", post="Cleanup")["ok"]
-                        assert len(queue) == 1 and queue[0]["crew"] == "Carpenter"
-                        assert voyage not in json.dumps(queue) and "fixture://" not in json.dumps(queue)
-                        assert call(directory, "post-queue", post="Cleanup")["ok"] == []
-                    finally:
-                        listener.kill()
-                        listener.wait()
+                assert call(directory, "report_armada_issue", **report)["ok"] == report_receipt
+                assert "ok" in call(directory, "post-start", **watch)
+                queue = call(directory, "post-queue", project="Armada", post="Cleanup")["ok"]
+                assert len(queue) == 1 and queue[0]["delivery"] == report_receipt["receipt"]
+                assert queue[0]["crew"] == "Carpenter" and voyage not in json.dumps(queue)
+                assert call(directory, "post-queue", project="Chariot", post="Cleanup")["ok"] == []
         finally:
             daemon.kill()
             daemon.wait()
 print("PASS: stale approval rejected; one queued assignment and stable receipt across restart; ordered replay resumes at cursor.")
 print("PASS: competing claim rejected; checkpoint and evidence survive restart and transfer; stale worker update rejected.")
 print("PASS: ten-PR queue preserves deployment holds across restart and releases the dependent PR once.")
-print("PASS: report between isolated project stores creates one Carpenter queue item after two deliveries.")
+print("PASS: one Fleet delivers a destination-free report to a project-owned Post once after restart.")
