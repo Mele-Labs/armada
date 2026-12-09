@@ -715,7 +715,9 @@ mac_app="$support/armada-mac/Armada.app"
 mac_id="dev.armada.mac"
 mac_bare="$support/armada-mac/armada-mac"
 mac_log="$home/Library/Logs/Armada/armada-mac.log"
-mac_present() { [[ -f "$mac_dir/Cargo.toml" ]]; }
+# The Voyage sample was once launched as a companion to Classic. Only a
+# refresh explicitly targeting Mac may build or launch a Mac app.
+mac_requested() { [[ "$app" == mac && -f "$mac_dir/Cargo.toml" ]]; }
 # Whether Launch Services has it running. Asked of `lsappinfo`, which answers nothing for an id it does not know,
 # where `osascript` would put a "Where is dev.armada.mac?" dialog on his screen.
 mac_is_running() { [[ -n "$(lsappinfo find "bundleid=$mac_id" 2>/dev/null)" ]]; }
@@ -785,13 +787,13 @@ if $dry_run; then
   elif [[ -z "$app" ]]; then
     echo "would keep no native Bridge — $src has no crates/bridge-native"
   fi
-  if [[ -z "$app" ]] && mac_present; then
+  if mac_requested; then
     if mac_stale; then
       echo "would build Armada, the new Mac app, from $src — $mac_why; a build that fails is a warning and the restart goes on"
     else
       echo "would not build Armada, the new Mac app — unchanged since its last build in $src"
     fi
-    echo "would quit Armada, the new Mac app, if $mac_id is running, make $mac_app from $mac_binary (scripts/mac-app — its binary named Armada, an Info.plist naming it Armada under $mac_id, the brand icon, signed by scripts/signing-identity) and open it beside the native Bridge, its output to $mac_log"
+    echo "would quit Armada, the new Mac app, if $mac_id is running, make $mac_app from $mac_binary (scripts/mac-app — its binary named Armada, an Info.plist naming it Armada under $mac_id, the brand icon, signed by scripts/signing-identity) and open it, its output to $mac_log"
   fi
   if [[ "$(ipc_built_protocol)" != "" && "$(ipc_built_protocol)" != "$(tree_protocol)" ]]; then
     echo "would touch $src/crates/ipc/build.rs — ipc was last built at protocol $(ipc_built_protocol) and the wire files hash to $(tree_protocol)"
@@ -933,7 +935,7 @@ fi
 # Armada, the new Mac app, built the same way (see `mac_stale`). `mac_built` says whether there is a
 # binary to open; a failed build leaves the last one, if any, and says so.
 mac_built=false
-if [[ -z "$app" ]] && mac_present; then
+if mac_requested; then
   if mac_stale; then
     say "Building Armada, the new Mac app — $mac_why"
     mkdir -p "$mac_dir/target/release"
@@ -1200,7 +1202,7 @@ if [[ ( -z "$app" || "$app" == classic ) && -n "$new_native_key" ]]; then
   fi
 fi
 
-# **Armada, the new Mac app, opens beside the native Bridge on every restart**, after a running one
+# **Only an explicit Mac refresh opens the Mac app**, after a running one
 # is quit by its bundle id, so he tries the build just made. It runs from its own `Armada.app`, which
 # Launch Services starts, so it is no child of this script. Nothing here stops the restart.
 mac_opened=false
