@@ -69,6 +69,27 @@ def handle(db, request):
             result.update(json.loads(entry["body"]))
         return result
 
+    if op == "debug":
+        revisions = db.execute("SELECT revision FROM plan WHERE voyage=? ORDER BY revision", (voyage,))
+        maximum = db.execute("SELECT COALESCE(MAX(position),0) FROM event WHERE voyage=?", (voyage,)).fetchone()[0]
+        plans = [read_plan(r["revision"]) for r in revisions]
+        return {"schema": 1, "voyage": voyage, "brief": row["brief"], "plans": plans,
+                "assignment": dict(assignment) if assignment else None,
+                "checkpoint": dict(checkpoint) if checkpoint else None,
+                "landing": landing.operate(db, voyage, "landing-status", request, emit),
+                "events": {"operation": "events", "after": 0, "through": maximum},
+                "runtime": {"operation": "debug-runtime", "through": maximum},
+                "coverage": "Runtime records come from reporting clients. Missing records mean unknown."}
+    if op == "report-runtime":
+        kind = words(request, "kind")
+        if kind not in ("process", "log", "session", "file"):
+            raise ValueError("expected process, log, session or file")
+        if not checkpoint or words(request, "worker") != checkpoint["worker"]:
+            raise ValueError("runtime report requires the current worker")
+        report = {"kind": kind, "worker": checkpoint["worker"], "source": words(request, "source"),
+                  "detail": words(request, "detail"), "assignment": assignment["id"]}
+        emit(db, voyage, "runtime." + kind, report)
+        return report
     if op == "worker-brief":
         if assignment is None:
             raise ValueError("worker brief requires an approved plan")
@@ -133,12 +154,16 @@ def handle(db, request):
         return result
     if op in ("landing-configure", "landing-observe", "landing-status"):
         return landing.operate(db, voyage, op, request, emit)
-    if op == "events":
+    if op in ("events", "debug-runtime"):
         after = request.get("after", 0)
         if type(after) is not int or after < 0:
             raise ValueError("after must be a nonnegative event position")
-        rows = db.execute("SELECT position,id,kind,payload FROM event WHERE voyage=? AND position>? ORDER BY position LIMIT 100",
-                          (voyage, after))
+        through = request.get("through", 2**63 - 1)
+        if type(through) is not int or not 0 <= after <= through <= 2**63 - 1:
+            raise ValueError("invalid cursor range")
+        clause = " AND kind LIKE 'runtime.%'" if op == "debug-runtime" else ""
+        rows = db.execute("SELECT position,id,kind,payload FROM event WHERE voyage=? AND position>? AND position<=?"
+                          + clause + " ORDER BY position LIMIT 100", (voyage, after, through))
         return [{**dict(r), "payload": json.loads(r["payload"])} for r in rows]
     raise ValueError("unknown operation")
 
@@ -159,7 +184,7 @@ class Requests(socketserver.StreamRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("operation", choices=["serve", "create", "propose", "approve", "status", "events", "landing-configure", "landing-observe", "landing-status", "worker-brief", "claim", "checkpoint", "handoff"])
+    parser.add_argument("operation", choices=["serve", "create", "propose", "approve", "status", "events", "debug", "debug-runtime", "report-runtime", "landing-configure", "landing-observe", "landing-status", "worker-brief", "claim", "checkpoint", "handoff"])
     args = parser.parse_args()
     address = str(args.directory / "fleet.sock")
     if args.operation == "serve":
