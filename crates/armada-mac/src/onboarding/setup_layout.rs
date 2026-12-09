@@ -20,11 +20,13 @@ impl Onboarding {
         let (_, label, _, heading) = STEPS[step];
         let project = self.project.read(cx).value();
         let project = project.trim();
-        let heading = words::get(if step == 0 && !self.repository_examples {
+        let heading = words::get(if step == 0 && project.is_empty() {
             "setup.create_fresh_title"
+        } else if step == 3 && project.is_empty() {
+            "setup.first_voyage_unnamed"
         } else {
             heading
-        });
+        }).replace("{project}", project);
         let quiet = look.color("on-surface-variant");
         let border = look.color("outline-variant");
         let hairline = look.length("hairline");
@@ -75,7 +77,7 @@ impl Onboarding {
                     .child(div().size(look.length("status-dot")).rounded(look.length("pill-radius")).bg(look.color(status_dot)))
                     .child(words::get(status_label))));
         let title = labelled(div().id("setup.heading").when(compact_header, |title| title.w_full().min_w_0()).font_family("Voyage Label").font_weight(look.weight("setup-heading-weight")).text_size(look.length("header-padding"))
-            .line_height(look.length("setup-heading-line")).child(heading), Role::Heading, heading);
+            .line_height(look.length("setup-heading-line")).child(heading.clone()), Role::Heading, heading);
         let body = div().id("setup-content").flex_1().min_w_0().h_full()
             .overflow_y_scroll().track_scroll(&scroll).p(look.length("header-padding")).max_w(look.length("setup-content-width"))
             .flex().flex_col().gap(look.length("card-padding"))
