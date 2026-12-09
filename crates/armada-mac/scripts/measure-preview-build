@@ -27,6 +27,24 @@ def load_average():
         return None
 
 
+def compiler_cache():
+    try:
+        result = subprocess.run(
+            ["sccache", "--show-stats", "--stats-format=json"],
+            capture_output=True, timeout=1, check=True,
+        )
+        stats = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    if not isinstance(stats, dict):
+        return None
+    size = stats.get("cache_size")
+    if type(size) is not int or size < 0:
+        return None
+    limit = stats.get("max_cache_size")
+    return {"size_bytes": size, "limit_bytes": limit if type(limit) is int and limit >= 0 else None}
+
+
 def source_revision():
     try:
         result = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], capture_output=True, text=True)
@@ -75,6 +93,7 @@ def main():
         "load_average_1m_5m_15m_after": load_average(),
         "volume_free_bytes_before": before,
     }
+    record["sccache_after"] = compiler_cache()
     record["artifact_size_bytes"] = None
     if code == 0 and args.artifact is not None:
         try:
