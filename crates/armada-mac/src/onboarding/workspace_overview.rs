@@ -10,15 +10,15 @@ pub(super) enum SampleVoyage {
     MacApp,
 }
 
-struct VoyageCard<'a> {
-    id: &'static str,
-    title: String,
+pub(super) struct VoyageCard<'a> {
+    pub(super) id: &'static str,
+    pub(super) title: String,
     summary: &'a str,
     status: &'static str,
     tone: &'static str,
     activity: &'static str,
     illustration: Option<&'static str>,
-    route: Route,
+    pub(super) route: Route,
 }
 
 impl SampleVoyage {
@@ -74,29 +74,7 @@ impl Onboarding {
             .child(actions)
     }
 
-    pub(super) fn voyages(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let look = &self.look;
-        let modes = div().flex().p(look.length("caption-gap")).rounded(look.length("item-radius"))
-            .border(look.length("hairline")).border_color(look.color("outline-variant"))
-            .bg(look.color("surface-container-low"))
-            .children([
-                (true, "onboarding.voyages_gallery", "layout-grid"),
-                (false, "onboarding.voyages_list", "list"),
-            ].into_iter().map(|(gallery, key, icon)| {
-                Button::new(key).ghost().selected(self.voyage_gallery == gallery).accessibility_label(words::get(key))
-                    .child(div().flex().items_center().gap(look.length("caption-gap"))
-                        .child(gpui::svg().path(crate::assets::icon_path(icon)).size(look.length("page-glyph-size")))
-                        .child(words::get(key)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.voyage_gallery = gallery;
-                        cx.notify();
-                    }))
-            }));
-        let controls =
-            div().flex().items_center().gap(look.length("item-gap")).child(modes)
-                .child(self.action("onboarding.new_voyage", true, true, cx, |this, window, cx| {
-                    this.go(Route::Compose, window, cx);
-                }));
+    pub(super) fn voyage_cards(&self) -> Vec<VoyageCard<'_>> {
         let mut cards = vec![VoyageCard {
             id: "offline-recovery",
             illustration: Some("voyages/recovery.webp"),
@@ -130,6 +108,33 @@ impl Onboarding {
             cards.push(VoyageCard { id: "current", illustration: None, title: voyage.title.clone(), summary: &voyage.repo,
                 status, tone, activity: "voyage_gallery.current_activity", route: Route::Voyage });
         }
+        cards
+    }
+
+    pub(super) fn voyages(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let look = &self.look;
+        let modes = div().flex().p(look.length("caption-gap")).rounded(look.length("item-radius"))
+            .border(look.length("hairline")).border_color(look.color("outline-variant"))
+            .bg(look.color("surface-container-low"))
+            .children([
+                (true, "onboarding.voyages_gallery", "layout-grid"),
+                (false, "onboarding.voyages_list", "list"),
+            ].into_iter().map(|(gallery, key, icon)| {
+                Button::new(key).ghost().selected(self.voyage_gallery == gallery).accessibility_label(words::get(key))
+                    .child(div().flex().items_center().gap(look.length("caption-gap"))
+                        .child(gpui::svg().path(crate::assets::icon_path(icon)).size(look.length("page-glyph-size")))
+                        .child(words::get(key)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.voyage_gallery = gallery;
+                        cx.notify();
+                    }))
+            }));
+        let controls =
+            div().flex().items_center().gap(look.length("item-gap")).child(modes)
+                .child(self.action("onboarding.new_voyage", true, true, cx, |this, window, cx| {
+                    this.go(Route::Compose, window, cx);
+                }));
+        let cards = self.voyage_cards();
         let count = words::get("voyage_gallery.active_count").replace("{count}", &cards.len().to_string());
         let header = div().flex().flex_col().gap(look.length("caption-gap"))
             .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))

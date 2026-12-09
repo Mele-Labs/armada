@@ -621,6 +621,9 @@ mark_unread = "Mark unread"
 open_source = "Open source Sitting"
 
 [crew]
+active_hand = "{count} active hand"
+active_hands = "{count} active hands"
+assigned_voyage = "Assigned Voyage: {title}"
 rename = "Rename post"
 save_name = "Save"
 cancel_rename = "Cancel"

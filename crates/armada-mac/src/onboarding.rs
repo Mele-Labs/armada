@@ -178,10 +178,10 @@ pub(crate) struct Onboarding {
     boot_art: boot::Art,
     crew: [Arc<Image>; 6],
     post_enabled: [bool; 6],
-    post_assignments: BTreeMap<Post, Vec<workspace_overview::SampleVoyage>>,
+    post_assignments: BTreeMap<Post, Vec<Route>>,
     assigning_post: Option<Post>,
     assign_trigger_focus: FocusHandle,
-    assign_choice_focus: [FocusHandle; 4],
+    assign_choice_focus: [FocusHandle; 6],
     post_names: BTreeMap<Post, String>,
     renaming_post: Option<(Post, Entity<InputState>)>,
     focus: FocusHandle,
@@ -828,6 +828,7 @@ impl Onboarding {
         self.sitting_discussion_visible = false;
         self.sitting_question.update(cx, |input, cx| input.set_value("", window, cx));
         self.dismiss_toast(cx);
+        for targets in self.post_assignments.values_mut() { targets.retain(|target| *target != Route::Voyage); }
         self.voyage = Some(Voyage { title, repo, approved_plan: Some(plan), change: None, staging_confirmed: false, completed_steps: 1, stopped: false, decision: None, hold_selected: false, sitting_questions: Vec::new(), inbox_read: false, review_check_passed: false, skiff_shared: false });
         self.go(Route::Voyage, window, cx);
         if cx.reduce_motion() {
@@ -958,12 +959,32 @@ impl Onboarding {
         cx.notify();
     }
 
+    fn assignment_row(&self, post: Post, id: &'static str, title: String, subtitle: String,
+        route: Route, state: &'static str, tone: &str, cx: &mut Context<Self>) -> AnyElement {
+        let look = &self.look;
+        let accessible = words::get("crew.assigned_voyage").replace("{title}", &title);
+        let row = crate::chartroom::list_row(look).w_full().min_h(look.length("assignment-row-height")).gap(look.length("item-gap"))
+            .child(img(self.crew[post.index()].clone()).size(look.length("mark-size")).rounded_full())
+            .child(div().flex_1().min_w_0().flex().flex_col().items_start()
+                .child(div().font_weight(look.weight("title-weight")).child(title.clone()))
+                .child(div().text_size(look.length("small-text")).text_color(look.color("on-surface-variant")).child(subtitle)))
+            .child(self.voyage_status(state, tone))
+            .child(gpui::svg().path(crate::assets::icon_path("chevron-right")).size(look.length("page-glyph-size")).text_color(look.color("on-surface-variant")));
+        labelled(div().id(format!("crew.assignment.{id}")).child(Button::new(format!("assignment.{id}")).ghost()
+            .accessibility_label(accessible.clone()).w_full().h_auto().p(gpui::Pixels::ZERO).child(row)
+            .on_click(cx.listener(move |this, _, window, cx| this.go(route, window, cx)))), Role::Button, accessible)
+            .into_any_element()
+    }
+
     fn post(&self, post: Post, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
         let (state, tone) = self.crew_state(post);
         let active = self.voyage.as_ref().filter(|voyage| CREW_STEPS.contains(&post) && !voyage.stopped && !voyage.crew_finished());
         let enabled = self.post_enabled[post.index()];
         let extra = self.post_assignments.get(&post).map(Vec::as_slice).unwrap_or_default();
+        let cards = self.voyage_cards();
+        let first_available = cards.iter().position(|card| !extra.contains(&card.route)
+            && !(card.route == Route::Voyage && CREW_STEPS.contains(&post)));
         let title = if let Some((_, input)) = self.renaming_post.as_ref().filter(|(target, _)| *target == post) {
             div().flex().items_center().gap(look.length("item-gap"))
                 .child(Input::new(input))
@@ -1021,14 +1042,12 @@ impl Onboarding {
                         this.assigning_post = None;
                         cx.notify();
                     }))
-                .child(self.action("crew.assign", enabled && extra.len() < workspace_overview::SampleVoyage::ALL.len(), true, cx, move |this, window, cx| {
+                .child(self.action("crew.assign", enabled && first_available.is_some(), true, cx, move |this, window, cx| {
                     if this.assigning_post == Some(post) {
                         this.assigning_post = None;
                         this.assign_trigger_focus.focus(window, cx);
                     } else {
-                        let assigned = this.post_assignments.get(&post);
-                        if let Some(index) = workspace_overview::SampleVoyage::ALL.iter()
-                            .position(|sample| !assigned.is_some_and(|items| items.contains(sample))) {
+                        if let Some(index) = first_available {
                             this.assigning_post = Some(post);
                             this.assign_choice_focus[index].focus(window, cx);
                         }
@@ -1045,20 +1064,23 @@ impl Onboarding {
                         cx.notify();
                     }
                 }))
-                .children(workspace_overview::SampleVoyage::ALL.into_iter().enumerate().map(|(index, sample)| {
-                    Button::new(sample.title()).label(words::get(sample.title())).disabled(extra.contains(&sample))
+                .children(cards.iter().enumerate().map(|(index, card)| {
+                    let route = card.route;
+                    Button::new(card.id).label(card.title.clone()).disabled(extra.contains(&route)
+                        || (route == Route::Voyage && CREW_STEPS.contains(&post)))
                         .track_focus(&self.assign_choice_focus[index])
                         .on_click(cx.listener(move |this, _, window, cx| {
                             let assigned = this.post_assignments.entry(post).or_default();
-                            if !assigned.contains(&sample) { assigned.push(sample); }
+                            if !assigned.contains(&route) { assigned.push(route); }
                             this.assigning_post = None;
                             this.assign_trigger_focus.focus(window, cx);
                             cx.notify();
                         }))
                 })));
         }
+        let assigned_count = extra.len() + usize::from(active.is_some());
         let work_counts = [
-            ("crew.work_assigned", extra.len() + usize::from(active.is_some())),
+            ("crew.work_assigned", assigned_count),
             ("crew.work_active", usize::from(state == "onboarding.working")),
             ("crew.work_ready", usize::from(state == "onboarding.done")),
         ];
@@ -1071,24 +1093,24 @@ impl Onboarding {
                     .p(look.length("card-padding")).gap(look.length("caption-gap"))
                     .child(div().text_size(look.length("small-text")).text_color(look.color("on-surface-variant"))
                         .child(words::get(key)))
-                    .child(div().font_family("Fragment Mono").text_size(look.length("title-text"))
+                    .child(div().font_family("Fragment Mono").text_size(look.length("assignment-count-text"))
                         .when(key == "crew.work_active", |value| value.text_color(look.color("secondary")))
                         .child(present.to_string())))))
-            .child(self.card()
+            .child(div().flex().items_center().justify_between()
                 .child(div().font_family("Voyage Label").font_weight(look.weight("title-weight"))
                     .child(words::get("crew.assignments")))
-                .when(active.is_none() && extra.is_empty(), |card| card.child(words::get("crew.no_assignment")))
-                .children(extra.iter().copied().map(|sample| {
-                    self.source_link(sample.title(), words::get(sample.title()).to_owned(), cx,
-                        move |this, window, cx| this.go(Route::SampleVoyage(sample), window, cx))
+                .child(div().font_family("Fragment Mono").text_color(look.color("on-surface-variant"))
+                    .child(words::get(if assigned_count == 1 { "crew.active_hand" } else { "crew.active_hands" })
+                        .replace("{count}", &assigned_count.to_string()))))
+            .child(self.card().p(gpui::Pixels::ZERO).gap(gpui::Pixels::ZERO)
+                .when(active.is_none() && extra.is_empty(), |card| card.child(div().p(look.length("panel-gap"))
+                    .child(words::get("crew.no_assignment"))))
+                .children(cards.iter().filter(|card| extra.contains(&card.route)).map(|card| {
+                    self.assignment_row(post, card.id, card.title.clone(), self.project.read(cx).value().to_string(),
+                        card.route, "crew.work_assigned", "secondary", cx)
                 }))
-                .when_some(active, |card, voyage| card.child(crate::chartroom::list_row(look)
-                    .child(div().flex_1().min_w_0().flex().flex_col()
-                        .child(div().flex().child(self.source_link("crew.open_voyage", voyage.title.clone(), cx, |this, window, cx| {
-                            this.go(Route::Voyage, window, cx);
-                        })))
-                        .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
-                            .text_color(look.color("on-surface-variant")).child(voyage.repo.clone()))))))
+                .when_some(active, |card, voyage| card.child(self.assignment_row(post, "current-voyage",
+                    voyage.title.clone(), voyage.repo.clone(), Route::Voyage, state, tone, cx))))
             .children(self.voyage.as_ref().filter(|_| active.is_none() && CREW_STEPS.contains(&post)).map(|voyage| {
                 self.source_link("crew.open_voyage", voyage.title.clone(), cx, |this, window, cx| this.go(Route::Voyage, window, cx))
             }));
@@ -1104,7 +1126,7 @@ impl Onboarding {
                 ("crew.runs_on", "crew.project_default"),
                 ("crew.work_goes_to", "crew.assigning_voyage"),
             ].map(|(key, value)| {
-                div().flex().flex_wrap().justify_between().gap(look.length("caption-gap"))
+                div().flex().flex_col().gap(look.length("caption-gap"))
                     .child(div().text_color(look.color("on-surface-variant")).child(words::get(key)))
                     .child(words::get(value))
             }));
@@ -2477,7 +2499,38 @@ mod tests {
             cx.run_until_parked();
         }
         cx.update(|_, cx| assert_eq!(view.read(cx).post_assignments.get(&Post::FirstMate).unwrap(),
-            &[workspace_overview::SampleVoyage::FileViewer]));
+            &[Route::OfflineRecoveryVoyage]));
+        press(cx, &words::get("crew.assigned_voyage").replace("{title}", words::get("workspace_pages.offline_recovery")));
+        cx.update(|_, cx| assert_eq!(*view.read(cx).route.current(), Route::OfflineRecoveryVoyage));
+    }
+
+    #[gpui::test]
+    fn post_can_assign_and_open_the_user_created_voyage(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| { gpui_component::init(cx); navigation::bind(cx); cx.set_reduce_motion(true); });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        let fixture = audit_capture::screen("first-mate").unwrap();
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            fixture.prepare(this, window, cx);
+            this.go(Route::Post(Post::Navigator), window, cx);
+        }));
+        cx.run_until_parked();
+        press(cx, words::get("crew.assign"));
+        let title = cx.update(|window, cx| {
+            let view = view.read(cx);
+            let cards = view.voyage_cards();
+            let index = cards.iter().position(|card| card.route == Route::Voyage).unwrap();
+            let title = cards[index].title.clone();
+            let focus = view.assign_choice_focus[index].clone();
+            focus.focus(window, cx);
+            title
+        });
+        cx.run_until_parked();
+        let key = gpui::Keystroke::parse("enter").unwrap();
+        cx.simulate_event(gpui::KeyDownEvent { keystroke: key.clone(), is_held: false, prefer_character_input: false });
+        cx.simulate_event(gpui::KeyUpEvent { keystroke: key });
+        cx.run_until_parked();
+        press(cx, &words::get("crew.assigned_voyage").replace("{title}", &title));
+        cx.update(|_, cx| assert_eq!(*view.read(cx).route.current(), Route::Voyage));
     }
 
     #[gpui::test]
