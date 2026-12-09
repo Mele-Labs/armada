@@ -1714,6 +1714,29 @@ mod tests {
     }
 
     #[gpui::test]
+    fn first_voyage_uses_the_repository_chosen_by_keyboard(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| gpui_component::init(cx));
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        view.update_in(cx, |view, window, cx| view.go(Route::FirstVoyage, window, cx));
+        cx.run_until_parked();
+        let click = |cx: &mut gpui::VisualTestContext, name: &str| {
+            let at = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, name).unwrap().bounds.center());
+            cx.simulate_click(at, gpui::Modifiers::none());
+            cx.run_until_parked();
+        };
+        click(cx, &format!("{} shop-web", words::get("kickoff.target_repo")));
+        cx.simulate_keystrokes("down down enter");
+        cx.run_until_parked();
+        click(cx, words::get("onboarding.start_voyage"));
+        view.update_in(cx, |view, window, cx| {
+            assert_eq!(*view.route.current(), Route::Compose);
+            view.begin_kickoff(window, cx);
+            assert_eq!(view.kickoff_plan.as_ref().unwrap().repositories, ["shop-api"]);
+        });
+    }
+
+    #[gpui::test]
     fn narrow_setup_sitting_scrolls_to_continue(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| gpui_component::init(cx));
         let (view, cx) = cx.add_window_view(Onboarding::new);

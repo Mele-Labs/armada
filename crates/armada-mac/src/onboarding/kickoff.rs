@@ -3,6 +3,8 @@
 use gpui::{div, img, svg, prelude::*, Context, Div, Focusable, KeyDownEvent, Window};
 use gpui_component::{Selectable,button::{Button, ButtonVariants}, input::{Input, Textarea}};
 
+use gpui_component::menu::{DropdownMenu, PopupMenuItem};
+
 use super::{words, Onboarding, Post, Route};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -199,16 +201,29 @@ impl Onboarding {
                 .child(div().flex().flex_wrap().gap(look.length("item-gap")).items_center()
                     .child(div().text_size(look.length("label-text")).font_family("Fragment Mono")
                         .text_color(look.color("on-surface-variant")).child(words::get("kickoff.target_repo")))
-                    .children(self.repositories.iter().enumerate().map(|(index, repo)| {
-                        let selected = self.repo == index;
-                        Button::new(("setup.first-voyage-repo", index)).ghost().selected(selected)
-                            .rounded(look.length("pill-radius")).label(repo.name.clone())
-                            .bg(look.color(if selected { "primary-container" } else { "surface-container-high" }))
-                            .text_color(look.color(if selected { "on-primary-container" } else { "on-surface-variant" })).on_click(cx.listener(move |this, _, _, cx| {
-                                this.repo = index;
-                                cx.notify();
-                            }))
-                    }))))
+                    .when_some(self.repositories.get(self.repo), |row, selected| {
+                        let names: Vec<_> = self.repositories.iter().map(|repo| repo.name.clone()).collect();
+                        let current = self.repo;
+                        let view = cx.entity().downgrade();
+                        let label = format!("{} {}", words::get("kickoff.target_repo"), selected.name);
+                        let menu = Button::new("setup.first-voyage-repo").accessibility_label(label.clone())
+                            .child(div().flex().items_center().gap(look.length("item-gap"))
+                                .font_family("Fragment Mono").text_size(look.length("label-text"))
+                                .child(selected.name.clone())
+                                .child(svg().path(crate::assets::icon_path("chevron-down")).size(look.length("page-glyph-size")).text_color(look.color("on-surface-variant"))))
+                            .dropdown_menu(move |menu, _, _| {
+                                names.iter().cloned().enumerate().fold(menu, |menu, (index, name)| {
+                                    let view = view.clone();
+                                    menu.item(PopupMenuItem::new(name).checked(index == current).on_click(move |_, _, cx| {
+                                        let _ = view.update(cx, |this, cx| {
+                                            this.repo = index;
+                                            cx.notify();
+                                        });
+                                    }))
+                                })
+                            });
+                        row.child(super::labelled(div().id("setup.target-selector").child(menu), gpui::Role::Button, label))
+                    })))
                 .child(Textarea::new(&self.kickoff_request).h(look.length("setup-voyage-prompt-height")))
                 .child(crate::chartroom::list_row(look).flex_wrap().justify_between()
                     .child(div().min_w_0().font_family("Fragment Mono").text_size(look.length("label-text"))
