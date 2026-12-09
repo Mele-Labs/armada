@@ -772,6 +772,12 @@ required = "Enter a name and a path or URL."
 duplicate = "A repository with that name is already in the project."
 
 [report]
+read_watches = "Read deployment watches"
+no_watches = "This Voyage has no deployment watches."
+unexpected_voyage = "Fleet returned an unexpected Voyage."
+watch_waiting = "Waiting"
+watch_passed = "Passed"
+watch_stopped = "Stopped"
 sessions = "Sessions"
 open = "Report issue"
 title = "Review issue report"

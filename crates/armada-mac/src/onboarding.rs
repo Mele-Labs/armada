@@ -6,6 +6,7 @@ mod project_documents;
 mod pull_request_fixtures;
 mod voyage_dock;
 mod discovery;
+mod deployment_watches;
 mod events;
 mod setup_layout;
 mod visual_probe;
@@ -124,6 +125,7 @@ pub(crate) struct Onboarding {
     palette: Option<command_palette::Palette>,
     project_documents: project_documents::Documents,
     triage: pull_request_fixtures::Triage,
+    deployment_watches: deployment_watches::Panel,
     voyage_dock: voyage_dock::Dock,
     scrolls: BTreeMap<Route, ScrollHandle>,
     project: Entity<InputState>,
@@ -265,6 +267,7 @@ impl Onboarding {
         let update_channel = install.as_ref().map(preview_update::Install::channel).unwrap_or_default();
         let look = tokens::Tokens::load();
         let mut view = Self {
+            deployment_watches: deployment_watches::Panel::configured(),
             palette: None, project_documents: project_documents::Documents::default(), triage: pull_request_fixtures::Triage::default(), voyage_dock: voyage_dock::Dock::default(), route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, artifact_query, file_query, pull_request_query, focus, repo: 0,
             repositories: repositories::Repository::fixtures(), repository_editor: None,
             kickoff_request: cx.new(|cx| TextareaState::new(window, cx).placeholder(words::get("kickoff.placeholder"))),
@@ -939,7 +942,7 @@ impl Onboarding {
             .child(div().flex().items_center().gap(self.look.length("item-gap"))
                 .child(self.action("report.sessions", true, !cleanup, cx, |this, window, cx| this.go(Route::Debug, window, cx)))
                 .child(self.action("report.cleanup", true, cleanup, cx, |this, window, cx| this.go(Route::AppCleanup, window, cx))))
-            .child(if cleanup { self.cleanup(cx) } else { self.card().child(words::get("report.sessions_fixture")) })
+            .child(if cleanup { self.cleanup(cx) } else { self.debug_sessions(cx) })
     }
 
     fn post_name(&self, post: Post) -> String {
