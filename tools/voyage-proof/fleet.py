@@ -1,4 +1,5 @@
 """Local Voyage proof. Serve a private directory or call an operation with JSON on stdin."""
+import landing
 import argparse
 import fcntl
 import json
@@ -130,6 +131,8 @@ def handle(db, request):
                    (voyage, revision, result["id"], result["receipt"]))
         emit(db, voyage, "assignment.queued", result)
         return result
+    if op in ("landing-configure", "landing-observe", "landing-status"):
+        return landing.operate(db, voyage, op, request, emit)
     if op == "events":
         after = request.get("after", 0)
         if type(after) is not int or after < 0:
@@ -156,7 +159,7 @@ class Requests(socketserver.StreamRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("operation", choices=["serve", "create", "propose", "approve", "status", "events", "worker-brief", "claim", "checkpoint", "handoff"])
+    parser.add_argument("operation", choices=["serve", "create", "propose", "approve", "status", "events", "landing-configure", "landing-observe", "landing-status", "worker-brief", "claim", "checkpoint", "handoff"])
     args = parser.parse_args()
     address = str(args.directory / "fleet.sock")
     if args.operation == "serve":

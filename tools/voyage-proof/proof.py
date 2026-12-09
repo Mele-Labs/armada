@@ -39,6 +39,16 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 assert "error" in call(directory, "claim", voyage=voyage, worker="Codex", version=0)
                 saved = call(directory, "checkpoint", voyage=voyage, worker="Claude", version=1,
                              note="Check running", evidence="fixture://checks/42")["ok"]
+                prs = [{"pr": f"app#{n}", "requires": []} for n in range(41, 51)]
+                prs[1]["requires"] = [{"pr": "app#41", "kind": "deployed", "environment": "staging"}]
+                prs[2]["requires"] = [{"pr": "app#42", "kind": "merged"}]
+                assert "ok" in call(directory, "landing-configure", voyage=voyage, prs=prs)
+                def observe(**fact):
+                    return call(directory, "landing-observe", voyage=voyage, pr="app#41", **fact)["ok"]
+                observe(id="merge", kind="merged", commit="abc")
+                observe(id="unrelated", kind="deployment", commit="xyz", environment="staging", result="passed")
+                held = observe(id="failed", kind="deployment", commit="abc", environment="staging", result="failed")
+                assert held[1]["state"] == "waiting" and held[3]["state"] == "dependencies met"
                 events = call(directory, "events", voyage=voyage)["ok"]
             else:
                 assert call(directory, "approve", voyage=voyage, revision=2)["ok"] == receipt
@@ -55,8 +65,16 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 assert "error" in call(directory, "checkpoint", voyage=voyage, worker="Claude", version=3,
                                        note="Late update", evidence="fixture://checks/41")
                 assert call(directory, "status", voyage=voyage)["ok"]["checkpoint"] == transfer
+                assert call(directory, "landing-status", voyage=voyage)["ok"] == held
+                success = dict(id="success", kind="deployment", commit="abc", environment="staging", result="passed")
+                released = observe(**success)
+                assert released[1]["state"] == "dependencies met" and released[2]["state"] == "waiting"
+                assert observe(**success) == released
+                history = call(directory, "events", voyage=voyage)["ok"]
+                assert sum(e["kind"] == "landing.dependencies-met" for e in history) == 1
         finally:
             daemon.kill()
             daemon.wait()
 print("PASS: stale approval rejected; one queued assignment and stable receipt across restart; ordered replay resumes at cursor.")
 print("PASS: competing claim rejected; checkpoint and evidence survive restart and transfer; stale worker update rejected.")
+print("PASS: ten-PR queue preserves deployment holds across restart and releases the dependent PR once.")
