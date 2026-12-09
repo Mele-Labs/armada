@@ -32,7 +32,10 @@ impl Onboarding {
         let reduced_motion = cx.reduce_motion();
         let motion_label = words::get(if reduced_motion { "setup.motion_on" } else { "setup.motion_off" });
         let command_held = window.modifiers().platform;
-        let header = div().h(look.length("setup-bar-height")).flex_shrink_0().w_full().flex().items_center()
+        let compact_header = window.viewport_size().width - self.setup_width(window) < look.length("setup-check-breakpoint");
+        let header = div().when(!compact_header, |bar| bar.h(look.length("setup-bar-height")))
+            .when(compact_header, |bar| bar.flex_wrap().gap(look.length("item-gap")).py(look.length("item-gap")))
+            .flex_shrink_0().w_full().flex().items_center()
             .justify_between().px(look.length("shell-padding"))
             .bg(look.color("surface-dim")).border_b(hairline).border_color(border)
             .child(div().flex().items_center().gap(look.length("item-gap"))
@@ -48,7 +51,7 @@ impl Onboarding {
                     } else {
                         words::get(label).to_owned()
                     }))))
-            .child(div().flex().items_center().gap(look.length("item-gap"))
+            .child(div().flex().flex_wrap().items_center().gap(look.length("item-gap"))
                 .child(Button::new("setup.motion")
                     .ghost().rounded(look.length("post-radius")).bg(look.color("surface-container"))
                     .border(hairline).border_color(border).accessibility_label(motion_label)
@@ -66,7 +69,7 @@ impl Onboarding {
                     .text_color(look.color("on-warning-container")).text_size(look.length("label-text"))
                     .child(div().size(look.length("status-dot")).rounded(look.length("pill-radius")).bg(look.color("warning")))
                     .child(words::get("setup.in_progress"))));
-        let title = labelled(div().id("setup.heading").font_family("Voyage Label").font_weight(look.weight("setup-heading-weight")).text_size(look.length("header-padding"))
+        let title = labelled(div().id("setup.heading").when(compact_header, |title| title.w_full().min_w_0()).font_family("Voyage Label").font_weight(look.weight("setup-heading-weight")).text_size(look.length("header-padding"))
             .line_height(look.length("setup-heading-line")).child(heading), Role::Heading, heading);
         let body = div().id("setup-content").flex_1().min_w_0().h_full()
             .overflow_y_scroll().track_scroll(&scroll).p(look.length("header-padding")).max_w(look.length("setup-content-width"))
@@ -76,7 +79,7 @@ impl Onboarding {
                     .child(format!("{} {} {} {} · {}", words::get("kickoff.step"), step + 1,
                         words::get("setup.of"), STEPS.len(), words::get(label)).to_uppercase()))
                 .child(div().flex().flex_wrap().items_center().justify_between().gap(look.length("item-gap"))
-                    .child(title)
+                    .child(div().when(compact_header, |slot| slot.w_full().min_w_0()).child(title))
                     .when(step == 2, |row| row.child(div().font_family("Fragment Mono")
                         .text_size(look.length("label-text")).text_color(quiet).child(words::get("setup.answered_items")))))
                 .when(step == 0, |heading| heading.child(div().text_color(quiet).child(words::get("setup.repo_intro"))))))
