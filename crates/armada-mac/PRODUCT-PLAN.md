@@ -102,6 +102,17 @@ A First mate or Fleet detector in Chariot can send an Armada product report. Rou
 
 A project can start or stop a Post that subscribes to named signals. Armada Cleanup can subscribe to incoming product reports and a red main build, then queue work for its Carpenter. Other projects can subscribe to production deployments or ticket assignments filtered to the configured user. Adapters own source authentication, filters and resume cursors. Store source delivery IDs before dispatch, recognize repeat deliveries, and preserve source links. Dispatch within project policy and keep automatically assigned investigations distinct from permission to change or land code.
 
+## Crew tools inside the project workspace
+
+Nick wants four capabilities available in the new app. The interactions and proofs below are proposed for the first working version. Each uses Fleet session identities so opening a different client can recover the same work.
+
+| Capability | What the person can do | Acceptance exercise |
+| --- | --- | --- |
+| Project crew loadouts | Open a crew Post to inspect and edit its project loadout. Show the configured harness, model, instructions and skills alongside the effective configuration used by a specific assignment. Record which loadout revision launched each session. Crew retain access to the available project tools. | Edit a Post, start a new assignment and compare its effective loadout with the prior session’s launch record. |
+| Shared terminals and Run requests | Open the live terminal a crew member shared, with its working directory, output and current input owner visible. For a crew request, show the exact command, directory and target terminal beside Run. A press executes that request once and returns its exit status and output link to the thread. | Follow the same process from two clients. Replay a Run request after reconnecting and verify the command ran once. Closing the view preserves the running session. |
+| Shared browser | Open a crew-shared browser tab inside Armada. Both participants see the same navigation and page state. Show who controls input and provide a handoff so the person can interact and return control to the crew. | Have the crew open a local preview, take control in Armada, change a field, then hand back the same tab with the entered value intact. |
+| Context statistics and management | Inspect a session’s context usage, capacity and source when the harness supplies them. Mark estimates and unavailable metrics. See what Fleet supplied at launch and what it can supply at the next handoff. Pin a project document or remove it from the next brief, with a preview of that brief. Expose compaction or reset only where the harness supports it. | Inspect a live session, adjust its next brief, then hand it off. Verify the receiving worker gets the selected material and the prior launch record remains available. |
+
 ## Design work that still needs judgment
 
 Start with three connected design briefs: the first-run handoff into Home, the plan approval and running-revision comparison, and the Sitting with agenda, item evidence and First mate discussion visible together. For each, specify the user’s intent, entry state, primary action, resulting state and route back. Then design pending kickoff, held outcomes, exhausted retries and Skiff sharing in that same context.
