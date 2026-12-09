@@ -23,6 +23,7 @@ enum Filter {
 pub(super) struct Triage {
     filter: Filter,
     pocket: Option<bool>,
+    sync_feedback: Option<gpui::Task<()>>,
     review_ran: bool,
     review_tools_open: bool,
     review_tools: [bool; 4],
@@ -93,7 +94,7 @@ const REQUESTS: &[Request] = &[
         author: "You",
         pocket: false,
         filter: Filter::Ready,
-        status: "pr_fixture.approved",
+        status: "pr_fixture.approved_two",
         checks: "pr_fixture.check_seven_passed",
         check_tone: "success",
         additions: 196,
@@ -199,9 +200,10 @@ impl Onboarding {
     fn fixture_pr_status_chip(&self, request: &Request) -> Div {
         let status = self.fixture_pr_status(request);
         let (fill, ink) = match status {
-            "pr_fixture.approved" | "pr_fixture.first" => ("success-container", "success"),
+            "pr_fixture.approved" | "pr_fixture.approved_two" | "pr_fixture.first" => ("success-container", "success"),
             "pr_fixture.changes" => ("error-container", "error"),
-            "pr_fixture.review" | "pr_fixture.third" => ("warning-container", "warning"),
+            "pr_fixture.review" => ("primary-container", "on-primary-container"),
+            "pr_fixture.third" => ("secondary-container", "secondary"),
             _ => ("surface-container-highest", "on-surface-variant"),
         };
         div()
@@ -213,6 +215,13 @@ impl Onboarding {
             .text_size(self.look.length("label-text"))
             .text_color(self.look.color(ink))
             .child(words::get(status))
+    }
+
+    fn primary_pr_button(&self, button: Button, cx: &mut Context<Self>) -> Button {
+        let look = &self.look;
+        button.custom(super::ButtonCustomVariant::new(cx).color(look.color("primary"))
+            .foreground(look.color("on-primary")).hover(look.color("primary-hover"))
+            .active(look.color("primary-pressed"))).bg(look.color("primary"))
     }
 
     fn evidence_chip(&self, label: String, tone: &str) -> Div {
@@ -352,7 +361,19 @@ impl Onboarding {
             .child(self.overview_heading(
                 "pull_requests.title",
                 "pr_fixture.description",
-                div().child(self.action(
+                div().flex().items_center().gap(look.length("item-gap"))
+                    .child(self.action(if self.triage.sync_feedback.is_some() { "pr_fixture.synced" } else { "pr_fixture.sync" },
+                        true, false, cx, |this, _, cx| {
+                            this.triage.sync_feedback = Some(cx.spawn(async move |view, cx| {
+                                cx.background_executor().timer(std::time::Duration::from_millis(1800)).await;
+                                let _ = view.update(cx, |this, cx| {
+                                    this.triage.sync_feedback = None;
+                                    cx.notify();
+                                });
+                            }));
+                            cx.notify();
+                        }))
+                    .child(self.action(
                     "pr_fixture.merge_ready",
                     ready > 0,
                     true,
@@ -556,7 +577,11 @@ impl Onboarding {
                                     .child(div().flex().flex_wrap().items_center().gap(look.length("item-gap"))
                                         .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
                                             .text_color(look.color("primary")).child(format!("#{}", request.number)))
-                                        .child(div().font_weight(look.weight("title-weight")).child(request.title))
+                                        .child(Button::new(("pr.title", usize::from(request.number))).ghost().p_0().h_auto()
+                                            .label(request.title).text_color(look.color("on-surface"))
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                this.go(Route::FixturePullRequest(request.number), window, cx);
+                                            })))
                                         .child(self.fixture_pr_status_chip(request)))
                                     .child(div().flex().flex_wrap().items_center().gap(look.length("caption-gap"))
                                         .font_family("Fragment Mono").text_size(look.length("label-text"))
@@ -578,9 +603,11 @@ impl Onboarding {
                                 words::get("pr_fixture.one_decision").to_owned(), "warning")))
                             .when(request.number == 422, |row| row.child(self.evidence_chip(
                                 words::get("pr_fixture.lookout_ran").to_owned(), "primary")))
-                            .child(
+                            .when(request.number != 421, |row| row.child(
                                 Button::new(("pr.inspect", u32::from(request.number)))
-                                    .ghost()
+                                    .when(request.number == 422 && self.fixture_pr_matches(request, Filter::Review), |button| {
+                                        self.primary_pr_button(button, cx)
+                                    })
                                     .label(words::get(
                                         if self.fixture_pr_matches(request, Filter::Review) {
                                             "pr_fixture.review_pr"
@@ -595,7 +622,7 @@ impl Onboarding {
                                             cx,
                                         )
                                     })),
-                            )
+                            ))
                             .when(request.matches(Filter::Ready), |row| {
                                 let name = words::get("pr_fixture.merge_named")
                                     .replace("{number}", &request.number.to_string());
@@ -603,7 +630,7 @@ impl Onboarding {
                                     Button::new(("pr.merge_one", usize::from(request.number)))
                                         .label(words::get("pr_fixture.merge"))
                                         .accessibility_label(name)
-                                        .primary()
+                                        .map(|button| self.primary_pr_button(button, cx))
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.triage.merged.insert(request.number);
                                             cx.notify();

@@ -1108,6 +1108,9 @@ placeholder = "Find a page or command"
 empty = "No matches"
 
 [pr_fixture]
+sync = "Sync GitHub"
+synced = "Synced just now"
+approved_two = "Approved (2)"
 stacked_on = "stacked on #{number}"
 open_threads = "{count} open"
 one_decision = "1 decision"

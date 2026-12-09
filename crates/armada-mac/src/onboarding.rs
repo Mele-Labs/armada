@@ -448,7 +448,7 @@ impl Onboarding {
         if let Some((icon, after)) = match id {
             "repos.add_repository" | "onboarding.new_voyage" => Some(("plus", false)),
             "onboarding.start_voyage" => Some(("sailboat", false)),
-            "setup.read_again" => Some(("refresh-cw", false)),
+            "setup.read_again" | "pr_fixture.sync" | "pr_fixture.synced" => Some(("refresh-cw", false)),
             "onboarding.start" | "onboarding.open_setup" => Some(("arrow-right", true)),
             _ => None,
         } {
@@ -2701,6 +2701,30 @@ mod tests {
             .unwrap_or_else(|| panic!("Missing button {name}")).bounds.center());
         cx.simulate_click(point, gpui::Modifiers::none());
         cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn fixture_pr_sync_returns_to_ready_without_changing_the_queue(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+            cx.set_reduce_motion(true);
+        });
+        let clock = cx.executor();
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            audit_capture::screen("triage-fixture").unwrap().prepare(this, window, cx);
+        }));
+        cx.run_until_parked();
+        press(cx, words::get("pr_fixture.sync"));
+        let visible = |cx: &mut gpui::VisualTestContext, key| cx.update(|window, cx| {
+            cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), Role::Button, words::get(key)).is_some()
+        });
+        assert!(visible(cx, "pr_fixture.synced"));
+        clock.advance_clock(Duration::from_millis(1800));
+        cx.run_until_parked();
+        assert!(visible(cx, "pr_fixture.sync"));
+        cx.update(|_, cx| assert_eq!(*view.read(cx).route.current(), Route::PullRequests));
     }
 
     #[gpui::test]
