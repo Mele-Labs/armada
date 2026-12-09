@@ -1937,49 +1937,64 @@ mod tests {
         cx.update(|_, cx| assert_eq!(view.read(cx).report.as_ref().unwrap().target_part(), "fixture.home.sitting"));
     }
 
+    fn report_button(cx: &mut gpui::VisualTestContext, name: &str) -> gpui::Point<gpui::Pixels> {
+        cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::Button, name)
+            .unwrap_or_else(|| panic!("missing {name}")).bounds.center())
+    }
+
+    fn open_repository_report_menu(cx: &mut gpui::VisualTestContext) {
+        let point = report_button(cx, "Add repository");
+        cx.simulate_mouse_down(point, gpui::MouseButton::Right, gpui::Modifiers::none());
+        cx.simulate_mouse_up(point, gpui::MouseButton::Right, gpui::Modifiers::none());
+        cx.run_until_parked();
+    }
+
+    fn press_report_button(cx: &mut gpui::VisualTestContext, name: &str) {
+        let point = report_button(cx, name);
+        cx.simulate_click(point, gpui::Modifiers::none());
+        cx.run_until_parked();
+    }
+
     #[gpui::test]
-    fn right_click_opens_and_saves_an_armada_fixture_report(cx: &mut gpui::TestAppContext) {
+    fn report_menu_dismisses_and_report_preview_contains_keyboard_focus(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
             gpui_component::init(cx);
             navigation::bind(cx);
+            cx.set_reduce_motion(true);
         });
         let (view, cx) = cx.add_window_view(Onboarding::new);
         cx.run_until_parked();
-        let target = |cx: &mut gpui::VisualTestContext, role, name| cx.update(|window, cx| {
-            cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name)
-                .unwrap_or_else(|| panic!("missing {name}")).bounds.center()
-        });
-        let click = |cx: &mut gpui::VisualTestContext, name| {
-            let point = target(cx, Role::Button, name);
-            cx.simulate_click(point, gpui::Modifiers::none());
-            cx.run_until_parked();
-        };
-        let add_repo = target(cx, Role::Button, "Add repository");
-        cx.simulate_mouse_down(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
-        cx.simulate_mouse_up(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
-        cx.run_until_parked();
-        assert!(cx.update(|_, cx| view.read(cx).report_menu.is_some()));
+        open_repository_report_menu(cx);
+        cx.update(|_, cx| assert!(view.read(cx).report_menu.is_some()));
         cx.simulate_click(gpui::point(gpui::px(5.), gpui::px(5.)), gpui::Modifiers::none());
         cx.run_until_parked();
-        assert!(cx.update(|_, cx| view.read(cx).report_menu.is_none()));
-        cx.simulate_mouse_down(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
-        cx.simulate_mouse_up(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
-        cx.run_until_parked();
-        click(cx, "Report");
+        cx.update(|_, cx| assert!(view.read(cx).report_menu.is_none()));
+        open_repository_report_menu(cx);
+        press_report_button(cx, "Report");
         cx.simulate_keystrokes("shift-tab tab tab tab tab");
         cx.update(|window, cx| assert!(view.read(cx).report.as_ref().unwrap().contains_focus(window, cx)));
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();
         cx.update(|_, cx| assert!(view.read(cx).report.is_none()));
-        cx.simulate_mouse_down(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
-        cx.simulate_mouse_up(add_repo, gpui::MouseButton::Right, gpui::Modifiers::none());
+    }
+
+    #[gpui::test]
+    fn right_click_opens_and_saves_an_armada_fixture_report(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
         cx.run_until_parked();
-        click(cx, "Report");
+        open_repository_report_menu(cx);
+        press_report_button(cx, "Report");
         cx.simulate_input("The repository row clips.");
-        click(cx, "Save fixture report");
+        press_report_button(cx, "Save fixture report");
         cx.update(|_, cx| {
             let state = view.read(cx);
-            assert!(*state.route.current() == Route::AppCleanup);
+            assert_eq!(*state.route.current(), Route::AppCleanup);
             assert_eq!(state.reports.len(), 1);
             assert_eq!(state.reports[0].target.part, "repos.add_repository");
             assert!(state.reports[0].project.is_none());

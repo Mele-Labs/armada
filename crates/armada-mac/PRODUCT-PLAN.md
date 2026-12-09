@@ -126,6 +126,9 @@ The [operation catalog](../../tools/voyage-proof/watches.py) defines the watch v
 
 **Debug interaction review.** In the December 7 Debug prototype, opening Offline recovery, Navigator, or Replay evidence keeps Debug in place and opens a session dialog. It starts on Thread and offers Tool calls, Wire events, Terminal, Checks, Log, and Report this session. App cleanup switches to the report queue. The native fixture opens the diagnostic dialog on those three rows. Its native click-through check selects Checks, dismisses the dialog, opens a report from Navigator and reaches the cleanup queue. The evidence is simulated. After dismissal or report cancellation, Enter reopens the originating row in the native keyboard check. Use the native audit screen `debug-session` and open Offline recovery in the Stitch Debug reference to capture the same Thread state. At 1440 × 1024 the reference dialog is 608 px wide. Matching the width and backdrop reduced mean maximum-channel error from 12.014 to 3.625 across the window. Dialog content and narrow-width layout still need review.
 
+**App cleanup fixture.** Use `audit-app-cleanup-queue` for the populated native capture and serve `design/fixtures/debug/reports.json` at `/prototype-feedback` for the Stitch reference. Both views then show the same three reports in Waiting, Resolved, and Reopened states. The compact queue brought the full-window mean maximum-channel difference from 13.223 to 4.351 at 1440 × 1024. The in-memory reopen check verifies that choosing a reason preserves the original resolution. End-to-end dropdown selection and narrow-window comparison remain open.
+
+
 
 ## Automatic Lookout review when a PR opens
 
