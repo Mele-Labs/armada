@@ -89,6 +89,10 @@ A Voyage can stay open for weeks as a place to organize a subproject. Its task l
 
 A quiet Voyage is an ordinary state. When nothing is running, keep the tasks, owners, dependencies, and latest evidence visible. Elapsed time alone must never trigger a crew start, an Inbox demand, or a First mate prompt to close the Voyage. A crew assignment can finish, or its PR can land, while the surrounding Voyage stays open. The owner can return and pick up a task at their own pace.
 
+**Tasks for the owner.** The First mate can create a task for the owner and reviews crew suggestions before adding them. The same task appears in its Voyage, in My tasks on project Home, and on the dedicated My tasks page. When a plan step depends on the answer, the task links directly to that step. The owner, First mate, and crew can adjust urgency among Whenever, Soon, and Urgent. Raising urgency to Urgent creates an Inbox alert. A snoozed task stays visible in the Voyage and produces an Inbox reminder on the chosen day.
+
+The owner can mark the task done. The First mate can also close it with a link to the answer. In the migration example, confirming the cutover date makes the already-approved scheduling step ready. The owner presses Start when ready to schedule. Who controls the start can vary by task and project. How that authority is configured remains open. If the owner dismisses a task that another step depends on, show the dependent step and ask what should happen to it.
+
 For crew-led delivery, the First mate keeps Voyages in order and the Navigator breaks work into items with dependencies.
 Crew work, handovers, and checks should be visible on the Voyage.
 The workflow design has the Bosun review built items and the Surveyor prepare and run UAT cases.
