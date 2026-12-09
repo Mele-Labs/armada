@@ -324,25 +324,53 @@ impl Onboarding {
                 )),
             ))
             .children(self.connected_pull_request_card(cx))
-            .child(
-                div().flex().gap(self.look.length("item-gap")).children(
-                    [Filter::Review, Filter::Ready, Filter::Stack]
-                        .into_iter()
-                        .zip(["pr_fixture.review", "pr_fixture.ready", "pr_fixture.stack"])
-                        .map(|(filter, key)| {
-                            let count = REQUESTS
-                                .iter()
-                                .filter(open)
-                                .filter(|request| self.fixture_pr_matches(request, filter))
-                                .count();
-                            self.card()
-                                .flex_1()
-                                .min_w_0()
-                                .child(words::get(key))
-                                .child(count.to_string())
-                        }),
-                ),
-            )
+            .child(div().flex().flex_wrap().gap(look.length("panel-gap")).children([
+                (Filter::Review, "pr_fixture.review", "pr_fixture.awaiting", "primary", "message-square"),
+                (Filter::Ready, "pr_fixture.ready", "pr_fixture.green", "success", "circle-check"),
+                (Filter::Stack, "pr_fixture.stack_heading", "pr_fixture.stacked", "secondary", "sailboat"),
+            ].into_iter().map(|(filter, heading, phrase, tone, icon)| {
+                let mut matching: Vec<_> = REQUESTS.iter().filter(open)
+                    .filter(|request| self.fixture_pr_matches(request, filter)).collect();
+                if filter == Filter::Stack {
+                    matching.sort_by_key(|request| request.number);
+                }
+                let count = words::get(phrase).replace("{count}", &matching.len().to_string());
+                let mut detail = matching.iter().map(|request| {
+                    if filter == Filter::Stack { return format!("#{}", request.number); }
+                    let name = match request.number {
+                        422 => words::get("pr_fixture.short_focus"), 419 => words::get("pr_fixture.short_lease"),
+                        418 => words::get("pr_fixture.short_recovery"), 421 => words::get("pr_fixture.short_composer"),
+                        _ => request.title,
+                    };
+                    format!("#{} {name}", request.number)
+                }).collect::<Vec<_>>().join(if filter == Filter::Stack { " → " } else { " · " });
+                if filter == Filter::Stack && !detail.is_empty() {
+                    detail = format!("{} · {detail}", words::get("workspace_pages.offline_recovery"));
+                }
+                let ink = look.color(tone);
+                let label = words::get(heading);
+                div().flex_1().min_w(look.length("repo-card-min")).child(
+                    Button::new(format!("pr.summary.{heading}")).ghost().w_full().h_auto().p(look.length("voyage-card-padding"))
+                        .accessibility_label(format!("{label}, {count}"))
+                        .rounded(look.length("pr-summary-radius")).bg(look.color("surface-container"))
+                        .border(look.length("hairline")).border_color(if filter == Filter::Review {
+                            ink.opacity(0.4)
+                        } else { look.color("outline-variant") })
+                        .child(div().w_full().flex().items_center().justify_between().gap(look.length("item-gap"))
+                            .child(div().flex_1().min_w_0().flex().flex_col().gap(look.length("caption-gap"))
+                                .child(div().text_color(ink).text_size(look.length("label-text")).child(label.to_uppercase()))
+                                .child(div().font_family("Voyage Label").font_weight(look.weight("title-weight"))
+                                    .text_size(look.length("pr-summary-headline")).line_height(look.length("pr-summary-line")).child(count))
+                                .child(div().text_color(look.color("on-surface-variant")).text_size(look.length("small-text")).font_weight(look.weight("regular-weight")).child(detail)))
+                            .child(div().size(look.length("inbox-portrait")).flex_none().flex().items_center().justify_center()
+                                .rounded(look.length("item-radius")).bg(ink.opacity(0.12)).border(look.length("hairline"))
+                                .border_color(ink.opacity(0.3)).child(gpui::svg().path(crate::assets::icon_path(icon))
+                                    .size(look.length("glyph-size")).text_color(ink))))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.triage.filter = filter;
+                            cx.notify();
+                        })))
+            })))
             .child(filters)
             .child(
                 self.card()
