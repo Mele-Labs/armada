@@ -161,7 +161,7 @@ impl Onboarding {
         }))
     }
 
-    fn open_fixture_session(&mut self, name: &'static str, trigger: gpui::FocusHandle,
+    pub(super) fn open_fixture_session(&mut self, name: &'static str, trigger: gpui::FocusHandle,
         window: &mut gpui::Window, cx: &mut Context<Self>) {
         if name == "report.cleanup" {
             self.go(super::Route::AppCleanup, window, cx);
@@ -190,7 +190,7 @@ impl Onboarding {
                 cx.notify();
             })
         });
-        let body = self.card().w(look.length("session-list-max-width")).max_w_full()
+        let body = self.card().w(gpui::relative(0.9)).max_w(look.length("session-dialog-width"))
             .child(div().text_size(look.length("title-text")).child(words::get(name)))
             .child(div().flex().flex_wrap().gap(look.length("item-gap")).children(tabs))
             .child(div().font_family("Fragment Mono").child(words::get(EVIDENCE[session.tab].1)))
@@ -203,7 +203,7 @@ impl Onboarding {
                 }))
                 .child(self.action("report.close_session", true, false, cx, Self::dismiss_session)));
         Some(super::labelled(div().id("debug.session-dialog").absolute().inset_0().occlude().tab_group()
-            .track_focus(&session.focus).bg(look.color("surface-dim").opacity(0.86))
+            .track_focus(&session.focus).bg(gpui::black().opacity(0.62))
             .flex().items_center().justify_center()
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {

@@ -13,6 +13,7 @@ enum Sample {
     Workspace,
     Running,
     VoyageDockOpen,
+    DebugSession,
     CheckFailed,
     ReviewReady,
     ReviewThread,
@@ -53,6 +54,7 @@ pub(super) fn screen(name: &str) -> Result<Screen, String> {
         "review-ready" => (Route::Review, ReviewReady),
         "receipt" => (Route::Review, ReviewRecorded),
         "plan-baseline" => (Route::PlanBaseline, PlanBaseline),
+        "debug-session" => (Route::Debug, DebugSession),
         "debug" => (Route::Debug, Workspace),
         "theme-nord" => (Route::Foundation(Page::AppSettings), Theme("catalogue:nord")),
         "theme-nord-light" => (Route::Foundation(Page::AppSettings), Theme("catalogue:nord-light")),
@@ -76,7 +78,7 @@ impl Screen {
             view.select_preview_theme(Some(id), cx);
         } else if matches!(self.sample, Sample::VoyageDockOpen) {
             view.voyage_dock.open_fixture_reference();
-        } else if !matches!(self.sample, Sample::Workspace) {
+        } else if !matches!(self.sample, Sample::Workspace | Sample::DebugSession) {
             view.begin_kickoff(window, cx);
             view.answer_kickoff("kickoff.selected_repo", cx);
             view.answer_kickoff("kickoff.three_rounds", cx);
@@ -106,6 +108,9 @@ impl Screen {
             view.open_skiff(kind, window, cx);
         } else {
             view.go(self.route, window, cx);
+            if matches!(self.sample, Sample::DebugSession) {
+                view.open_fixture_session("workspace_pages.offline_recovery", view.session_row_focus[0].clone(), window, cx);
+            }
         }
     }
 }
