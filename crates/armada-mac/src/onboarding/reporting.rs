@@ -52,7 +52,15 @@ impl ReportStatus {
     }
 }
 
+pub(super) struct ReportDetail {
+    index: usize,
+    focus: FocusHandle,
+    reason: Option<&'static str>,
+}
+
 pub(super) struct ReportReceipt {
+    resolution: Option<String>,
+    reopen_reason: Option<&'static str>,
     status: ReportStatus,
     pub(super) target: Target,
     note: String,
@@ -80,6 +88,7 @@ pub(super) fn audit_reports() -> Vec<ReportReceipt> {
         status: if report.reopened { ReportStatus::Reopened } else if report.resolution.is_some() {
             ReportStatus::Resolved
         } else { ReportStatus::Waiting },
+        resolution: report.resolution, reopen_reason: None,
         target: Target { part: report.screen, label: report.title },
         note: report.note, screenshot: None, project: None, voyage: None,
     }).collect()
@@ -191,7 +200,7 @@ impl Onboarding {
     fn save_report(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(draft) = self.report.take() {
             self.reports.push(ReportReceipt {
-                status: ReportStatus::Waiting,
+                status: ReportStatus::Waiting, resolution: None, reopen_reason: None,
                 target: draft.target,
                 note: draft.note.read(cx).value().to_string(),
                 screenshot: draft.screenshot.filter(|_| draft.include_screenshot),
@@ -316,6 +325,17 @@ impl Onboarding {
             .h(self.look.length("report-shot-height")).object_fit(gpui::ObjectFit::Contain)))
     }
 
+    fn reopen_report(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(detail) = &self.report_detail else { return; };
+        let Some(reason) = detail.reason else { return; };
+        let Some(report) = self.reports.get_mut(detail.index) else { return; };
+        if report.status == ReportStatus::Resolved {
+            report.status = ReportStatus::Reopened;
+            report.reopen_reason = Some(reason);
+            self.close_report_detail(window, cx);
+        }
+    }
+
     fn close_report_detail(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.report_detail = None;
         self.focus.focus(window, cx);
@@ -323,17 +343,38 @@ impl Onboarding {
     }
 
     pub(super) fn report_detail_dialog(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        let (index, focus) = self.report_detail.as_ref()?;
-        let report = self.reports.get(*index)?;
+        let detail = self.report_detail.as_ref()?;
+        let report = self.reports.get(detail.index)?;
         let body = self.card().id("report.detail-content").occlude().overflow_y_scroll()
             .w(gpui::relative(0.9)).max_w(self.look.length("session-dialog-width")).max_h(gpui::relative(0.8))
             .child(div().text_size(self.look.length("title-text")).child(report.target.label.clone()))
             .child(format!("{} · {}", report.status.label(), report.target.part))
             .child(report.note.clone()).children(report.project.clone()).children(report.voyage.clone())
+            .children(report.resolution.clone())
+            .children(report.reopen_reason.map(words::get))
             .child(self.report_image(report.screenshot.as_ref()))
+            .when(report.status == ReportStatus::Resolved, |body| {
+                let view = cx.entity().downgrade();
+                let selected = detail.reason;
+                let selector = Button::new("report.select-reason").label(words::get(selected.unwrap_or("report.choose_reason")))
+                    .accessibility_label(words::get("report.why_unresolved"))
+                    .dropdown_menu(move |menu, _, _| {
+                        ["report.unexpected", "report.show_takes", "report.cleanup_needed", "report.design_mismatch"]
+                            .into_iter().fold(menu, |menu, reason| {
+                                let view = view.clone();
+                                menu.item(PopupMenuItem::new(words::get(reason)).checked(selected == Some(reason))
+                                    .on_click(move |_, _, cx| { let _ = view.update(cx, |this, cx| {
+                                        if let Some(detail) = &mut this.report_detail { detail.reason = Some(reason); }
+                                        cx.notify();
+                                    }); }))
+                            })
+                    });
+                body.child(div().flex().flex_wrap().gap(self.look.length("item-gap")).child(selector)
+                    .child(self.action("report.mark_unresolved", selected.is_some(), false, cx, Self::reopen_report)))
+            })
             .child(self.action("report.close_session", true, false, cx, Self::close_report_detail));
         Some(super::labelled(div().id("report.detail-dialog").absolute().inset_0().occlude().tab_group()
-            .track_focus(focus).bg(gpui::black().opacity(0.62)).flex().items_center().justify_center()
+            .track_focus(&detail.focus).bg(gpui::black().opacity(0.62)).flex().items_center().justify_center()
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
                     this.close_report_detail(window, cx);
@@ -398,7 +439,7 @@ impl Onboarding {
                     .accessibility_label(report.target.label.clone()).child(row).on_click(cx.listener(move |this, _, window, cx| {
                         let focus = cx.focus_handle();
                         focus.focus(window, cx);
-                        this.report_detail = Some((index, focus));
+                        this.report_detail = Some(ReportDetail { index, focus, reason: None });
                         cx.notify();
                     }));
                 super::labelled(div().id(("report.row", index)).child(button), Role::Button, report.target.label.clone())
@@ -422,4 +463,28 @@ fn screenshot(window: &Window) -> Option<ReportCapture> {
     let mut bytes = std::io::Cursor::new(Vec::new());
     image.write_to(&mut bytes, image::ImageFormat::Png).ok()?;
     Some(ReportCapture { image: Arc::new(Image::from_bytes(gpui::ImageFormat::Png, bytes.into_inner())), aspect_ratio })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui::test]
+    fn reopening_keeps_the_resolution_and_requires_a_reason(cx: &mut gpui::TestAppContext) {
+        cx.update(gpui_component::init);
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            this.reports = audit_reports();
+            this.report_detail = Some(ReportDetail { index: 1, focus: cx.focus_handle(), reason: None });
+            this.reopen_report(window, cx);
+            assert!(this.reports[1].status == ReportStatus::Resolved);
+            let resolution = this.reports[1].resolution.clone();
+            this.report_detail.as_mut().unwrap().reason = Some("report.design_mismatch");
+            this.reopen_report(window, cx);
+            assert!(this.report_detail.is_none());
+            assert!(this.reports[1].status == ReportStatus::Reopened);
+            assert_eq!(this.reports[1].resolution, resolution);
+            assert_eq!(this.reports[1].reopen_reason, Some("report.design_mismatch"));
+        }));
+    }
 }

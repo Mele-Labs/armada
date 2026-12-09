@@ -772,6 +772,13 @@ required = "Enter a name and a path or URL."
 duplicate = "A repository with that name is already in the project."
 
 [report]
+choose_reason = "Choose why"
+why_unresolved = "Why is this unresolved?"
+unexpected = "Not what I expected"
+show_takes = "Show me takes"
+cleanup_needed = "Close but needs cleaned up"
+design_mismatch = "Doesn't match design library"
+mark_unresolved = "Mark not resolved"
 status = "Report status"
 all_statuses = "All statuses"
 waiting = "Waiting"

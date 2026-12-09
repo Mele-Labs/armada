@@ -200,7 +200,7 @@ pub(crate) struct Onboarding {
     reports: Vec<reporting::ReportReceipt>,
     report_query: Entity<InputState>,
     report_filter: Option<reporting::ReportStatus>,
-    report_detail: Option<(usize, FocusHandle)>,
+    report_detail: Option<reporting::ReportDetail>,
     update_error: Option<String>,
 }
 
