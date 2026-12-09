@@ -83,6 +83,14 @@ Build production Fleet as modular Rust crates with a thin daemon binary that wir
 
 Use the [rebuild measurement practice](../../docs/practices/armada-mac.md#rebuild-time-is-a-budget) when establishing or changing a Fleet crate boundary. Record cold build time and the incremental time for a representative edit, including which crates actually recompiled. Measure a Fleet-only edit separately from a public protocol edit, which can legitimately rebuild clients. The Python proof exercises behavior; its module layout and timings do not establish production Rust boundaries or build performance.
 
+## Running work across app and Fleet restarts
+
+The Mac app may quit while a Voyage or Skiff runs. Keep hosted agents and shared terminal process groups under a supervisor with a lifetime independent of both the app and the Fleet daemon. On startup Fleet reconciles the persisted session identity with its live supervisor, reattaches, and recovers missed output and any exit result. Resume dispatch only after reconciling ownership. For remote checks and deployments, follow the existing provider run ID. An uncertain external result needs reconciliation before retry.
+
+Use the existing [hosted agent keeper](../fleet/src/session_host/keeper.rs) and [terminal keeper](../fleet/src/terminal_keeping/keeper.rs) as the starting point for shared Rust implementation. Give new Fleet its own supervisor identities, socket paths, spools and ownership locks. Surface lost supervisors, expired retention and output gaps in Voyage diagnostics.
+
+Acceptance requires a real running agent and a terminal command in an isolated project. Close and reopen the app. Kill only the test Fleet daemon during output, then restart it. Verify the same agent session and terminal process continue, buffered output is available, the command executes once and its final exit status reaches a fresh client. Repeat with the command finishing during the outage, and with a missing supervisor. Record whether evidence is recovered or the outcome is unknown. A persisted assignment or checkpoint alone is insufficient evidence of process continuity.
+
 ## What Fleet must provide
 
 | User promise | Armada Fleet responsibility | Failure case to prove |
