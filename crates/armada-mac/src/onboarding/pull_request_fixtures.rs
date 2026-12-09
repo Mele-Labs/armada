@@ -173,13 +173,17 @@ const REQUESTS: &[Request] = &[
 ];
 
 impl Request {
+    fn predecessor(&self) -> Option<u16> {
+        match self.number {
+            419 => Some(418),
+            420 => Some(419),
+            _ => None,
+        }
+    }
+
     fn target_description(&self) -> String {
-        let predecessor = match self.number {
-            419 => 418,
-            420 => 419,
-            _ => return format!("{} → main", self.branch),
-        };
-        words::get("pr_fixture.stacked_on").replace("{number}", &predecessor.to_string())
+        self.predecessor().map_or_else(|| format!("{} → main", self.branch), |number|
+            words::get("pr_fixture.stacked_on").replace("{number}", &number.to_string()))
     }
 
     fn repository(&self) -> &'static str {
@@ -252,7 +256,7 @@ impl Onboarding {
             .border_color(ink.opacity(0.25)).bg(ink.opacity(0.12)).text_color(ink)
             .when_some(marker, |chip, marker| {
                 if marker == "dot" {
-                    chip.child(div().flex_none().size(look.length("status-badge-dot")).rounded_full().bg(ink))
+                    chip.child(div().flex_none().size(look.length("status-badge-dot")).rounded(look.length("pill-radius")).bg(ink))
                 } else {
                     chip.child(gpui::svg().flex_none().size(look.length("body-text"))
                         .path(crate::assets::icon_path(marker)).text_color(ink))
@@ -500,7 +504,9 @@ impl Onboarding {
                                         };
                                         let title =
                                             format!("#{} {}", request.number, words::get(name));
-                                        div().flex_1().min_w(look.length("repo-card-min")).child(
+                                        let accessible_title = title.clone();
+                                        super::labelled(div().id(("pr.stack", usize::from(request.number)))
+                                            .flex_1().min_w(look.length("repo-card-min")).child(
                                             Button::new((
                                                 "pr.merge_order",
                                                 usize::from(request.number),
@@ -565,7 +571,7 @@ impl Onboarding {
                                                     cx,
                                                 )
                                             })),
-                                        )
+                                        ), super::Role::Button, accessible_title)
                                     }),
                             ),
                     ),
@@ -693,6 +699,10 @@ impl Onboarding {
         };
         let look = &self.look;
         let title = format!("#{} {}", number, request.title);
+        let target = request.target_description();
+        let branch_context = if request.predecessor().is_some() {
+            format!("{} · {target}", request.branch)
+        } else { target };
         let is_focus_review = number == 422;
         let review = div()
             .flex()
@@ -758,9 +768,9 @@ impl Onboarding {
                             )
                             .child(div().text_color(look.color("on-surface-variant")).child(
                                 format!(
-                                    "{} · {} → main · {}",
+                                    "{} · {} · {}",
                                     request.repository(),
-                                    request.branch,
+                                    branch_context,
                                     request.author
                                 ),
                             )),

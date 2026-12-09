@@ -2732,6 +2732,24 @@ mod tests {
     }
 
     #[gpui::test]
+    fn merge_stack_opens_the_selected_pr_and_keeps_navigation_history(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| { gpui_component::init(cx); navigation::bind(cx); cx.set_reduce_motion(true); });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            audit_capture::screen("triage-fixture").unwrap().prepare(this, window, cx);
+        }));
+        cx.run_until_parked();
+        press(cx, &format!("#419 {}", words::get("pr_fixture.stack_pocket")));
+        cx.update(|_, cx| assert_eq!(*view.read(cx).route.current(), Route::FixturePullRequest(419)));
+        cx.simulate_keystrokes("cmd-[");
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(*view.read(cx).route.current(), Route::PullRequests));
+        cx.simulate_keystrokes("cmd-]");
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(*view.read(cx).route.current(), Route::FixturePullRequest(419)));
+    }
+
+    #[gpui::test]
     fn fixture_merge_ready_recounts_open_requests(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
             gpui_component::init(cx);
