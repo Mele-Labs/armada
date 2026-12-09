@@ -45,6 +45,8 @@ band = "Modules"
 unknown = "Module"
 
 [rail]
+expand_sidebar = "Expand sidebar"
+collapse_sidebar = "Collapse sidebar"
 project_switcher = "Switch project"
 manage_projects = "Manage projects"
 find = "Find"

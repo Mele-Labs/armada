@@ -2994,6 +2994,31 @@ mod tests {
 
 
     #[gpui::test]
+    fn sidebar_toggle_restores_width_and_keeps_the_setup_route(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.run_until_parked();
+        let find = |cx: &mut gpui::VisualTestContext, role, key| cx.update(|window, cx| {
+            cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, words::get(key))
+                .map(|item| item.bounds.center())
+        });
+        let splitter = find(cx, Role::Splitter, "module.resize").unwrap();
+        let collapse = find(cx, Role::Button, "rail.collapse_sidebar").unwrap();
+        cx.simulate_click(collapse, gpui::Modifiers::none());
+        cx.run_until_parked();
+        assert!(find(cx, Role::Splitter, "module.resize").is_none());
+        let expand = find(cx, Role::Button, "rail.expand_sidebar").unwrap();
+        cx.simulate_click(expand, gpui::Modifiers::none());
+        cx.run_until_parked();
+        assert_eq!(find(cx, Role::Splitter, "module.resize"), Some(splitter));
+        cx.update(|_, cx| assert_eq!(*view.read(cx).route.current(), Route::Repositories));
+    }
+
+    #[gpui::test]
     fn rail_drag_tracks_pointer_across_setup_and_workspace_panes(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
             gpui_component::init(cx);

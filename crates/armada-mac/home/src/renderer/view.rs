@@ -109,7 +109,9 @@ impl HomeFixture {
         div().w(self.rail_width - self.length("rail-splitter-width")).flex_none().flex().flex_col()
             .p(self.length("rail-padding")).pb(self.length("rail-padding") - self.length("caption-gap"))
             .gap(self.length("card-padding")).bg(self.color("surface-dim"))
-            .child(self.project_switcher(cx))
+            .child(div().flex().items_center()
+                .child(div().flex_1().min_w_0().child(self.project_switcher(cx)))
+                .child(self.rail_toggle(cx)))
             .child(self.find_button(window.modifiers().platform, cx))
             .child(div().id("home.rail-content").flex_1().min_h_0().flex().flex_col().overflow_y_scroll().track_scroll(&self.places_scroll)
                 .gap(self.length("card-padding"))
@@ -183,6 +185,21 @@ impl HomeFixture {
             .when(self.compact_navigation, |rail| rail.child(self.compact_pages(&data.pages, cx)))
             .when(!self.compact_navigation, |rail| rail.child(self.pages(&data.pages, cx))))
             .child(self.rail_footer(cx))
+    }
+
+    fn rail_toggle(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        use gpui_component::button::{Button, ButtonVariants};
+        let label = self.word(if self.rail_collapsed { "rail.expand_sidebar" } else { "rail.collapse_sidebar" });
+        self.label(div().id("rail.toggle-label").aria_expanded(!self.rail_collapsed)
+            .child(Button::new("rail.toggle").ghost().p_0().size(self.length("rail-toggle-size"))
+                .accessibility_label(label).child(self.icon("panel-right", "on-surface-variant"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.rail_collapsed = !this.rail_collapsed;
+                    this.project_menu_open = false;
+                    this.rail_footer.menu_open = false;
+                    this.rail_drag = None;
+                    cx.notify();
+                }))), Role::Button, label)
     }
 
     fn project_switcher(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -770,7 +787,7 @@ impl Render for HomeFixture {
                     .child(div().flex().child(self.action(BACK, window, cx))))),
         }) };
         let root = div().id("home-fixture").h_full().flex()
-            .when(self.rail_only(), |root| root.w(self.rail_width).flex_none())
+            .when(self.rail_only(), |root| root.w(self.rail_width()).flex_none())
             .when(!self.rail_only(), |root| root.size_full())
             .track_focus(&self.focus)
             .font_family("Maritime Body").text_size(self.length("body-text")).line_height(self.length("body-line"))
@@ -798,7 +815,9 @@ impl Render for HomeFixture {
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| this.finish_resize(cx)))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| this.finish_resize(cx)))
-            .child(self.rail(window, cx)).child(self.rail_splitter(window, cx))
+            .when(self.rail_collapsed, |root| root.child(div().flex_none().h_full()
+                .p(self.length("rail-padding")).bg(self.color("surface-dim")).child(self.rail_toggle(cx))))
+            .when(!self.rail_collapsed, |root| root.child(self.rail(window, cx)).child(self.rail_splitter(window, cx)))
             .child(armada_mac_ui::rail::track(self.rail_drag.is_some(),
                 cx.listener(|this, event: &gpui::MouseMoveEvent, window, cx| {
                     if let Some(drag) = this.rail_drag {
