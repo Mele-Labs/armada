@@ -385,7 +385,7 @@ impl Onboarding {
                                     }); }))
                             })
                     });
-                body.child(div().flex().flex_wrap().gap(self.look.length("item-gap")).child(selector)
+                body.child(div().flex().flex_wrap().gap(self.look.length("item-gap")).child(super::labelled(div().id("report.reason-label").child(selector), Role::Button, words::get("report.why_unresolved")))
                     .child(self.action("report.mark_unresolved", selected.is_some(), false, cx, Self::reopen_report)))
             })
             .child(self.action("report.close_session", true, false, cx, Self::close_report_detail));
@@ -431,7 +431,7 @@ impl Onboarding {
         div().flex().flex_col().gap(self.look.length("item-gap")).child(div().flex().flex_wrap().items_center().gap(self.look.length("item-gap"))
             .child(super::labelled(div().id("report.search-field").w(self.look.length("report-search-width"))
                 .child(gpui_component::input::Input::new(&self.report_query)), Role::TextInput, words::get("report.search")))
-            .child(status_menu))
+            .child(super::labelled(div().id("report.status-label").child(status_menu), Role::Button, words::get("report.status"))))
             .when(no_matches, |card| card.child(words::get("report.no_matches")))
             .when(self.reports.is_empty(), |card| card.child(words::get("report.none")))
             .children(matches.map(|(index, report)| {
@@ -488,6 +488,34 @@ mod tests {
     use super::*;
 
     #[gpui::test]
+    fn status_menu_filters_the_searched_queue(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| { gpui_component::init(cx); cx.set_reduce_motion(true); });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            super::super::audit_capture::screen("app-cleanup-queue").unwrap().prepare(this, window, cx);
+        }));
+        cx.run_until_parked();
+        let find = |cx: &mut gpui::VisualTestContext, role, label: &str| cx.update(|window, cx| {
+            cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, label)
+                .map(|entry| entry.bounds.center())
+        });
+        let trigger = find(cx, Role::Button, words::get("report.status")).unwrap();
+        cx.simulate_click(trigger, gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.simulate_keystrokes("down down enter");
+        cx.run_until_parked();
+        cx.update(|_, cx| assert!(view.read(cx).report_filter == Some(ReportStatus::Waiting)));
+        assert!(find(cx, Role::Button, "Repository scope").is_some());
+        assert!(find(cx, Role::Button, "Voyage history").is_none());
+        let search = find(cx, Role::TextInput, words::get("report.search")).unwrap();
+        cx.simulate_click(search, gpui::Modifiers::none());
+        cx.simulate_input("keyboard");
+        cx.run_until_parked();
+        assert!(find(cx, Role::Button, "Repository scope").is_none());
+        assert!(find(cx, Role::Button, "Voyage history").is_none());
+    }
+
+    #[gpui::test]
     fn typing_a_report_note_filters_the_queue_and_clearing_restores_it(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| { gpui_component::init(cx); cx.set_reduce_motion(true); });
         let (view, cx) = cx.add_window_view(Onboarding::new);
@@ -529,6 +557,34 @@ mod tests {
             cx.run_until_parked();
             cx.update(|window, cx| assert!(view.read(cx).reports[1].row_focus.is_focused(window)));
         }
+    }
+
+    #[gpui::test]
+    fn reopen_a_resolved_report_from_its_dialog(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| { gpui_component::init(cx); cx.set_reduce_motion(true); });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            super::super::audit_capture::screen("app-cleanup-queue").unwrap().prepare(this, window, cx);
+        }));
+        cx.run_until_parked();
+        let click = |cx: &mut gpui::VisualTestContext, name: &str| {
+            let point = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, name).unwrap().bounds.center());
+            cx.simulate_click(point, gpui::Modifiers::none());
+            cx.run_until_parked();
+        };
+        click(cx, "Voyage history");
+        click(cx, words::get("report.why_unresolved"));
+        cx.simulate_keystrokes("down enter");
+        cx.run_until_parked();
+        click(cx, words::get("report.mark_unresolved"));
+        cx.update(|_, cx| {
+            let state = view.read(cx);
+            assert!(state.report_detail.is_none());
+            assert!(state.reports[1].status == ReportStatus::Reopened);
+            assert_eq!(state.reports[1].reopen_reason, Some("report.unexpected"));
+            assert!(state.reports[1].resolution.is_some());
+        });
     }
 
     #[gpui::test]
