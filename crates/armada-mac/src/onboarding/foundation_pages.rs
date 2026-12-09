@@ -204,8 +204,8 @@ impl Onboarding {
             (Page::Design, "palette") => div().flex().flex_wrap().gap(look.length("item-gap"))
                 .children(["surface", "surface-container", "primary", "secondary", "success", "warning", "error"]
                     .into_iter().map(|token| crate::chartroom::list_row(look)
-                        .child(div().size(look.length("glyph-size")).rounded_full().bg(look.color(token))
-                            .border_1().border_color(look.color("outline-variant")))
+                        .child(div().size(look.length("glyph-size")).rounded(look.length("pill-radius")).bg(look.color(token))
+                            .border(look.length("hairline")).border_color(look.color("outline-variant")))
                         .child(div().font_family("Fragment Mono").child(token)))),
             (Page::Design, _) => column().child(quiet("foundation.control_specimen"))
                 .child(self.foundation_link(Page::Shortcuts, cx)).child(self.foundation_link(Page::AppSettings, cx)),

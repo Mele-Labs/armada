@@ -167,7 +167,7 @@ impl Onboarding {
             .px(self.look.length("item-gap")).rounded(self.look.length("pill-radius"))
             .border(self.look.length("hairline")).border_color(tint.opacity(0.3))
             .bg(tint.opacity(0.12)).text_color(tint)
-            .child(div().size(self.look.length("status-dot")).rounded_full().bg(tint))
+            .child(div().size(self.look.length("status-dot")).rounded(self.look.length("pill-radius")).bg(tint))
             .text_size(self.look.length("label-text")).child(words::get(status))
     }
 

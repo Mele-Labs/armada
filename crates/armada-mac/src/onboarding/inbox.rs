@@ -63,10 +63,10 @@ impl Onboarding {
                 .border_b(look.length("hairline")).border_color(look.color("outline-variant"))
                 .when(self.inbox_selection == index, |row| row.bg(look.color("surface-container-high"))
                     .border_l(look.length("hairline")).border_color(look.color("primary")))
-                .child(img(self.crew[entry.author.index()].clone()).flex_none().size(look.length("inbox-portrait")).rounded_full())
+                .child(img(self.crew[entry.author.index()].clone()).flex_none().size(look.length("inbox-portrait")).rounded(look.length("pill-radius")))
                 .child(div().flex_1().min_w_0().flex().flex_col().gap(look.length("caption-gap"))
                     .child(div().flex().items_center().gap(look.length("item-gap"))
-                    .when(self.inbox_unread[index], |line| line.child(div().flex_none().size(look.length("status-dot")).rounded_full().bg(tint)))
+                    .when(self.inbox_unread[index], |line| line.child(div().flex_none().size(look.length("status-dot")).rounded(look.length("pill-radius")).bg(tint)))
                     .child(div().flex_1().font_weight(look.weight("title-weight")).child(words::get(entry.title)))
                     .child(div().font_family("Fragment Mono").text_color(quiet).child(words::get(entry.time))))
                 .child(div().text_color(quiet).whitespace_normal().child(words::get(entry.detail))));
@@ -97,7 +97,7 @@ impl Onboarding {
         let recovery = self.inbox_selection == 0;
         let detail = self.card().gap(look.length("card-padding")).p(look.length("inbox-detail-padding")).w(gpui::relative(0.40)).min_w_0()
             .child(div().flex().items_center().gap(look.length("item-gap"))
-                .child(img(self.crew[entry.author.index()].clone()).size(look.length("mark-size")).rounded_full())
+                .child(img(self.crew[entry.author.index()].clone()).size(look.length("mark-size")).rounded(look.length("pill-radius")))
                 .child(div().flex_1().font_weight(look.weight("title-weight")).child(words::get(entry.author.words().0)))
                 .when(recovery, |row| row.child(if self.recovery_policy.is_some() {
                     self.voyage_status("inbox.decision_recorded", "success")
