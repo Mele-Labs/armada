@@ -444,11 +444,11 @@ impl Onboarding {
                 };
                 let row = crate::chartroom::list_row(look).w_full().bg(gpui::transparent_black())
                     .p(look.length("session-row-padding")).child(thumbnail)
-                    .child(div().flex_1().min_w_0().flex().flex_col().items_start()
+                    .child(div().flex_1().min_w_0().flex().flex_col().items_stretch().whitespace_normal()
                         .child(div().font_weight(look.weight("title-weight")).child(report.target.label.clone()))
                         .child(div().text_size(look.length("small-text")).text_color(look.color("on-surface-variant"))
                             .child(report.note.chars().take(120).collect::<String>())))
-                    .child(div().rounded_full().px(look.length("item-gap")).bg(look.color("surface-container-high"))
+                    .child(div().flex_shrink_0().rounded_full().px(look.length("item-gap")).text_size(look.length("label-text")).bg(look.color("surface-container-high"))
                         .child(report.status.label()));
                 let button = Button::new(("report.receipt", index)).ghost().w_full().h_auto().p(gpui::Pixels::ZERO)
                     .track_focus(&report.row_focus).accessibility_label(report.target.label.clone())

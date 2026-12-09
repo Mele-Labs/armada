@@ -59,7 +59,7 @@ pub(super) fn screen(name: &str) -> Result<Screen, String> {
         "debug" => (Route::Debug, Workspace),
         "theme-nord" => (Route::Foundation(Page::AppSettings), Theme("catalogue:nord")),
         "theme-nord-light" => (Route::Foundation(Page::AppSettings), Theme("catalogue:nord-light")),
-        "app-cleanup-queue" => (Route::AppCleanup, CleanupQueue),
+        "app-cleanup-queue" | "app-cleanup-queue-narrow" => (Route::AppCleanup, CleanupQueue),
         "app-cleanup" => (Route::AppCleanup, Workspace),
         "offline-recovery" => (Route::Page(PageId::OfflineRecovery), Workspace),
         _ => {
