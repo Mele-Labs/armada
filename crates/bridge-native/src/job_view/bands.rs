@@ -313,11 +313,7 @@ impl JobView {
             && restart && piece == ToolMissing::Door && self.record(&id, cx).is_some_and(|record| record.harness == "codex")
         {
             // The native walk receives the fixture's successful catalog result after restart.
-            let mut records = self.mock_records.take().unwrap_or_else(|| self.list.read(cx).records().to_vec());
-            if let Some(record) = records.iter_mut().find(|record| record.id.as_str() == id.as_str()) {
-                record.tools_missing = None;
-            }
-            self.mock_records = Some(records);
+            self.list.update(cx, |list, cx| list.mock_tools_recovered(id.as_str(), cx));
             self.sync(&id, cx);
             cx.notify();
             return;

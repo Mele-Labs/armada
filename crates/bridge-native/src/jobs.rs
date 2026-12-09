@@ -2022,6 +2022,15 @@ impl JobsList {
         })
     }
 
+    /// Simulate a catalog result from the replacement process in a walk fixture.
+    pub(crate) fn mock_tools_recovered(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(job) = self.jobs.iter_mut().find(|job| job.id.as_str() == id) {
+            job.tools_missing = None;
+            self.relist(cx);
+            cx.notify();
+        }
+    }
+
     /// Mock data: Fleet stops waiting on `item` of `job` once it is answered, as the event stream would bring it.
     pub fn mock_unasked(&mut self, job: &str, item: &str, cx: &mut Context<Self>) {
         let Some(one) = self.jobs.iter_mut().find(|one| one.id.as_str() == job) else { return };
