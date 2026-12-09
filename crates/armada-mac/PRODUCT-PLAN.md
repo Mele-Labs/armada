@@ -4,6 +4,8 @@ Armada is a project workspace where I can take an idea from a repository to work
 
 This document synthesizes Nick’s decisions. The prototype sequence and MVP cut below are recommendations for review. They describe intended behavior, not claims about the current build. The [original answers by topic](design/decision-archive/QUIZ-SUMMARIES.md) and [revision 18 discovery record](VOYAGE-DISCOVERY-HANDOFF.md) preserve the evidence. Later specific rulings govern where early proposals differ. In particular, the First mate proposes the full plan, and Armada and Classic have independent Fleet daemons.
 
+The [terminology guide](TERMINOLOGY.md) separates established meanings from naming decisions still to settle with Nick.
+
 ## Decisions that shape the product
 
 | Nick’s decision | What a person should experience |
