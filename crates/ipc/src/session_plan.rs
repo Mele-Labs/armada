@@ -42,7 +42,7 @@ pub const FIRST_PULL_REQUEST: &str = "PR 1";
 /// Fleet can read how far each got. The Planning prompt, the `record_plan` receipt and the message
 /// for an approved plan all say these words.
 pub const TASK_LIST_IS_THE_PLAN: &str =
-    "Your task list is this plan. Keep each task word for word and update its status as you work. In Codex use update_plan. In Claude use TaskCreate and TaskUpdate.";
+    "Your task list is this plan. Keep each task word for word and update its status as you work. In Codex use update_plan. Use TaskCreate and TaskUpdate where the harness provides them.";
 
 /// Most marks one `send_plan_changes` carries.
 pub const MOST_MARKS: usize = 200;
