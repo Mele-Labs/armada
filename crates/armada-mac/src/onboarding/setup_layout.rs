@@ -30,6 +30,7 @@ impl Onboarding {
         let hairline = look.length("hairline");
         let stepper = self.onboarding_stepper(step, cx);
         let reduced_motion = cx.reduce_motion();
+        let motion_label = words::get(if reduced_motion { "setup.motion_on" } else { "setup.motion_off" });
         let command_held = window.modifiers().platform;
         let header = div().h(look.length("setup-bar-height")).flex_shrink_0().w_full().flex().items_center()
             .justify_between().px(look.length("shell-padding"))
@@ -49,14 +50,21 @@ impl Onboarding {
                     }))))
             .child(div().flex().items_center().gap(look.length("item-gap"))
                 .child(Button::new("setup.motion")
-                    .label(words::get(if reduced_motion { "setup.motion_on" } else { "setup.motion_off" }))
+                    .ghost().rounded(look.length("post-radius")).bg(look.color("surface-container"))
+                    .border(hairline).border_color(border).accessibility_label(motion_label)
+                    .child(div().flex().items_center().gap(look.length("setup-decision-gap"))
+                        .font_family("Fragment Mono").text_size(look.length("label-text")).text_color(quiet)
+                        .child(svg().path(crate::assets::icon_path("orbit")).size(look.length("page-glyph-size")).text_color(quiet))
+                        .child(motion_label))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.set_reduce_motion(!reduced_motion);
                         cx.notify();
                     })))
-                .child(div().px(look.length("item-gap")).py(look.length("caption-gap"))
+                .child(div().flex().items_center().gap(look.length("setup-decision-gap"))
+                    .font_family("Fragment Mono").px(look.length("item-gap")).py(look.length("caption-gap"))
                     .rounded(look.length("pill-radius")).bg(look.color("warning-container"))
                     .text_color(look.color("on-warning-container")).text_size(look.length("label-text"))
+                    .child(div().size(look.length("status-dot")).rounded(look.length("pill-radius")).bg(look.color("warning")))
                     .child(words::get("setup.in_progress"))));
         let title = labelled(div().id("setup.heading").font_family("Voyage Label").font_weight(look.weight("setup-heading-weight")).text_size(look.length("header-padding"))
             .line_height(look.length("setup-heading-line")).child(heading), Role::Heading, heading);
@@ -106,7 +114,7 @@ impl Onboarding {
             .children(steps.into_iter().enumerate().map(|(index, (route, key))| {
                 let active = index == step;
                 let enabled = index <= self.furthest_setup_step || (index + 1 == STEPS.len() && self.workspace_entered);
-                let button = Button::new(("setup.horizontal-step", index)).ghost()
+                let button = Button::new(("setup.horizontal-step", index)).ghost().rounded(look.length("post-radius"))
                     .bg(look.color(if active { "surface-container" } else { "surface-container-low" }))
                     .border(look.length("hairline")).border_color(look.color(if active { "primary" } else { "outline-variant" }))
                     .disabled(!enabled).accessibility_label(words::get(key))
