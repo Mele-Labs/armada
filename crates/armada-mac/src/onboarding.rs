@@ -595,12 +595,14 @@ impl Onboarding {
         !self.checklist[2] || self.policy_confirmed
     }
 
-    fn setup_sitting(&self, cx: &mut Context<Self>) -> Div {
+    fn setup_sitting(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let has_sample_api = self.repositories.iter().any(|repo| repo.name == "shop-api");
         let needs_credential = self.checklist[0] && has_sample_api;
+        let wide = window.viewport_size().width >= self.look.length("setup-repo-breakpoint");
+        let decision_card = || self.card().min_w_0().when(wide, |card| card.flex_1());
         let landing_rule = if has_sample_api { "setup.land_sample_api" } else { "setup.land_main" };
         let look = &self.look;
-        let heading = |title, status, tone, fill| div().flex().items_center().justify_between().gap(look.length("item-gap"))
+        let heading = |title, status, tone, fill| div().flex().flex_wrap().items_center().justify_between().gap(look.length("item-gap"))
             .child(div().font_family("Voyage Label").font_weight(look.weight("title-weight")).child(words::get(title)))
             .child(div().px(look.length("item-gap")).rounded(look.length("pill-radius"))
                 .font_family("Fragment Mono").text_size(look.length("label-text"))
@@ -608,9 +610,9 @@ impl Onboarding {
         let mono = || div().font_family("Fragment Mono").text_size(look.length("label-text"))
             .line_height(look.length("date-line")).text_color(look.color("on-surface-variant"));
         div().flex().flex_col().gap(look.length("panel-gap"))
-            .child(div().flex().gap(self.look.length("panel-gap"))
+            .child(div().flex().when(!wide, |row| row.flex_col()).gap(look.length("panel-gap"))
                 .when(needs_credential, |row| {
-                    let card = self.card().flex_1().min_w_0();
+                    let card = decision_card();
                     if self.credential_ready {
                         return row.child(card.border_color(look.color("success").opacity(0.45))
                             .child(heading("setup.database_checks", "setup.verified", "success", "surface-container"))
@@ -627,7 +629,7 @@ impl Onboarding {
                             cx.notify();
                         })))
                 })
-                .when(self.checklist[2], |row| row.child(self.card().flex_1().min_w_0().border_color(look.color(if self.policy_confirmed { "success" } else { "warning" }).opacity(0.45))
+                .when(self.checklist[2], |row| row.child(decision_card().border_color(look.color(if self.policy_confirmed { "success" } else { "warning" }).opacity(0.45))
                     .child(if self.policy_confirmed {
                         heading("setup.landing_summary", "setup.confirmed", "success", "success-container")
                     } else {
@@ -654,7 +656,7 @@ impl Onboarding {
             .child(self.card().flex_row().flex_wrap().items_center().justify_between()
                 .p(look.length("item-gap"))
                 .when(self.checklist[..4].iter().all(|selected| *selected) && self.repositories.iter().any(|repo| repo.name == "shop-web"), |card|
-                    card.child(mono().text_color(look.color("success")).child(words::get("setup.found_verified"))))
+                    card.child(mono().min_w_0().max_w_full().text_color(look.color("success")).child(words::get("setup.found_verified"))))
                 .child(self.action("setup.project_settings", true, false, cx, |this, window, cx| {
                     this.go(Route::ProjectSettings, window, cx);
                 })))
@@ -1260,7 +1262,7 @@ impl Render for Onboarding {
         let (title, content) = match self.route.current() {
             Route::Repositories => ("onboarding.title", self.setup_repositories(window, cx)),
             Route::Discovery => ("onboarding.discovery", self.discovery(cx)),
-            Route::SetupSitting => ("onboarding.setup_sitting", self.setup_sitting(cx)),
+            Route::SetupSitting => ("onboarding.setup_sitting", self.setup_sitting(window, cx)),
             Route::FirstVoyage => ("setup.first_voyage", self.first_voyage_setup(cx)),
             Route::ProjectSettings => ("setup.project_settings", self.project_settings_page(cx)),
             Route::Foundation(page) => (page.title_key(), self.foundation_page(*page, cx)),
@@ -1376,14 +1378,14 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         navigation::bind(cx);
     });
     let look = tokens::Tokens::load();
-    let width = if matches!(stage.as_str(), "setup-narrow" | "report-narrow" | "audit-app-cleanup-queue-narrow" | "audit-review-narrow" | "audit-review-narrow-thread") { look.length("report-narrow-reference-width") }
+    let width = if matches!(stage.as_str(), "setup-narrow" | "sitting-narrow" | "report-narrow" | "audit-app-cleanup-queue-narrow" | "audit-review-narrow" | "audit-review-narrow-thread") { look.length("report-narrow-reference-width") }
         else { look.length("setup-reference-width") };
     let size = gpui::size(width, look.length("setup-reference-height"));
     let audit = stage.strip_prefix("audit-").map(audit_capture::screen).transpose()?;
     let route = match stage.as_str() {
         "inspector" | "splitter-home" => Route::Home,
         "discovery" | "discovery-mid" | "discovery-results" | "discovery-stale" => Route::Discovery,
-        "sitting" | "sitting-confirmed" => Route::SetupSitting,
+        "sitting" | "sitting-narrow" | "sitting-confirmed" => Route::SetupSitting,
         "first-voyage" => Route::FirstVoyage,
         "kickoff-entry" | "kickoff-scope" | "kickoff-checks" | "kickoff-environment" | "kickoff-checking" | "kickoff-approval" | "kickoff-running" => Route::Compose,
         "updates" | "rail-menu" | "rail-menu-over-status" | "rail-menu-hover" | "rail-menu-dismiss" | "rail-status" => Route::Updates,

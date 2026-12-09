@@ -85,7 +85,7 @@ impl Onboarding {
                         words::get("setup.of"), STEPS.len(), words::get(label)).to_uppercase()))
                 .child(div().flex().flex_wrap().items_center().justify_between().gap(look.length("item-gap"))
                     .child(div().when(compact_header, |slot| slot.w_full().min_w_0()).child(title))
-                    .when(step == 2, |row| row.child(div().font_family("Fragment Mono")
+                    .when(step == 2, |row| row.child(div().min_w_0().max_w_full().font_family("Fragment Mono")
                         .text_size(look.length("label-text")).text_color(quiet).child(words::get("setup.answered_items")))))
                 .when(step == 0, |heading| heading.child(div().text_color(quiet).child(words::get("setup.repo_intro"))))))
             .child(content);
