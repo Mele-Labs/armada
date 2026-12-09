@@ -6,6 +6,8 @@ Each linked file below is the last saved revision as recovered. The ZIP preserve
 
 The [owner records](owner-records.json) preserve the available quiz answers, margin threads, votes, and recorded plan data by Job ID.
 
+The catalogue copies under `cited-originals/` use `/Users/user/` for machine-local paths. The source archive retains the original paths.
+
 The [Fleet catalogue](CATALOGUE.md) also covers sketches, notes, plans and cited originals by stable ID. The [portable revision archive](decision-revisions.zip) preserves all saved document and sketch files from Way of Working, Voyage discovery, and the Mac build in git.
 
 ## Way Of Working

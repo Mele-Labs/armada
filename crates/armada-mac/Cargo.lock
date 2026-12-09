@@ -242,6 +242,7 @@ dependencies = [
  "armada-mac-ui",
  "gpui-component",
  "gpui-pre",
+ "ipc",
  "serde",
  "serde_json",
 ]

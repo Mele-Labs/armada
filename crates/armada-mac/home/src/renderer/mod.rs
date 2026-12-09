@@ -99,7 +99,7 @@ impl gpui::EventEmitter<Destination> for HomeFixture {}
 
 impl HomeFixture {
     pub fn create(cx: &mut App, host: Host, layout_path: Option<PathBuf>) -> Result<gpui::Entity<Self>, String> {
-        let spec: Home = serde_json::from_str(FIXTURE).map_err(|why| why.to_string())?;
+        let spec: Home = ipc::decode("Home fixture", FIXTURE.as_bytes()).map_err(|why| why.to_string())?;
         if spec.spec_version != 1 || spec.kind != "workspace-home" {
             return Err("The Home fixture needs workspace-home spec version 1.".into());
         }

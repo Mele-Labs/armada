@@ -11,6 +11,8 @@ workspace = true
 # Reads the shipped Home spec and the user's independent layout overrides.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Use the shared decoder for persisted layouts and fixtures.
+ipc = { path = "../../ipc" }
 # Renders Home independently, with the shared Mac controls and navigation.
 armada-mac-ui = { path = "../ui" }
 gpui = { package = "gpui-pre", version = "=0.3.11" }

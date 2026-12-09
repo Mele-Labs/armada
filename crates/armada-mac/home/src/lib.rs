@@ -55,7 +55,8 @@ impl Layout {
     }
 
     pub fn read(path: &Path, defaults: &Self) -> io::Result<Self> {
-        let mut saved: Self = serde_json::from_slice(&fs::read(path)?)?;
+        let mut saved: Self = ipc::decode("Home layout", &fs::read(path)?)
+            .map_err(|why| io::Error::new(io::ErrorKind::InvalidData, why.to_string()))?;
         if saved.version != VERSION {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "Unsupported Home layout version"));
         }

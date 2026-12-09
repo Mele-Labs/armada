@@ -291,7 +291,7 @@ impl Onboarding {
             if let Some(repo) = self.repositories.get(index) {
                 let examples = match repo.name.as_str() {
                     "shop-web" => &["src", "tests", "docs"][..],
-                    "shop-api" => &["crates/api", "crates/ipc", "crates/shared", "docs", "scripts", ".github"][..],
+                    "shop-api" => &["crates/api", "crates/ipc", "crates/shared", "docs", "scripts", ".config"][..],
                     "shop-docs" => &["docs", "assets"][..],
                     _ => &[],
                 };

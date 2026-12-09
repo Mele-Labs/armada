@@ -33,7 +33,8 @@ impl FleetPair {
     pub(super) fn read(path: &Path) -> io::Result<Option<Self>> {
         match fs::read(path) {
             Ok(bytes) => {
-                let pair: Self = serde_json::from_slice(&bytes)?;
+                let pair: Self = ipc::decode("Fleet preview pair", &bytes)
+                    .map_err(|why| io::Error::new(io::ErrorKind::InvalidData, why.to_string()))?;
                 if !kept_name(&pair.from) || !kept_name(&pair.to) || pair.from == pair.to {
                     return Err(io::Error::new(io::ErrorKind::InvalidData, "The preview offer has invalid Fleet build names."));
                 }

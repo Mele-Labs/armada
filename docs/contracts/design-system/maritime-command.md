@@ -1,6 +1,10 @@
 # Chartroom: the new app's design contract
 
-> **New Armada visual direction.** Chartroom is retired. Nick is commissioning a new visual system. Earlier Stitch references and Chartroom-specific instructions below describe the prior prototype. For new visual work, use the replacement screen revision once approved. Product behavior, reusable components, accessibility and UX review still apply.
+> **New Armada visual direction.** Chartroom is retired.
+> Nick is commissioning a new visual system.
+> Earlier Stitch references and Chartroom-specific instructions below describe the prior prototype.
+> For new visual work, use the replacement screen revision once approved.
+> Product behavior, reusable components, accessibility and UX review still apply.
 
 **Kind:** contract. **Governs:** every screen of the new Armada app
 (`crates/armada-mac`) and the new Pocket design. **Supersedes:** every earlier
@@ -34,11 +38,18 @@ For every new or changed Mac UI, follow the [required UX review](../../../crates
 
 ## Rounded media surfaces on Mac
 
-GPUI's `rounded(radius)` shapes an element's own paint. Its `overflow_hidden()` clips descendants to a rectangle. Images, video, and animated layers that reach the edge of a rounded surface must use corner treatment for the visible content as well as for the parent.
+GPUI's `rounded(radius)` shapes an element's own paint.
+Its `overflow_hidden()` clips descendants to a rectangle.
+Images, video, and animated layers that reach the edge of a rounded surface must use corner treatment for the visible content as well as for the parent.
 
-Use `rounded_media_frame` from `armada_mac_ui::chartroom` for flush media panels over a solid, opaque backdrop. It paints the four corner cutouts and the outline after the media, using the same radius token. For a translucent or changing backdrop, use media with rounded alpha at the final frame size, or keep the media inset clear of the corners. A fill inside a rounded progress track must round its own visible ends.
+Use `rounded_media_frame` from `armada_mac_ui::chartroom` for flush media panels over a solid, opaque backdrop.
+It paints the four corner cutouts and the outline after the media, using the same radius token.
+For a translucent or changing backdrop, use media with rounded alpha at the final frame size, or keep the media inset clear of the corners.
+A fill inside a rounded progress track must round its own visible ends.
 
-Check all four corners in a rendered screenshot. For animation, check the opening, middle, and final frames with artwork visible. The outside of each corner should match the backdrop and the outline should remain continuous.
+Check all four corners in a rendered screenshot.
+For animation, check the opening, middle, and final frames with artwork visible.
+The outside of each corner should match the backdrop and the outline should remain continuous.
 
 ## Overview
 

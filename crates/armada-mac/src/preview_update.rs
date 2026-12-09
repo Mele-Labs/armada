@@ -316,7 +316,7 @@ pub fn run_if_requested() -> Option<i32> {
         (Some(install), Some(parent)) => match install.swap(action, parent) {
             Ok(()) => Some(0),
             Err(why) => {
-                eprintln!("{why}");
+                crate::log::warn("preview update failed", [("why", why.to_string().into())]);
                 if !install.updates.join("busy").exists() && wait_for_exit(parent).is_ok()
                     && install.bundle.join(EXECUTABLE).is_file()
                 {
