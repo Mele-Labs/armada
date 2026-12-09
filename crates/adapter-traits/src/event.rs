@@ -259,9 +259,19 @@ pub struct HarnessReading {
     pub cwd: String,
 }
 
+/// A status in the agent's own plan, separate from a background task's outcome.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlanStatus {
+    Pending,
+    InProgress,
+    Completed,
+}
+
 /// One line of a Drone's output.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DroneEvent {
+    /// The whole list from the agent's planning tool, in its own order.
+    PlanUpdated { tasks: Vec<(String, PlanStatus)> },
     /// The session opened. Carries what the harness says it is running as,
     /// which is how Armada learns the model it *actually* got rather than the
     /// one it asked for.

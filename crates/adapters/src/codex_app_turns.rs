@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    asked, configured_servers, control_answer, ended, failed_turn, init, mcp_status, written,
+    asked, configured_servers, control_answer, ended, failed_turn, init, mcp_status, plan_updated, written,
     Asked, Change, Failure, Item, Translator, Usage,
 };
 use crate::codex_setup::{proxy_key_into, CodexProxyKeys};
@@ -44,6 +44,31 @@ struct Payload {
     turn: Option<Turn>,
     item: Option<AppItem>,
     token_usage: Option<TokenUsage>,
+    plan: Option<Vec<PlanStep>>,
+}
+
+#[derive(Deserialize)]
+struct PlanStep {
+    step: String,
+    status: PlanStepStatus,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum PlanStepStatus {
+    Pending,
+    InProgress,
+    Completed,
+}
+
+impl From<PlanStepStatus> for ipc::ReportedTaskStatus {
+    fn from(status: PlanStepStatus) -> Self {
+        match status {
+            PlanStepStatus::Pending => Self::Pending,
+            PlanStepStatus::InProgress => Self::InProgress,
+            PlanStepStatus::Completed => Self::Completed,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -291,6 +316,16 @@ impl Stream<'_> {
                     translator: Translator::default(),
                 });
                 vec![init(self.session, autonomous, self.model.as_deref())]
+            }
+            "turn/plan/updated" => {
+                if !self.active.as_ref().is_some_and(|turn| {
+                    payload.turn_id.as_deref() == Some(turn.id.as_str())
+                }) {
+                    return Vec::new();
+                }
+                payload.plan.map(|plan| {
+                    plan_updated(plan.into_iter().map(|task| (task.step, task.status.into())).collect())
+                }).into_iter().collect()
             }
             "thread/tokenUsage/updated" => {
                 if let Some(usage) = payload.token_usage {
@@ -748,6 +783,42 @@ fn is_prompted_start(method: &str, payload: &Payload, prompted: Option<&str>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn codex_plan_updates_follow_the_active_turn() {
+        use adapter_traits::{DroneEvent, PlanStatus};
+
+        let mut stream = Stream {
+            session: "job",
+            thread: "thread".into(),
+            model: None,
+            active: None,
+            total: Usage::default(),
+            previous: Usage::default(),
+            servers: BTreeMap::new(),
+        };
+        let mut notice = |method, json: &str| {
+            stream.notice(method, ipc::decode("fixture", json.as_bytes()).unwrap(), Some("turn"))
+        };
+        notice("turn/started", r#"{"threadId":"thread","turn":{"id":"turn","status":"inProgress"}}"#);
+        let lines = notice("turn/plan/updated", r#"{
+            "threadId":"thread","turnId":"turn","plan":[
+                {"step":"Write code","status":"completed"},
+                {"step":"Verify behavior","status":"inProgress"},
+                {"step":"Land change","status":"pending"}
+            ]
+        }"#);
+        let events: Vec<_> = lines.iter().flat_map(|line| crate::transcript::read(line)).collect();
+        assert_eq!(events, vec![DroneEvent::PlanUpdated { tasks: vec![
+            ("Write code".into(), PlanStatus::Completed),
+            ("Verify behavior".into(), PlanStatus::InProgress),
+            ("Land change".into(), PlanStatus::Pending),
+        ] }]);
+        assert!(notice("turn/plan/updated", r#"{"threadId":"thread","turnId":"old","plan":[]}"#).is_empty());
+        assert!(notice("turn/plan/updated", r#"{"threadId":"other","turnId":"turn","plan":[]}"#).is_empty());
+        let cleared = notice("turn/plan/updated", r#"{"threadId":"thread","turnId":"turn","plan":[]}"#);
+        assert_eq!(crate::transcript::read(&cleared[0]), vec![DroneEvent::PlanUpdated { tasks: vec![] }]);
+    }
 
     #[test]
     fn a_goal_turn_reaches_fleet_after_the_prompted_turn_completes() {

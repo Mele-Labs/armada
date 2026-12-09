@@ -310,6 +310,11 @@ struct Change {
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Out {
+    #[serde(rename = "system")]
+    Plan {
+        subtype: &'static str,
+        plan: Vec<(String, ipc::ReportedTaskStatus)>,
+    },
     System {
         subtype: &'static str,
         autonomous: bool,
@@ -375,6 +380,10 @@ struct OutUsage {
 
 fn encoded(out: &Out) -> String {
     ipc::encode(out).expect("strings, numbers and flags always encode")
+}
+
+fn plan_updated(plan: Vec<(String, ipc::ReportedTaskStatus)>) -> String {
+    encoded(&Out::Plan { subtype: "plan_updated", plan })
 }
 
 fn assistant(model: &'static str, content: Vec<Block>) -> String {

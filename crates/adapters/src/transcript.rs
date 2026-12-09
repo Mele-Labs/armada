@@ -24,7 +24,7 @@
 //! on [`DroneEvent::Ended`] to put them in, and a gate cannot read one by
 //! mistake.
 
-use adapter_traits::{CallDetail, DroneEvent, HarnessReading, Speaker};
+use adapter_traits::{CallDetail, DroneEvent, HarnessReading, PlanStatus, Speaker};
 use serde::Deserialize;
 
 use crate::acted::{self, Arguments, Body, Said};
@@ -168,6 +168,16 @@ fn system_event(system: SystemLine) -> DroneEvent {
                 harness,
             }
         }
+        "plan_updated" => DroneEvent::PlanUpdated {
+            tasks: system.plan.into_iter().map(|(text, status)| {
+                let status = match status {
+                    ipc::ReportedTaskStatus::Pending => PlanStatus::Pending,
+                    ipc::ReportedTaskStatus::InProgress => PlanStatus::InProgress,
+                    ipc::ReportedTaskStatus::Completed => PlanStatus::Completed,
+                };
+                (text, status)
+            }).collect(),
+        },
         "permission_denied" => DroneEvent::Refused {
             tool: system.tool_name.unwrap_or_default(),
             call: system.tool_use_id.unwrap_or_default(),
@@ -534,6 +544,8 @@ enum Line {
 #[derive(Deserialize)]
 struct SystemLine {
     subtype: String,
+    #[serde(default)]
+    plan: Vec<(String, ipc::ReportedTaskStatus)>,
     autonomous: Option<bool>,
     session_id: Option<String>,
     model: Option<String>,

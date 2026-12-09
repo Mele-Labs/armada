@@ -34,6 +34,10 @@ pnpm gitnexus:index
 at the repository root, which is ignored. It takes about 300 MB.
 
 **One index per repository, in its main checkout.**
+Armada asks GitNexus for a full rebuild. On macOS GitNexus publishes the rebuilt
+database in one swap. This avoids updating the database that Jobs query in place.
+An interrupted incremental write previously left a recovery log that crashed
+GitNexus when the next query tried to open the database.
 Fleet rebuilds it there each time main lands in that checkout, wherever `armada.yml` names the `code_graph` Command under `when_base_moves:`.
 `../concepts/manifest.md`, *When the base moves*.
 Run it yourself only in a clone no Fleet serves.
@@ -48,7 +52,13 @@ dirname "$(git rev-parse --path-format=absolute --git-common-dir)"
 ```
 
 - **Pass that path as `repo`** on every tool call, as `gitnexus-guide`'s *Bind the repository first* says.
-- **Pass your slot as `worktree` to `detect_changes`**, so the diff it reads is yours and not the main checkout's.
+- **Pass your slot as `worktree` to `detect_changes`**. For the CLI fallback, set
+`GIT_DIR` and `GIT_WORK_TREE` to bind Git to the slot while GitNexus reads main's index:
+
+```sh
+GIT_DIR="$(git rev-parse --absolute-git-dir)" GIT_WORK_TREE="$PWD" \
+  pnpm gitnexus detect-changes --scope staged --repo "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+```
 - **The index is main's, not your branch's.** A symbol your branch added is not in it, so read an empty answer about one with a text search.
 - **An index of its own in a slot is a stale copy.** It answers for the commit the slot had when it was built, so delete it with `node .gitnexus/run.cjs clean --force` in that slot rather than rebuilding it; a bare `clean` only asks to confirm.
 

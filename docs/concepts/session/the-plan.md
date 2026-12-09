@@ -160,7 +160,7 @@ Fleet checks each against that version (a mark may name a group or task another 
 `approve: true` approves the version with them.
 
 **How far it got is observed.** A task is `open`, `working`, `handed_in`, `done` or `failed`.
-The agent's task list (the `tasks` fact, from the mod and from the hosted gate, through the one funnel `build_heard`) is matched to plan tasks by text.
+The agent's task list is matched to plan tasks by text through `build_heard`. Claude's mod and hosted gate report the list. A hosted Codex Job reports the full list from its App Server when it calls `update_plan`.
 **The same words first; otherwise reworded close enough** (the task's words in a row inside the item's or the item's inside the task's, filler such as `the` and `to` left out, or at least 0.6 of the longer line's words shared, two words at least), **and an item says at most one task and a task is said by at most one item**, the best pairs taken first and an item no task wants ignored.
 **The agent is told its list is the plan**: the `record_plan` receipt (`task_list`), and the message for an approval (with or without marks), which lists the tasks verbatim, say `TASK_LIST_IS_THE_PLAN`, and the Planning prompt says it before the plan is recorded.
 A task the list calls in progress is `working`; one it calls completed is `done` if an edit was seen under its group's paths while it was worked, else `handed_in`: done by the agent's word with no edit seen.
