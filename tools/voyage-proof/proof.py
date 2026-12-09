@@ -1,0 +1,44 @@
+"""Drive the real proof socket through independent CLI processes and a daemon restart."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+fleet = str(Path(__file__).with_name("fleet.py"))
+
+
+def call(directory, operation, **fields):
+    result = subprocess.run([sys.executable, fleet, directory, operation],
+                            input=json.dumps(fields), text=True, capture_output=True)
+    return json.loads(result.stdout)
+
+
+with tempfile.TemporaryDirectory(dir="/tmp") as directory:
+    for attempt in range(2):
+        daemon = subprocess.Popen([sys.executable, fleet, directory, "serve"])
+        try:
+            for _ in range(100):
+                try:
+                    call(directory, "status", voyage="probe")
+                    break
+                except json.JSONDecodeError:
+                    time.sleep(0.02)
+            if attempt == 0:
+                voyage = call(directory, "create", brief="Share the setup guide")["ok"]["voyage"]
+                for task in ["Draft the guide", "Verify both links"]:
+                    call(directory, "propose", voyage=voyage, task=task)
+                assert "error" in call(directory, "approve", voyage=voyage, revision=1)
+                receipt = call(directory, "approve", voyage=voyage, revision=2)["ok"]
+                events = call(directory, "events", voyage=voyage)["ok"]
+            else:
+                assert call(directory, "approve", voyage=voyage, revision=2)["ok"] == receipt
+                assert call(directory, "status", voyage=voyage)["ok"]["assignment"] == receipt
+                assert [e["kind"] for e in events].count("assignment.queued") == 1
+                assert call(directory, "events", voyage=voyage)["ok"] == events
+                assert call(directory, "events", voyage=voyage, after=events[-2]["position"])["ok"] == events[-1:]
+        finally:
+            daemon.kill()
+            daemon.wait()
+print("PASS: stale approval rejected; one queued assignment and stable receipt across restart; ordered replay resumes at cursor.")

@@ -1,0 +1,135 @@
+"""Local Voyage proof. Serve a private directory or call an operation with JSON on stdin."""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import socket
+import socketserver
+import sqlite3
+import sys
+import uuid
+
+
+def identifier():
+    return str(uuid.uuid4())
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS voyage (id TEXT PRIMARY KEY, brief TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS plan (voyage TEXT, revision INTEGER, task TEXT NOT NULL,
+    PRIMARY KEY(voyage, revision));
+CREATE TABLE IF NOT EXISTS assignment (voyage TEXT PRIMARY KEY, revision INTEGER,
+    id TEXT UNIQUE, receipt TEXT UNIQUE);
+CREATE TABLE IF NOT EXISTS event (position INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT UNIQUE, voyage TEXT, kind TEXT, payload TEXT);
+"""
+
+
+def emit(db, voyage, kind, payload):
+    db.execute("INSERT INTO event(id,voyage,kind,payload) VALUES(?,?,?,?)",
+               (identifier(), voyage, kind, json.dumps(payload)))
+
+
+def words(request, key):
+    value = request.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{key} requires text")
+    return value
+
+
+def handle(db, request):
+    op = words(request, "op")
+    if op == "create":
+        voyage = identifier()
+        brief = words(request, "brief")
+        db.execute("INSERT INTO voyage VALUES(?,?)", (voyage, brief))
+        emit(db, voyage, "voyage.created", {"brief": brief})
+        return {"voyage": voyage}
+
+    voyage = words(request, "voyage")
+    row = db.execute("SELECT brief FROM voyage WHERE id=?", (voyage,)).fetchone()
+    if row is None:
+        raise ValueError("unknown voyage")
+    plan = db.execute("SELECT revision,task FROM plan WHERE voyage=? ORDER BY revision DESC LIMIT 1",
+                      (voyage,)).fetchone()
+    assignment = db.execute("SELECT revision,id,receipt FROM assignment WHERE voyage=?", (voyage,)).fetchone()
+    if op == "status":
+        return {"voyage": voyage, "brief": row["brief"], "plan": dict(plan) if plan else None,
+                "assignment": dict(assignment) if assignment else None}
+    if op == "propose":
+        if assignment:
+            raise ValueError("initial plan already approved")
+        revision = plan["revision"] + 1 if plan else 1
+        task = words(request, "task")
+        db.execute("INSERT INTO plan VALUES(?,?,?)", (voyage, revision, task))
+        emit(db, voyage, "plan.proposed", {"revision": revision, "task": task})
+        return {"revision": revision}
+    if op == "approve":
+        revision = request.get("revision")
+        if type(revision) is not int or not plan or plan["revision"] != revision:
+            raise ValueError("read the current plan revision before approval")
+        if assignment:
+            return dict(assignment)
+        result = {"revision": revision, "id": identifier(), "receipt": identifier()}
+        db.execute("INSERT INTO assignment VALUES(?,?,?,?)",
+                   (voyage, revision, result["id"], result["receipt"]))
+        emit(db, voyage, "assignment.queued", result)
+        return result
+    if op == "events":
+        after = request.get("after", 0)
+        if type(after) is not int or after < 0:
+            raise ValueError("after must be a nonnegative event position")
+        rows = db.execute("SELECT position,id,kind,payload FROM event WHERE voyage=? AND position>? ORDER BY position LIMIT 100",
+                          (voyage, after))
+        return [{**dict(r), "payload": json.loads(r["payload"])} for r in rows]
+    raise ValueError("unknown operation")
+
+
+class Requests(socketserver.StreamRequestHandler):
+    def handle(self):
+        try:
+            request = json.loads(self.rfile.readline(65537))
+            if not isinstance(request, dict):
+                raise ValueError("expected a JSON object")
+            with self.server.db as db:
+                result = {"ok": handle(db, request)}
+        except (ValueError, TypeError) as exc:
+            result = {"error": str(exc)}
+        self.wfile.write(json.dumps(result).encode() + b"\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("operation", choices=["serve", "create", "propose", "approve", "status", "events"])
+    args = parser.parse_args()
+    address = str(args.directory / "fleet.sock")
+    if args.operation == "serve":
+        os.umask(0o077)
+        args.directory.mkdir(mode=0o700, exist_ok=True)
+        if args.directory.stat().st_mode & 0o077:
+            parser.error("choose a private directory (mode 700)")
+        lock = (args.directory / "fleet.lock").open("a")
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        Path(address).unlink(missing_ok=True)
+        with socketserver.UnixStreamServer(address, Requests) as server:
+            try:
+                server.db = sqlite3.connect(args.directory / "voyages.sqlite")
+                server.db.row_factory = sqlite3.Row
+                server.db.executescript(SCHEMA)
+                server.serve_forever()
+            finally:
+                os.unlink(address)
+        return
+    request = json.load(sys.stdin)
+    with socket.socket(socket.AF_UNIX) as client:
+        client.connect(address)
+        client.sendall(json.dumps({**request, "op": args.operation}).encode() + b"\n")
+        response = json.load(client.makefile("rb"))
+    print(json.dumps(response))
+    sys.exit(int("error" in response))
+
+
+if __name__ == "__main__":
+    main()
