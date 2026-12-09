@@ -20,6 +20,16 @@ fn main() {
     }
     println!("cargo:rerun-if-changed=build.rs");
 
+    // The Voyage row parity fixture keeps its design fonts local to the review.
+    let fixture = manifest.join("../armada-mac/design/fixtures/voyage-row");
+    for name in ["mona-sans", "commissioner"] {
+        let source = fixture.join(format!("{name}.woff2"));
+        println!("cargo:rerun-if-changed={}", source.display());
+        let compressed = fs::read(source).expect("the Voyage row font is readable");
+        let font = wuff::decompress_woff2(&compressed).expect("the Voyage row font is valid");
+        fs::write(out.join(format!("{name}.ttf")), font).expect("the Voyage row font is unpacked");
+    }
+
     let mut table = String::new();
     table.push_str("// Written by build.rs from packages/tokens. Not a file in the tree.\n\n");
     for (name, relative) in [
@@ -73,6 +83,15 @@ fn main() {
         table.push_str(&format!("    ({stem:?}, include_bytes!(concat!(env!(\"OUT_DIR\"), \"/fonts/{stem}.ttf\"))),\n"));
     }
     table.push_str("];\n");
+
+    let home = manifest.join("../armada-mac/design/fixtures/home");
+    for (name, target) in [("mona-sans", "home-title"), ("commissioner", "home-body")] {
+        let source = home.join(format!("{name}.woff2"));
+        println!("cargo:rerun-if-changed={}", source.display());
+        let compressed = fs::read(source).expect("the Home fixture font is readable");
+        let font = wuff::decompress_woff2(&compressed).expect("the Home fixture font is valid");
+        fs::write(out.join(format!("{target}.ttf")), font).expect("the Home fixture font is unpacked");
+    }
 
     fs::write(out.join("look_sources.rs"), table).expect("the source table is written");
 }

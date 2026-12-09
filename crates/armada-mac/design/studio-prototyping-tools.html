@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio prototyping tools</title>
+<meta name="armada-for" content="Records the tools used in the Armada Mac and Pocket iteration and the workflow Studio should support for project Voyages.">
+<link rel="stylesheet" href="armada-kit.css">
+</head>
+<body>
+<h1>Studio prototyping tools</h1>
+<p>Open a Voyage in a project, start a prototype in Studio, and share a live take of just the part under review. The Voyage keeps the working files, review notes, picks, and revisions together.</p>
+
+<p><a href="home-handoff.html">Native Home design and fixture handoff</a></p>
+
+<h2>Tools this prototype uses</h2>
+<table>
+<thead><tr><th scope="col">Tool</th><th scope="col">What it made possible</th></tr></thead>
+<tbody>
+<tr data-part="Live previews"><th scope="row">Live preview</th><td>Mac in a full window and Pocket on a phone, with the same project vocabulary, tokens, and shared behaviors.</td></tr>
+<tr data-part="Feature take flags"><th scope="row">Feature take flags</th><td>Move the floating Prototype tools icon out of the way or open it from any Mac or Pocket page to switch a feature take. Close the panel and continue where you were. The File viewer take updates the Voyage’s actual Files view and preserves its open file.</td></tr>
+<tr data-part="Interaction fixtures"><th scope="row">Interaction fixtures</th><td>Play through a week of Voyage work, a failed send and retry, slow loading, pending permission, held merge, and a Quartermaster setup backlog. The floating tool can set the next Quartermaster request’s response and delay, or load a preset for a happy path, slow verification, offline request, or service error. Replay a fix to compare outcomes. Fixtures keep these actions away from real work.</td></tr>
+<tr data-part="Feedback inbox"><th scope="row">Report queue</th><td>Right click on Mac or hold on Pocket to report a part. The Report sheet previews the actual page with the target outlined. The local queue records the note, part, Voyage, screen, revision, look, and viewport for the next pass.</td></tr>
+<tr data-part="Shared UI library"><th scope="row">Shared UI parts and review ledger</th><td>Named parts, tokens, and shared behaviors for navigation, action hierarchy, decision receipts, and crew. The ledger carries a decision to every place the pattern appears.</td></tr>
+<tr data-part="Walk and take review"><th scope="row">Walk and take review</th><td>Walk step images and notes with a persistent verdict. A take vote keeps one whole take and optionally parts of the others. A preview can be tried freely before voting.</td></tr>
+</tbody>
+</table>
+
+<h2>What to build into Studio</h2>
+<ol>
+<li data-part="Start from Voyage"><strong>Start from the Voyage.</strong> Save the live HTML and its assets as project artifacts linked to the originating Voyage. Open the latest take full window in Design, with a clear route back to the Voyage.</li>
+<li data-part="Studio preview controls"><strong>Compare on the same data.</strong> Open one take by default. Compare live takes beside one another on explicit request. Switch between Mac, narrow, and phone sizes. Declared CSS knobs apply to every take. Play runs the selected take at full size.</li>
+<li data-part="Preview scope and sharing"><strong>Scope the flag to a feature.</strong> Store a stable project, Voyage, prototype, feature, take, and revision reference. A preview link should reproduce the feature flags, fixture, and knob values. Keep appearance independent of take choice. Switching and resetting a preview leave the production app configuration and review verdict untouched.</li>
+<li data-part="Revision feedback"><strong>Review the part in place.</strong> Use the named part for pins and the part’s rendered revision for notes. Send pins to the Voyage and show the reply or new revision there. Include a talk panel that folds away. Preserve the original note target if a later revision moves or removes the part.</li>
+<li data-part="Studio pick and history"><strong>Keep picks and branches traceable.</strong> Pick a take or branch from one explicitly. Show kept parts of other takes and retain the sent markings. Keep each take’s History and compare any two revisions. Build this carries the picked revision and notes into a new Voyage.</li>
+<li data-part="Shared component handoff"><strong>Carry the shared parts into production.</strong> Give each part one spec for tokens, named parts, operations, typed slots, motion, and accessibility across HTML, Pocket, and gpui. Keep whole row hover, readable labels, predictable returns, and reduced motion in that contract.</li>
+</ol>
+<h2>Component interchange</h2>
+<p>Build Studio's import, validation, preview, and export machinery against the <a href="../../../docs/contracts/component-interchange.md">versioned interchange contract</a>. The Prototype work owns the look.</p>
+<p>Use the <a href="fixtures/voyage-row/before.html">starting Voyage row</a> and <a href="fixtures/voyage-row/edited.html">edited Voyage row</a> as the first conformance pair. The fixture changes the label, background token, operation, and action slot. From the repository root, <code>armada check crates/armada-mac:test voyage_row_interchange_round_trip</code> checks the HTML export, gpui rendering and activation, and the return to HTML.</p>
+<p>Use the Voyage row parity walk to compare the edited fixture at the same width in WebKit and the Mac app's gpui renderer. Check the row padding and height, the Mona Sans label and Commissioner button, the background token, the trailing action, and the focus outline. The HTML view shows the corresponding focus style when the gpui action has keyboard focus. The fixture embeds named semibold instances derived from Mona Sans and Commissioner so WebKit and gpui use the same font weights. The walk's Enter step invokes the fixture operation. Launch the Mac preview with <code>--voyage-row-fixture</code> to run the same row in the installed app.</p>
+<p>For numeric comparison, run <code>python3 crates/armada-mac/design/fixtures/voyage-row/compare.py --output &lt;directory&gt; &lt;full-size walk PNGs&gt;</code> with Pillow installed. It writes the aligned rows and difference maps, and prints geometry and per-pixel deltas for each frame. The amber-action measurement aligns the buttons independently of the row boundary.</p>
+<p>The HTML demo stores takes locally for each project. Project artifact links that replay the revision, flags, and knobs are Studio requirements.</p>
+<p>Project setup review lives on the new project’s Home. Later drift findings still appear as individual items in the Sitting queue.</p>
+<p><a href="armada-ui-decisions.html">Armada UI decisions and review ledger</a></p>
+</body>
+</html>

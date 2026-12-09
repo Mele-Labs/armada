@@ -80,6 +80,42 @@ const FROM: &str = "session_retro_items AS i JOIN session_retros AS r ON r.retro
      LEFT JOIN session_retros AS was_in ON was_in.retro_id = was.retro_id";
 
 impl Store {
+    /// The answer gathered for the next retro, even if its writer failed.
+    pub fn pending_session_retro_note(
+        &self,
+        session_id: &str,
+        covers_from: Option<&str>,
+    ) -> Result<Option<(String, String)>, RowError> {
+        self.conn.query_row(
+            "SELECT answered_at, note FROM session_retro_pending_notes
+             WHERE session_id = ?1 AND covers_from IS ?2",
+            params![session_id, covers_from],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(fault("reading a pending retro note"))
+        .map_err(RowError::Database)
+    }
+
+    pub fn keep_pending_session_retro_note(
+        &mut self,
+        session_id: &str,
+        covers_from: Option<&str>,
+        answered_at: &str,
+        note: &str,
+    ) -> Result<(), WriteError> {
+        self.conn.execute(
+            "INSERT INTO session_retro_pending_notes (session_id, covers_from, answered_at, note)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (session_id) DO UPDATE SET
+             covers_from = excluded.covers_from, answered_at = excluded.answered_at, note = excluded.note",
+            params![session_id, covers_from, answered_at, note],
+        )
+        .map(|_| ())
+        .map_err(fault("keeping a pending retro note"))
+        .map_err(WriteError::Database)
+    }
+
     /// Keep a written retro and say its number.
     pub fn record_session_retro(
         &mut self,
@@ -132,6 +168,12 @@ impl Store {
             .map_err(fault("keeping a job retro's item"))
             .map_err(WriteError::Database)?;
         }
+        tx.execute(
+            "DELETE FROM session_retro_pending_notes WHERE session_id = ?1 AND covers_from IS ?2",
+            params![session_id, covers_from],
+        )
+        .map_err(fault("clearing the retro's pending note"))
+        .map_err(WriteError::Database)?;
         tx.commit()
             .map_err(fault("committing a job's retro"))
             .map_err(WriteError::Database)?;

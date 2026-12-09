@@ -48,6 +48,7 @@ pub mod table_cells;
 pub mod terminal;
 pub mod title_bar;
 pub mod toasts;
+mod voyage_row_parity;
 pub mod window;
 
 /// What a step does when it is reached, before its target is ringed.
@@ -253,6 +254,7 @@ const CARD: &str = "Checks left: PR #212 \u{b7} Add invoice export";
 /// The screens a walk can play on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
+    VoyageRowParity,
     Jobs,
     Dispatch,
     /// The Jobs screen with the Job head's stand-in drawn over it, for the walk of the strip and marks.
@@ -448,6 +450,13 @@ static EDGE: [Step; total(EDGE_PARTS)] = joined(EDGE_PARTS);
 /// Every walk this build can play, by name.
 pub static WALKS: &[Walk] = &[
     Walk {
+        name: "voyage-row-parity",
+        title: "Voyage row in HTML and gpui",
+        screen: Screen::VoyageRowParity,
+        scenario: "voyage-row-parity",
+        steps: voyage_row_parity::STEPS,
+    },
+    Walk {
         name: harness_picker::NAME,
         title: "The agent a Job runs on: the composer's menu, installing and signing in Codex, a review run's agent, Settings, and the title bar's usage rings by agent",
         screen: Screen::Jobs,
@@ -558,6 +567,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Reviews,
         scenario: "jobs-many",
         steps: &crate::kit::walk::STEPS,
+    },
+    Walk {
+        name: "kit-mcp-setup",
+        title: "Add MCP servers in Kit",
+        screen: Screen::Reviews,
+        scenario: "jobs-many",
+        steps: crate::kit::walk::MCP_SETUP_STEPS,
     },
     Walk {
         name: "kit-sync",
@@ -2608,6 +2624,19 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "delete-failed-message",
+        title: "Delete a message that failed to send",
+        screen: Screen::JobsInApp,
+        scenario: "sent-messages",
+        steps: &[
+            step("Open the Job thread", Verb::Press, "row", "Audit the docs index"),
+            step("Type a message for the Job", Verb::Type("This message can go."), "textbox", "Message"),
+            step("Send the message to see the failed row", Verb::PressOn("button", "Send"), "button", "Delete failed message"),
+            step("Delete removes the failed message from the thread", Verb::PressOn("button", "Delete failed message"), "region", "Thread"),
+            step("The failed row is gone", Verb::Absent("img", "Not sent"), "region", "Thread"),
+        ],
+    },
+    Walk {
         name: "native-open-where-left",
         title: "Opens where he left off",
         screen: Screen::Jobs,
@@ -3284,6 +3313,18 @@ pub static WALKS: &[Walk] = &[
             step("⌥X asks which waiting card, with the claim among them", Verb::Key("alt-x"), "radiogroup", "Waiting cards"),
             step("Esc puts the dialog away", Verb::Key("escape"), "button", "Send back"),
             step("Send back puts the caret in the box, which asks what is missing", Verb::Open("button", "Send back"), "textbox", "Message"),
+        ],
+    },
+    Walk {
+        name: "codex-fleet-tools",
+        title: "Fleet tools on a Codex Job",
+        screen: Screen::Jobs,
+        scenario: "job-bands",
+        steps: &[
+            step("Open a Job whose Fleet tools are missing", Verb::Press, "row", "Upgrade the router"),
+            step("Its Tools missing band offers Reconnect", Verb::Look, "button", "Reconnect"),
+            step("Open the Codex Job with working Fleet tools", Verb::Press, "row", "Check the preview build"),
+            step("The Codex Job has no Reconnect prompt", Verb::Absent("button", "Reconnect"), "textbox", "Message"),
         ],
     },
     Walk {

@@ -950,6 +950,62 @@ describe("the phone draws as Bridge does", {
     );
   });
 
+  it("opens an absolute pilot report link from chat in Pocket's file reader", async () => {
+    const id = "a1";
+    const path = "/checkout/.armada/navigation-fit/visual-pilot-run2/report.json";
+    const report = `{
+  "findings": [{
+    "frame": "setup",
+    "part": "repo.shop-api",
+    "check": "corner radius",
+    "expected": [10, 10, 10, 10],
+    "actual": [14, 14, 14, 14]
+  }],
+  "pixels": {},
+  "proofs": {}
+}`;
+    const studio = macs[STUDIO]!;
+    const thread = studio.threads[id]!;
+    thread.rows.push({
+      kind: "message",
+      from: {
+        kind: "agent",
+      },
+      at: new Date(NOW).toISOString(),
+      id: "pilot-report",
+      text: `[Pilot report](${path})`,
+    });
+    const fetchFromFixture = globalThis.fetch;
+    const retrieve = vi.fn();
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      const request = new URL(url);
+      if (request.pathname !== "/api/sessions/repository_file") return fetchFromFixture(url, init);
+      retrieve(
+        request.origin,
+        request.searchParams.get("session_id"),
+        request.searchParams.get("path"),
+      );
+      return Promise.resolve(
+        Response.json({
+          kind: "text",
+          text: report,
+          type: "text/plain",
+        }),
+      );
+    });
+
+    await open(`/jobs/${encodeURIComponent(STUDIO)}/${id}`);
+    const link = () =>
+      Array.from(host.querySelectorAll("a")).find((a) => a.textContent === "Pilot report");
+    await vi.waitFor(() => expect(text()).toContain("Pilot report"));
+    expect(link()).toBeDefined();
+    await act(async () => link()!.click());
+    await vi.waitFor(() =>
+      expect(host.querySelector("pre.pk-shown__text")?.textContent).toBe(report),
+    );
+    expect(retrieve).toHaveBeenCalledExactlyOnceWith(STUDIO, id, path);
+  });
+
   it("opens a Job with Bridge's composer under its thread", async () => {
     await open(`/jobs/${encodeURIComponent(STUDIO)}/a1`);
     await vi.waitFor(() => expect(text()).toContain("The pool holds eight slots"));

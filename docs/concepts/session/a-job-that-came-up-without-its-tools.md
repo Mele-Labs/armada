@@ -3,7 +3,7 @@
 **Part of:** [Job](../session.md).
 
 **A hosted Job's agent can start without the `armada` mod, without Fleet's door, or without task tools, and the CLI says so on the first line of every turn.**
-Fleet reads that `init` line and keeps three facts from it: whether the mod is among the loaded plugins, whether the door is among the MCP servers and `connected`, and whether the CLI serves `TaskCreate` or the older `TodoWrite`.
+Fleet reads that `init` line and keeps three facts from it: whether the mod is among the loaded plugins, whether the door is among the MCP servers, `connected` and serving at least one of its tools, and whether the CLI serves `TaskCreate` or the older `TodoWrite`.
 
 **What is missing is on the Job's record, and absent when nothing is.**
 `tools_missing` names the CLI, its version, the command that updates it and the pieces: `mod`, `door`, `task_tools`.

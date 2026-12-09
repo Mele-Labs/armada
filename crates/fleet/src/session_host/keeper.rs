@@ -47,9 +47,9 @@ pub struct Keeper {
     /// Where the agent runs. `None` is the keeper's own, which Fleet set.
     pub directory: Option<PathBuf>,
     pub alone_for: Duration,
-    /// Whether an agent line ends a turn, so a Fleet that attaches mid-turn is
-    /// told so. Supplied, because this file parses no agent line.
-    pub ends_turn: Arc<dyn Fn(&str) -> bool + Send + Sync>,
+    /// Whether an agent line starts or ends a turn, so a reattaching Fleet can
+    /// tell whether a turn is running even when Codex started it on its own.
+    pub turn_busy: Arc<dyn Fn(&str) -> Option<bool> + Send + Sync>,
     /// Whether `SIGTERM` ends the agent and then the keeper: the process's own
     /// keeper only, since a test's keeper shares the test's process.
     pub on_terminate: bool,
@@ -180,6 +180,7 @@ pub async fn keep(keeper: Keeper) -> io::Result<()> {
     // A new file, not the old one truncated: a keeper that is ending may still
     // hold the old one and remove its path.
     let _ = std::fs::remove_file(&keeper.spool);
+    let _ = std::fs::remove_file(acked_beside(&keeper.spool));
     let mut spool = tokio::fs::File::create(&keeper.spool).await?;
     let mine = (inode(&keeper.socket), inode(&keeper.spool));
 
@@ -242,7 +243,7 @@ pub async fn keep(keeper: Keeper) -> io::Result<()> {
     });
     let log = keeper.log.clone();
     let speaking = Arc::clone(&shared);
-    let ends_turn = Arc::clone(&keeper.ends_turn);
+    let turn_busy = Arc::clone(&keeper.turn_busy);
     tokio::spawn(async move {
         let mut reading = BufReader::new(stdout).lines();
         let mut written = 0u64;
@@ -275,11 +276,10 @@ pub async fn keep(keeper: Keeper) -> io::Result<()> {
                             break;
                         }
                         written += whole.len() as u64;
-                        // Only a turn's end clears it: a line after the result
-                        // (a rate-limit notice, a hook) is not a new turn, and
-                        // setting busy on it left a finished agent Working.
-                        if ends_turn(&whole) {
-                            speaking.busy.store(false, Ordering::SeqCst);
+                        // Only a turn boundary moves this flag. Rate-limit notices
+                        // and other output after a result do not start another turn.
+                        if let Some(busy) = turn_busy(&whole) {
+                            speaking.busy.store(busy, Ordering::SeqCst);
                         }
                         speaking.progress.send_modify(|p| p.written = written);
                     }
@@ -366,11 +366,47 @@ pub async fn keep(keeper: Keeper) -> io::Result<()> {
         if inode(&keeper.socket) == mine.0 {
             let _ = std::fs::remove_file(&keeper.socket);
         }
-        if inode(&keeper.spool) == mine.1 {
+        // **What no Fleet heard stays for the next one** (`armada-tt08`): a keeper alone past
+        // its time took the agent's last lines with it, and the thread never showed them.
+        let acked = shared.acked.load(Ordering::SeqCst);
+        let unheard = !shared.told_gone.load(Ordering::SeqCst) && acked < shared.progress.borrow().written;
+        if inode(&keeper.spool) == mine.1
+            && !(unheard && std::fs::write(acked_beside(&keeper.spool), acked.to_string()).is_ok())
+        {
             let _ = std::fs::remove_file(&keeper.spool);
         }
     }
     Ok(())
+}
+
+/// Where a keeper that ended with lines nobody acknowledged writes the last offset Fleet did.
+pub fn acked_beside(spool: &Path) -> PathBuf {
+    spool.with_extension("acked")
+}
+
+/// What a keeper that ended alone left unheard, played as the keeper would have: `READY`, each
+/// line from the acknowledged offset as `OUT`, then `GONE`. Taken once: the spool and its offset go.
+/// What Fleet sends back is read and let go.
+pub fn left_behind(spool: &Path) -> Option<std::os::unix::net::UnixStream> {
+    let acked_at = acked_beside(spool);
+    let offset = std::fs::read_to_string(&acked_at).ok()?.trim().parse::<usize>().ok();
+    let text = std::fs::read(spool).ok();
+    let _ = std::fs::remove_file(&acked_at);
+    let _ = std::fs::remove_file(spool);
+    let (offset, text) = (offset?, text?);
+    let (ours, theirs) = std::os::unix::net::UnixStream::pair().ok()?;
+    std::thread::spawn(move || {
+        let mut said = String::from("READY 0 0\n");
+        let mut at = offset;
+        for line in text.get(offset..).unwrap_or_default().split_inclusive(|byte| *byte == b'\n') {
+            at += line.len();
+            said += &format!("OUT {at} {}\n", String::from_utf8_lossy(line).trim_end_matches('\n'));
+        }
+        said += "GONE\n";
+        let _ = (&theirs).write_all(said.as_bytes());
+        let _ = std::io::copy(&mut &theirs, &mut std::io::sink());
+    });
+    Some(ours)
 }
 
 fn inode(path: &std::path::Path) -> Option<u64> {
@@ -499,11 +535,12 @@ pub async fn run(args: Vec<String>) -> Result<(), String> {
         directory: None,
         alone_for,
         on_terminate: true,
-        ends_turn: Arc::new(move |line| {
-            reading
-                .read(line)
-                .iter()
-                .any(|event| matches!(event, DroneEvent::Ended { .. }))
+        turn_busy: Arc::new(move |line| {
+            reading.read(line).iter().rev().find_map(|event| match event {
+                DroneEvent::Started { .. } => Some(true),
+                DroneEvent::Ended { .. } => Some(false),
+                _ => None,
+            })
         }),
     })
     .await

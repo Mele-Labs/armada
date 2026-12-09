@@ -3,13 +3,11 @@ ask_tool = "none"
 kind = "command"
 transport = "HTTP"
 agent_access = "On your words"
-description = "Put an MCP server in Kit, reaching no Drone until a person says so"
+description = "Put an MCP server in Kit and apply any scope the person chooses"
 notes = """
-The body is a name and an address — a program with its arguments, or an `http`/`https` URL. The answer is `get_kit_servers`' whole list, so a caller folding one answer has already folded the other.
+The body is a name and an address, either a program with its arguments or an HTTP URL. The server is saved without granting reach when the caller omits scope. That form can correct an existing address while preserving reach.
 
-**It cannot widen a Drone.** `core_model::KitServer::added` takes no reach and there is no constructor that starts one anywhere but off, so a server arrives reaching nobody and `set_kit_server_reach` or `set_manifest_server_reach` is the second, separate act. That is `docs/scope.md`'s one confinement kept: without `--strict-mcp-config` a v1 Drone came up holding every server the operator had connected, and a Kit whose rows arrived switched on would be the same defect through the front door.
+When the person explicitly chooses `this_project` or `all_projects`, the server and its reach are saved together. A project choice names its served Manifests in `project_manifests`. The scoped form takes a new name. An HTTP server may carry secret headers for its HTTPS endpoint. Fleet keeps the values in macOS Keychain and never includes them in its answer.
 
-A name Kit already holds replaces that server's address and leaves both tiers of its reach alone — correcting a command is not re-granting it. Refused with a 409 where the name is blank, over 64 characters, holds anything but letters, digits, `-` and `_`, is `armada`, or where the address is a blank command or not `http`.
-
-**No environment.** A server needing an API key is still a terminal's job; a credential in Fleet's store is a decision nobody has taken.
+The answer is the updated `get_kit_servers` list. Invalid names, addresses, scopes and headers are refused.
 """

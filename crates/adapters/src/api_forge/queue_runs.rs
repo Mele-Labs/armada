@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::writes::Nothing;
 use crate::github_api::{ApiFailure, GitHubApi, GitHubRepository};
 use crate::main_ci::is_a_commit;
-use crate::queue_runs::{failure_of, run_of_row, MOST_READ};
+use crate::queue_runs::{failure_of, run_of_row, what_failed, Ended, MOST_READ};
 
 #[derive(Deserialize)]
 struct Runs {
@@ -49,6 +49,8 @@ struct Check {
     id: Option<u64>,
     name: Option<String>,
     conclusion: Option<String>,
+    started_at: Option<String>,
+    completed_at: Option<String>,
     html_url: Option<String>,
     details_url: Option<String>,
 }
@@ -76,7 +78,7 @@ pub(super) fn infra_failures(
         .unwrap_or_default()
         .into_iter()
         .flatten()
-        .filter(|check| matches!(check.conclusion.as_deref(), Some("failure" | "timed_out" | "startup_failure")))
+        .filter(|check| matches!(check.conclusion.as_deref(), Some("failure" | "timed_out" | "startup_failure" | "cancelled")))
         .take(MOST_READ);
     let mut out = Vec::new();
     for check in failed {
@@ -91,9 +93,14 @@ pub(super) fn infra_failures(
             .collect::<Vec<_>>()
             .join(" ");
         let url = check.html_url.or(check.details_url).unwrap_or_default();
-        out.push(failure_of(check.name.as_deref().unwrap_or_default(), &url, &text));
+        out.push(Ended {
+            cancelled: check.conclusion.as_deref() == Some("cancelled"),
+            started_at: check.started_at.unwrap_or_default(),
+            completed_at: check.completed_at.unwrap_or_default(),
+            failure: failure_of(check.name.as_deref().unwrap_or_default(), &url, &text),
+        });
     }
-    Ok(Some(out))
+    Ok(Some(what_failed(out)))
 }
 
 /// Stop run `id`.

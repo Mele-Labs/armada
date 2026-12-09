@@ -74,6 +74,7 @@ pub struct Start {
     /// Each plugin's server the process holds beside Armada's door, by the plugin's name, with the command that starts
     /// it: the Job's project's plugins and the owner's own, as they stood when the process started.
     pub plugins: Vec<(String, Vec<String>)>,
+    pub kit_servers: Vec<(String, ipc::ServerAddress)>,
 }
 
 /// What a process says, in the order it said it.
@@ -308,13 +309,13 @@ impl ProcessHost {
 
     /// The servers file `start`'s process reads: the shared door's where it holds no plugin, else one of its own with
     /// the door and each plugin's server, written again at every start.
-    fn servers_of(&self, start: &Start) -> Result<PathBuf, String> {
+    fn servers_of(&self, start: &Start, kit: &[adapters::HostedMcpServer]) -> Result<PathBuf, String> {
         self.door_published().map_err(|why| why.to_string())?;
-        if start.plugins.is_empty() {
+        if start.plugins.is_empty() && kit.is_empty() {
             return Ok(self.door.clone());
         }
         let own = job_servers_beside(&self.door, &start.session);
-        adapters::publish_the_jobs_servers(&own, &self.exe.to_string_lossy(), DOOR_ARGS, &start.plugins)
+        adapters::publish_the_jobs_servers(&own, &self.exe.to_string_lossy(), DOOR_ARGS, &start.plugins, kit)
             .map_err(|why| format!("the job's plugins could not be given to it: {why}"))?;
         Ok(own)
     }
@@ -330,7 +331,6 @@ const OPERATOR_ENV: &str = "ARMADA_OPERATOR";
 
 impl Processes for ProcessHost {
     fn start(&self, start: &Start, sink: Sink) -> Result<Arc<dyn Process>, String> {
-        let door = McpConfig::only_these(&self.servers_of(start)?.to_string_lossy()).map_err(|why| why.said())?;
         let scratch = crate::scratch::scratch_under(&self.attachments, &start.session);
         let _ = std::fs::create_dir_all(&scratch);
         let env = environment(
@@ -352,6 +352,19 @@ impl Processes for ProcessHost {
             None => Ok(env),
         })
         .map_err(|why| why.said())?;
+        let kit = start.kit_servers.iter().map(|(name, address)| {
+            let headers_helper = match address {
+                ipc::ServerAddress::Http { url } => adapters::McpHeaderKeys::command(&self.exe.to_string_lossy(), name, url)?,
+                ipc::ServerAddress::Stdio { .. } => None,
+            };
+            Ok::<_, String>(adapters::HostedMcpServer {
+                name: name.clone(),
+                address: address.clone(),
+                headers_helper,
+            })
+        }).collect::<Result<Vec<_>, _>>()?;
+        let door = McpConfig::only_these(&self.servers_of(start, &kit)?.to_string_lossy())
+            .map_err(|why| why.said())?;
         // A conversation resumed from another directory (a Session moving into
         // its slot) is not found by the CLI unless it is put where it looks. Codex finds its
         // thread by id from anywhere.
@@ -383,7 +396,8 @@ impl Processes for ProcessHost {
             start.readable.clone(),
         )
         .map_err(|why| why.to_string())?
-        .limited_to(&start.models);
+        .limited_to(&start.models)
+        .with_kit_servers(kit);
         let hosted = match (&start.forking, &start.fork_note) {
             (Some(old), note) => hosted
                 .forking(old, note.as_deref().unwrap_or_default())
@@ -499,7 +513,8 @@ impl Processes for ProcessHost {
     fn reattach(&self, session: &str, sink: Sink) -> Option<Arc<dyn Process>> {
         let socket = self.socket_of(session).ok()?;
         let spool = self.keepers.join(format!("{session}.spool"));
-        let stream = super::kept::connect(&socket)?;
+        // A keeper gone with lines nobody heard is played back once, and ends as it did. `armada-tt08`.
+        let stream = super::kept::connect(&socket).or_else(|| super::keeper::left_behind(&spool))?;
         super::kept::attached(stream, self.agent.clone(), sink, &socket, &spool).ok()
     }
 
@@ -677,12 +692,13 @@ mod tests {
             thinking_summaries: false,
             operator: None,
             plugins: Vec::new(),
+            kit_servers: Vec::new(),
         };
 
-        assert_eq!(host.servers_of(&start), Ok(home.path().join(DOOR_FILE)));
+        assert_eq!(host.servers_of(&start, &[]), Ok(home.path().join(DOOR_FILE)));
 
         start.plugins = vec![(String::from("tickets"), vec![String::from("/opt/tickets-mcp"), String::from("--stdio")])];
-        let own = host.servers_of(&start).expect("written");
+        let own = host.servers_of(&start, &[]).expect("written");
         assert_eq!(own, home.path().join(JOB_SERVERS).join("s-plugins.json"));
         let written = std::fs::read_to_string(&own).expect("the file");
         assert!(written.contains(&exe.to_string_lossy().to_string()), "the door stays: {written}");

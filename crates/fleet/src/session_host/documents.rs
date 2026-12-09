@@ -202,28 +202,30 @@ impl Fleet {
 
     /// The turn ended: every page under `<cwd>/.armada/documents/` is read again, so one a script or a
     /// shell changed is kept too. A page whose bytes the newest revision holds keeps nothing, and neither
-    /// does one another Job left here as it kept it.
-    pub(super) async fn pages_reread(self: &Arc<Self>, id: &str, cwd: &str) {
+    /// does one another Job left here as it kept it, nor one no Job kept that was last changed before `since`,
+    /// the end of this Job's turn before.
+    pub(super) async fn pages_reread(self: &Arc<Self>, id: &str, cwd: &str, since: std::time::SystemTime) {
         let folder = Path::new(cwd).join(DOCUMENTS.trim_matches('/'));
         let Ok(pages) = tokio::task::spawn_blocking(move || pages_under(&folder)).await else { return };
         for page in pages {
-            if !self.left_by_another(id, &page).await {
+            if self.turn_keeps(id, &page, since).await {
                 self.page_written(id, page).await;
             }
         }
     }
 
-    /// Whether the page at `path` is another Job's as that Job kept it: this Job holds no row for it and
-    /// the file holds the bytes of another's newest revision. A slot handed over is not cleaned, and Jobs
-    /// can share a checkout.
-    async fn left_by_another(&self, id: &str, path: &str) -> bool {
+    /// Whether the turn's end keeps the page at `path` as this Job's: not where this Job holds no row for it and
+    /// the file holds the bytes of another's newest revision, as a slot handed over is not cleaned and Jobs can
+    /// share a checkout. **Nor where no Job kept it and it was last changed before `since`**: a page copied in by
+    /// hand has no holder, and the first Job to end a turn there would take it (armada-0lbi).
+    async fn turn_keeps(&self, id: &str, path: &str, since: std::time::SystemTime) -> bool {
         let name = page_name(path);
         let pages: Vec<KeptAttachment> = {
             let store = self.store().lock().await;
             if store.attachments_of(&Holder::session(id)).unwrap_or_default().iter().any(|one| one.kind == "artifact" && is_document(&one.detail) && page_name(&one.target) == name) {
-                return false;
+                return true;
             }
-            let Some(manifest) = store.hosting(id).ok().flatten().map(|hosting| hosting.manifest_id) else { return false };
+            let Some(manifest) = store.hosting(id).ok().flatten().map(|hosting| hosting.manifest_id) else { return true };
             // A page is kept at Fleet's copy and names the file it was written at; an earlier build's, at that file.
             let targets = store.attachment_targets("artifact", &manifest).unwrap_or_default();
             targets
@@ -236,11 +238,15 @@ impl Fleet {
         let newest: Vec<String> = pages.iter().filter_map(|one| revisions_named(&one.detail).pop()).collect();
         let path = path.to_string();
         tokio::task::spawn_blocking(move || {
-            let Ok(now) = std::fs::read(&path) else { return false };
-            newest.iter().any(|kept| std::fs::read(kept).is_ok_and(|bytes| bytes == now))
+            if newest.is_empty() {
+                let changed = std::fs::metadata(&path).and_then(|file| file.modified());
+                return changed.map_or(true, |changed| changed >= since);
+            }
+            let Ok(now) = std::fs::read(&path) else { return true };
+            !newest.iter().any(|kept| std::fs::read(kept).is_ok_and(|bytes| bytes == now))
         })
         .await
-        .unwrap_or(false)
+        .unwrap_or(true)
     }
 
     /// Job `new` took the place of `old`: it holds each page from here, with the revisions copied to its

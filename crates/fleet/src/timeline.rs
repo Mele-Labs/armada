@@ -52,6 +52,7 @@ pub struct Fact {
     items: Vec<String>,
     service: Option<(String, String)>,
     to: Option<String>,
+    wait: Option<String>,
     manifest: Option<String>,
     live: bool,
     over: bool,
@@ -76,6 +77,7 @@ impl Fact {
             items: Vec::new(),
             service: None,
             to: None,
+            wait: None,
             manifest: None,
             live: false,
             over: false,
@@ -114,6 +116,12 @@ impl Fact {
     /// The Session a `session.messaged` entry's message was delivered to.
     pub fn to_session(mut self, id: String) -> Fact {
         self.to = Some(id);
+        self
+    }
+
+    /// The waiting_for item a wait or its resolve is about, so the Job's time pairs the two.
+    pub fn about_wait(mut self, id: String) -> Fact {
+        self.wait = Some(id);
         self
     }
 
@@ -190,6 +198,7 @@ impl Fact {
             service: self.service.as_ref().map(|(service, _)| service.clone()),
             service_name: self.service.map(|(_, name)| name),
             to_id: self.to,
+            wait_id: self.wait,
             live: self.live,
             over: self.over,
         }

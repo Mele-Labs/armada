@@ -372,6 +372,13 @@ impl Fleet {
                         (false, _) => None,
                     },
                     // A Job's alone: the Operator is not one.
+                    kit_servers: match served.as_ref().filter(|_| !hosting.operator) {
+                        Some(served) => self.kit_here(served).await.into_iter()
+                            .filter(|(server, reach)| core_model::a_drone_resolves(server, *reach))
+                            .map(|(server, _)| (server.name.as_str().to_string(), (&server.address).into()))
+                            .collect(),
+                        None => Vec::new(),
+                    },
                     plugins: match hosting.operator {
                         true => Vec::new(),
                         false => self.plugin_servers(hosting.project.as_deref()).await,

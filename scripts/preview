@@ -286,6 +286,18 @@ def offers(app=None):
     return [(branch, tip, about, fleet) for branch, (tip, about, fleet) in found.items()]
 
 
+def on_running_wire(wt):
+    """Whether the tree speaks the running Fleet's wire. Main moves under every offer, so a Classic preview with no
+    Fleet change of its own still needs a new Fleet once main's wire has moved past the running one."""
+    try:
+        with open(os.path.join(support_dir(), "builds", "current", "build.toml")) as f:
+            running = re.search(r'^protocol_id = "([^"]*)"$', f.read(), re.M)
+    except OSError:
+        return False
+    tree = subprocess.run([os.path.join(wt, "scripts", "protocol-id"), wt], capture_output=True, text=True)
+    return bool(running) and tree.returncode == 0 and tree.stdout.strip() == running.group(1)
+
+
 def installed_fleet():
     """Fleet's own preview inputs, while the installed build still matches their record."""
     try:
@@ -1030,7 +1042,7 @@ def main():
                 fleet_tips = f.read().splitlines()
             with_fleet = args.app == "fleet" or any(
                 not running or git(root, "merge-base", "--is-ancestor", tip, running, check=False).returncode != 0
-                for tip in fleet_tips)
+                for tip in fleet_tips) or (args.app == "classic" and not on_running_wire(wt))
             if with_fleet and not args.dry_run:
                 write_held(root, wt, base, rows, tips)
             code, _ = restart(root, wt, args.dry_run, args.adopt, app=args.app, with_fleet=with_fleet)

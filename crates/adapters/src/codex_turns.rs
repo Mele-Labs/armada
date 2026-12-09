@@ -1,24 +1,18 @@
-//! A hosted Job run on the Codex CLI. **The one file that knows how Codex is started and how its
-//! events read.** `codex exec` takes one turn and exits, where the Claude CLI stays up between
-//! messages, so the keeper runs `armada codex-turns` in its place: it holds the input stream,
-//! runs one `codex exec` per turn on the same thread, and writes each turn back as the stream-json
-//! lines [`crate::transcript`] already reads. Fleet's reader, the keeper's turn end and the idle
-//! detection see one process either way.
-//!
-//! What Codex has no answer for is left out rather than faked: no write gate (Fleet leases the slot
-//! before the first turn), no pictures in a message. The spike page
-//! `codex-jobs-spike` holds what was read from the docs and not yet measured.
+//! The hosted Codex launch and its translation to Fleet's stream-json events.
+//! The keeper runs one persistent Codex App Server connection per Job, so a goal
+//! turn can start without a new message and survive the previous turn's completion.
 
-use std::collections::HashSet;
-use std::io::{BufRead, Write};
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
+#[path = "codex_app_turns.rs"]
+mod app;
+
+use std::collections::{BTreeMap, HashSet};
+use std::io::Write;
 
 use adapter_traits::{DroneSpawnConfig, Launch, Model, Prompt, Worktree};
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
-use crate::codex_setup::{proxy_key_into, CodexProxy, CodexProxyKeys};
+use crate::codex_setup::CodexProxy;
 use crate::hosted_session::{HostedLaunch, HostedRefused};
 
 /// What the ledger calls the harness a Codex Job runs in.
@@ -37,7 +31,7 @@ pub const CODEX_TURNS: &str = "codex-turns";
 const DOOR_NAME: &str = "armada-fleet";
 
 /// What the stream calls the model, since Codex does not say which one ran.
-const MODEL: &str = "codex";
+const MODEL: &str = CODEX_HARNESS;
 
 /// The Claude CLI's spelling of a line it wrote itself, which [`crate::transcript`] reads as the
 /// harness speaking. A failed turn is said that way.
@@ -62,7 +56,7 @@ pub(crate) fn toml_string(text: &str) -> String {
     quoted
 }
 
-/// The keeper's launch of a Codex Job: `armada codex-turns`, which runs `codex` for each turn.
+/// The keeper launches `armada codex-turns`, which holds one Codex App Server connection.
 ///
 /// `exe` is this binary, which is both the turn runner and the Job's door (`door_args` after it).
 /// `thread` is the file the Codex thread id is kept in, so a restarted keeper resumes the thread.
@@ -80,8 +74,8 @@ pub fn render_codex(
     render_codex_through(hosted, codex, exe, door_args, thread, None)
 }
 
-/// [`render_codex`], sent through `proxy` where there is one: its `--config` values on every turn,
-/// and its key put on each turn's environment by the turn runner, so the launch never holds it.
+/// [`render_codex`], sent through `proxy` where there is one. The runner puts its key on App
+/// Server's environment when it starts, so the launch never holds it.
 pub fn render_codex_through(
     hosted: &HostedLaunch,
     codex: &str,
@@ -104,21 +98,17 @@ pub fn render_codex_through(
         thread.into(),
         "--".into(),
         codex.into(),
-        "exec".into(),
-        "--json".into(),
-        "--skip-git-repo-check".into(),
-        "-C".into(),
-        hosted.directory().into(),
-        "--sandbox".into(),
-        "danger-full-access".into(),
+        "app-server".into(),
+        "--stdio".into(),
     ];
     // Named by Fleet only where it is one of Codex's; none is Codex's own default.
     if let Some(model) = hosted.model() {
-        args.push("--model".into());
-        args.push(model.as_str().into());
+        args.push("--config".into());
+        args.push(format!("model={}", toml_string(model.as_str())));
     }
     for config in [
         format!("approval_policy={}", toml_string("never")),
+        format!("sandbox_mode={}", toml_string("danger-full-access")),
         format!("developer_instructions={}", toml_string(&hosted.told())),
         format!("mcp_servers.{DOOR_NAME}.command={}", toml_string(exe)),
         format!("mcp_servers.{DOOR_NAME}.args=[{}]", door_args.join(", ")),
@@ -129,6 +119,23 @@ pub fn render_codex_through(
     {
         args.push("--config".into());
         args.push(config);
+    }
+    for server in &hosted.kit_servers {
+        let config = match &server.address {
+            ipc::ServerAddress::Stdio { command, args } => {
+                let words: Vec<_> = args.iter().map(|word| toml_string(word)).collect();
+                format!("command = {}, args = [{}]", toml_string(command), words.join(", "))
+            }
+            ipc::ServerAddress::Http { url } => {
+                let mut config = format!("url = {}", toml_string(url));
+                if let Some(command) = &server.headers_helper {
+                    config.push_str(&format!(", http_headers_helper = {}", toml_string(command)));
+                }
+                config
+            }
+        };
+        args.push("--config".into());
+        args.push(format!("mcp_servers.{}={{ {config} }}", server.name));
     }
     let borrowed = DroneSpawnConfig::spawn_in(
         &Worktree::at(hosted.directory().to_string(), ""),
@@ -183,6 +190,7 @@ enum Asked {
     Turn(String),
     /// A control line: its id and whether it asks the turn to stop.
     Control { id: String, interrupt: bool },
+    McpStatus { id: String },
     Nothing,
 }
 
@@ -192,6 +200,9 @@ fn asked(line: &str) -> Asked {
             InContent::Prose(text) => text,
             InContent::Parts(parts) => parts.into_iter().filter_map(|part| part.text).collect::<Vec<_>>().join("\n\n"),
         }),
+        Ok(Incoming::Control { request_id, request }) if request.subtype == "mcp_status" => {
+            Asked::McpStatus { id: request_id }
+        }
         Ok(Incoming::Control { request_id, request }) => Asked::Control {
             id: request_id,
             interrupt: request.subtype == "interrupt",
@@ -200,7 +211,8 @@ fn asked(line: &str) -> Asked {
     }
 }
 
-/// A Codex `--json` event. Only what a Job's thread draws is read.
+/// A Codex `--json` event kept for testing the shared event translation.
+#[cfg(test)]
 #[derive(Deserialize)]
 #[serde(tag = "type")]
 enum Event {
@@ -226,7 +238,7 @@ enum Event {
     Other,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Clone, Copy, Deserialize, Default)]
 struct Usage {
     #[serde(default)]
     input_tokens: u64,
@@ -246,7 +258,10 @@ struct Failure {
 #[serde(tag = "type")]
 enum Item {
     #[serde(rename = "agent_message")]
-    Said { id: String, text: String },
+    Said { text: String },
+    /// The model's reasoning summary, written as an item of its own (bug armada-01ld).
+    #[serde(rename = "reasoning")]
+    Reasoned { text: String },
     #[serde(rename = "command_execution")]
     Ran {
         id: String,
@@ -279,7 +294,7 @@ enum Item {
     #[serde(rename = "web_search")]
     Searched { id: String, query: String },
     #[serde(rename = "error")]
-    Failed { id: String, message: String },
+    Failed { message: String },
     #[serde(other)]
     Other,
 }
@@ -297,8 +312,9 @@ struct Change {
 enum Out {
     System {
         subtype: &'static str,
+        autonomous: bool,
         session_id: String,
-        model: &'static str,
+        model: String,
         mcp_servers: Vec<Server>,
     },
     Assistant {
@@ -335,6 +351,7 @@ struct Said {
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Block {
     Text { text: String },
+    Thinking { thinking: String },
     ToolUse { id: String, name: String, input: Input },
     ToolResult { tool_use_id: String, is_error: bool, content: String },
 }
@@ -388,11 +405,12 @@ fn ended(usage: Usage, failed: Option<String>) -> String {
 }
 
 /// The line each turn opens on, as the Claude CLI's `init`: the Job's id and its one server.
-fn init(session: &str) -> String {
+fn init(session: &str, autonomous: bool, model: Option<&str>) -> String {
     encoded(&Out::System {
         subtype: "init",
+        autonomous,
         session_id: session.to_string(),
-        model: MODEL,
+        model: model.unwrap_or(MODEL).to_string(),
         mcp_servers: vec![Server { name: DOOR_NAME, status: "connected" }],
     })
 }
@@ -402,7 +420,8 @@ fn failed_turn(why: String) -> Vec<String> {
     vec![assistant(HARNESS_SPEAKS, vec![Block::Text { text: why.clone() }]), ended(Usage::default(), Some(why))]
 }
 
-/// What one Codex line becomes.
+/// What one Codex line becomes in the legacy adapter fixtures.
+#[cfg(test)]
 #[derive(Default, Debug)]
 struct Translated {
     lines: Vec<String>,
@@ -420,6 +439,7 @@ struct Translator {
 }
 
 impl Translator {
+    #[cfg(test)]
     fn line(&mut self, line: &str) -> Translated {
         let mut out = Translated::default();
         let Ok(event) = ipc::decode::<Event>("a Codex event", line.trim().as_bytes()) else {
@@ -460,6 +480,7 @@ impl Translator {
     fn completed(&mut self, item: Item, lines: &mut Vec<String>) {
         match item {
             Item::Said { text, .. } => lines.push(assistant(MODEL, vec![Block::Text { text }])),
+            Item::Reasoned { text } => lines.push(assistant(MODEL, vec![Block::Thinking { thinking: text }])),
             Item::Ran { id, command, aggregated_output, exit_code, status } => {
                 self.opened(id.clone(), "Bash".into(), Input { command: Some(command), ..Input::default() }, lines);
                 let failed = status == "failed" || exit_code.is_some_and(|code| code != 0);
@@ -487,123 +508,20 @@ impl Translator {
     }
 }
 
-/// What the runner's threads tell its loop.
-enum Heard {
-    Input(Asked),
-    InputClosed,
-    /// The turn's process finished its output; whether a turn's end was written for it.
-    TurnOver(bool),
-}
-
 fn written(line: &str) {
     let mut out = std::io::stdout().lock();
     let _ = writeln!(out, "{line}");
     let _ = out.flush();
 }
 
-/// Run a Codex Job's turns until its input closes. `codex` is the program and the flags of
-/// `codex exec`; `thread` keeps the thread id between turns and between keepers.
 pub fn run_turns(session: &str, thread: &str, codex: &[String]) -> i32 {
-    let Some((program, flags)) = codex.split_first() else {
-        eprintln!("codex-turns: no program was named after --");
-        return 2;
-    };
-    let (tell, heard) = mpsc::channel::<Heard>();
-    let input = tell.clone();
-    std::thread::spawn(move || {
-        for line in std::io::stdin().lock().lines() {
-            let Ok(line) = line else { break };
-            if input.send(Heard::Input(asked(&line))).is_err() {
-                return;
-            }
-        }
-        let _ = input.send(Heard::InputClosed);
-    });
-
-    let mut waiting: Vec<String> = Vec::new();
-    let mut running: Option<std::process::Child> = None;
-    let mut closed = false;
-    let mut stopped = false;
-    loop {
-        if running.is_none() && !waiting.is_empty() {
-            match turn_started(session, thread, program, flags, &waiting.join("\n\n"), tell.clone()) {
-                Ok(child) => running = Some(child),
-                Err(why) => failed_turn(why).iter().for_each(|line| written(line)),
-            }
-            waiting.clear();
-            stopped = false;
-        }
-        if running.is_none() && closed {
-            return 0;
-        }
-        let Ok(next) = heard.recv() else { return 0 };
-        match next {
-            Heard::Input(Asked::Turn(text)) => waiting.push(text),
-            Heard::Input(Asked::Control { id, interrupt }) => {
-                if interrupt {
-                    if let Some(child) = running.as_mut() {
-                        let _ = child.kill();
-                        stopped = true;
-                    }
-                }
-                written(&control_answer(&id, interrupt));
-            }
-            Heard::Input(Asked::Nothing) => {}
-            Heard::InputClosed => closed = true,
-            Heard::TurnOver(ended_cleanly) => {
-                let status = running.take().and_then(|mut child| child.wait().ok());
-                if !ended_cleanly {
-                    let why = match (stopped, status) {
-                        (true, _) => "The turn was stopped".to_string(),
-                        (false, Some(status)) => format!("Codex ended the turn without finishing it ({status})"),
-                        (false, None) => "Codex ended the turn without finishing it".to_string(),
-                    };
-                    failed_turn(why).iter().for_each(|line| written(line));
-                }
-            }
+    match app::run(session, thread, codex) {
+        Ok(()) => 0,
+        Err(why) => {
+            eprintln!("{why}");
+            1
         }
     }
-}
-
-/// One `codex exec` for `text`, resuming the thread in `thread` where there is one.
-fn turn_started(
-    session: &str,
-    thread: &str,
-    program: &str,
-    flags: &[String],
-    text: &str,
-    tell: mpsc::Sender<Heard>,
-) -> Result<std::process::Child, String> {
-    let resuming = std::fs::read_to_string(thread).ok().map(|id| id.trim().to_string()).filter(|id| !id.is_empty());
-    let mut command = Command::new(program);
-    command.args(flags);
-    proxy_key_into(&mut command, flags, || CodexProxyKeys.key())?;
-    if let Some(id) = &resuming {
-        command.arg("resume").arg(id);
-    }
-    command.arg("-").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit());
-    let mut child = command.spawn().map_err(|why| format!("Codex would not start: {why}"))?;
-    written(&init(session));
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(text.as_bytes());
-    }
-    let stdout = child.stdout.take().ok_or("Codex gave no output to read")?;
-    let thread = thread.to_string();
-    std::thread::spawn(move || {
-        let mut translator = Translator::default();
-        let mut ended_cleanly = false;
-        for line in std::io::BufReader::new(stdout).lines() {
-            let Ok(line) = line else { break };
-            let translated = translator.line(&line);
-            if let Some(id) = translated.thread {
-                let _ = std::fs::write(&thread, id);
-            }
-            translated.lines.iter().for_each(|line| written(line));
-            ended_cleanly |= translated.ended;
-        }
-        let _ = tell.send(Heard::TurnOver(ended_cleanly));
-    });
-    Ok(child)
 }
 
 #[derive(Serialize)]
@@ -619,6 +537,56 @@ struct ControlReply<'a> {
     request_id: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    response: Option<McpStatus<'a>>,
+}
+
+#[derive(Serialize)]
+struct McpStatus<'a> {
+    #[serde(rename = "mcpServers")]
+    servers: Vec<ReportedServer<'a>>,
+}
+
+#[derive(Serialize)]
+struct ReportedServer<'a> {
+    name: &'a str,
+    status: &'static str,
+    scope: &'static str,
+}
+
+/// Only Kit's whole-entry overrides use this shape. Codex may also read the operator's local
+/// config, which this runner cannot enumerate without asking the CLI.
+fn configured_servers(flags: &[String]) -> BTreeMap<String, bool> {
+    flags.windows(2)
+        .filter_map(|pair| {
+            if pair[0] != "--config" {
+                return None;
+            }
+            let (name, config) = pair[1].strip_prefix("mcp_servers.")?.split_once('=')?;
+            (!name.is_empty() && !name.contains('.') && config.starts_with('{'))
+                .then(|| (name.to_string(), false))
+        })
+        .collect()
+}
+
+/// Each exec opens its own connection. A successful tool call establishes that a server worked
+/// during a turn, and the exec event stream provides no complete list of its tools.
+fn mcp_status(id: &str, configured: &BTreeMap<String, bool>) -> String {
+    let servers = configured.iter().map(|(name, used)| ReportedServer {
+        name,
+        status: if *used { "connected" } else { "pending" },
+        scope: "kit-codex",
+    }).collect();
+    ipc::encode(&ControlResponse {
+        kind: "control_response",
+        response: ControlReply {
+            subtype: "success",
+            request_id: id,
+            error: None,
+            response: Some(McpStatus { servers }),
+        },
+    })
+    .expect("strings always encode")
 }
 
 /// The answer to a control line: an interrupt is done, and anything else is one Codex has no
@@ -630,6 +598,7 @@ fn control_answer(id: &str, interrupt: bool) -> String {
             subtype: if interrupt { "success" } else { "error" },
             request_id: id,
             error: (!interrupt).then_some("a Codex Job does not take this"),
+            response: None,
         },
     })
     .expect("strings always encode")
@@ -691,6 +660,20 @@ mod tests {
         assert!(!events.iter().any(|event| matches!(event, DroneEvent::Unreadable { .. })));
     }
 
+    /// Codex writes its reasoning summary as an item of its own (bug armada-01ld).
+    #[test]
+    fn a_codex_reasoning_summary_reads_as_the_turns_reasoning() {
+        let (events, _, _) = events_of(TURN);
+        let reasoned: Vec<&str> = events
+            .iter()
+            .filter_map(|event| match event {
+                DroneEvent::Reasoned { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(reasoned, ["Looking at the repo"]);
+    }
+
     #[test]
     fn a_failed_command_and_a_failed_turn_read_as_failures() {
         let (events, _, ended) = events_of(&[
@@ -705,8 +688,12 @@ mod tests {
 
     #[test]
     fn the_init_line_names_the_job_and_its_door() {
-        let events = crate::transcript::read(&init("job-1"));
-        assert!(matches!(&events[..], [DroneEvent::Started { session, mcp_servers: 1, .. }] if session == "job-1"));
+        let events = crate::transcript::read(&init("job-1", false, None));
+        assert!(matches!(
+            &events[..],
+            [DroneEvent::Started { session, mcp_servers: 1, harness, .. }]
+                if session == "job-1" && harness.door_connected && harness.tools.is_empty()
+        ));
     }
 
     #[test]

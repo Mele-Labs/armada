@@ -64,7 +64,9 @@ function Screen({ route }: { route: Route }) {
     case "draft":
       return <Draft key={`${route.origin} ${route.id}`} origin={route.origin} id={route.id} />;
     case "file":
-      return <FileView origin={route.origin} id={route.id} path={route.path} />;
+      return (
+        <FileView origin={route.origin} id={route.id} path={route.path} source={route.source} />
+      );
     case "sketch":
       return <SketchView origin={route.origin} id={route.id} sketch={route.sketch} />;
     case "document":

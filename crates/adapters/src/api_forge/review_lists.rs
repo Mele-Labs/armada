@@ -23,8 +23,8 @@ struct NumberedAsked<'a> {
     asked: bool,
 }
 
-/// `data` of the read by number: each repository's alias, then each pull request's.
-type Numbered = BTreeMap<String, Option<BTreeMap<String, Option<Found>>>>;
+/// `data` of the read by number: each pull request's alias, null where its address no longer resolves.
+type Numbered = BTreeMap<String, Option<Found>>;
 
 #[derive(Serialize)]
 struct Asked<'a> {
@@ -163,8 +163,6 @@ pub(super) fn numbered(api: &GitHubApi, login: &str, pulls: &[NumberedPull]) -> 
     let read: Numbered = api.graphql(&query, &asked)?;
     let open: Vec<Option<Found>> = read
         .into_values()
-        .flatten()
-        .flat_map(BTreeMap::into_values)
         .flatten()
         .filter(|pull| pull.state.as_deref() == Some("OPEN"))
         .map(Some)

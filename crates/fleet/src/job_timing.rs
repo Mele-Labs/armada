@@ -114,29 +114,45 @@ impl Fleet {
             return Some(self.job_time_of(id, &session.manifest_id, &hosting, &began_at, &ended_at, job_time::Folded::default(), false, kept_at, Vec::new(), Vec::new()));
         };
         let at = |stamp: &String| millis(stamp);
+        let unnamed = |stamp: Option<i64>| stamp.map(|stamp| (stamp, None));
 
-        // The owner: what opens a wait, and what closes the first after it. A walk and a plan close
-        // themselves; the owner's next message closes whatever is left.
-        let mut opens: Vec<i64> = asked.iter().filter_map(at).collect();
-        let mut closes: Vec<i64> = answered.iter().filter_map(at).collect();
+        // The owner: what opens a wait, and what closes the first after it. A waiting_for item is
+        // closed by its own resolve or his answer to it; a walk and a plan close themselves, and each
+        // version of a plan its own wait; the owner's next message closes whatever is left.
+        let named = |stamps: Vec<(String, Option<String>)>| -> Vec<(i64, Option<String>)> {
+            stamps.into_iter().filter_map(|(stamp, wait)| Some((millis(&stamp)?, wait))).collect()
+        };
+        let mut opens = named(asked);
+        let mut closes = named(answered);
+        let answers: Vec<(i64, String)> = versions
+            .iter()
+            .filter(|one| one.kind == crate::session_host::answers_kept::ANSWER)
+            .filter_map(|one| Some((millis(&one.at)?, one.detail.get(crate::session_host::answers_kept::ITEM)?.clone())))
+            .collect();
+        let mut plans: Vec<(i64, u32)> = Vec::new();
         for row in rows {
             match row {
-                SessionRow::Message { at: when, from: ipc::SessionVoice::You, .. } => closes.extend(millis(when.as_str())),
+                SessionRow::Plan { at: when, version, .. } => plans.extend(millis(when.as_str()).map(|when| (when, *version))),
+                SessionRow::Message { at: when, from: ipc::SessionVoice::You, .. } => closes.extend(unnamed(millis(when.as_str()))),
                 SessionRow::Window { at: when, ended_at: over, .. } => {
-                    opens.extend(millis(when.as_str()));
-                    closes.extend(over.as_ref().and_then(|over| millis(over.as_str())));
+                    opens.extend(unnamed(millis(when.as_str())));
+                    closes.extend(unnamed(over.as_ref().and_then(|over| millis(over.as_str()))));
                 }
-                SessionRow::WindowAsk { at: when, .. } | SessionRow::Draft { at: when, .. } => opens.extend(millis(when.as_str())),
+                SessionRow::WindowAsk { at: when, .. } | SessionRow::Draft { at: when, .. } => {
+                    opens.extend(unnamed(millis(when.as_str())))
+                }
                 _ => {}
             }
         }
+        closes.extend(job_time::named_closes(&answers, &plans));
         if let Some(plan) = &plan {
-            opens.extend(millis(&plan.recorded_at));
-            closes.extend(plan.approved_at.iter().chain(&plan.set_aside_at).filter_map(at));
+            opens.extend(unnamed(millis(&plan.recorded_at)));
+            closes.extend(plan.approved_at.iter().chain(&plan.set_aside_at).filter_map(|stamp| unnamed(at(stamp))));
         }
-        let mut owner = job_time::spans_between(&opens, &closes, ended);
-        if hosting.as_ref().is_some_and(|hosting| hosting.start_held) {
-            owner.push(Span { from: began, to: ended });
+        let mut owner = job_time::spans_of_waits(&opens, &closes, ended);
+        if let Some(hosting) = &hosting {
+            let pressed = hosting.start_pressed_at.as_deref().and_then(millis);
+            owner.extend(job_time::on_start_card(began, ended, hosting.start_held, pressed));
         }
 
         // A subagent and a pull request each stand from the first standing version to the first

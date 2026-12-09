@@ -194,8 +194,9 @@ pub fn jobs(scenario: &str) -> Result<Vec<SessionRecord>, String> {
 /// The Jobs of a named scenario, read for their names alone: the scenario a walk named stays named.
 pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     let bytes: &[u8] = match scenario {
+        "voyage-row-parity" => br#"{"sessions":[]}"#,
         // `jobs-snoozed` is the same Jobs with the first snoozed, on a clock of its own (`fixed_now`).
-        "jobs-many" | "queue-stuck" | "jobs-snoozed" | "usage-pacing" | "job-view" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
+        "jobs-many" | "queue-stuck" | "jobs-snoozed" | "usage-pacing" | "job-view" | "kit-mcp-loadout" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with what Fleet asks him itself in the Cockpit's Needs you (`fleet_asks`).
         "fleet-asks" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, the first Job's two questions answered from the review sheet (`asks_answered`).
@@ -363,6 +364,16 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         other => return Err(format!("no mock scenario named {other}")),
     };
     let mut sessions = ipc::decode::<SessionList>("SessionList", bytes).map(|list| list.sessions).map_err(|why| why.to_string())?;
+    if scenario == "kit-mcp-loadout" {
+        for (id, hosted) in [
+            ("mock-01", r#"{"turn":{"state":"idle"},"mode":"auto","running":true}"#),
+            ("mock-04", r#"{"turn":{"state":"idle"},"mode":"auto","running":true,"harness":"codex"}"#),
+        ] {
+            if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == id) {
+                one.hosted = Some(ipc::decode("HostedFacts", hosted.as_bytes()).map_err(|why| why.to_string())?);
+            }
+        }
+    }
     // The tour's Jobs with three on another Mac: the one that needs him, a quiet one and one a walk has removed.
     if matches!(scenario, "jobs-pairing" | "jobs-other-mac") {
         for one in sessions.iter_mut().filter(|one| AIR_JOBS.contains(&one.id.as_str())) {
@@ -1350,7 +1361,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     }
     let bytes: &[u8] = match scenario {
         "jobs-screens" | "jobs-pairing" | "jobs-other-mac" => return screens_threads(),
-        "job-view" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "file-viewer" | "first-mate" | "leads" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
+        "job-view" | "kit-mcp-loadout" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "file-viewer" | "first-mate" | "leads" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
         "review-grouped" => include_bytes!("../fixtures/review-grouped-threads.json"),
         "review-asks" => include_bytes!("../fixtures/review-asks-threads.json"),
         "one-ask" => include_bytes!("../fixtures/one-ask-threads.json"),

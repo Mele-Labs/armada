@@ -1,7 +1,7 @@
 //! How a folder was run, derived from fixture lines of a session's record: no file but the one
 //! case that proves the read is bounded, and no process.
 
-use crate::session_runs::{derive, missing_commands, Reading, Record, RunFact, RunKind};
+use crate::session_runs::{derive, missing_commands, serves, Reading, Record, RunFact, RunKind};
 
 use super::scratch::Scratch;
 
@@ -343,4 +343,14 @@ fn a_line_whose_command_was_not_found_behind_a_pipe_is_not_a_fact() {
         result("1", false, "zsh: command not found: timeout"),
     ];
     assert!(facts(&lines).is_empty());
+}
+
+/// A line that starts a dev server is told from one that does work beside the turn (armada-hxrj).
+#[test]
+fn a_line_that_starts_a_dev_server_is_told_from_one_that_works() {
+    assert!(serves("cd apps/web && pnpm dev --port 5173 > /tmp/vite.log 2>&1"));
+    assert!(serves("PORT=3000 npm start"));
+    assert!(!serves("npm start"), "a name that does not promise a server names no port");
+    assert!(!serves("cargo build --release"));
+    assert!(!serves("make"));
 }

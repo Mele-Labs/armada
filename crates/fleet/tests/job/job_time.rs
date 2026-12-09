@@ -1,7 +1,7 @@
 //! The fold of a Job's time: values in, a split out, with no Fleet. A second goes to the first
 //! bucket in the order that claims it, and the buckets sum to the whole.
 
-use fleet::job_time::{by_build, cuts_inside, fold, spans_between, stints, Span, Split, Times, Turn};
+use fleet::job_time::{by_build, cuts_inside, fold, named_closes, on_start_card, spans_between, spans_of_waits, stints, Span, Split, Times, Turn};
 use fleet::job_timing::turn_of;
 use store::KeptTurnTimed;
 
@@ -94,6 +94,34 @@ fn an_open_closes_at_the_next_close_after_it_or_at_the_end() {
     assert_eq!(spans_between(&[60], &[20, 50], 100), [span(60, 100)]);
 }
 
+/// Two waits open at once each end at their own resolve (armada-5pv0). Paired with the first close of
+/// any kind, the second wait would end when the first was resolved, and his time would read short.
+#[test]
+fn two_waits_open_at_once_each_end_at_their_own_resolve() {
+    let a = || Some("a".to_string());
+    let b = || Some("b".to_string());
+    let opens = [(0, a()), (5, b())];
+    let closes = [(10, a()), (20, b())];
+    assert_eq!(spans_of_waits(&opens, &closes, 100), [span(0, 10), span(5, 20)]);
+    assert_eq!(spans_between(&[0, 5], &[10, 20], 100), [span(0, 10), span(5, 10)], "the pairing that read short");
+
+    let message = [(8, None), (20, b())];
+    assert_eq!(spans_of_waits(&opens, &message, 100), [span(0, 8), span(5, 8)], "an unnamed close, such as his message, ends any wait");
+    assert_eq!(spans_of_waits(&[(0, None)], &closes, 100), [span(0, 10)], "an unnamed open ends at the first close");
+    assert_eq!(spans_of_waits(&[(30, b())], &closes, 100), [span(30, 100)], "a wait never resolved runs to the end");
+}
+
+#[test]
+fn each_version_of_a_plan_waits_until_its_own_answer_or_the_version_that_replaced_it() {
+    let plan = |version: u32| Some(format!("plan:{version}"));
+    // v1 asked at 0 and approved at 10; v2 asked at 50 and replaced unanswered by v3 at 70; v3 approved at 90.
+    let opens = [(0, plan(1)), (50, plan(2)), (70, plan(3))];
+    let mut closes = named_closes(&[(10, "plan:1".to_string()), (90, "plan:3".to_string())], &[(0, 1), (50, 2), (70, 3)]);
+    // The latest version's approval, which the store keeps on the plan, names no wait.
+    closes.push((90, None));
+    assert_eq!(spans_of_waits(&opens, &closes, 200), [span(0, 10), span(50, 70), span(70, 90)]);
+}
+
 #[test]
 fn a_stint_runs_from_standing_to_the_first_version_that_does_not() {
     let versions = [(10, true), (15, true), (20, false), (30, true)];
@@ -173,4 +201,12 @@ fn each_slice_is_named_for_the_build_running_in_it_and_the_stretch_before_any_is
     assert_eq!(running.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [7, 8, 9]);
     let before = by_build(&folded, 0, 1000, &[(250, 8), (500, 9)]);
     assert_eq!(before.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [0, 8, 9]);
+}
+
+#[test]
+fn the_time_on_the_start_card_is_his_until_start_is_pressed_or_throughout_where_it_never_was() {
+    // Started at 0 and ended at 100: pressed at 40, never pressed, and never held.
+    assert_eq!(on_start_card(0, 100, false, Some(40)), Some(span(0, 40)));
+    assert_eq!(on_start_card(0, 100, true, None), Some(span(0, 100)));
+    assert_eq!(on_start_card(0, 100, false, None), None);
 }

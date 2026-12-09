@@ -47,13 +47,16 @@ pub fn copy_of(store: &Store, session: &str, built_in: Vec<Lifecycle>) -> Option
             PieceKind::Rule => rules.extend(config::parse_rule(path, &piece.text).ok()),
         }
     }
-    let defaults = kept.autonomy.iter().fold(AutonomyDefaults::new(), |set, (kind, autonomy)| {
-        match (ActKind::from_wire(kind), Autonomy::from_wire(autonomy)) {
-            (Some(kind), Some(autonomy)) => set.setting(kind, autonomy),
-            _ => set,
-        }
-    });
-    Some(JobCopy { lifecycles, rules, defaults })
+    Some(JobCopy { lifecycles, rules, defaults: frozen_defaults(&kept.autonomy) })
+}
+
+/// The autonomy defaults a copy froze, `(act kind, autonomy)` as the wire spells each. A pair this
+/// Fleet cannot read is left out, so its kind falls back to Armada's own.
+pub fn frozen_defaults(autonomy: &[(String, String)]) -> AutonomyDefaults {
+    autonomy.iter().fold(AutonomyDefaults::new(), |set, (kind, autonomy)| match (ActKind::from_wire(kind), Autonomy::from_wire(autonomy)) {
+        (Some(kind), Some(autonomy)) => set.setting(kind, autonomy),
+        _ => set,
+    })
 }
 
 /// The lifecycles `session` froze, without the rules or anything else of the copy: `built_in` with a

@@ -154,6 +154,8 @@ impl Fleet {
 
     /// An issue the mod read off what `gh issue create` printed, held by `holder` **only where its
     /// address is in the Session's own repository**: one filed elsewhere is not this Session's to work.
+    /// A key the mod read off a tracker's own create command is held **only where the Job asks a
+    /// tracker the Manifest or its project names**, since the forge's issues have no keys.
     pub fn issue_filed(
         &self,
         store: &mut Store,
@@ -163,6 +165,17 @@ impl Fleet {
         now: &str,
     ) -> Result<bool, WriteError> {
         let address = filed.detail.get("address").cloned().unwrap_or_default();
+        if let Some(key) = IssueReference::read(&filed.target).filter(|issue| issue.as_str().parse::<u64>().is_err()) {
+            let named = self.served_named(Some(&ManifestId::carried(manifest_id))).is_ok_and(|served| {
+                self.choice_in(&served, crate::job_tracking::job_project(store, &holder.id).as_deref())
+                    != adapter_traits::TrackerChoice::of_the_forge()
+            });
+            if !named {
+                return Ok(false);
+            }
+            let known = BTreeMap::from_iter((!address.is_empty()).then(|| ("address".to_string(), address)));
+            return issue_held(store, holder, manifest_id, &key, &known, now);
+        }
         let own = filed.target.trim().parse::<u64>().ok().filter(|number| {
             self.own_repository(manifest_id)
                 .is_some_and(|repository| adapters::issues_linked_in(&address, &repository).contains(number))

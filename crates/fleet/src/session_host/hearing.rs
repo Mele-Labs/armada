@@ -29,6 +29,12 @@ const NEXT_TURN_WITHIN: std::time::Duration = if cfg!(any(test, feature = "test-
     std::time::Duration::from_secs(10)
 };
 
+/// Whether `cwd` is `slot` or inside it, read through links, so `/var` and `/private/var` are one place.
+fn runs_under(cwd: &str, slot: &str) -> bool {
+    let real = |path: &str| std::fs::canonicalize(path).unwrap_or_else(|_| std::path::PathBuf::from(path));
+    real(cwd).starts_with(real(slot))
+}
+
 impl Fleet {
     /// One thing a process said. `generation` is the process's own: what a
     /// process let go says afterwards is not the session's.
@@ -264,10 +270,26 @@ impl Fleet {
             self.signed_in_heard(id).await;
         }
         match event {
-            DroneEvent::Started { model, harness, .. } => {
+            DroneEvent::Started { model, harness, autonomous, .. } => {
+                let one_prompt_per_turn = autonomous.is_some();
+                let autonomous = autonomous.unwrap_or(false);
                 self.init_kept(id, &harness).await;
+                let arriving = runtime.state().arriving.take();
+                if let Some(slot) = arriving.filter(|slot| !harness.cwd.is_empty() && !runs_under(&harness.cwd, slot)) {
+                    let text = format!(
+                        "Your process runs in {}, not in your slot {slot}. Make every write in {slot} by its \
+                         absolute path, and start each command there.",
+                        harness.cwd
+                    );
+                    let _ = self.told_where_it_runs(id, &text).await;
+                }
                 // Before a mend reads them: what was written before the turn before this one is read by now.
-                runtime.state().unstarted.turn_began();
+                {
+                    let mut state = runtime.state();
+                    if !one_prompt_per_turn {
+                        state.unstarted.turn_began();
+                    }
+                }
                 // A process mended on this line has not started the turn: it is sent again to the next.
                 if self.tools_healed(id, runtime, &harness).await {
                     return;
@@ -277,8 +299,10 @@ impl Fleet {
                 let began_at = began.clone();
                 let noticed = {
                     let mut state = runtime.state();
-                    let noticed = state.fleet_told > 0;
-                    state.fleet_told = state.fleet_told.saturating_sub(1);
+                    let noticed = !autonomous && state.fleet_told > 0;
+                    if !autonomous {
+                        state.fleet_told = state.fleet_told.saturating_sub(1);
+                    }
                     noticed
                 };
                 // A turn begun again is work the agent had said was over. Fleet's own notice
@@ -287,6 +311,9 @@ impl Fleet {
                     self.done_cleared(id).await;
                     // And it ends the reply the turn before left.
                     self.turn_end_cleared(id).await;
+                }
+                if !model.trim().is_empty() {
+                    let _ = self.store().lock().await.keep_effective_session_model(id, &model);
                 }
                 {
                     let mut state = runtime.state();
@@ -297,14 +324,22 @@ impl Fleet {
                     state.carded = false;
                     state.resolved_model = (!model.is_empty()).then_some(model);
                     state.last_active = std::time::Instant::now();
-                    let counted = state.queued > 0;
-                    state.unstarted.began_with_a_line(counted);
-                    if state.queued > 0 {
+                    let counted = !autonomous && state.queued > 0;
+                    if !autonomous {
+                        if one_prompt_per_turn {
+                            if counted {
+                                state.unstarted.consume_one();
+                            }
+                        } else {
+                            state.unstarted.began_with_a_line(counted);
+                        }
+                    }
+                    if counted {
                         state.queued -= 1;
                         state.retried = false;
                         state.turn = SessionTurn::Working { woken_by: None };
                     } else {
-                        let by = (!state.woken_by.is_empty()).then(|| state.woken_by.remove(0));
+                        let by = (!autonomous && !state.woken_by.is_empty()).then(|| state.woken_by.remove(0));
                         state.turn = SessionTurn::Working { woken_by: by };
                     }
                 }
@@ -461,7 +496,7 @@ impl Fleet {
         }
         // Ending the process for a move would take them with it, so the move waits and this turn ends as any other.
         let working = self.work_beyond_the_turn(id).await;
-        let (moving, restart, began, said, carded) = {
+        let (moving, restart, began, said, carded, pages_since, left) = {
             let mut state = runtime.state();
             state.last_active = std::time::Instant::now();
             let moving = match state.moving.take() {
@@ -471,7 +506,15 @@ impl Fleet {
                 }
                 moving => moving,
             };
-            (moving, state.restart_after_turn, state.turn_began.take(), state.said.take(), std::mem::take(&mut state.carded))
+            (
+                moving,
+                state.restart_after_turn,
+                state.turn_began.take(),
+                state.said.take(),
+                std::mem::take(&mut state.carded),
+                std::mem::replace(&mut state.pages_since, std::time::SystemTime::now()),
+                state.left.take(),
+            )
         };
         // What the Job ran this far is remembered, off the turn so the board is not held for a file.
         {
@@ -483,10 +526,11 @@ impl Fleet {
             let (fleet, id) = (Arc::clone(self), id.to_string());
             tokio::spawn(async move { fleet.codex_turn_read(&id).await });
         }
-        // A page changed by anything but Write or Edit is heard nowhere else, so it is read where the turn ends.
-        if let Some(cwd) = cwd {
+        // A page changed by anything but Write or Edit is heard nowhere else, so it is read where the turn ends,
+        // and where the Job worked before a lease this turn moved it.
+        for cwd in left.into_iter().chain(cwd) {
             let (fleet, id) = (Arc::clone(self), id.to_string());
-            tokio::spawn(async move { fleet.pages_reread(&id, &cwd).await });
+            tokio::spawn(async move { fleet.pages_reread(&id, &cwd, pages_since).await });
         }
         // How the turn ended, read off what the agent said and never off a tool it called. A turn held
         // for a slot and resumed in it is one turn to the person, so that move's end is not entered.
@@ -609,6 +653,7 @@ impl Fleet {
         match (started, line) {
             (Ok(()), Ok(line)) => {
                 let mut state = runtime.state();
+                state.arriving = Some(moving.directory.clone());
                 state.turn = SessionTurn::Working { woken_by: None };
                 state.send_turn(line);
                 for line in unstarted {

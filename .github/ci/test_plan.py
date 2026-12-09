@@ -138,6 +138,15 @@ class Planning(unittest.TestCase):
     def test_a_shard_names_its_check(self):
         self.assertEqual(rerun_keys(["test 4/4", "xtask_test"]), {"test", "xtask_test"})
 
+    def test_a_native_change_runs_the_xtask_rules_that_read_it(self):
+        answer = plan(["crates/bridge-native:test", "crates/bridge-native:xtask_test"])
+        self.assertEqual(answer["checks"], ["xtask_test"])
+        self.assertTrue(answer["native"])
+        self.assertEqual(answer["unrun"], [])
+
+    def test_the_xtask_rules_run_once_when_both_manifests_name_them(self):
+        self.assertEqual(plan(["xtask_test", "crates/bridge-native:xtask_test"])["checks"], ["xtask_test"])
+
 
 if __name__ == "__main__":
     unittest.main()

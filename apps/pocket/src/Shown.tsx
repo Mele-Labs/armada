@@ -18,6 +18,7 @@ import {
   actsOn,
   attempt,
   attemptPage,
+  readLinkedFile,
   readShown,
   readShownMedia,
   useJob,
@@ -36,7 +37,17 @@ import { Reader } from "./Reader";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-export function FileView({ origin, id, path }: { origin: string; id: string; path: string }) {
+export function FileView({
+  origin,
+  id,
+  path,
+  source = "shown",
+}: {
+  origin: string;
+  id: string;
+  path: string;
+  source?: "shown" | "repository";
+}) {
   useFleet();
   useEffect(() => void start(), []);
   const machine = macOf(origin)?.machine;
@@ -46,17 +57,21 @@ export function FileView({ origin, id, path }: { origin: string; id: string; pat
     let gone = false;
     // Held here and not read from `shown`, which this cleanup would see as it was when the effect ran.
     let made: string | undefined;
-    void (mediaKindOf(path) === "video" ? readShownMedia : readShown)(machine, id, path).then(
-      (read) => {
-        const blob = read.kind === "image" ? read.url : undefined;
-        if (gone) {
-          if (blob !== undefined) URL.revokeObjectURL(blob);
-          return;
-        }
-        made = blob;
-        setShown(read);
-      },
-    );
+    const readFile =
+      source === "repository"
+        ? readLinkedFile
+        : mediaKindOf(path) === "video"
+          ? readShownMedia
+          : readShown;
+    void readFile(machine, id, path).then((read) => {
+      const blob = read.kind === "image" && read.url.startsWith("blob:") ? read.url : undefined;
+      if (gone) {
+        if (blob !== undefined) URL.revokeObjectURL(blob);
+        return;
+      }
+      made = blob;
+      setShown(read);
+    });
     return () => {
       gone = true;
       if (made !== undefined) URL.revokeObjectURL(made);
@@ -65,6 +80,7 @@ export function FileView({ origin, id, path }: { origin: string; id: string; pat
     machine?.origin,
     id,
     path,
+    source,
   ]);
   return (
     <section className="pk-screen" aria-label={nameOf(path)}>

@@ -385,6 +385,46 @@ export async function readShown(machine: Machine, id: string, path: string): Pro
   }
 }
 
+type RepositoryFile =
+  | {
+      kind: "text";
+      text: string;
+      type: string;
+    }
+  | {
+      kind: "picture";
+      bytes: string;
+      type: string;
+    };
+
+function repositoryFile(machine: Machine, id: string, path: string) {
+  return getJson<RepositoryFile>(
+    machine,
+    `/api/sessions/repository_file?session_id=${encodeURIComponent(id)}&path=${encodeURIComponent(path)}`,
+  );
+}
+
+export async function readLinkedFile(machine: Machine, id: string, path: string): Promise<Shown> {
+  try {
+    const file = await repositoryFile(machine, id, path);
+    if (file.kind === "text")
+      return {
+        kind: "text",
+        path,
+        text: file.text,
+      };
+    return {
+      kind: "image",
+      url: `data:${file.type};base64,${file.bytes}`,
+    };
+  } catch (why) {
+    return {
+      kind: "refused",
+      says: refusal(why, machine),
+    };
+  }
+}
+
 /** A picture the agent looked at with `Read`, from `/api/sessions/repository_file`, which serves what the Job viewed. */
 export async function readViewedPicture(
   machine: Machine,
@@ -392,14 +432,7 @@ export async function readViewedPicture(
   path: string,
 ): Promise<ShownMedia> {
   try {
-    const file = await getJson<{
-      kind: string;
-      bytes?: string;
-      type?: string;
-    }>(
-      machine,
-      `/api/sessions/repository_file?session_id=${encodeURIComponent(id)}&path=${encodeURIComponent(path)}`,
-    );
+    const file = await repositoryFile(machine, id, path);
     return file.kind === "picture" && file.bytes !== undefined
       ? {
           kind: "picture",

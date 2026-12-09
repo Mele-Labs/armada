@@ -31,7 +31,7 @@ A claim by work that reaches back past a restart of the agent's process starts a
 | Closes | An answer or resolution on the timeline, a window ended, the owner's next message, a plan approved or set aside |
 
 A call to `AskUserQuestion` returns when the owner answers, so its span from first call to last result is You and not Tools.
-A Job that ends with its start card still held is You throughout ([A held Job](the-start-card.md)).
+The time a Job sat on its start card is You, from its start to the Start press, or throughout where it ends still held ([A held Job](the-start-card.md)).
 
 ## What is kept
 

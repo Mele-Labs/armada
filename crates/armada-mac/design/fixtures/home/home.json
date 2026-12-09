@@ -1,0 +1,59 @@
+{
+  "spec_version": 1,
+  "kind": "workspace-home",
+  "instance_id": "fixture.home",
+  "variant": "maritime-command",
+  "density": "comfortable",
+  "motion": {"preset": "none", "reduce_motion": "none"},
+  "parts": {
+    "home.rail": {"role": "navigation", "label": "Places"},
+    "home.title": {"role": "heading", "label": "Home"},
+    "home.posts": {"role": "heading", "label": "Posts"},
+    "home.next-sitting": {"role": "heading", "label": "Next sitting"},
+    "home.open-sitting": {"role": "button", "label": "Open sitting", "operation": "sitting.open", "keys": ["Enter", "Space"]},
+    "sitting.title": {"role": "heading", "label": "Sitting"},
+    "sitting.back": {"role": "button", "label": "Back to Home", "operation": "home.return", "keys": ["Enter", "Space"]}
+  },
+  "slots": {
+    "rail": {"accepts": ["destination"], "children": ["fixture.home.rail"]},
+    "overview": {"accepts": ["post-strip", "sitting-summary", "voyage-summary", "budget"], "children": ["fixture.home.posts", "fixture.home.sitting", "fixture.home.progress", "fixture.home.budget"]}
+  },
+  "focus": ["home.open-sitting"],
+  "tokens": {
+    "background": "background",
+    "panel": "surface-container",
+    "action": "primary"
+  },
+  "fields": {
+    "project": "Armada",
+    "context": "Local project",
+    "day": "Sunday, 6 December",
+    "summary": "The Files pane is ready for your sitting.",
+    "places": ["Home", "Voyages", "Inbox", "Artifacts", "Skiffs", "Design", "Plugins", "Debug", "Crew", "Sittings"],
+    "pages": ["File viewer Voyage", "File viewer notes", "Offline recovery"],
+    "posts": [
+      {"name":"First mate","state":"Working","trust":"Trusted hand","rank":4,"avatar":"first-mate"},
+      {"name":"Navigator","state":"Working","trust":"Proven hand","rank":4,"avatar":"navigator"},
+      {"name":"Bosun","state":"Reviewing","trust":"Trusted hand","rank":4,"avatar":"bosun"},
+      {"name":"Carpenter","state":"Idle","trust":"Steady hand","rank":3,"avatar":"carpenter"},
+      {"name":"Lookout","state":"Idle","trust":"Steady hand","rank":3,"avatar":"lookout"},
+      {"name":"Surveyor","state":"Available","trust":"Proven hand","rank":4,"avatar":"surveyor"}
+    ],
+    "posts_summary": "3 active · 1 reviewing · 1 open post",
+    "next_sitting": {
+      "id": "fixture.sitting",
+      "time": "Today · 14:10",
+      "status": "Ready",
+      "waiting": "3 decisions waiting",
+      "items": [
+        {"id":"fixture.voyage.files","title":"File viewer","detail":"Walk and staging review"},
+        {"id":"fixture.voyage.offline","title":"Offline recovery","detail":"Rollout policy and replay evidence"},
+        {"id":"fixture.voyage.pacing","title":"Pacing","detail":"First plan to review"}
+      ]
+    },
+    "progress": {"title": "File viewer", "detail": "Opening files from tool tabs"},
+    "budget": {"used": "62%", "reset": "62% used · Resets Mon", "shares": [["Offline recovery",30],["File viewer",20],["Pacing",12]]}
+  },
+  "fixtures": {"workspace-overview": {"start": "home", "route": "fixture.sitting"}},
+  "extensions": {}
+}

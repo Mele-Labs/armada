@@ -821,10 +821,16 @@ jobs:
   #
   # **It gates nothing.** `ci` does not need it, and `continue-on-error` keeps a
   # failure here from turning the run, and so main, red.
+  #
+  # **Turned off, 8 Dec 2026, by the owner.** From 2 Dec every recording but one
+  # hit the 360-minute limit, and a cancelled job marks the whole run cancelled,
+  # which reads as a red main. To turn it back on, restore the `if:` in the
+  # comment below.
   test_map:
     name: test_map
     needs: plan
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: false
     continue-on-error: true
     runs-on: ubuntu-latest
     # The one recording that finished took 175 minutes. A hosted job's limit
@@ -837,8 +843,10 @@ jobs:
     steps:
       # Newest first, the pushes to main of the last day before this one. A
       # test_map job whose recording step passed, or has not finished, is a
-      # recording of the last day, so this push skips. A read that fails warns
-      # and records: a map a day late is worse than a second run.
+      # recording of the last day, so this push skips. A step left unfinished
+      # in a job that ended is a runner that died, not a recording (armada-wos9).
+      # A read that fails warns and records: a map a day late is worse than a
+      # second run.
       - name: Recorded in the last day
         id: due
         env:
@@ -854,7 +862,8 @@ jobs:
           for run in $runs; do
             [ "$run" -lt "$GITHUB_RUN_ID" ] || continue
             step=$(gh run view "$run" --repo "$GITHUB_REPOSITORY" --json jobs \
-              --jq '.jobs[] | select(.name == "test_map") | .steps[] | select(.name == "Record the laps") | "\(.status) \(.conclusion)"') || continue
+              --jq '.jobs[] | select(.name == "test_map") | .status as $job | .steps[] | select(.name == "Record the laps")
+                | if $job == "completed" and .status != "completed" then "ended \(.status)" else "\(.status) \(.conclusion)" end') || continue
             case "$step" in
               "completed success"|queued*|pending*|in_progress*|waiting*)
                 echo "SKIP run $run recorded or is recording: $step"

@@ -56,6 +56,7 @@ pub enum Verb {
     /// Run a Codex Job's turns, one `codex exec` each, as its keeper's agent. Started by the keeper,
     /// with `adapters::run_turns`'s arguments.
     CodexTurns { args: Vec<String> },
+    McpHeaders { args: Vec<String> },
     /// The pool of warm worktrees — `docs/concepts/fleet.md`, *Worktree slots*.
     Worktree(WorktreeAct),
     /// The test map's laps for one Check, measured here and written to a file.
@@ -261,6 +262,7 @@ pub fn read<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, Misread> {
         SESSION_KEEP => Some(Verb::SessionKeep {
             args: rest.to_vec(),
         }),
+        adapters::McpHeaderKeys::HELPER => Some(Verb::McpHeaders { args: rest.to_vec() }),
         CODEX_TURNS => Some(Verb::CodexTurns {
             args: rest.to_vec(),
         }),

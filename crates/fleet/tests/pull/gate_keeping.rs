@@ -438,6 +438,38 @@ async fn a_jobs_ended_group_stays_open_while_a_started_job_is_live_and_closes_wh
     assert!(rig.fleet.gates_kept(agent.as_str()).await.is_empty(), "a close is kept once");
 }
 
+/// armada-kwfq. The rail reads `jobs_ended` when the parent's record is built, so a parent with no open gated
+/// group, which nothing else draws again, would keep its step until its next unrelated redraw.
+#[tokio::test]
+async fn a_started_job_that_lands_draws_its_parent_again_though_the_parent_has_no_gate_to_close() {
+    let rig = a_rig_with_children();
+    let agent = rig.an_agent().await;
+    let _keeping = fleet::gate_keeping::keep_the_gates(Arc::clone(&rig.fleet));
+    let mut watching = rig.fleet.events().subscribe();
+    let child = child_of(&rig, "Reader").await;
+    // Whatever drew the parent for the start is over before the child ends.
+    while tokio::time::timeout(std::time::Duration::from_millis(500), watching.next()).await.is_ok() {}
+    let detail = [("state".to_string(), "merged".to_string())].into_iter().collect();
+    rig.report(&child, SessionFact::Attached { attachment: AttachmentReport { kind: "pr".into(), target: "2412".into(), detail } }).await;
+
+    let drawn = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            match watching.next().await {
+                Some(api::Next::Send(delivered)) => {
+                    if let ipc::Event::SessionChanged(record) = delivered.event {
+                        if record.id == agent {
+                            return;
+                        }
+                    }
+                }
+                other => panic!("the stream ended or dropped: {other:?}"),
+            }
+        }
+    })
+    .await;
+    assert!(drawn.is_ok(), "the parent was not drawn again when the Job it started landed");
+}
+
 /// A started Job Fleet cannot find is not live: it counts as ended, at the time it was started when nothing
 /// else is known of it, so the group it would hold open closes.
 #[test]

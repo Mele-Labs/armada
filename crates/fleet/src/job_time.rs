@@ -342,6 +342,44 @@ pub fn spans_between(opens: &[i64], closes: &[i64], ended: i64) -> Vec<Span> {
         .collect()
 }
 
+/// The span a Job sat on its start card: from its start to the Start press, or to its end where
+/// it ended still held. `None` for a Job never held.
+pub fn on_start_card(began: i64, ended: i64, held: bool, pressed: Option<i64>) -> Option<Span> {
+    match (held, pressed) {
+        (true, _) => Some(Span { from: began, to: ended }),
+        (false, Some(pressed)) => Some(Span { from: began, to: pressed.clamp(began, ended) }),
+        (false, None) => None,
+    }
+}
+
+/// The closes that name the wait they end: his answer to an item ends that item's wait, and a plan
+/// recorded again ends the wait on the version it replaced. `answers` are `(at, item)`; `plans` are
+/// `(at, version)`, one for each time a plan was recorded.
+pub fn named_closes(answers: &[(i64, String)], plans: &[(i64, u32)]) -> Vec<(i64, Option<String>)> {
+    let mut plans = plans.to_vec();
+    plans.sort_unstable();
+    let replaced = plans.windows(2).map(|pair| (pair[1].0, Some(format!("plan:{}", pair[0].1))));
+    answers.iter().map(|(at, item)| (*at, Some(item.clone()))).chain(replaced).collect()
+}
+
+/// [`spans_between`] for opens and closes that may name the wait they are about. **A named open
+/// ends at the first close after it that names it or names none**, so a wait resolved while
+/// another stood open does not end that one too. An unnamed open ends at the first close of any.
+pub fn spans_of_waits(opens: &[(i64, Option<String>)], closes: &[(i64, Option<String>)], ended: i64) -> Vec<Span> {
+    let mut closes = closes.to_vec();
+    closes.sort_unstable();
+    opens
+        .iter()
+        .map(|(open, named)| {
+            let to = closes
+                .iter()
+                .find(|(close, closing)| close > open && (named.is_none() || closing.is_none() || closing == named))
+                .map_or(ended, |(close, _)| *close);
+            Span { from: *open, to }
+        })
+        .collect()
+}
+
 /// The stretches an attachment stood: a version that stands begins one unless it is already in
 /// one, any other ends it, and one still standing runs to `ended`. `versions` are `(at, standing)`,
 /// oldest first.

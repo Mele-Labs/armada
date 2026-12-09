@@ -19,17 +19,11 @@ impl Fleet {
     /// `list_project_issues`.
     pub async fn project_issues_listed(&self, id: String, refresh: bool) -> Result<ProjectIssueList, Refusal> {
         let (held, stale, members) = self.project_open_issues(&id, refresh).await?;
-        let mut holders = Holders::new();
+        let mut holders = Holders::default();
         for served in &members {
             let manifest = ManifestId::carried(served.manifest().id().as_str());
-            for (issue, jobs) in self.issue_holders(&manifest).await? {
-                holders.entry(issue).or_default().extend(jobs);
-            }
+            holders.joined(self.issue_holders(&manifest).await?);
         }
-        holders.values_mut().for_each(|jobs: &mut Vec<String>| {
-            jobs.sort_unstable();
-            jobs.dedup();
-        });
         let issues = held.issues.iter().map(|one| tracked(one, &holders)).collect();
         Ok(ProjectIssueList { project: id, fetched_at: Instant::carried(held.fetched_at.as_str()), issues, stale })
     }

@@ -198,7 +198,8 @@ impl KitScreen {
     // ---- the list ----------------------------------------------------------------------------
 
     fn render_list(&self, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
-        let add = Btn::new("kit-add-button", "Add", Weight::Primary).icon("plus").draw(look, cx).tooltip(tip("Paste a link to a plugin or a skill. Armada reads it and shows what installing it runs first.")).on_click(cx.listener(|this, _, window, cx| this.start_add(window, cx)));
+        let tooltip = if self.kind == Kind::Servers { "Add an HTTP server or a local command." } else { "Paste a link to a plugin or a skill." };
+        let add = Btn::new("kit-add-button", "Add", Weight::Primary).icon("plus").draw(look, cx).tooltip(tip(tooltip)).on_click(cx.listener(|this, _, window, cx| this.start_add_for_kind(window, cx)));
         let top = div()
             .flex_none()
             .flex()
@@ -844,6 +845,7 @@ impl Render for KitScreen {
         let list = self.render_list(&look, window, cx);
         let detail = self.render_detail(&look, window, cx);
         let add = self.render_add(&look, cx);
+        let add_server = self.render_add_server(&look, cx);
         let confirm = self.render_confirm(&look, cx);
         let bar = self.render_bar(&look, window, cx);
         div()
@@ -872,6 +874,7 @@ impl Render for KitScreen {
                     .children((!narrow || in_detail).then(|| crate::reviews::panel(&look).flex_1().min_w_0().h_full().flex().child(detail))),
             )
             .children(add)
+            .children(add_server)
             .children(confirm)
     }
 }

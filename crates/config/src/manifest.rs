@@ -204,6 +204,7 @@ pub struct Manifest {
     check_bay: Vec<Preparation>,
     /// See [`walks`]. Not live, for `connectors`' reason.
     walks: Option<Walks>,
+    walk_targets: std::collections::BTreeMap<String, Walks>,
     /// Top-level keys this build does not read, kept so the caller can warn.
     unknown_keys: Vec<String>,
     /// What Kit's copy of this file did to it, where one was read. See [`kit`].
@@ -675,6 +676,7 @@ fn read(path: &Path, root: &Value, placed: &Placed, out: &mut Vec<Refusal>) -> O
         out,
     );
     let walks = walks::read(&mut top, placed.is_a_workspace(), out);
+    let walk_targets = walks::targets(&mut top, placed.is_a_workspace(), out);
     // After `checks` for `setup.requires`' reason, one registry along: every
     // entry resolves against it, and a file's order is never something an
     // author has to think about.
@@ -727,6 +729,7 @@ fn read(path: &Path, root: &Value, placed: &Placed, out: &mut Vec<Refusal>) -> O
         when_base_moves,
         check_bay,
         walks,
+        walk_targets,
         unknown_keys,
         kit: None,
         live: Cell::holding(InForce {

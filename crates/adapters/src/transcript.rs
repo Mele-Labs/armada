@@ -161,6 +161,7 @@ fn system_event(system: SystemLine) -> DroneEvent {
         "init" => {
             let harness = harness_read(&system);
             DroneEvent::Started {
+                autonomous: system.autonomous,
                 session: system.session_id.unwrap_or_default(),
                 model: system.model.unwrap_or_default(),
                 mcp_servers: system.mcp_servers.len(),
@@ -209,13 +210,17 @@ fn harness_read(system: &SystemLine) -> HarnessReading {
         update: crate::harness::HeadlessAgent::update_command(),
         version: system.claude_code_version.clone().unwrap_or_default(),
         mod_loaded: system.plugins.iter().filter_map(Entry::name).any(|name| name.split('@').next() == Some(MOD_PLUGIN)),
+        // Claude lists its tools at startup, so an empty Fleet tool list means its door is
+        // unusable. The Codex turn runner's synthetic init has no startup tool list.
         door_connected: system.mcp_servers.iter().any(|one| {
             one.name() == Some(ipc::door::SERVER) && one.status() == Some("connected")
-        }),
+        }) && (system.model.as_deref() == Some(crate::codex_turns::CODEX_HARNESS)
+            || system.tools.iter().filter_map(Entry::name).any(|name| name.starts_with("mcp__") && kept_tool(name))),
         task_tools: system.tools.iter().filter_map(Entry::name).any(|name| TASK_TOOLS.contains(&name)),
         door: door_state(system),
         tools: kept_names(system.tools.iter(), kept_tool),
         skills: kept_names(system.skills.iter(), |name| name.starts_with(MOD_SKILLS)),
+        cwd: system.cwd.clone().unwrap_or_default(),
     }
 }
 
@@ -529,8 +534,11 @@ enum Line {
 #[derive(Deserialize)]
 struct SystemLine {
     subtype: String,
+    autonomous: Option<bool>,
     session_id: Option<String>,
     model: Option<String>,
+    /// Present on `init`: the directory the process runs in.
+    cwd: Option<String>,
     #[serde(default)]
     mcp_servers: Vec<Entry>,
     /// Present on `init`: the plugins the session loaded, and the tools it was served. Read for the

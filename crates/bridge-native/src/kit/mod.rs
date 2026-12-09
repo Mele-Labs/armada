@@ -6,6 +6,7 @@
 //! them and nothing there touches the screen.
 
 mod add;
+mod add_server;
 mod file;
 pub(crate) mod mock;
 mod model;
@@ -132,6 +133,7 @@ pub struct KitScreen {
     scope: Scope,
     refused: Option<SharedString>,
     adding: Option<Add>,
+    adding_server: Option<add_server::ServerForm>,
     confirming: Option<Confirm>,
     files: HashMap<String, file::FileState>,
     editing: Option<file::Edit>,
@@ -229,6 +231,7 @@ impl KitScreen {
             scope: Scope::default(),
             refused: None,
             adding: None,
+            adding_server: None,
             confirming: None,
             files: HashMap::new(),
             editing: None,
@@ -278,12 +281,12 @@ impl KitScreen {
         let face = &bar.read(cx).face;
         let id_of = |at: usize| served.get(at).and_then(|one| one.manifest.as_ref().map(|manifest| manifest.id.as_str().to_string()).or_else(|| one.implicit_id.as_ref().map(|id| id.as_str().to_string())));
         if let Some(project) = face.scoped_to() {
-            return Scope { name: project.name.to_string(), repositories: project.members.iter().filter_map(|member| id_of(member.repository)).collect() };
+            return Scope { selected: true, name: project.name.to_string(), repositories: project.members.iter().filter_map(|member| id_of(member.repository)).collect() };
         }
         if let Some(at) = face.chosen {
-            return Scope { name: face.repositories.get(at).map(|one| one.name.to_string()).unwrap_or_default(), repositories: id_of(at).into_iter().collect() };
+            return Scope { selected: true, name: face.repositories.get(at).map(|one| one.name.to_string()).unwrap_or_default(), repositories: id_of(at).into_iter().collect() };
         }
-        Scope { name: "all repositories".into(), repositories: (0..served.len()).filter_map(id_of).collect() }
+        Scope { selected: false, name: "all repositories".into(), repositories: (0..served.len()).filter_map(id_of).collect() }
     }
 
     /// Read what Kit shows from Fleet: the inventory, the skills each repository's Jobs start without, and the servers.
@@ -604,6 +607,7 @@ impl KitScreen {
         self.moved = None;
         self.refused = None;
         self.adding = None;
+        self.leave_add_server();
         self.confirming = None;
         self.relist(cx);
     }
@@ -948,6 +952,13 @@ impl KitScreen {
             cx.stop_propagation();
             return;
         }
+        if self.adding_server.is_some() {
+            if keys.key == "escape" {
+                self.close_add_server(window, cx);
+                cx.stop_propagation();
+            }
+            return;
+        }
         if self.adding.is_some() {
             if keys.key == "escape" {
                 self.adding = None;
@@ -992,7 +1003,7 @@ impl KitScreen {
     /// Not answered while a modal state or a text box has the keys, where `on_key` reads Esc, Enter and ⌘S as before.
     fn on_kit_act(&mut self, act: &Act, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let typing = self.filter.read(cx).focus_handle(cx).is_focused(window);
-        if self.confirming.is_some() || self.adding.is_some() || self.editing.is_some() || typing {
+        if self.confirming.is_some() || self.adding.is_some() || self.adding_server.is_some() || self.editing.is_some() || typing {
             return false;
         }
         let down = act.slot % 2 == 0;
@@ -1014,7 +1025,7 @@ impl KitScreen {
                 let filter = self.filter.read(cx).focus_handle(cx);
                 window.focus(&filter, cx);
             }
-            "kit_add" => self.start_add(window, cx),
+            "kit_add" => self.start_add_for_kind(window, cx),
             // The read pane's own: page, page, top, bottom (slots 0 to 5), and only while it has the keys.
             "kit_scroll" if self.pane == Pane::Detail => self.scroll_file(
                 match act.slot {

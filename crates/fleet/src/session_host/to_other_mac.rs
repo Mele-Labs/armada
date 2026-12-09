@@ -440,6 +440,7 @@ impl Fleet {
             store
                 .keep_hosting(&KeptHosting {
                     harness: None,
+                    start_pressed_at: None,
                     session_id: id.clone(),
                     manifest_id: manifest.clone(),
                     model: hosted.as_ref().and_then(|one| one.model.clone()),

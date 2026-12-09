@@ -19,9 +19,12 @@ const CHECKOUT_PARENTS: [&str; 5] = [
     ".claude/worktrees",
 ];
 
-/// The build folders in `checkout`: every directory named `target` that holds the `CACHEDIR.TAG`
-/// Cargo writes, within three levels. **Never into `node_modules`, a dot directory, or a build
-/// folder once found**, so another checkout's folder (`.armada/…`) is its own checkout's.
+/// The build folders in `checkout`: every directory named `target` within three levels that holds
+/// the `CACHEDIR.TAG` Cargo writes or sits beside a `Cargo.toml`, a workspace's default target.
+/// **The tag alone missed one**: cargo writes it only into a folder it creates, so a target made
+/// first by anything else, or left by a removal cut short, grew to 162 GB unseen (armada-1grm).
+/// **Never into `node_modules`, a dot directory, or a build folder once found**, so another
+/// checkout's folder (`.armada/…`) is its own checkout's.
 pub fn build_folders_in(checkout: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut level = vec![checkout.to_path_buf()];
@@ -41,7 +44,7 @@ pub fn build_folders_in(checkout: &Path) -> Vec<PathBuf> {
                     continue;
                 }
                 let path = entry.path();
-                if name == "target" && path.join("CACHEDIR.TAG").is_file() {
+                if name == "target" && (path.join("CACHEDIR.TAG").is_file() || dir.join("Cargo.toml").is_file()) {
                     found.push(path);
                 } else {
                     next.push(path);

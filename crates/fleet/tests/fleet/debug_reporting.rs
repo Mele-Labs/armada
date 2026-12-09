@@ -12,6 +12,7 @@ use fleet_support::session_host::{eventually, rig_placing};
 
 fn opening_line() -> Vec<DroneEvent> {
     vec![DroneEvent::Started {
+        autonomous: None,
         session: String::new(),
         model: String::from("stand-in"),
         mcp_servers: 1,
@@ -25,6 +26,7 @@ fn opening_line() -> Vec<DroneEvent> {
             door: "connected".into(),
             tools: vec!["Bash".into(), "Read".into(), "mcp__armada-fleet__waiting_for".into()],
             skills: vec!["armada:reading-a-brief".into()],
+            cwd: String::new(),
         },
     }]
 }
@@ -71,7 +73,7 @@ async fn the_report_has_a_block_for_a_live_hosted_job_and_one_for_a_live_termina
 /// What Codex's opening line holds: Fleet's door, and neither the agent CLI's mod, its task tools nor its skills.
 fn codex_opening_line(version: &str) -> Vec<DroneEvent> {
     let harness = HarnessReading { name: "stand-in".into(), version: version.into(), door_connected: true, door: "connected".into(), ..Default::default() };
-    vec![DroneEvent::Started { session: String::new(), model: String::from("codex"), mcp_servers: 1, harness }]
+    vec![DroneEvent::Started { autonomous: None, session: String::new(), model: String::from("codex"), mcp_servers: 1, harness }]
 }
 
 /// A live Job on Codex that has said its opening line, and the report as it reads.

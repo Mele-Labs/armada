@@ -55,6 +55,33 @@ fn a_failed_job_is_infrastructure_where_its_annotations_say_so() {
     assert_eq!(failures[0].log_url.as_ref().map(|it| it.as_written()), Some("https://example.test/job/501"));
 }
 
+/// As run 47394958658 read on 4 Dec 2026: `native` cancelled after fifteen minutes with no runner,
+/// and the `ci` gate failed two seconds later only because it read `native` as not passed.
+const NO_RUNNER_DROP: &str = r#"{"check_runs":[
+{"id":601,"name":"test 1/4","conclusion":"success","started_at":"2026-12-04T18:11:40Z","completed_at":"2026-12-04T18:14:00Z"},
+{"id":602,"name":"native","conclusion":"cancelled","started_at":"2026-12-04T18:11:39Z","completed_at":"2026-12-04T18:26:40Z","html_url":"https://example.test/job/602"},
+{"id":603,"name":"ci","conclusion":"failure","started_at":"2026-12-04T18:26:42Z","completed_at":"2026-12-04T18:26:44Z"},
+{"id":604,"name":"preview_test","conclusion":"cancelled","started_at":"2026-12-04T18:11:40Z","completed_at":"2026-12-04T18:12:00Z"}
+]}"#;
+
+#[test]
+fn a_job_cancelled_for_want_of_a_runner_is_the_failure_and_the_gate_that_waited_on_it_is_not() {
+    let sha = "6".repeat(40);
+    let server = serve(|seen| match seen.target.as_str() {
+        target if target.contains("/check-runs/602/annotations") => ok(
+            r#"[{"message":"The job was not acquired by Runner of type hosted even after multiple attempts"},{"message":"Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."}]"#,
+        ),
+        target if target.contains("/check-runs/603/annotations") => ok(r#"[{"message":"Process completed with exit code 1."}]"#),
+        target if target.contains("/check-runs/604/annotations") => ok(r#"[{"message":"The operation was canceled."}]"#),
+        target if target.contains("/check-runs?") => ok(NO_RUNNER_DROP),
+        _ => not_found(),
+    });
+    let forge = ApiForge::through(api(&server.url, &["t"]).0);
+    let failures = forge.infra_failures(&on_github().root_str(), &sha).expect("answered");
+    let seen: Vec<(&str, InfraCause)> = failures.iter().map(|it| (it.job.as_written(), it.cause)).collect();
+    assert_eq!(seen, [("native", InfraCause::NoRunner)], "a cancel by hand says nothing, and the gate waited on native");
+}
+
 #[test]
 fn annotations_that_will_not_read_make_the_whole_answer_silence() {
     let sha = "5".repeat(40);

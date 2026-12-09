@@ -86,11 +86,11 @@ fn started_by(line: &str) -> HarnessReading {
 #[test]
 fn an_init_line_says_which_of_armadas_pieces_the_session_came_up_with() {
     let whole = started_by(
-        r#"{"type":"system","subtype":"init","claude_code_version":"2.1.310","plugins":[{"name":"armada","path":"/m"}],"mcp_servers":[{"name":"armada-fleet","status":"connected"}],"tools":["Task","TaskCreate","mcp__armada-fleet__waiting_for"]}"#,
+        r#"{"type":"system","subtype":"init","cwd":"/work","claude_code_version":"2.1.310","plugins":[{"name":"armada","path":"/m"}],"mcp_servers":[{"name":"armada-fleet","status":"connected"}],"tools":["Task","TaskCreate","mcp__armada-fleet__waiting_for"]}"#,
     );
     assert_eq!(
         whole,
-        HarnessReading { name: "Claude Code".into(), update: "claude update".into(), version: "2.1.310".into(), mod_loaded: true, door_connected: true, task_tools: true, door: "connected".into(), tools: vec!["Task".into(), "TaskCreate".into(), "mcp__armada-fleet__waiting_for".into()], skills: Vec::new() }
+        HarnessReading { name: "Claude Code".into(), update: "claude update".into(), version: "2.1.310".into(), mod_loaded: true, door_connected: true, task_tools: true, door: "connected".into(), tools: vec!["Task".into(), "TaskCreate".into(), "mcp__armada-fleet__waiting_for".into()], skills: Vec::new(), cwd: "/work".into() }
     );
 
     let bare = started_by(
@@ -98,7 +98,7 @@ fn an_init_line_says_which_of_armadas_pieces_the_session_came_up_with() {
     );
     assert_eq!(
         bare,
-        HarnessReading { name: "Claude Code".into(), update: "claude update".into(), version: "2.0.1".into(), mod_loaded: false, door_connected: false, task_tools: true, door: "pending".into(), tools: vec!["TodoWrite".into()], skills: Vec::new() },
+        HarnessReading { name: "Claude Code".into(), update: "claude update".into(), version: "2.0.1".into(), mod_loaded: false, door_connected: false, task_tools: true, door: "pending".into(), tools: vec!["TodoWrite".into()], skills: Vec::new(), cwd: String::new() },
         "a door still pending is not connected, and an older CLI's TodoWrite is task tools"
     );
 
@@ -126,7 +126,7 @@ fn the_mod_is_loaded_when_a_plugin_is_named_armada_whichever_marketplace_it_came
 
 #[test]
 fn the_door_is_connected_only_when_fleets_server_says_connected() {
-    let door = |servers: &str| init_listing("[]", servers, "[]").door_connected;
+    let door = |servers: &str| init_listing("[]", servers, r#"["Bash","mcp__armada-fleet__waiting_for"]"#).door_connected;
     assert!(door(r#"[{"name":"armada-fleet","status":"connected"}]"#));
     assert!(door(r#"[{"name":"github","status":"failed"},{"name":"armada-fleet","status":"connected"}]"#));
     assert!(!door(r#"[{"name":"armada-fleet","status":"pending"}]"#), "still starting");
@@ -134,6 +134,15 @@ fn the_door_is_connected_only_when_fleets_server_says_connected() {
     assert!(!door(r#"[{"name":"armada-fleet"}]"#), "no status says nothing of a connection");
     assert!(!door(r#"[{"name":"github","status":"connected"}]"#), "another server's connection is not the door's");
     assert!(!door("[]"));
+}
+
+#[test]
+fn a_door_that_connected_with_no_tools_is_not_connected() {
+    let connected = r#"[{"name":"armada-fleet","status":"connected"}]"#;
+    let door = |tools: &str| init_listing("[]", connected, tools).door_connected;
+    assert!(!door(r#"["Bash","TaskCreate"]"#), "no tool of the door's");
+    assert!(!door(r#"["mcp__github__search","mcp__armada-fleet-other__call"]"#), "another server's tools");
+    assert!(door(r#"["Bash","mcp__armada-fleet__waiting_for"]"#));
 }
 
 #[test]

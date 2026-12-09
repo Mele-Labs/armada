@@ -1,0 +1,62 @@
+@font-face {
+  font-family: "Voyage Label";
+  src: url("mona-sans.woff2") format("woff2");
+  font-weight: 600;
+}
+@font-face {
+  font-family: "Voyage Action";
+  src: url("commissioner.woff2") format("woff2");
+  font-weight: 600;
+}
+:root {
+  --bg-base: #11161d;
+  --bg-hover: #222b37;
+  --fg: #e8eef5;
+  --primary: #e5a93c;
+  --on-primary: #281900;
+  --outline-variant: #26303d;
+  --row-padding: 12px;
+  --row-gap: 12px;
+  --row-radius: 10px;
+  --row-hairline: 1px;
+  --label-size: 14px;
+  --label-line: 20px;
+  --action-size: 13px;
+  --action-line: 18px;
+  --action-height: 32px;
+  --action-padding: 12px;
+  --action-radius: 6px;
+  --focus-width: 2px;
+}
+body { margin: 0; }
+article {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--row-gap);
+  padding: var(--row-padding);
+  border: var(--row-hairline) solid var(--outline-variant);
+  border-radius: var(--row-radius);
+  color: var(--fg);
+  font: 600 var(--label-size)/var(--label-line) "Voyage Label", sans-serif;
+}
+article[data-background="bg-base"] { background: var(--bg-base); }
+article[data-background="bg-hover"] { background: var(--bg-hover); }
+[data-slot="primary"] { order: -1; }
+[data-slot="trailing"] { margin-inline-start: auto; }
+[data-slot]:empty { display: none; }
+button {
+  display: block;
+  box-sizing: border-box;
+  height: var(--action-height);
+  padding: 0 var(--action-padding);
+  border: var(--focus-width) solid transparent;
+  border-radius: var(--action-radius);
+  background: var(--primary);
+  color: var(--on-primary);
+  font: 600 var(--action-size)/var(--action-line) "Voyage Action", sans-serif;
+}
+button:focus-visible, [data-review-focus] button {
+  border-color: var(--on-primary);
+  outline: none;
+}

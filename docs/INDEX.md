@@ -73,6 +73,7 @@ Binding rules, carried out of the design workspace. Read the one covering what
 you are about to build, before you build it. **Contract** is a rule others may
 not override, **spec** is a designed artifact, **reference** is lookup material.
 
+- [`contracts/component-interchange.md`](contracts/component-interchange.md) — *contract.* Shared component data for HTML and gpui.
 - [`contracts/system-architecture.md`](contracts/system-architecture.md) —
   *reference.* Topology, trust boundaries and the component taxonomy. The map
   with the why attached; `ARCHITECTURE.md` is the map with the where. The
@@ -85,6 +86,9 @@ not override, **spec** is a designed artifact, **reference** is lookup material.
   Static UI chrome, the tokens, and the Voice and Copy contract. The parent
   nothing else may contradict. One file per section, under
   [`contracts/design-system/`](contracts/design-system/).
+- [`contracts/design-system/maritime-command.md`](contracts/design-system/maritime-command.md)
+  — *contract.* The new app's look, from Stitch, chosen 7 Dec 2026. Replaces
+  every earlier design ruling for `crates/armada-mac` and the new Pocket design.
 - [`contracts/error-contract.md`](contracts/error-contract.md) — *contract.*
   What a failure carries, how it crosses the Rust and TypeScript halves, and
   what a person sees when one reaches them.

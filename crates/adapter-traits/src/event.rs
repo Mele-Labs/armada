@@ -255,6 +255,8 @@ pub struct HarnessReading {
     pub tools: Vec<String>,
     /// The skills it came up with, **only the mod's**, for the same reason.
     pub skills: Vec<String>,
+    /// The directory the process says it runs in. Empty when the line carried none.
+    pub cwd: String,
 }
 
 /// One line of a Drone's output.
@@ -264,6 +266,9 @@ pub enum DroneEvent {
     /// which is how Armada learns the model it *actually* got rather than the
     /// one it asked for.
     Started {
+        /// For runners with one prompt per turn, whether this turn started on its own.
+        /// Older runners may fold multiple prompts into one turn and leave this absent.
+        autonomous: Option<bool>,
         session: String,
         model: String,
         /// How many MCP servers the session came up with. **Armada injects

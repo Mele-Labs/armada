@@ -124,7 +124,7 @@ async fn each_harness_is_offered_with_its_models_and_whether_it_is_installed() {
 /// What Codex's opening line holds: Fleet's door, and neither the agent CLI's mod nor its task tools.
 fn codex_init(door_connected: bool) -> Vec<adapter_traits::DroneEvent> {
     let reading = adapter_traits::HarnessReading { name: String::from("stand-in"), door_connected, ..Default::default() };
-    vec![adapter_traits::DroneEvent::Started { session: String::new(), model: String::from("codex"), mcp_servers: 1, harness: reading }]
+    vec![adapter_traits::DroneEvent::Started { autonomous: None, session: String::new(), model: String::from("codex"), mcp_servers: 1, harness: reading }]
 }
 
 #[tokio::test]

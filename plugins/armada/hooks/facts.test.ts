@@ -13,6 +13,8 @@ import {
   prOpenedIn,
   withoutHeredocs,
   ghIssueCreate,
+  bdCreate,
+  beadsFiledIn,
   issuesIn,
   modeOf,
   modelName,
@@ -142,6 +144,20 @@ test('a gh command that files an issue is told from one that reads one', () => {
   expect(ghIssueCreate('cd /repo && gh issue create -t x | tail -1')).toBe(true)
   expect(ghIssueCreate('gh issue view 2214')).toBe(false)
   expect(ghIssueCreate('gh pr create --fill')).toBe(false)
+})
+
+test('a bd command that files an issue is told from one that reads or claims one', () => {
+  expect(bdCreate('bd create -t bug "A title" -d "why"')).toBe(true)
+  expect(bdCreate('cd /repo && bd new --silent "A title"')).toBe(true)
+  expect(bdCreate('bd show armada-m87.3')).toBe(false)
+  expect(bdCreate('bd update armada-m87.3 --claim')).toBe(false)
+})
+
+test('the ids bd create printed are read whether it said a sentence, several or only the id', () => {
+  expect(beadsFiledIn('✓ Created issue: armada-01ld — A Codex Job\'s reasoning\n  Priority: P2\n')).toEqual(['armada-01ld'])
+  expect(beadsFiledIn('✓ Created issue: armada-m87.4 — One\n✓ Created issue: armada-m87.5 — Two\n')).toEqual(['armada-m87.4', 'armada-m87.5'])
+  expect(beadsFiledIn('armada-x9q2\n')).toEqual(['armada-x9q2'])
+  expect(beadsFiledIn('Error: title required\n')).toEqual([])
 })
 
 test('a sender is the teammate where there is one and the kind where there is not', () => {

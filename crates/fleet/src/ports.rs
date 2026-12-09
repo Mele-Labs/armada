@@ -176,24 +176,35 @@ pub trait PortProbe {
 pub struct BindConnectProbe;
 
 impl PortProbe for BindConnectProbe {
+    /// Free on **both loopbacks**: `localhost` reaches either, and a server held on `[::1]` alone
+    /// read as free when only `127.0.0.1` was asked (armada-pyev, 5 Nov 2026).
     fn free(&self, port: u16) -> bool {
-        let addr = std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, port));
-        // **Connect first.** Binding before connecting would put this
-        // process's own probe into LISTEN and then dial itself — the kernel
-        // answers a socket in LISTEN whether or not anyone ever calls
-        // `accept`, so that order finds every port "held" including the one
-        // it just opened. Asking first is what makes the second check mean
-        // anything.
-        if TcpStream::connect_timeout(&addr, Duration::from_millis(50)).is_ok() {
-            return false;
-        }
-        // Nothing answered — but a bind can still succeed under
-        // `SO_REUSEADDR` while something is finishing teardown, so the port
-        // is not handed out on the connect's silence alone. Binding and
-        // dropping immediately is what confirms it, load-bearing rather than
-        // defensive: teardown that silently failed, teardown never declared,
-        // and a process outside every tree are otherwise indistinguishable.
-        TcpListener::bind(addr).is_ok()
+        free_on(std::net::Ipv4Addr::LOCALHOST.into(), port) && free_on(std::net::Ipv6Addr::LOCALHOST.into(), port)
+    }
+}
+
+/// [`BindConnectProbe`] at one address. **A Mac with no IPv6 loopback is free there**: only a bind
+/// refused as in use counts against `[::1]`.
+fn free_on(ip: std::net::IpAddr, port: u16) -> bool {
+    let addr = std::net::SocketAddr::new(ip, port);
+    // **Connect first.** Binding before connecting would put this
+    // process's own probe into LISTEN and then dial itself — the kernel
+    // answers a socket in LISTEN whether or not anyone ever calls
+    // `accept`, so that order finds every port "held" including the one
+    // it just opened. Asking first is what makes the second check mean
+    // anything.
+    if TcpStream::connect_timeout(&addr, Duration::from_millis(50)).is_ok() {
+        return false;
+    }
+    // Nothing answered — but a bind can still succeed under
+    // `SO_REUSEADDR` while something is finishing teardown, so the port
+    // is not handed out on the connect's silence alone. Binding and
+    // dropping immediately is what confirms it, load-bearing rather than
+    // defensive: teardown that silently failed, teardown never declared,
+    // and a process outside every tree are otherwise indistinguishable.
+    match TcpListener::bind(addr) {
+        Ok(_) => true,
+        Err(why) => ip.is_ipv6() && why.kind() != std::io::ErrorKind::AddrInUse,
     }
 }
 
