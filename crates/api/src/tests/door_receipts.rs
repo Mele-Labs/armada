@@ -121,7 +121,10 @@ pub(super) fn long_lived() -> SessionRecord {
                     text: None,
                 }),
             ),
-            waiting("draft:9", "Pull request description for the label", WaitingSource::Draft, None),
+            WaitingItem {
+                artifact: Some("draft:Pull request description for the label".into()),
+                ..waiting("draft:9", "Pull request description for the label", WaitingSource::Draft, None)
+            },
         ],
         done_since: Some(at()),
         done_summary: None,

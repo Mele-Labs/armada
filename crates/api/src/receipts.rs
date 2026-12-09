@@ -356,14 +356,15 @@ impl<'a> Receipt<'a> {
         Receipt::of(record, Set::Asked { asked })
     }
 
-    /// The newest open draft under the title the agent gave it.
+    /// The newest open draft under the title the agent gave it. The item's text is Fleet's question, so the
+    /// title is read from the artifact the item names, `draft:<title>`.
     pub(crate) fn drafted(record: &'a SessionRecord, draft: &ipc::ProposeDraft) -> Self {
         let drafted = record
             .waiting_for
             .iter()
             .rev()
             .filter(|item| item.source == WaitingSource::Draft)
-            .find(|item| item.text == draft.title.trim())
+            .find(|item| item.artifact.as_deref().and_then(|key| key.strip_prefix("draft:")) == Some(draft.title.trim()))
             .map(|item| item.id.as_str());
         Receipt::of(record, Set::Drafted { draft: drafted })
     }
