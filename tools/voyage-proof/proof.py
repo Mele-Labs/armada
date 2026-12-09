@@ -51,6 +51,14 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                     return call(directory, "landing-observe", voyage=voyage, pr="app#41", **fact)["ok"]
                 observe(id="merge", kind="merged", commit="abc")
                 observe(id="unrelated", kind="deployment", commit="xyz", environment="staging", result="passed")
+                target = dict(voyage=voyage, pr="app#41", commit="abc", environment="staging")
+                rpc = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                       "params": {"name": "watch_start", "arguments": target}}
+                adapter = Path(__file__).with_name("watch_mcp.py")
+                response = subprocess.run([sys.executable, adapter, directory], input=json.dumps(rpc) + "\n",
+                                          text=True, capture_output=True, check=True)
+                tracked = json.loads(response.stdout)["result"]["structuredContent"]
+                assert tracked["state"] == "waiting"
                 held = observe(id="failed", kind="deployment", commit="abc", environment="staging", result="failed")
                 assert held[1]["state"] == "waiting" and held[3]["state"] == "dependencies met"
                 child = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"],
@@ -93,10 +101,14 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 assert call(directory, "status", voyage=voyage)["ok"]["checkpoint"] == transfer
                 assert call(directory, "landing-status", voyage=voyage)["ok"] == held
                 success = dict(id="success", kind="deployment", commit="abc", environment="staging", result="passed")
+                assert call(directory, "watch-start", **target)["ok"] == tracked
                 released = observe(**success)
                 assert released[1]["state"] == "dependencies met" and released[2]["state"] == "waiting"
                 assert observe(**success) == released
                 history = call(directory, "events", voyage=voyage)["ok"]
+                reading = call(directory, "watch-get", voyage=voyage, watch=tracked["watch"])["ok"]
+                assert reading == {**tracked, "state": "passed", "evidence": "success"}
+                assert sum(e["kind"] == "watch.finished" for e in history) == 1
                 assert sum(e["kind"] == "landing.dependencies-met" for e in history) == 1
                 assert call(directory, "report_armada_issue", **report)["ok"] == report_receipt
                 assert "ok" in call(directory, "post-start", **watch)
@@ -111,3 +123,4 @@ print("PASS: stale approval rejected; one queued assignment and stable receipt a
 print("PASS: competing claim rejected; checkpoint and evidence survive restart and transfer; stale worker update rejected.")
 print("PASS: ten-PR queue preserves deployment holds across restart and releases the dependent PR once.")
 print("PASS: one Fleet delivers a destination-free report to a project-owned Post once after restart.")
+print("PASS: MCP starts a deploy watch; CLI reads its stable ID after restart; duplicate deployment emits one completion.")

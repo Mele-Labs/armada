@@ -2,6 +2,7 @@
 import landing
 import posts
 import terminals
+import watches
 import argparse
 import fcntl
 import json
@@ -66,6 +67,8 @@ def handle(db, request):
     row = db.execute("SELECT brief FROM voyage WHERE id=?", (voyage,)).fetchone()
     if row is None:
         raise ValueError("unknown voyage")
+    if op in watches.CATALOG:
+        return watches.operate(db, op, request, identifier, emit)
     controls = db.execute("SELECT title,paused FROM voyage_controls WHERE voyage=?", (voyage,)).fetchone()
     title = controls["title"] if controls else "Untitled Voyage"
     paused = bool(controls["paused"]) if controls else False
@@ -193,7 +196,10 @@ def handle(db, request):
         emit(db, voyage, "assignment.queued", result)
         return result
     if op in ("landing-configure", "landing-observe", "landing-status"):
-        return landing.operate(db, voyage, op, request, emit)
+        result = landing.operate(db, voyage, op, request, emit)
+        if op == "landing-observe":
+            watches.observe(db, voyage, request, emit)
+        return result
     if op in ("events", "debug-runtime"):
         after = request.get("after", 0)
         if type(after) is not int or after < 0:
@@ -224,7 +230,7 @@ class Requests(socketserver.StreamRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("operation", choices=[*posts.OPS, "serve", "terminal-register", "terminal-status", "rename", "pause", "resume", "report_armada_issue", "create", "propose", "approve", "status", "events", "debug", "debug-runtime", "report-runtime", "landing-configure", "landing-observe", "landing-status", "worker-brief", "claim", "checkpoint", "handoff"])
+    parser.add_argument("operation", choices=[*watches.CATALOG, *posts.OPS, "serve", "terminal-register", "terminal-status", "rename", "pause", "resume", "report_armada_issue", "create", "propose", "approve", "status", "events", "debug", "debug-runtime", "report-runtime", "landing-configure", "landing-observe", "landing-status", "worker-brief", "claim", "checkpoint", "handoff"])
     args = parser.parse_args()
     address = str(args.directory / "fleet.sock")
     if args.operation == "serve":
@@ -239,7 +245,7 @@ def main():
             try:
                 server.db = sqlite3.connect(args.directory / "voyages.sqlite")
                 server.db.row_factory = sqlite3.Row
-                server.db.executescript(SCHEMA + posts.SCHEMA + terminals.SCHEMA)
+                server.db.executescript(SCHEMA + watches.SCHEMA + posts.SCHEMA + terminals.SCHEMA)
                 terminals.reconnect_all(args.directory, server.db)
                 server.serve_forever()
             finally:
