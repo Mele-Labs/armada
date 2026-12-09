@@ -693,11 +693,12 @@ impl Onboarding {
             )
     }
 
-    pub(super) fn fixture_pull_request(&self, number: u16, cx: &mut Context<Self>) -> Div {
+    pub(super) fn fixture_pull_request(&self, number: u16, window: &gpui::Window, cx: &mut Context<Self>) -> Div {
         let Some(request) = REQUESTS.iter().find(|request| request.number == number) else {
             return self.fixture_pull_requests(cx);
         };
         let look = &self.look;
+        let wide = window.viewport_size().width >= look.length("pr-detail-breakpoint");
         let target = request.target_description();
         let branch_context = if request.predecessor().is_some() {
             format!("{} · {target}", request.branch)
@@ -765,34 +766,19 @@ impl Onboarding {
                 page.child(self.fixture_review_tools(cx))
             })
             .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_start()
-                    .gap(look.length("panel-gap"))
+                div().flex().when(!wide, |body| body.flex_col()).items_start().gap(look.length("grid-gap"))
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w(look.length("sitting-thread-width"))
-                            .flex()
-                            .flex_col()
-                            .gap(look.length("panel-gap"))
-                            .child(self.card().child(words::get("pr_fixture.overview")).child(
-                                if is_focus_review {
-                                    words::get("pr_fixture.focus_overview")
-                                } else {
-                                    request.title
-                                },
-                            ))
+                        div().min_w_0().when(wide, |column| column.flex_1()).when(!wide, |column| column.w_full())
+                            .flex().flex_col().gap(look.length("card-padding"))
+                            .child(self.fixture_pr_overview(request, cx))
                             .when(is_focus_review, |content| {
                                 content.child(self.fixture_changesets(cx))
                             }),
                     )
                     .child(
                         div()
-                            .w(gpui::relative(0.32))
-                            .min_w(look.length("repo-card-min"))
-                            .flex_grow(1.)
+                            .when(wide, |aside| aside.w(gpui::relative(0.32)).flex_none())
+                            .when(!wide, |aside| aside.w_full())
                             .flex()
                             .flex_col()
                             .gap(look.length("panel-gap"))
@@ -859,6 +845,32 @@ impl Onboarding {
                             }),
                     ),
             )
+    }
+
+    fn fixture_pr_overview(&self, request: &Request, cx: &mut Context<Self>) -> Div {
+        let look = &self.look;
+        let focus = request.number == 422;
+        self.card().gap(look.length("repo-column-gap"))
+            .child(div().flex().flex_wrap().items_center().justify_between().gap(look.length("item-gap"))
+                .child(div().flex().items_center().gap(look.length("item-gap"))
+                    .child(gpui::svg().path(crate::assets::icon_path("file-text"))
+                        .size(look.length("page-glyph-size")).text_color(look.color("primary")))
+                    .child(div().font_family("Voyage Label").font_weight(look.weight("title-weight"))
+                        .text_size(look.length("title-text")).child(words::get("pr_fixture.overview"))))
+                .when(focus, |header| header.child(Button::new("pr.overview.voyage").ghost()
+                    .label(words::get("pr_fixture.focus_voyage")).rounded(look.length("pill-radius"))
+                    .bg(look.color("secondary-container")).text_color(look.color("secondary"))
+                    .on_click(cx.listener(|this, _, window, cx| this.go(
+                        Route::SampleVoyage(super::workspace_overview::SampleVoyage::WindowTree), window, cx))))))
+            .child(div().text_size(look.length("body-text")).text_color(look.color("on-surface-variant"))
+                .child(if focus { words::get("pr_fixture.focus_overview") } else { request.title }))
+            .when(focus, |card| card.child(div().flex().flex_wrap().items_center().gap(look.length("panel-gap"))
+                .font_family("Fragment Mono").text_size(look.length("label-text")).text_color(look.color("on-surface-variant"))
+                .child(div().flex().items_center().gap(look.length("caption-gap")).text_color(look.color("success"))
+                    .child(div().size(look.length("status-badge-dot")).rounded(look.length("pill-radius")).bg(look.color("success")))
+                    .child(words::get("pr_fixture.no_conflicts")))
+                .child("·").child(words::get("pr_fixture.focus_files_changed")).child("·")
+                .child(words::get(if self.triage.resolved { "pr_fixture.single_open_thread" } else { "pr_fixture.two_open_threads" }))))
     }
 
     fn fixture_changesets(&self, cx: &mut Context<Self>) -> Div {

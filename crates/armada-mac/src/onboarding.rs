@@ -1326,7 +1326,7 @@ impl Render for Onboarding {
             Route::Inbox => ("inbox.title", self.inbox(cx)),
             Route::PullRequests => ("pull_requests.title", self.pull_requests(cx)),
             Route::PullRequest => ("pull_requests.review", self.pull_request(cx)),
-            Route::FixturePullRequest(number) => ("pull_requests.review", self.fixture_pull_request(*number, cx)),
+            Route::FixturePullRequest(number) => ("pull_requests.review", self.fixture_pull_request(*number, window, cx)),
             Route::Artifacts => ("artifacts.title", self.artifacts(cx)),
             Route::CheckLog => ("artifacts.check_log", self.check_log(cx)),
             Route::Files(selected) => ("files.title", self.files(*selected, cx)),
