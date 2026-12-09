@@ -14,6 +14,7 @@ enum Sample {
     Running,
     VoyageDockOpen,
     DebugSession,
+    CleanupQueue,
     CheckFailed,
     ReviewReady,
     ReviewThread,
@@ -58,6 +59,7 @@ pub(super) fn screen(name: &str) -> Result<Screen, String> {
         "debug" => (Route::Debug, Workspace),
         "theme-nord" => (Route::Foundation(Page::AppSettings), Theme("catalogue:nord")),
         "theme-nord-light" => (Route::Foundation(Page::AppSettings), Theme("catalogue:nord-light")),
+        "app-cleanup-queue" => (Route::AppCleanup, CleanupQueue),
         "app-cleanup" => (Route::AppCleanup, Workspace),
         "offline-recovery" => (Route::Page(PageId::OfflineRecovery), Workspace),
         _ => {
@@ -78,6 +80,8 @@ impl Screen {
             view.select_preview_theme(Some(id), cx);
         } else if matches!(self.sample, Sample::VoyageDockOpen) {
             view.voyage_dock.open_fixture_reference();
+        } else if matches!(self.sample, Sample::CleanupQueue) {
+            view.reports = reporting::audit_reports();
         } else if !matches!(self.sample, Sample::Workspace | Sample::DebugSession) {
             view.begin_kickoff(window, cx);
             view.answer_kickoff("kickoff.selected_repo", cx);

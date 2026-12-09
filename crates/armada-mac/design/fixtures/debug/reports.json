@@ -1,0 +1,25 @@
+{
+  "reports": [
+    {
+      "id": "report-001",
+      "title": "Repository scope",
+      "screen": "setup.repository-scope",
+      "note": "The selected folder disappears after I go back."
+    },
+    {
+      "id": "report-002",
+      "title": "Voyage history",
+      "screen": "voyage.history",
+      "note": "Keyboard focus moved after I dismissed the dialog.",
+      "resolution": "Focus returns to the originating row."
+    },
+    {
+      "id": "report-003",
+      "title": "Rail resize handle",
+      "screen": "workspace.rail-splitter",
+      "note": "The rail still jumps during a drag.",
+      "resolution": "Adjusted the splitter hit area.",
+      "reopened": true
+    }
+  ]
+}

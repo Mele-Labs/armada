@@ -61,6 +61,30 @@ pub(super) struct ReportReceipt {
     voyage: Option<String>,
 }
 
+pub(super) fn audit_reports() -> Vec<ReportReceipt> {
+    #[derive(serde::Deserialize)]
+    struct Queue { reports: Vec<Report> }
+    #[derive(serde::Deserialize)]
+    struct Report {
+        title: String,
+        screen: String,
+        note: String,
+        resolution: Option<String>,
+        #[serde(default)]
+        reopened: bool,
+    }
+
+    let queue: Queue = serde_json::from_str(include_str!("../../design/fixtures/debug/reports.json"))
+        .expect("valid App cleanup audit fixture");
+    queue.reports.into_iter().map(|report| ReportReceipt {
+        status: if report.reopened { ReportStatus::Reopened } else if report.resolution.is_some() {
+            ReportStatus::Resolved
+        } else { ReportStatus::Waiting },
+        target: Target { part: report.screen, label: report.title },
+        note: report.note, screenshot: None, project: None, voyage: None,
+    }).collect()
+}
+
 #[cfg(test)]
 impl ReportDraft {
     pub(super) fn target_part(&self) -> &str {
