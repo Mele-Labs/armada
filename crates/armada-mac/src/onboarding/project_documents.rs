@@ -88,7 +88,7 @@ impl Onboarding {
             )
     }
 
-    fn create_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn create_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.project_documents.new_id();
         let key = Key::Local(id);
         self.project_documents.pages.insert(

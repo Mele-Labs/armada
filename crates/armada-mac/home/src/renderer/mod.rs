@@ -34,6 +34,7 @@ enum Place {
 /// Destinations the workspace host can open from Home.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Destination {
+    CreatePage,
     Find,
     Home,
     Voyages,

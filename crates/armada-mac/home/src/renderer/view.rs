@@ -385,14 +385,26 @@ impl HomeFixture {
         }
     }
 
+    fn create_page_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        use gpui_component::button::{Button, ButtonVariants};
+        let label = self.word("workspace_pages.create");
+        self.label(div().id("rail.pages.create-label")
+            .child(Button::new("rail.pages.create").ghost().p_0()
+                .size(self.length("card-padding")).accessibility_label(label)
+                .child(self.icon("plus", "on-surface-variant"))
+                .on_click(cx.listener(|this, _, _, cx| this.navigate(Destination::CreatePage, cx)))),
+            Role::Button, label)
+    }
+
     fn compact_pages(&self, folders: &[PageFolder], cx: &mut Context<Self>) -> Div {
         let pages = folders.iter().flat_map(|folder| &folder.children);
         let count = pages.clone().count();
         div().flex().flex_col().gap(self.length("caption-gap"))
             .border_t(self.length("hairline")).border_color(self.color("outline-variant"))
             .pt(self.length("item-gap"))
-            .child(div().px(self.length("rail-workspace-inset"))
-                .child(self.quiet(format!("{} {count}", self.word("kickoff.pages")))))
+            .child(div().px(self.length("rail-workspace-inset")).flex().items_center().justify_between()
+                .child(self.quiet(format!("{} {count}", self.word("kickoff.pages"))))
+                .child(self.create_page_button(cx)))
             .children(pages.filter(|page| page.route == crate::PageId::OfflineRecovery).map(|page| {
                 self.destination_link(div().flex().items_center().gap(self.length("item-gap"))
                     .px(self.length("rail-workspace-inset")).py(self.length("caption-gap"))
@@ -463,7 +475,9 @@ impl HomeFixture {
         }
         div().flex().flex_col().gap(self.length("caption-gap"))
             .child(div().flex().items_center().justify_between().px(self.length("item-gap"))
-                .child(self.quiet(self.word("rail.pages_heading")).text_size(self.length("label-text"))).child(filter))
+                .child(self.quiet(self.word("rail.pages_heading")).text_size(self.length("label-text")))
+                .child(div().flex().items_center().gap(self.length("item-gap")).child(filter)
+                    .when(self.workspace, |actions| actions.child(self.create_page_button(cx)))))
             .children(self.pages_filter.as_ref().map(Input::new)).child(list)
     }
 

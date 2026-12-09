@@ -489,6 +489,10 @@ impl Onboarding {
             };
             self._home_routes = Some(cx.subscribe_in(&home, window, |this, _, destination: &armada_mac_home::Destination, window, cx| {
                 let route = match destination {
+                    armada_mac_home::Destination::CreatePage => {
+                        this.create_document(window, cx);
+                        return;
+                    }
                     armada_mac_home::Destination::Find => {
                         this.toggle_palette(window, cx);
                         return;
@@ -2360,6 +2364,38 @@ mod tests {
             cx.run_until_parked();
             assert!(find(cx, Role::Tooltip, tooltip).is_some(), "hover works after closing the menu");
         }
+    }
+
+    #[gpui::test]
+    fn onboarding_pages_add_opens_an_editable_document(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| boot::start(&view, window, cx));
+        cx.run_until_parked();
+        let button = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::Button, words::get("workspace_pages.create"))
+            .expect("create page in the onboarding rail").bounds.center());
+        cx.simulate_click(button, gpui::Modifiers::none());
+        cx.run_until_parked();
+        let editor = cx.update(|window, cx| {
+            assert!(matches!(view.read(cx).route.current(), Route::LocalPage(_)));
+            cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(),
+                Role::TextInput, words::get("workspace_pages.edit_block")).expect("first paragraph").bounds.center()
+        });
+        cx.simulate_click(editor, gpui::Modifiers::none());
+        cx.simulate_input("Onboarding notes");
+        let save = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::Button, words::get("workspace_pages.save_block"))
+            .expect("save the first paragraph").bounds.center());
+        cx.simulate_click(save, gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.simulate_keystrokes("cmd-[");
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(*view.read(cx).route.current(), Route::Repositories));
     }
 
     #[gpui::test]
