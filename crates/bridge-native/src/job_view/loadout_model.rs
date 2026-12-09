@@ -362,9 +362,16 @@ pub(super) fn act_of_id(id: &str) -> Option<McpServerAct> {
     [McpServerAct::Reconnect, McpServerAct::TurnOn, McpServerAct::TurnOff, McpServerAct::SignIn].into_iter().find(|act| act_id(*act) == id)
 }
 
+/// Codex exec reports actual tool use, but has no live server controls or inventory.
+pub(super) fn from_codex_turn(server: &SessionMcpServer) -> bool {
+    server.scope.as_deref() == Some("kit-codex")
+}
+
 /// What the CLI said of a server: its tool count, or the words of a failure.
 pub(super) fn server_said(server: &SessionMcpServer) -> String {
     match server.state {
+        McpServerState::Connected if from_codex_turn(server) => "Used successfully".into(),
+        McpServerState::Connecting if from_codex_turn(server) => "Connection unverified".into(),
         McpServerState::Connected if server.tools == 1 => "1 tool".into(),
         McpServerState::Connected => format!("{} tools", server.tools),
         McpServerState::Failed => server.error.clone().unwrap_or_else(|| "failed".into()),
@@ -393,6 +400,13 @@ impl Mark {
             LoadoutState::Pending => Some(Mark::Connecting),
             LoadoutState::Deferred | LoadoutState::Loaded => None,
         }
+    }
+
+    pub fn of_server(server: &SessionMcpServer) -> Option<Mark> {
+        if from_codex_turn(server) && server.state == McpServerState::Connecting {
+            return None;
+        }
+        Some(Self::of_live(server.state))
     }
 
     pub fn of_live(state: McpServerState) -> Mark {
@@ -604,6 +618,23 @@ mod tests {
     fn inventory(skills: Vec<SetupItem>, plugins: Vec<SetupItem>) -> KitInventory {
         let kind = |kind: &str, items| ipc::SetupKindRow { kind: kind.into(), read: WhatWasRead::Read { items, unreadable: Vec::new() } };
         KitInventory { harness: "Harness".into(), home: "/Users/a/.harness".into(), present: true, kinds: vec![kind("skills", skills), kind("plugins", plugins)] }
+    }
+
+    #[test]
+    fn codex_mcp_status_does_not_invent_a_tool_count() {
+        let mut server = SessionMcpServer {
+            name: "stitch".into(),
+            state: McpServerState::Connecting,
+            error: None,
+            scope: Some("kit-codex".into()),
+            tools: 0,
+        };
+        assert_eq!(server_said(&server), "Connection unverified");
+        server.state = McpServerState::Connected;
+        assert_eq!(server_said(&server), "Used successfully");
+        server.scope = None;
+        server.tools = 12;
+        assert_eq!(server_said(&server), "12 tools");
     }
 
     #[test]

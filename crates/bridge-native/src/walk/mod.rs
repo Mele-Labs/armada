@@ -569,6 +569,13 @@ pub static WALKS: &[Walk] = &[
         steps: &crate::kit::walk::STEPS,
     },
     Walk {
+        name: "kit-mcp-setup",
+        title: "Add MCP servers in Kit",
+        screen: Screen::Reviews,
+        scenario: "jobs-many",
+        steps: crate::kit::walk::MCP_SETUP_STEPS,
+    },
+    Walk {
         name: "kit-sync",
         title: "Kit over the Mac link: what crosses to your other Macs, and a clash",
         screen: Screen::Reviews,

@@ -58,12 +58,19 @@ impl Added {
 }
 
 /// The set to send: every server the files name that the process did not load from them itself.
-fn wanted(configured: &BTreeMap<String, Configured>, listed: &[McpServer]) -> BTreeMap<String, McpConfig> {
+fn wanted(
+    configured: &BTreeMap<String, Configured>,
+    listed: &[McpServer],
+    sent: &BTreeMap<String, McpConfig>,
+) -> BTreeMap<String, McpConfig> {
     configured
         .iter()
         .filter(|(name, _)| name.as_str() != ipc::door::SERVER)
         .filter(|(name, _)| {
-            !listed.iter().any(|server| &server.name == *name && server.scope.as_deref() != Some(SET_SCOPE))
+            !listed.iter().any(|server| {
+                &server.name == *name
+                    && (server.scope.as_deref() != Some(SET_SCOPE) || !sent.contains_key(*name))
+            })
         })
         .map(|(name, configured)| (name.clone(), configured.config.clone()))
         .collect()
@@ -98,7 +105,7 @@ impl Fleet {
             let rows = runtime.state().mcp_added.rows(listed);
             return Ok(rows);
         };
-        let wanted = wanted(&configured, &listed);
+        let wanted = wanted(&configured, &listed, &runtime.state().mcp_added.sent);
         if wanted == runtime.state().mcp_added.sent {
             let mut state = runtime.state();
             state.mcp_added.stamp = Some(stamp);

@@ -63,7 +63,7 @@ impl HostedHarness {
     }
 
     /// Whether a Job on it is expected to come up with the agent CLI's own mod and task tools. Codex
-    /// has neither: it is given Fleet's door alone, through its `mcp_servers`.
+    /// has neither: Fleet gives it the door and its Kit servers through `mcp_servers`.
     pub fn has_mod_and_task_tools(self) -> bool {
         self == HostedHarness::AgentCli
     }

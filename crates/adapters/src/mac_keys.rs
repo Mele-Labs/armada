@@ -110,6 +110,71 @@ impl Keychain {
     }
 }
 
+/// Header values for an Armada-managed MCP server, bound to its HTTPS endpoint.
+pub struct McpHeaderKeys;
+
+impl McpHeaderKeys {
+    pub const HELPER: &str = "mcp-headers";
+
+    const KEYCHAIN: Keychain = Keychain::of("armada-mcp-headers");
+
+    pub fn valid_endpoint(url: &str) -> bool {
+        reqwest::Url::parse(url).is_ok_and(|url| {
+            url.scheme() == "https" && url.host().is_some() && url.username().is_empty()
+                && url.password().is_none() && url.fragment().is_none()
+        })
+    }
+
+    pub fn keep(name: &str, headers: Secret<String>) -> Result<(), String> {
+        Self::KEYCHAIN.keep(name, headers, "the MCP credentials")
+    }
+
+    fn read(name: &str) -> Result<Option<Secret<String>>, String> {
+        if cfg!(target_os = "macos") {
+            Self::KEYCHAIN.read(name, "the MCP credentials")
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Prepare a client helper only when the credential matches this endpoint.
+    pub fn command(exe: &str, name: &str, url: &str) -> Result<Option<String>, String> {
+        if Self::headers(name, url)?.is_none() {
+            return Ok(None);
+        }
+        let quote = |part: &str| format!("'{}'", part.replace('\'', "'\\''"));
+        Ok(Some(format!("{} {} {} {}", quote(exe), Self::HELPER, quote(name), quote(url))))
+    }
+
+    fn headers(name: &str, url: &str) -> Result<Option<Secret<String>>, String> {
+        let Some(secret) = Self::read(name)? else { return Ok(None) };
+        let (endpoint, headers): (String, std::collections::BTreeMap<String, String>) =
+            ipc::decode("MCP headers", secret.expose().as_bytes())
+                .map_err(|_| String::from("The MCP credentials in Keychain could not be read."))?;
+        if endpoint != url {
+            return Ok(None);
+        }
+        ipc::encode(&headers).map(Secret::new).map(Some)
+            .map_err(|_| String::from("The MCP credentials could not be prepared."))
+    }
+
+    /// The harness captures this output directly as HTTP headers.
+    pub fn write_headers(name: &str, url: &str, mut out: impl Write) -> Result<(), String> {
+        let headers = Self::headers(name, url)?
+            .ok_or_else(|| String::from("No MCP credentials match this server URL."))?;
+        out.write_all(headers.expose().as_bytes())
+            .map_err(|_| String::from("The MCP credentials could not be sent to the client."))
+    }
+
+    pub fn forget(name: &str) -> Result<(), String> {
+        if cfg!(target_os = "macos") {
+            Self::KEYCHAIN.forget(name, "the MCP credentials")
+        } else {
+            Ok(())
+        }
+    }
+}
+
 impl KeychainMacKeys {
     const KEYCHAIN: Keychain = Keychain::of(MAC_KEY_SERVICE);
 

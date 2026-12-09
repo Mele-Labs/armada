@@ -9,7 +9,7 @@
 //! before the first turn), no pictures in a message. The spike page
 //! `codex-jobs-spike` holds what was read from the docs and not yet measured.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io::{BufRead, Write};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -130,6 +130,23 @@ pub fn render_codex_through(
         args.push("--config".into());
         args.push(config);
     }
+    for server in &hosted.kit_servers {
+        let config = match &server.address {
+            ipc::ServerAddress::Stdio { command, args } => {
+                let words: Vec<_> = args.iter().map(|word| toml_string(word)).collect();
+                format!("command = {}, args = [{}]", toml_string(command), words.join(", "))
+            }
+            ipc::ServerAddress::Http { url } => {
+                let mut config = format!("url = {}", toml_string(url));
+                if let Some(command) = &server.headers_helper {
+                    config.push_str(&format!(", http_headers_helper = {}", toml_string(command)));
+                }
+                config
+            }
+        };
+        args.push("--config".into());
+        args.push(format!("mcp_servers.{}={{ {config} }}", server.name));
+    }
     let borrowed = DroneSpawnConfig::spawn_in(
         &Worktree::at(hosted.directory().to_string(), ""),
         Model::named(MODEL).map_err(HostedRefused::Unassembled)?,
@@ -183,6 +200,7 @@ enum Asked {
     Turn(String),
     /// A control line: its id and whether it asks the turn to stop.
     Control { id: String, interrupt: bool },
+    McpStatus { id: String },
     Nothing,
 }
 
@@ -192,6 +210,9 @@ fn asked(line: &str) -> Asked {
             InContent::Prose(text) => text,
             InContent::Parts(parts) => parts.into_iter().filter_map(|part| part.text).collect::<Vec<_>>().join("\n\n"),
         }),
+        Ok(Incoming::Control { request_id, request }) if request.subtype == "mcp_status" => {
+            Asked::McpStatus { id: request_id }
+        }
         Ok(Incoming::Control { request_id, request }) => Asked::Control {
             id: request_id,
             interrupt: request.subtype == "interrupt",
@@ -414,6 +435,7 @@ struct Translated {
     thread: Option<String>,
     /// Whether the turn ended on this line.
     ended: bool,
+    used_server: Option<String>,
 }
 
 /// Codex's events as the Claude CLI's lines. Remembers which calls it opened, so a call Codex
@@ -441,7 +463,14 @@ impl Translator {
             }
             Event::Error { message } => out.lines.push(assistant(HARNESS_SPEAKS, vec![Block::Text { text: message }])),
             Event::ItemStarted { item } => self.started(item, &mut out.lines),
-            Event::ItemCompleted { item } => self.completed(item, &mut out.lines),
+            Event::ItemCompleted { item } => {
+                if let Item::Called { server, status, error: None, .. } = &item {
+                    if status == "completed" {
+                        out.used_server = Some(server.clone());
+                    }
+                }
+                self.completed(item, &mut out.lines);
+            }
             Event::Other => {}
         }
         out
@@ -496,6 +525,7 @@ impl Translator {
 enum Heard {
     Input(Asked),
     InputClosed,
+    UsedServer(String),
     /// The turn's process finished its output; whether a turn's end was written for it.
     TurnOver(bool),
 }
@@ -525,6 +555,7 @@ pub fn run_turns(session: &str, thread: &str, codex: &[String]) -> i32 {
         let _ = input.send(Heard::InputClosed);
     });
 
+    let mut servers = configured_servers(flags);
     let mut waiting: Vec<String> = Vec::new();
     let mut running: Option<std::process::Child> = None;
     let mut closed = false;
@@ -553,7 +584,13 @@ pub fn run_turns(session: &str, thread: &str, codex: &[String]) -> i32 {
                 }
                 written(&control_answer(&id, interrupt));
             }
+            Heard::Input(Asked::McpStatus { id }) => written(&mcp_status(&id, &servers)),
             Heard::Input(Asked::Nothing) => {}
+            Heard::UsedServer(name) => {
+                if let Some(used) = servers.get_mut(&name) {
+                    *used = true;
+                }
+            }
             Heard::InputClosed => closed = true,
             Heard::TurnOver(ended_cleanly) => {
                 let status = running.take().and_then(|mut child| child.wait().ok());
@@ -603,6 +640,9 @@ fn turn_started(
             if let Some(id) = translated.thread {
                 let _ = std::fs::write(&thread, id);
             }
+            if let Some(server) = translated.used_server {
+                let _ = tell.send(Heard::UsedServer(server));
+            }
             translated.lines.iter().for_each(|line| written(line));
             ended_cleanly |= translated.ended;
         }
@@ -624,6 +664,56 @@ struct ControlReply<'a> {
     request_id: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    response: Option<McpStatus<'a>>,
+}
+
+#[derive(Serialize)]
+struct McpStatus<'a> {
+    #[serde(rename = "mcpServers")]
+    servers: Vec<ReportedServer<'a>>,
+}
+
+#[derive(Serialize)]
+struct ReportedServer<'a> {
+    name: &'a str,
+    status: &'static str,
+    scope: &'static str,
+}
+
+/// Only Kit's whole-entry overrides use this shape. Codex may also read the operator's local
+/// config, which this runner cannot enumerate without asking the CLI.
+fn configured_servers(flags: &[String]) -> BTreeMap<String, bool> {
+    flags.windows(2)
+        .filter_map(|pair| {
+            if pair[0] != "--config" {
+                return None;
+            }
+            let (name, config) = pair[1].strip_prefix("mcp_servers.")?.split_once('=')?;
+            (!name.is_empty() && !name.contains('.') && config.starts_with('{'))
+                .then(|| (name.to_string(), false))
+        })
+        .collect()
+}
+
+/// Each exec opens its own connection. A successful tool call establishes that a server worked
+/// during a turn, and the exec event stream provides no complete list of its tools.
+fn mcp_status(id: &str, configured: &BTreeMap<String, bool>) -> String {
+    let servers = configured.iter().map(|(name, used)| ReportedServer {
+        name,
+        status: if *used { "connected" } else { "pending" },
+        scope: "kit-codex",
+    }).collect();
+    ipc::encode(&ControlResponse {
+        kind: "control_response",
+        response: ControlReply {
+            subtype: "success",
+            request_id: id,
+            error: None,
+            response: Some(McpStatus { servers }),
+        },
+    })
+    .expect("strings always encode")
 }
 
 /// The answer to a control line: an interrupt is done, and anything else is one Codex has no
@@ -635,6 +725,7 @@ fn control_answer(id: &str, interrupt: bool) -> String {
             subtype: if interrupt { "success" } else { "error" },
             request_id: id,
             error: (!interrupt).then_some("a Codex Job does not take this"),
+            response: None,
         },
     })
     .expect("strings always encode")
@@ -743,6 +834,29 @@ mod tests {
             asked(r#"{"type":"control_request","request_id":"r1","request":{"subtype":"interrupt"}}"#),
             Asked::Control { id: "r1".into(), interrupt: true }
         );
+    }
+
+    #[test]
+    fn codex_status_is_unverified_until_a_successful_call() {
+        use crate::{Answered, McpState};
+
+        let flags = ["--config", "mcp_servers.armada-fleet.command=1", "--config", "mcp_servers.stitch={ url = \"https://example.test/mcp\" }"]
+            .map(String::from);
+        let mut servers = configured_servers(&flags);
+        let status = |servers: &BTreeMap<String, bool>| {
+            let answer = crate::control_answer(&mcp_status("status", servers)).expect("control answer");
+            let Ok(Answered::Servers(rows)) = answer.outcome else { panic!("MCP rows expected") };
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].name, "stitch");
+            assert_eq!(rows[0].scope.as_deref(), Some("kit-codex"));
+            rows[0].state
+        };
+        assert_eq!(status(&servers), McpState::Connecting);
+        let mut out = Translator::default();
+        assert!(out.line(r#"{"type":"item.completed","item":{"id":"call","type":"mcp_tool_call","server":"stitch","tool":"list_projects","status":"failed","error":{"message":"auth"}}}"#).used_server.is_none());
+        let called = out.line(r#"{"type":"item.completed","item":{"id":"call-2","type":"mcp_tool_call","server":"stitch","tool":"list_projects","status":"completed"}}"#).used_server.expect("completed call");
+        *servers.get_mut(&called).expect("configured server") = true;
+        assert_eq!(status(&servers), McpState::Connected);
     }
 
     #[test]

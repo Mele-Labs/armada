@@ -75,10 +75,32 @@ pub struct KitServers {
 
 /// The request half of `add_kit_server`. A name Kit already holds replaces
 /// that server's address and leaves both tiers of its reach alone.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AddKitServer {
     pub name: String,
     pub address: ServerAddress,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<KitServerScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub project_manifests: Vec<crate::ManifestId>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub headers: std::collections::BTreeMap<String, String>,
+}
+
+impl std::fmt::Debug for AddKitServer {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("AddKitServer")
+            .field("name", &self.name)
+            .field("scope", &self.scope)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KitServerScope {
+    ThisProject,
+    AllProjects,
 }
 
 /// The request half of `forget_kit_server`. A name Kit does not hold is a 409.

@@ -676,7 +676,7 @@ pub use issues::{
 pub use kit::{
     AddKitServer, ForgetKitServer, InstallKitPiece, KitAllowedCommand, KitAllowedCommands,
     KitAllowedSource, KitInventory, KitPieceInstalled, KitPieceKind, KitPieceRemoved,
-    KitServerRow, KitServers, KitSourceChoice, KitSourceFound, LookAtKitSource, OutputStyleFacts,
+    KitServerRow, KitServerScope, KitServers, KitSourceChoice, KitSourceFound, LookAtKitSource, OutputStyleFacts,
     RemoveKitAllowedCommand, RemoveKitPiece, RestoreKitPiece, ServerAddress, ServerFacts, SetKitServerReach,
     SetManifestServerReach, SetupItem, SetupKindRow, SetupUnreadable, WhatWasRead,
 };

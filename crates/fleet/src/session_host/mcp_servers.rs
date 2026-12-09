@@ -90,6 +90,10 @@ impl Fleet {
     /// it started are loaded into it (`mcp_added`).
     pub async fn session_mcp(&self, id: &str) -> Result<Vec<McpServer>, Refusal> {
         let listed = self.servers_listed(id).await?;
+        let (_, hosting) = self.session_and_hosting(id).await?;
+        if self.harness_of(&hosting) == adapters::HostedHarness::Codex {
+            return Ok(listed);
+        }
         self.with_servers_added(id, listed).await
     }
 

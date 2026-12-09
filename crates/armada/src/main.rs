@@ -82,6 +82,19 @@ async fn main() -> ExitCode {
         // verb is a pipe with one message in flight; nothing else is running
         // to be starved. `armada::mcp` holds the argument.
         Verb::Mcp => armada::mcp::speak(),
+        Verb::McpHeaders { args } => {
+            let result = match args.as_slice() {
+                [name, url] => adapters::McpHeaderKeys::write_headers(name, url, std::io::stdout().lock()),
+                _ => Err(String::from("An MCP header helper needs its server name and URL.")),
+            };
+            match result {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(why) => {
+                    eprintln!("{why}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Verb::SessionKeep { args } => match fleet::session_host::keeper::run(args).await {
             Ok(()) => ExitCode::SUCCESS,
             Err(why) => {

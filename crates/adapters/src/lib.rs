@@ -254,7 +254,7 @@ pub use test_map_for::{collector_for, Feeder};
 pub use test_map_static::TypeScriptImports;
 pub use taught_tracker::{graph_recipe_problem, run_graph_recipe, run_metric, TaughtTracker, TaughtTrackers, TrackerFile};
 pub use tracker_providers::TrackersByProvider;
-pub use mcp::{publish_the_agents_door, publish_the_jobs_servers, Published, REPOSITORY_CONFIG};
+pub use mcp::{publish_the_agents_door, publish_the_jobs_servers, HostedMcpServer, Published, REPOSITORY_CONFIG};
 pub use mcp_configured::{ConfigPlaces, ConfigStamp, Configured, McpConfig};
 pub use mcp_control::{
     control_answer, interrupt_request, mcp_request, Answered, ControlAnswer, McpRequest, McpServer, McpSignIn, McpState, SetAnswer,
@@ -281,6 +281,7 @@ pub use bucket::{BucketAddress, ObjectBucket};
 pub use cloudflare_api::{HttpCloudflare, CLOUDFLARE_API};
 pub use cloudflare_tokens::{KeychainCloudflareTokens, CLOUDFLARE_TOKEN_SERVICE};
 pub use mac_keys::{KeychainMacKeys, MAC_KEY_SERVICE};
+pub use mac_keys::McpHeaderKeys;
 pub use request_secrets::{KeychainSecrets, METRIC_TOKEN_SERVICE, SECRET_SERVICE};
 pub use secret_commands::{login_shell, run_secret, SECRET_COMMAND_TIMEOUT};
 pub use requests::HttpRequests;

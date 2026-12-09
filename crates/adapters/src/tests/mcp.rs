@@ -81,3 +81,29 @@ fn a_file_that_will_not_parse_is_left_alone() {
     );
     let _ = std::fs::remove_file(&at);
 }
+
+#[test]
+fn claude_kit_config_keeps_helper_and_stdio_arguments() {
+    let dir = super::scratch::Scratch::new();
+    let path = dir.path().join("servers.json");
+    use crate::{publish_the_jobs_servers, HostedMcpServer};
+
+    let kit = [
+        HostedMcpServer {
+            name: "stitch".into(),
+            address: ipc::ServerAddress::Http { url: "https://example.test/mcp".into() },
+            headers_helper: Some("armada mcp-headers stitch https://example.test/mcp".into()),
+        },
+        HostedMcpServer {
+            name: "assets".into(),
+            address: ipc::ServerAddress::Stdio { command: "asset-mcp".into(), args: vec!["two words".into()] },
+            headers_helper: None,
+        },
+    ];
+    publish_the_jobs_servers(&path, "armada", &["mcp"], &[], &kit).expect("write");
+    let file = std::fs::read_to_string(path).expect("read");
+    assert!(file.contains("\"headersHelper\""));
+    assert!(file.contains("armada mcp-headers stitch https://example.test/mcp"));
+    assert!(file.contains("\"two words\""));
+    assert!(!file.contains("\"headers\""), "the harness only receives a helper command");
+}
