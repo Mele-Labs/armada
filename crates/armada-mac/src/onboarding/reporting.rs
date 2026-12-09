@@ -83,7 +83,7 @@ pub(super) fn audit_reports(cx: &gpui::App) -> Vec<ReportReceipt> {
         reopened: bool,
     }
 
-    let queue: Queue = serde_json::from_str(include_str!("../../design/fixtures/debug/reports.json"))
+    let queue: Queue = ipc::decode("App cleanup audit fixture", include_bytes!("../../design/fixtures/debug/reports.json"))
         .expect("valid App cleanup audit fixture");
     queue.reports.into_iter().map(|report| ReportReceipt {
         row_focus: cx.focus_handle(),

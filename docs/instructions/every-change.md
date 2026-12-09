@@ -33,6 +33,14 @@ out is what makes a change unfinished.
 The agent handling an Armada or Fleet build owns the investigation when a performance or resource guard warns, including when the build passes.
 
 1. Save the warning, build record or log, revision, affected recipe, and observed value with its unit. For a scope violation, capture the dependency path printed by the guard.
-2. Compare the same recipe against a known-good revision on comparable hardware, with the same toolchain, profile and cache conditions. Separate queue time from compile time. Note competing builds, memory pressure, or low free space when observed. When the samples differ or the cause is unknown, record that uncertainty.
-3. Fix an in-scope regression and repeat the measurement. For a pre-existing or out-of-scope fault, follow the repository’s bug-filing process and link the issue and evidence. State any remaining impact in the handoff. A later green run alone does not explain the warning.
-4. Record the before and after readings, cause if known, and disposition in the Voyage or PR. Keep an unresolved warning visible. A proposed budget increase, guard suppression, or dependency exception needs an explicit owner decision with the measured tradeoff.
+2. Compare the same recipe against a known-good revision on comparable hardware, with the same toolchain, profile and cache conditions.
+   Separate queue time from compile time.
+   Note competing builds, memory pressure, or low free space when observed.
+   When the samples differ or the cause is unknown, record that uncertainty.
+3. Fix an in-scope regression and repeat the measurement.
+   For a pre-existing or out-of-scope fault, follow the repository’s bug-filing process and link the issue and evidence.
+   State any remaining impact in the handoff.
+   A later green run alone does not explain the warning.
+4. Record the before and after readings, cause if known, and disposition in the Voyage or PR.
+   Keep an unresolved warning visible.
+   A proposed budget increase, guard suppression, or dependency exception needs an explicit owner decision with the measured tradeoff.
