@@ -1935,6 +1935,16 @@ class RestartBuild(unittest.TestCase):
         self.assertFalse(os.path.exists(self.cleaned))
         self.assertIsNone(self.status())
 
+    def test_missing_lto_bitcode_in_the_incremental_cache_retries_the_preview(self):
+        cache = self.incremental_dir()
+        marker = os.path.join(self.dir, "first")
+        script = (f'if [ ! -f "{marker}" ]; then touch "{marker}"; '
+                  f"echo 'failed to open LTO bitcode file `{cache}/ipc/s-working/x.pre-lto.bc`: "
+                  "No such file or directory (os error 2)' >&2; exit 101; fi")
+        self.assertEqual(self.build("preview", script=script), 0)
+        self.assertEqual(self.runs(), ["--restart", "--restart"])
+        self.assertFalse(os.path.exists(cache))
+
     def test_each_wording_of_a_broken_incremental_cache_is_matched(self):
         for said in ("error: internal compiler error: encountered incremental compilation error with typeck(x)",
                      "warning: could not load dep-graph from `/t/dep-graph.bin`: truncated",
@@ -1950,7 +1960,8 @@ class RestartBuild(unittest.TestCase):
 
     def test_a_failure_that_says_nothing_of_the_incremental_cache_leaves_it_alone(self):
         cache = self.incremental_dir()
-        script = 'echo "error[E0432]: unresolved import" >&2; exit 101'
+        script = ('echo "error[E0432]: unresolved import" >&2; '
+                  'echo "failed to open LTO bitcode file /tmp/x.pre-lto.bc: No such file or directory" >&2; exit 101')
         self.assertEqual(self.build("preview", script=script), 1)
         self.assertEqual(self.runs(), ["--restart"])
         self.assertTrue(os.path.exists(cache))
