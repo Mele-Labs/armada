@@ -80,6 +80,15 @@
   --report-shot-height: 268px;
   --report-note-height: 92px;
   --report-narrow-reference-width: 620px;
+  --repo-column-gap: 12px;
+  --repo-row-padding: 6px;
+  --repo-card-gap: 14px;
+  --repo-section-gap: 10px;
+  --repo-folder-icon: 14px;
+  --repo-editor-icon: 16px;
+  --repo-editor-padding: 16px;
+  --repo-card-padding: 14px;
+  --regular-weight: 400;
   --repo-scope-list-height: 208px;
   --repo-choice-height: 105px;
   --voyage-gallery-preview-height: 204px;

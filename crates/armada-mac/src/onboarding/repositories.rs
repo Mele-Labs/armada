@@ -304,7 +304,7 @@ impl Onboarding {
         }
         let whole = editor.scope.is_empty();
         let all = words::get("repos.all");
-        let mono = || div().font_family("Fragment Mono").text_size(gpui::px(11.))
+        let mono = || div().font_family("Fragment Mono").text_size(look.length("label-text"))
             .text_color(look.color("on-surface-variant"));
         let propose_folder = !filter.is_empty() && !folders.iter().any(|folder| folder.to_lowercase().contains(&filter));
         let clear_scope = cx.listener(|this, _: &gpui_base::CheckboxState, _, cx| {
@@ -314,17 +314,17 @@ impl Onboarding {
             }
         });
         div().flex().flex_col().bg(look.color("surface-dim")).rounded(look.length("item-radius"))
-            .border_1().border_color(look.color("outline-variant"))
-            .child(crate::labels::labelled(div().id("repo.scope.whole").border_b_1()
-                .border_color(look.color("outline-variant")).px(gpui::px(12.)).py(gpui::px(8.))
+            .border(look.length("hairline")).border_color(look.color("outline-variant"))
+            .child(crate::labels::labelled(div().id("repo.scope.whole").border_b(look.length("hairline"))
+                .border_color(look.color("outline-variant")).px(look.length("repo-column-gap")).py(look.length("item-gap"))
                 .child(gpui_base::Checkbox::new("repo.scope.all").checked(whole).disabled(whole)
-                    .w_full().flex().items_center().gap(gpui::px(8.)).accessibility_label(all)
+                    .w_full().flex().items_center().gap(look.length("item-gap")).accessibility_label(all)
                     .child(crate::chartroom::check_indicator(look, whole)).child(div().flex_1().child(all))
                     .child(mono().child(editor.location.read(cx).value()))
                     .on_change(move |state, _, window, cx| clear_scope(&state, window, cx))), Role::CheckBox, all))
-            .child(div().flex().items_center().gap(gpui::px(8.)).px(gpui::px(12.))
-                .border_b_1().border_color(look.color("outline-variant"))
-                .child(gpui::svg().path(crate::assets::icon_path("search")).size(gpui::px(14.))
+            .child(div().flex().items_center().gap(look.length("item-gap")).px(look.length("repo-column-gap"))
+                .border_b(look.length("hairline")).border_color(look.color("outline-variant"))
+                .child(gpui::svg().path(crate::assets::icon_path("search")).size(look.length("repo-folder-icon"))
                     .text_color(look.color("on-surface-variant")))
                 .child(crate::labels::labelled(div().id("repos.every_folder").flex_1()
                     .child(gpui_component::input::Input::new(&editor.folders).appearance(false)),
@@ -347,12 +347,12 @@ impl Onboarding {
                         cx.notify();
                     }
                 });
-                crate::labels::labelled(div().id(key.clone()).px(gpui::px(12.)).py(gpui::px(6.)).border_b_1()
+                crate::labels::labelled(div().id(key.clone()).px(look.length("repo-column-gap")).py(look.length("repo-row-padding")).border_b(look.length("hairline"))
                     .border_color(look.color("outline-variant").opacity(0.4))
                     .child(gpui_base::Checkbox::new(key).w_full().flex().items_center()
                         .gap(look.length("item-gap")).checked(included).accessibility_label(control_name.clone())
                         .child(crate::chartroom::check_indicator(look, included))
-                        .child(gpui::svg().path(crate::assets::icon_path("folder")).size(gpui::px(14.)).text_color(look.color("secondary")))
+                        .child(gpui::svg().path(crate::assets::icon_path("folder")).size(look.length("repo-folder-icon")).text_color(look.color("secondary")))
                         .child(mono().child(control_name.clone()))
                         .on_change(move |state, _, window, cx| change(&state, window, cx))),
                     Role::CheckBox, control_name)
@@ -399,9 +399,9 @@ impl Onboarding {
                     }))))
             .when(self.repository_add_open || self.repository_editor.as_ref().is_some_and(|editor| !matches!(editor.kind, Edit::Update(_))), |card| {
                 card.child(crate::chartroom::card(look, look.color("surface-container-low"))
-                    .p(gpui::px(16.)).gap(gpui::px(14.)).border_color(look.color("primary").opacity(0.4))
-                    .child(div().flex().items_start().gap(gpui::px(8.)).pb(gpui::px(10.))
-                        .border_b_1().border_color(look.color("outline-variant").opacity(0.6))
+                    .p(look.length("repo-editor-padding")).gap(look.length("repo-card-gap")).border_color(look.color("primary").opacity(0.4))
+                    .child(div().flex().items_start().gap(look.length("item-gap")).pb(look.length("repo-section-gap"))
+                        .border_b(look.length("hairline")).border_color(look.color("outline-variant").opacity(0.6))
                         .child(div().flex_1().min_w_0().child(self.repository_choices(cx)))
                         .child(self.action("repos.cancel", true, false, cx, |this, _, cx| {
                             this.repository_editor = None;
@@ -420,15 +420,15 @@ impl Onboarding {
                         panel.when(matches!(editor.kind, Edit::New), |panel| {
                             panel.child(self.search_field("repos.name", "repos.name", &editor.name))
                         })
-                            .child(div().flex().flex_col().gap(gpui::px(6.))
+                            .child(div().flex().flex_col().gap(look.length("repo-row-padding"))
                                 .child(div().flex().items_center().justify_between()
                                     .child(div().child(location_label))
                                     .when(!detected.is_empty() && !matches!(editor.kind, Edit::New), |header| {
-                                        header.child(div().font_family("Fragment Mono").text_size(gpui::px(11.))
+                                        header.child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
                                             .text_color(look.color("secondary"))
                                             .child(format!("{} {detected}", words::get("repos.detected"))))
                                     }))
-                                .child(div().flex().items_center().gap(gpui::px(8.))
+                                .child(div().flex().items_center().gap(look.length("item-gap"))
                                     .child(crate::labels::labelled(div().id("repos.location").min_w_0().flex_1()
                                         .child(gpui_component::input::Input::new(&editor.location)), Role::TextInput, location_label))
                                     .when(matches!(editor.kind, Edit::Existing), |fields| fields
@@ -448,10 +448,10 @@ impl Onboarding {
             })
             .when_some(self.repository_editor.as_ref().filter(|editor| matches!(editor.kind, Edit::Update(_))), |card, editor| {
                 card.child(crate::chartroom::card(look, look.color("surface-container-low"))
-                    .p(gpui::px(16.)).gap(gpui::px(14.)).border_color(look.color("primary").opacity(0.4))
+                    .p(look.length("repo-editor-padding")).gap(look.length("repo-card-gap")).border_color(look.color("primary").opacity(0.4))
                     .child(div().flex().items_center().justify_between()
-                        .child(div().flex().items_center().gap(gpui::px(8.))
-                            .child(gpui::svg().path(crate::assets::icon_path("folder-cog")).size(gpui::px(16.)).text_color(look.color("primary")))
+                        .child(div().flex().items_center().gap(look.length("item-gap"))
+                            .child(gpui::svg().path(crate::assets::icon_path("folder-cog")).size(look.length("repo-editor-icon")).text_color(look.color("primary")))
                             .child(div().font_weight(look.weight("title-weight")).child(format!("{} · {}",
                                 words::get("repos.folder_scope"), editor.name.read(cx).value()))))
                         .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
@@ -466,29 +466,29 @@ impl Onboarding {
                         .child(self.action("repos.apply_scope", true, true, cx, Self::save_repository))))
             })
             .children(self.repositories.chunks(3).enumerate().map(|(row_index, repos)| {
-                div().flex().gap(gpui::px(12.)).children((0..3).map(|column| {
+                div().flex().gap(look.length("repo-column-gap")).children((0..3).map(|column| {
                     let Some(repo) = repos.get(column) else { return div().flex_1().min_w_0().into_any_element(); };
                     let index = row_index * 3 + column;
                     let explicit_scope = !repo.folders.is_empty();
-                    let mono = || div().font_family("Fragment Mono").text_size(gpui::px(11.)).line_height(gpui::px(16.));
+                    let mono = || div().font_family("Fragment Mono").text_size(look.length("label-text")).line_height(look.length("setup-label-line"));
                     let id = format!("repo.{}", repo.name);
                     let card = crate::chartroom::card(look, look.color("surface-container-low"))
                         .id(format!("setup.repo:{}", repo.name)).relative().rounded(look.length("item-radius"))
-                        .flex_1().min_w_0().p(gpui::px(14.)).gap(gpui::px(10.))
+                        .flex_1().min_w_0().p(look.length("repo-card-padding")).gap(look.length("repo-section-gap"))
                         .when(matches!(repo.name.as_str(), "shop-web" | "shop-api"), |card| {
                             card.border_color(look.color("primary").opacity(0.4))
                         })
                         .when(visual_probe::fault(cx, Fault::Corners), |mut card| {
-                            card.style().corner_radii.bottom_left = Some(gpui::px(0.).into());
-                            card.style().corner_radii.bottom_right = Some(gpui::px(0.).into());
+                            card.style().corner_radii.bottom_left = Some(gpui::Pixels::ZERO.into());
+                            card.style().corner_radii.bottom_right = Some(gpui::Pixels::ZERO.into());
                             card
                         });
                     let title = div().relative().truncate().font_family("Voyage Label").font_weight(look.weight("title-weight"))
-                        .when(visual_probe::fault(cx, Fault::Weight), |title| title.font_weight(gpui::FontWeight::NORMAL))
+                        .when(visual_probe::fault(cx, Fault::Weight), |title| title.font_weight(look.weight("regular-weight")))
                         .child(repo.name.clone());
                     let title = visual_probe::part(title, cx, format!("{id}.title"), Some(id.clone()));
-                    let card = card.child(div().flex().flex_col().gap(gpui::px(4.))
-                        .child(div().flex().items_center().justify_between().gap(gpui::px(8.))
+                    let card = card.child(div().flex().flex_col().gap(look.length("caption-gap"))
+                        .child(div().flex().items_center().justify_between().gap(look.length("item-gap"))
                             .child(title)
                             .child(mono().flex_shrink_0().text_color(look.color("secondary")).child(words::get(repo.source))))
                         .child(mono().truncate().text_color(look.color("on-surface-variant")).child(repo.location.clone()))
@@ -499,7 +499,7 @@ impl Onboarding {
                     } else {
                         let footer = row().relative().border_t(look.length("hairline"))
                             .border_color(look.color("outline-variant").opacity(0.5))
-                            .pt(gpui::px(8.)).child(self.action("repos.edit", true, false, cx, move |this, window, cx| {
+                            .pt(look.length("item-gap")).child(self.action("repos.edit", true, false, cx, move |this, window, cx| {
                                 this.edit_repository(Edit::Update(index), window, cx);
                             })).child(self.action("repos.remove", true, false, cx, move |this, _, cx| {
                                 this.request_repository_removal(index, cx);
