@@ -9,6 +9,7 @@ use super::{div, words, Context, Div, Onboarding};
 
 #[derive(Default)]
 pub(super) struct Panel {
+    session: Option<SessionDetail>,
     directory: Option<PathBuf>,
     listing: Option<(String, Result<Page, String>)>,
     selection_project: Option<String>,
@@ -16,6 +17,22 @@ pub(super) struct Panel {
     loading: bool,
     reading: Option<Result<Snapshot, String>>,
 }
+
+struct SessionDetail {
+    name: &'static str,
+    tab: usize,
+    focus: gpui::FocusHandle,
+    trigger: Option<gpui::FocusHandle>,
+}
+
+const EVIDENCE: [(&str, &str); 6] = [
+    ("report.thread", "report.thread_sample"),
+    ("report.tools", "report.tools_sample"),
+    ("report.events", "report.events_sample"),
+    ("report.terminal", "report.terminal_sample"),
+    ("report.checks", "report.checks_sample"),
+    ("report.log", "report.log_sample"),
+];
 
 #[derive(Deserialize)]
 struct Page {
@@ -108,15 +125,14 @@ impl Onboarding {
     }
 
     fn fixture_sessions(&self, cx: &mut Context<Self>) -> Div {
-        use super::{Post, Route};
         let rows = [
-            ("workspace_pages.offline_recovery", "report.voyage_working", Route::OfflineRecoveryVoyage),
-            ("crew.navigator", "report.post_reviewing", Route::Post(Post::Navigator)),
-            ("report.replay_evidence", "report.subagent_finished", Route::RecoveryReplayLog),
-            ("report.cleanup", "report.carpenter_queue", Route::AppCleanup),
+            ("workspace_pages.offline_recovery", "report.voyage_working"),
+            ("crew.navigator", "report.post_reviewing"),
+            ("report.replay_evidence", "report.subagent_finished"),
+            ("report.cleanup", "report.carpenter_queue"),
         ];
         let look = &self.look;
-        div().w_full().max_w(look.length("session-list-max-width")).flex().flex_col().children(rows.into_iter().map(|(name, detail, route)| {
+        div().w_full().max_w(look.length("session-list-max-width")).flex().flex_col().children(rows.into_iter().map(|(name, detail)| {
             let row = crate::chartroom::list_row(look).w_full().bg(gpui::transparent_black())
                 .min_h(look.length("session-row-height")).p(look.length("session-row-padding"))
                 .child(div().flex_1().flex().flex_col().items_start()
@@ -129,9 +145,66 @@ impl Onboarding {
             let label = format!("{}, {}", words::get(name), words::get(detail));
             let button = super::Button::new(format!("debug-session-{name}")).ghost().w_full().h_auto().p(gpui::Pixels::ZERO)
                 .accessibility_label(label.clone()).child(row)
-                .on_click(cx.listener(move |this, _, window, cx| this.go(route, window, cx)));
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if name == "report.cleanup" {
+                        this.go(super::Route::AppCleanup, window, cx);
+                    } else {
+                        let focus = cx.focus_handle();
+                        let trigger = window.focused(cx);
+                        focus.focus(window, cx);
+                        this.deployment_watches.session = Some(SessionDetail { name, tab: 0, focus, trigger });
+                        cx.notify();
+                    }
+                }));
             super::labelled(div().id(format!("session-row-{name}")).child(button), super::Role::Button, label)
         }))
+    }
+
+    fn dismiss_session(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        if let Some(session) = self.deployment_watches.session.take() {
+            session.trigger.unwrap_or_else(|| self.focus.clone()).focus(window, cx);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn session_dialog(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let session = self.deployment_watches.session.as_ref()?;
+        let name = session.name;
+        let look = &self.look;
+        let tabs = EVIDENCE.iter().enumerate().map(|(index, &(label, _))| {
+            self.action(label, true, session.tab == index, cx, move |this, _, cx| {
+                if let Some(session) = &mut this.deployment_watches.session { session.tab = index; }
+                cx.notify();
+            })
+        });
+        let body = self.card().w(look.length("session-list-max-width")).max_w_full()
+            .child(div().text_size(look.length("title-text")).child(words::get(name)))
+            .child(div().flex().flex_wrap().gap(look.length("item-gap")).children(tabs))
+            .child(div().font_family("Fragment Mono").child(words::get(EVIDENCE[session.tab].1)))
+            .child(div().flex().gap(look.length("item-gap"))
+                .child(self.action("report.session_action", true, false, cx, move |this, window, cx| {
+                    this.dismiss_session(window, cx);
+                    this.open_report(Some(super::reporting::Target {
+                        part: format!("debug.session.{name}"), label: words::get(name).to_owned(),
+                    }), window, cx);
+                }))
+                .child(self.action("report.close_session", true, false, cx, Self::dismiss_session)));
+        Some(super::labelled(div().id("debug.session-dialog").absolute().inset_0().occlude().tab_group()
+            .track_focus(&session.focus).bg(look.color("surface-dim").opacity(0.86))
+            .flex().items_center().justify_center()
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    this.dismiss_session(window, cx);
+                    cx.stop_propagation();
+                } else if event.keystroke.key == "tab" {
+                    if event.keystroke.modifiers.shift { window.focus_prev(cx); } else { window.focus_next(cx); }
+                    if let Some(session) = &this.deployment_watches.session {
+                        if !session.focus.contains_focused(window, cx) { session.focus.focus(window, cx); }
+                    }
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+            })).child(body), super::Role::Dialog, words::get(name)))
     }
 
     pub(super) fn debug_sessions(&self, cx: &mut Context<Self>) -> Div {
@@ -260,8 +333,8 @@ mod tests {
     }
 
     #[gpui::test]
-    fn fixture_session_rows_open_their_source_and_preserve_history(cx: &mut gpui::TestAppContext) {
-        use super::super::{audit_capture, navigation, Post, Role, Route};
+    fn fixture_sessions_open_diagnostics_and_cleanup(cx: &mut gpui::TestAppContext) {
+        use super::super::{audit_capture, navigation, Role, Route};
 
         cx.update(|cx| {
             gpui_component::init(cx);
@@ -273,9 +346,9 @@ mod tests {
             audit_capture::screen("debug").unwrap().prepare(this, window, cx);
         }));
         for (name, detail, destination) in [
-            ("workspace_pages.offline_recovery", "report.voyage_working", Route::OfflineRecoveryVoyage),
-            ("crew.navigator", "report.post_reviewing", Route::Post(Post::Navigator)),
-            ("report.replay_evidence", "report.subagent_finished", Route::RecoveryReplayLog),
+            ("workspace_pages.offline_recovery", "report.voyage_working", Route::Debug),
+            ("crew.navigator", "report.post_reviewing", Route::Debug),
+            ("report.replay_evidence", "report.subagent_finished", Route::Debug),
             ("report.cleanup", "report.carpenter_queue", Route::AppCleanup),
         ] {
             cx.run_until_parked();
@@ -286,9 +359,30 @@ mod tests {
             cx.run_until_parked();
             cx.update(|window, cx| view.update(cx, |this, cx| {
                 assert_eq!(*this.route.current(), destination);
-                this.back(window, cx);
+                if destination == Route::Debug {
+                    assert_eq!(this.deployment_watches.session.as_ref().unwrap().name, name);
+                } else {
+                    this.back(window, cx);
+                }
                 assert_eq!(*this.route.current(), Route::Debug);
             }));
+            if destination == Route::Debug {
+                let checks = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+                    .find(window.window_handle().window_id(), Role::Button, words::get("report.checks")).unwrap().bounds.center());
+                cx.simulate_click(checks, gpui::Modifiers::none());
+                cx.run_until_parked();
+                cx.update(|_, cx| assert_eq!(view.read(cx).deployment_watches.session.as_ref().unwrap().tab, 4));
+                if name == "crew.navigator" {
+                    let report = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+                        .find(window.window_handle().window_id(), Role::Button, words::get("report.session_action")).unwrap().bounds.center());
+                    cx.simulate_click(report, gpui::Modifiers::none());
+                    cx.run_until_parked();
+                    cx.update(|_, cx| assert!(view.read(cx).report.is_some()));
+                }
+                cx.simulate_keystrokes("escape");
+                cx.run_until_parked();
+                cx.update(|_, cx| assert!(view.read(cx).deployment_watches.session.is_none()));
+            }
         }
     }
 

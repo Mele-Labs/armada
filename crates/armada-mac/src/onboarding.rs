@@ -1306,7 +1306,7 @@ impl Render for Onboarding {
                 .child(self.setup_rail(self.furthest_setup_step, window, cx))
                 .child(self.setup_splitter(window, cx)).child(self.setup_resize_tracker(cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))
-            .child(main).children(self.toast(cx)).children(self.report_menu(cx)).children(self.report_preview(window, cx))
+            .child(main).children(self.toast(cx)).children(self.session_dialog(cx)).children(self.report_menu(cx)).children(self.report_preview(window, cx))
             .children(self.kickoff_transition_panel()).children(self.command_palette(cx))).into_any_element()
     }
 }
