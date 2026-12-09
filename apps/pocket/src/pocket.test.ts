@@ -314,6 +314,7 @@ describe("routeOf", () => {
       origin: "https://studio.tail0.ts.net",
       id: "s1",
       path: "/a/b.md",
+      source: "shown",
     });
     expect(routeOf(`/jobs/${mac}/s1/sketch?id=sketch%3AHome`)).toEqual({
       screen: "sketch",

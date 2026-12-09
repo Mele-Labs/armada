@@ -48,6 +48,9 @@ export type ProseProps = {
  */
 export const ProseLinks = createContext<((address: string) => void) | null>(null);
 
+/** Absolute filesystem links in a Job's chat open through that Job's file reader. */
+export const ProseFiles = createContext<((path: string) => void) | null>(null);
+
 /**
  * Where a walk link opens: the walk window of the Session whose words these are. **A walk link is Armada's own
  * address for a walk**, `http://localhost` or `http://127.0.0.1` on any port with a `walk` query parameter.
@@ -422,6 +425,7 @@ function WebLink({
 function Link({ href, children }: { href: string | undefined; children: ReactNode }) {
   const open = useContext(ProseLinks);
   const walk = useContext(ProseWalk);
+  const openFile = useContext(ProseFiles);
   const reference = referenceOf(href);
   if (reference !== null)
     return (
@@ -429,6 +433,28 @@ function Link({ href, children }: { href: string | undefined; children: ReactNod
         <ReferenceLink reference={reference}>{children}</ReferenceLink>
       </InLink.Provider>
     );
+  if (
+    openFile !== null &&
+    href?.startsWith("/") &&
+    !href.startsWith("//") &&
+    !href.includes("\\")
+  ) {
+    return (
+      <InLink.Provider value>
+        <a
+          className="armada-prose__link"
+          href="#file"
+          onClick={(event) => {
+            event.preventDefault();
+            openFile(href);
+          }}
+          onAuxClick={(event) => event.preventDefault()}
+        >
+          {children}
+        </a>
+      </InLink.Provider>
+    );
+  }
   const address = web(href);
   // A walk link needs the Session's window, not the browser, so it draws where only that is provided.
   if (address === null || (open === null && !(walk !== null && isWalkLink(address))))

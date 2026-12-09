@@ -72,6 +72,7 @@ import {
   type Acts,
 } from "./jobState";
 import { WithKeptStyles } from "./keptStyles";
+import { ProseFiles } from "./kit/components/primitives/Prose/Prose";
 import type { Machine } from "./machines";
 import { ArtifactCard, prototypeWellOf } from "./Artifact";
 import { OnMac, PressCard, RunCard, WaitingAsk } from "./cards";
@@ -1579,11 +1580,13 @@ export function Job({ origin, id }: { origin: string | undefined; id: string }) 
     );
   }
   return (
-    <Thread
-      key={`${mac.machine.origin} ${id}`}
-      machine={mac.machine}
-      id={id}
-      several={fleet.macs.length > 1}
-    />
+    <ProseFiles.Provider value={(path) => go(filePath(mac.machine.origin, id, path, "repository"))}>
+      <Thread
+        key={`${mac.machine.origin} ${id}`}
+        machine={mac.machine}
+        id={id}
+        several={fleet.macs.length > 1}
+      />
+    </ProseFiles.Provider>
   );
 }
