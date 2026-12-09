@@ -255,7 +255,7 @@ impl LoadoutTab {
         let press = self
             .press(&reference, Some(row), look, cx)
             .child(row_text(look, &item.name, source, Some(last_cell(look, &key, Some(row)))))
-            .child(mark_cell(look, &key, mark));
+            .children(mark.map(|mark| mark_cell(look, &key, Some(mark))));
         let column = acts.then(|| self.skill_cell(&key, &item.name, look, cx));
         let refused = acts.then(|| self.skill_refused.get(&key).map(|said| refusal(look, said))).flatten();
         acted_row(look, labelled(press, Role::Button, item.name.clone()), column, refused)
@@ -295,7 +295,7 @@ impl LoadoutTab {
         let press = labelled(
             self.press(&reference, row, look, cx)
                 .child(row_text(look, &server.name, model::server_said(server), Some(last_cell(look, &key, row))))
-                .child(mark_cell(look, &key, Mark::of_server(server))),
+                .children(Mark::of_server(server).map(|mark| mark_cell(look, &key, Some(mark)))),
             Role::Button,
             server.name.clone(),
         );
@@ -617,7 +617,7 @@ fn row_text(look: &Look, name: &str, detail: String, last: Option<AnyElement>) -
         .min_w_0()
         .flex()
         .flex_col()
-        .child(div().w_full().truncate().font_family(mono(look)).child(SharedString::from(name.to_string())))
+        .child(div().w_full().font_family(mono(look)).child(SharedString::from(name.to_string())))
         .child(
             div()
                 .flex()
