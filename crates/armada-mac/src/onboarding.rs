@@ -1714,6 +1714,36 @@ mod tests {
     }
 
     #[gpui::test]
+    fn narrow_setup_sitting_scrolls_to_continue(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| gpui_component::init(cx));
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        let look = tokens::Tokens::load();
+        let size = gpui::size(look.length("report-narrow-reference-width"), look.length("setup-reference-height"));
+        cx.simulate_resize(size);
+        view.update_in(cx, |view, window, cx| {
+            view.policy_confirmed = true;
+            view.go(Route::SetupSitting, window, cx);
+        });
+        cx.run_until_parked();
+        let next = |cx: &mut gpui::VisualTestContext| cx.update(|window, cx| {
+            cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(),
+                Role::Button, words::get("setup.continue_voyage")).map(|button| button.bounds.center())
+        });
+        assert!(next(cx).is_none_or(|position| position.y >= size.height));
+        cx.simulate_event(gpui::ScrollEvent {
+            position: gpui::point(size.width * 0.8, size.height * 0.8),
+            delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::Pixels::ZERO, -size.height)),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        let position = next(cx).expect("Continue is visible after scrolling");
+        assert!(position.y < size.height);
+        cx.simulate_click(position, gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(*view.read(cx).route.current(), Route::FirstVoyage));
+    }
+
+    #[gpui::test]
     fn setup_sitting_allows_a_voyage_with_database_checks_pending(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| gpui_component::init(cx));
         let (view, cx) = cx.add_window_view(Onboarding::new);
