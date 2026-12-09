@@ -1,10 +1,11 @@
-"""Read GitHub deployment evidence once for a Voyage watch. Invoke again to refresh."""
+"""Read GitHub deployment evidence for a Voyage watch, once or at a supplied interval."""
 import argparse
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 from urllib.parse import urlencode
 
 
@@ -36,7 +37,10 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--voyage", required=True)
     parser.add_argument("--watch", required=True)
+    parser.add_argument("--interval", type=int, help="Seconds between reads until the watch passes")
     args = parser.parse_args()
+    if args.interval is not None and args.interval < 1:
+        parser.error("--interval must be at least one second")
     fleet = Path(__file__).with_name("fleet.py")
 
     def call(operation, **fields):
@@ -48,14 +52,18 @@ def main():
             raise ValueError(data["error"])
         return data["ok"]
 
-    target = call("watch-get")
-    if target["state"] == "waiting":
-        for observation in observations(target):
-            target = call("watch-observe", **{k: target[k] for k in ("pr", "commit", "environment")},
-                          **observation)
-            if target["state"] == "passed":
-                break
-    print(json.dumps(target))
+    while True:
+        target = call("watch-get")
+        if target["state"] == "waiting":
+            for observation in observations(target):
+                target = call("watch-observe", **{k: target[k] for k in ("pr", "commit", "environment")},
+                              **observation)
+                if target["state"] == "passed":
+                    break
+        print(json.dumps(target), flush=True)
+        if args.interval is None or target["state"] != "waiting":
+            return
+        time.sleep(args.interval)
 
 
 if __name__ == "__main__":
