@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run the Mac preview compiler once, keeping its streams and exit status."""
+import argparse
 import datetime
 import json
 import os
@@ -35,8 +36,14 @@ def source_revision():
 
 
 def main():
-    output = Path(sys.argv[1])
-    command = sys.argv[2:]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--artifact", type=Path, help="executable produced by a successful build")
+    parser.add_argument("output", type=Path)
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    output, command = args.output, args.command
+    if not command:
+        parser.error("a build command is required")
     revision = source_revision()
     before = free_space()
     started = datetime.datetime.now(datetime.timezone.utc)
@@ -68,6 +75,12 @@ def main():
         "load_average_1m_5m_15m_after": load_average(),
         "volume_free_bytes_before": before,
     }
+    record["artifact_size_bytes"] = None
+    if code == 0 and args.artifact is not None:
+        try:
+            record["artifact_size_bytes"] = args.artifact.stat().st_size
+        except OSError as error:
+            print(f"Could not measure preview executable: {error}", file=sys.stderr)
     try:
         record["volume_free_bytes_after"] = free_space()
         output.parent.mkdir(parents=True, exist_ok=True)
