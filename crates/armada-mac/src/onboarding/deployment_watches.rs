@@ -72,6 +72,13 @@ struct Watch {
     environment: String,
     state: String,
     evidence: Option<String>,
+    next_read_unix: Option<i64>,
+    last_provider_error: Option<ProviderError>,
+}
+
+#[derive(Deserialize)]
+struct ProviderError {
+    message: String,
 }
 
 impl Panel {
@@ -330,6 +337,12 @@ impl Onboarding {
                         other => other,
                     };
                     card = card.child(div().child(format!("{} · {} · {} · {}", watch.pr, watch.environment, watch.commit, state)));
+                    if let Some(error) = &watch.last_provider_error {
+                        card = card.child(words::get("report.last_provider_error").replace("{message}", &error.message));
+                    }
+                    if let Some(next) = watch.next_read_unix.and_then(|time| chrono::DateTime::from_timestamp(time, 0)) {
+                        card = card.child(words::get("report.next_provider_read").replace("{time}", &next.to_rfc3339()));
+                    }
                     if let Some(evidence) = &watch.evidence {
                         card = card.child(div().child(evidence.clone()));
                     }
@@ -544,11 +557,16 @@ mod tests {
             assert_eq!(request, serde_json::json!({"op":"debug","voyage":"v1"}));
             writeln!(stream, "{}", serde_json::json!({"ok":{"voyage":"v1","title":"Release","watches":[{
                 "pr":"app#2","commit":"abc","environment":"staging","state":"passed","evidence":"deploy-12"
+            },{
+                "pr":"app#3","commit":"def","environment":"production","state":"waiting",
+                "next_read_unix":1800000000,"last_provider_error":{"position":8,"message":"Provider unavailable"}
             }]}})).unwrap();
         });
         let snapshot = read_snapshot(path.clone(), "v1".to_owned()).unwrap();
         server.join().unwrap();
         std::fs::remove_file(path).unwrap();
         assert_eq!(snapshot.watches[0].evidence.as_deref(), Some("deploy-12"));
+        assert_eq!(snapshot.watches[1].next_read_unix, Some(1800000000));
+        assert_eq!(snapshot.watches[1].last_provider_error.as_ref().unwrap().message, "Provider unavailable");
     }
 }
