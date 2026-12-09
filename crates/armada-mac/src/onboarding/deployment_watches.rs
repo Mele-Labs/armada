@@ -53,6 +53,8 @@ struct Snapshot {
     plans: Vec<PlanRevision>,
     assignment: Option<Assignment>,
     checkpoint: Option<Checkpoint>,
+    #[serde(default)]
+    landing: Vec<Landing>,
     watches: Vec<Watch>,
 }
 
@@ -64,6 +66,17 @@ struct Assignment { revision: u64 }
 
 #[derive(Deserialize)]
 struct Checkpoint { worker: String, note: String, evidence: String }
+
+#[derive(Deserialize)]
+struct Landing { pr: String, state: String, blockers: Vec<Blocker> }
+
+#[derive(Deserialize)]
+struct Blocker {
+    pr: String,
+    reason: String,
+    environment: Option<String>,
+    commit: Option<String>,
+}
 
 #[derive(Deserialize)]
 struct Watch {
@@ -324,6 +337,29 @@ impl Onboarding {
                         if !checkpoint.evidence.is_empty() { card = card.child(checkpoint.evidence.clone()); }
                     } else {
                         card = card.child(words::get("report.awaiting_worker"));
+                    }
+                }
+                if !snapshot.landing.is_empty() {
+                    card = card.child(words::get("report.landing_dependencies"));
+                }
+                for landing in &snapshot.landing {
+                    let state = match landing.state.as_str() {
+                        "merged" => words::get("report.pr_merged"),
+                        "waiting" => words::get("report.watch_waiting"),
+                        "dependencies met" => words::get("report.dependencies_met"),
+                        other => other,
+                    };
+                    card = card.child(format!("{} · {}", landing.pr, state));
+                    for blocker in &landing.blockers {
+                        let reason = match blocker.reason.as_str() {
+                            "awaiting merge" => words::get("report.awaiting_merge"),
+                            "awaiting successful deployment" => words::get("report.awaiting_deploy"),
+                            other => other,
+                        };
+                        let mut line = format!("{} · {}", blocker.pr, reason);
+                        if let Some(env) = &blocker.environment { line.push_str(&format!(" · {env}")); }
+                        if let Some(commit) = &blocker.commit { line.push_str(&format!(" · {commit}")); }
+                        card = card.child(div().pl(self.look.length("item-gap")).child(line));
                     }
                 }
                 if snapshot.watches.is_empty() {
