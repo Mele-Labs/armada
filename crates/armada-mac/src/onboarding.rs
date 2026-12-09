@@ -596,7 +596,9 @@ impl Onboarding {
     }
 
     fn setup_sitting(&self, cx: &mut Context<Self>) -> Div {
-        let needs_credential = self.checklist[0] && self.repositories.iter().any(|repo| repo.name == "shop-api");
+        let has_sample_api = self.repositories.iter().any(|repo| repo.name == "shop-api");
+        let needs_credential = self.checklist[0] && has_sample_api;
+        let landing_rule = if has_sample_api { "setup.land_sample_api" } else { "setup.land_main" };
         let look = &self.look;
         let heading = |title, status, tone, fill| div().flex().items_center().justify_between().gap(look.length("item-gap"))
             .child(div().font_family("Voyage Label").font_weight(look.weight("title-weight")).child(words::get(title)))
@@ -632,8 +634,13 @@ impl Onboarding {
                         heading("setup.uat_title", "setup.confirm", "warning", "warning-container")
                     })
                     .child(div().flex().flex_col().gap(look.length("caption-gap"))
-                        .children(["setup.proposed_uat", "setup.deploy_path", "setup.after_signoff"]
-                            .into_iter().map(|key| mono().child(words::get(key)))))
+                        .children([
+                            ("setup.proposed_uat", "setup.uat_environment"),
+                            ("setup.deploy_path", "setup.staging_deploy"),
+                            ("setup.after_signoff", landing_rule),
+                        ].into_iter().map(|(label, value)| mono().flex().flex_wrap().gap(look.length("caption-gap"))
+                            .child(words::get(label)).child(div().text_color(look.color("on-surface"))
+                                .font_weight(look.weight("title-weight")).child(words::get(value))))))
                     .child(self.action("setup.confirm_landing", !self.policy_confirmed, false, cx, |this, _, cx| {
                         this.policy_confirmed = true;
                         cx.notify();
