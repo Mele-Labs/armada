@@ -190,7 +190,7 @@ impl Onboarding {
                 cx.notify();
             })
         });
-        let body = self.card().w(gpui::relative(0.9)).max_w(look.length("session-dialog-width"))
+        let body = self.card().occlude().w(gpui::relative(0.9)).max_w(look.length("session-dialog-width"))
             .child(div().text_size(look.length("title-text")).child(words::get(name)))
             .child(div().flex().flex_wrap().gap(look.length("item-gap")).children(tabs))
             .child(div().font_family("Fragment Mono").child(words::get(EVIDENCE[session.tab].1)))
@@ -217,7 +217,13 @@ impl Onboarding {
                     window.prevent_default();
                     cx.stop_propagation();
                 }
-            })).child(body), super::Role::Dialog, words::get(name)))
+            }))
+            .child(div().id("debug.session-backdrop").absolute().inset_0()
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.dismiss_session(window, cx);
+                    cx.stop_propagation();
+                })))
+            .child(body), super::Role::Dialog, words::get(name)))
     }
 
     pub(super) fn debug_sessions(&self, cx: &mut Context<Self>) -> Div {
@@ -399,8 +405,15 @@ mod tests {
                 cx.run_until_parked();
                 cx.update(|_, cx| assert_eq!(view.read(cx).deployment_watches.session.as_ref()
                     .map(|session| session.name), Some(name), "Enter should reopen the originating session"));
-                cx.simulate_keystrokes("escape");
+                // The App cleanup tab is behind the backdrop. Dismissing here must leave Debug selected.
+                let behind = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+                    .find(window.window_handle().window_id(), Role::Button, words::get("report.cleanup")).unwrap().bounds.center());
+                cx.simulate_click(behind, gpui::Modifiers::none());
                 cx.run_until_parked();
+                cx.update(|_, cx| {
+                    assert!(view.read(cx).deployment_watches.session.is_none());
+                    assert_eq!(*view.read(cx).route.current(), Route::Debug);
+                });
             }
         }
     }
