@@ -380,7 +380,11 @@ impl Onboarding {
         open: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> AnyElement {
         let button = Button::new(id).ghost().label(title.clone())
-            .text_color(self.look.color("primary")).on_click(cx.listener(move |this, _, window, cx| open(this, window, cx)));
+            .text_color(self.look.color("primary"))
+            .when(id == "setup.project_settings", |button| button.label("").accessibility_label(title.clone())
+                .h(self.look.length("setup-label-line")).child(div().font_family("Fragment Mono")
+                    .text_size(self.look.length("label-text")).text_color(self.look.color("secondary")).child(title.clone())))
+            .on_click(cx.listener(move |this, _, window, cx| open(this, window, cx)));
         labelled(div().id(format!("{id}.source")).child(button), Role::Button, title).into_any_element()
     }
 
@@ -1734,7 +1738,7 @@ mod tests {
 
     #[gpui::test]
     fn first_voyage_uses_the_repository_chosen_by_keyboard(cx: &mut gpui::TestAppContext) {
-        cx.update(|cx| gpui_component::init(cx));
+        cx.update(|cx| { gpui_component::init(cx); navigation::bind(cx); });
         let (view, cx) = cx.add_window_view(Onboarding::new);
         view.update_in(cx, |view, window, cx| view.go(Route::FirstVoyage, window, cx));
         cx.run_until_parked();
@@ -1747,6 +1751,17 @@ mod tests {
         click(cx, &format!("{} shop-web", words::get("kickoff.target_repo")));
         cx.simulate_keystrokes("down down enter");
         cx.run_until_parked();
+        let draft = "Restore unsent messages after reconnect.";
+        view.update_in(cx, |view, window, cx| view.kickoff_request.update(cx, |input, cx| input.set_value(draft, window, cx)));
+        click(cx, words::get("kickoff.edit_settings"));
+        cx.update(|_, cx| assert_eq!(*view.read(cx).route.current(), Route::ProjectSettings));
+        cx.simulate_keystrokes("cmd-[");
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let state = view.read(cx);
+            assert_eq!(*state.route.current(), Route::FirstVoyage);
+            assert_eq!(state.kickoff_request.read(cx).value().as_str(), draft);
+        });
         click(cx, words::get("onboarding.start_voyage"));
         view.update_in(cx, |view, window, cx| {
             assert_eq!(*view.route.current(), Route::Compose);
