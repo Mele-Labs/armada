@@ -36,15 +36,19 @@ Nick identified organizing project knowledge over time as a primary reason for b
 
 **Proposed prototype exercise.** In one project, “Offline recovery” and “Pocket sync” both use a service contract. One Voyage produces a draft and evidence; a later Voyage revises the contract and closes. Weeks later, start from either effort. Find the applicable contract, explain why it changed, and open the evidence behind the earlier decision. Ask a crew member to find it from a new Voyage and compare the answer with what the user found. Observe whether either person has to reconstruct which conversation held the link.
 
-**Dedicated quiz round queued after MVP risks round 2.** Existing decisions already cover project ownership, stable links, revision history, subproject pages and project-wide search. The open UX decisions are where newly produced material appears within a smaller effort, how one artifact is organized when several efforts use it, and how a returning user recognizes the applicable version while retaining access to the one an earlier decision used. Use the shared contract scenario to settle these before choosing the navigation or storage model.
+**Questions for the project knowledge prototype.** Existing decisions already cover project ownership, stable links, revision history, subproject pages and project-wide search. The open UX decisions are where newly produced material appears within a smaller effort, how one artifact is organized when several efforts use it, and how a returning user recognizes the applicable version while retaining access to the one an earlier decision used. Use the shared contract scenario to settle these before choosing the navigation or storage model.
 
 ## MVP risk decisions
 
-From Nick’s first round of the *Armada and Fleet MVP gaps and risks* quiz:
+From Nick’s answers to the *Armada and Fleet MVP gaps and risks* quiz:
 
 - **Project setup.** The Quartermaster records which operation needs each prerequisite and makes that information available to future crew. Missing staging credentials for testing allow project setup and code changes to proceed; the affected test waits when it needs them. If a particular project genuinely needs credentials to change code, hold that work. An inaccessible repository or inability to open a PR warrants more urgent visibility. Show which repository and operation are affected.
 - **Interrupted deployment.** Reconnect the crew and check the project pipeline for the request. Follow an existing run. If the result remains unknown and retrying could deploy twice, bring the uncertainty to the owner before another attempt.
 - **Lost PR connection.** Create an Inbox alert as soon as Fleet detects the failure, even if the next required Voyage step can still run. The alert should identify the affected integration.
+
+- **First-run Home.** After Setup Sitting, an empty Home offers a clear choice between starting the first Voyage and exploring the project.
+- **Recovered PR connection.** If Fleet reconnects before the owner opens Inbox, the original alert remains there marked recovered.
+- **Stale approval.** If a plan was returned for changes on Pocket, pressing Approve on the old Mac screen shows the return receipt and current plan state. The stale action cannot start work.
 
 ## Proposed delivery sequence
 
