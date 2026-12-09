@@ -1656,6 +1656,28 @@ mod tests {
     use super::*;
 
     #[gpui::test]
+    fn quartermaster_scans_only_selected_probes(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            cx.set_reduce_motion(false);
+        });
+        let clock = cx.executor();
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        view.update_in(cx, |view, window, cx| {
+            view.checklist = [false, true, false, true, false];
+            view.start(window, cx);
+            assert_eq!(view.discovery_phase, Some(2));
+        });
+        cx.run_until_parked();
+        clock.advance_clock(Duration::from_millis(1050));
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(view.read(cx).discovery_phase, Some(3)));
+        clock.advance_clock(Duration::from_millis(950));
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(view.read(cx).discovery_phase, None));
+    }
+
+    #[gpui::test]
     fn quartermaster_scan_advances_and_skip_cancels_the_scan(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
             gpui_component::init(cx);

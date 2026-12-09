@@ -70,16 +70,24 @@ const PROBES: [(&str, &str, f32, u64); 4] = [
 ];
 
 impl Onboarding {
+    fn selected_probes(&self) -> impl DoubleEndedIterator<Item = usize> {
+        // Setup displays feature discovery before CI. The scan runs CI first.
+        let selected = [self.checklist[0], self.checklist[2], self.checklist[1], self.checklist[3]];
+        selected.into_iter().enumerate().filter_map(|(index, enabled)| enabled.then_some(index))
+    }
+
     pub(super) fn scan_repositories(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.discovery_task = None;
         self.discovery_stale = false;
-        self.discovery_phase = (!cx.reduce_motion()).then_some(0);
+        let probes: Vec<_> = self.selected_probes().collect();
+        self.discovery_phase = probes.first().copied().filter(|_| !cx.reduce_motion());
         if self.discovery_phase.is_some() {
             self.discovery_task = Some(cx.spawn(async move |this, cx| {
-                for (index, (_, _, _, duration)) in PROBES.into_iter().enumerate() {
+                for (position, &index) in probes.iter().enumerate() {
+                    let duration = PROBES[index].3;
                     cx.background_executor().timer(Duration::from_millis(duration)).await;
                     let _ = this.update(cx, |this, cx| {
-                        this.discovery_phase = (index + 1 < PROBES.len()).then_some(index + 1);
+                        this.discovery_phase = probes.get(position + 1).copied();
                         cx.notify();
                     });
                 }
@@ -164,7 +172,7 @@ impl Onboarding {
     fn discovery_scan(&self, phase: usize, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
         let (_, activity, progress, _) = PROBES[phase];
-        let previous = phase.checked_sub(1).map_or(0., |index| PROBES[index].2);
+        let previous = self.selected_probes().rev().find(|&index| index < phase).map_or(0., |index| PROBES[index].2);
         let reduced_motion = cx.reduce_motion();
         let sample = |period: u64| self.discovery_motion_sample.map(|time| {
             (time.as_millis() % period as u128) as f32 / period as f32
@@ -229,7 +237,8 @@ impl Onboarding {
                     bar.with_animation("fill", Animation::new(Duration::from_millis(500)),
                         move |bar, time| bar.w(relative(previous + (progress - previous) * time))).into_any_element()
                 }), Role::Status, format!("{} {}%", words::get("setup.scan_progress"), (progress * 100.).round())))
-            .child(div().flex().gap(px(10.)).children(PROBES.into_iter().enumerate().map(|(index, (label, _, _, _))| {
+            .child(div().flex().gap(px(10.)).children(self.selected_probes().map(|index| {
+                let label = PROBES[index].0;
                 let (icon, tone, fill, border, state) = match index.cmp(&phase) {
                     std::cmp::Ordering::Less => ("circle-check", "success", look.color("success").opacity(0.08),
                         look.color("success").opacity(0.4), "setup.probe_done"),
@@ -278,9 +287,9 @@ impl Onboarding {
                 .child(self.discovery_mono(tone).flex_shrink_0().px(px(8.)).py(px(2.)).rounded_full()
                     .bg(if tone == "on-surface-variant" { look.color("surface-container-highest") } else { look.color(tone).opacity(0.16) })
                     .child(words::get(status))))
-            .child(self.discovery_mono("on-surface-variant").child(words::get(checks)))
-            .child(self.discovery_mono(signal_tone).child(words::get(signal)))
-            .child(self.discovery_mono("on-surface").child(words::get(landing)));
+            .when(self.checklist[0], |card| card.child(self.discovery_mono("on-surface-variant").child(words::get(checks))))
+            .when(self.checklist[3], |card| card.child(self.discovery_mono(signal_tone).child(words::get(signal))))
+            .when(self.checklist[2], |card| card.child(self.discovery_mono("on-surface").child(words::get(landing))));
         match self.discovery_phase {
             Some(phase) if index >= phase => card.opacity(0.45).into_any_element(),
             Some(phase) if index + 1 == phase && !reduced_motion => card.with_animation(
