@@ -1,5 +1,7 @@
 # Armada Mac foundations
 
+> **New Armada visual direction.** Chartroom is retired. Nick is commissioning a new visual system. Earlier Stitch references and Chartroom-specific instructions below describe the prior prototype. For new visual work, use the replacement screen revision once approved. Product behavior, reusable components, accessibility and UX review still apply.
+
 Armada is a workspace people can arrange and extend for the way they work.
 These requirements apply to new Mac screens, shared components, and plugin contributions.
 [Chartroom](../../docs/contracts/design-system/maritime-command.md) governs design.

@@ -1,5 +1,7 @@
 # Armada and Fleet: prototype and MVP
 
+> **New Armada visual direction.** Chartroom is retired. Nick is commissioning a new visual system. Earlier Stitch references and Chartroom-specific instructions below describe the prior prototype. For new visual work, use the replacement screen revision once approved. Product behavior, reusable components, accessibility and UX review still apply.
+
 Armada is a project workspace where I can take an idea from a repository to work I have reviewed. I should be able to leave while the crew works, come back to Home, see what changed and make the next decision with the evidence in front of me. Fleet is responsible for carrying out the work I approved and remembering what happened.
 
 This document synthesizes Nick’s decisions. The prototype sequence and MVP cut below are recommendations for review. They describe intended behavior, not claims about the current build. The [original answers by topic](design/decision-archive/QUIZ-SUMMARIES.md) and [revision 18 discovery record](VOYAGE-DISCOVERY-HANDOFF.md) preserve the evidence. Later specific rulings govern where early proposals differ. In particular, the First mate proposes the full plan, and Armada and Classic have independent Fleet daemons.

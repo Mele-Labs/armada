@@ -1,5 +1,7 @@
 # crates/armada-mac/
 
+> **New Armada visual direction.** Chartroom is retired. Nick is commissioning a new visual system. Earlier Stitch references and Chartroom-specific instructions below describe the prior prototype. For new visual work, use the replacement screen revision once approved. Product behavior, reusable components, accessibility and UX review still apply.
+
 Start with the [new Armada product guide](README.md) for the roadmap, owner decisions, design sources and handoffs.
 
 Armada, the Mac app. Read `docs/practices/armada-mac.md` before writing here: it

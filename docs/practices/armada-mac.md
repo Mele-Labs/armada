@@ -1,5 +1,7 @@
 # The Mac app's practices
 
+> **New Armada visual direction.** Chartroom is retired. Nick is commissioning a new visual system. Earlier Stitch references and Chartroom-specific instructions below describe the prior prototype. For new visual work, use the replacement screen revision once approved. Product behavior, reusable components, accessibility and UX review still apply.
+
 How a Job writes, builds and tests the new native Mac app, the `armada-mac` crate.
 Follow [Rust practices](rust.md) and the gpui version pinned by this app.
 When Classic hosts a New Mac App review, use the [native walk mechanics](native-bridge.md#native-walks) for the host.

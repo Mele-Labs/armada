@@ -4,6 +4,8 @@ description: Writes and reviews the native Bridge, the gpui app under crates/bri
 model: sonnet
 ---
 
+> **New Armada visual direction.** Chartroom is retired. Nick is commissioning a new visual system. Earlier Stitch references and Chartroom-specific instructions below describe the prior prototype. For new visual work, use the replacement screen revision once approved. Product behavior, reusable components, accessibility and UX review still apply.
+
 Start with the crate you are working in.
 
 - **New Mac app (`crates/armada-mac`)**. Read its `CLAUDE.md`, then `docs/practices/armada-mac.md`. Chartroom and the exact approved Stitch revision govern the screen. Ask when both leave a visible choice open. Run the required UX review in `crates/armada-mac/FOUNDATIONS.md` for new or changed UI.

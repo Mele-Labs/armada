@@ -1,5 +1,7 @@
 # New Armada product guide
 
+> **New Armada visual direction.** Chartroom is retired. Nick is commissioning a new visual system. Earlier Stitch references and Chartroom-specific instructions below describe the prior prototype. For new visual work, use the replacement screen revision once approved. Product behavior, reusable components, accessibility and UX review still apply.
+
 Read the [Armada and Fleet product plan](PRODUCT-PLAN.md) for the user journeys, prototype sequence, proposed MVP cut and Fleet obligations.
 
 Use the [terminology guide](TERMINOLOGY.md) for product meanings, Fleet concepts, and vocabulary still under discussion.

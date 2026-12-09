@@ -1,5 +1,7 @@
 # Chartroom: the new app's design contract
 
+> **New Armada visual direction.** Chartroom is retired. Nick is commissioning a new visual system. Earlier Stitch references and Chartroom-specific instructions below describe the prior prototype. For new visual work, use the replacement screen revision once approved. Product behavior, reusable components, accessibility and UX review still apply.
+
 **Kind:** contract. **Governs:** every screen of the new Armada app
 (`crates/armada-mac`) and the new Pocket design. **Supersedes:** every earlier
 design ruling for these apps.
