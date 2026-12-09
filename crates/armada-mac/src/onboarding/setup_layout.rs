@@ -40,6 +40,14 @@ impl Onboarding {
         } else {
             ("setup.in_progress", "warning-container", "on-warning-container", "warning")
         };
+        let status_badge = |with_dot: bool| div().flex().items_center().gap(look.length("setup-decision-gap"))
+            .font_family("Fragment Mono").py(look.length("caption-gap"))
+            .px(look.length(if with_dot { "item-gap" } else { "rail-padding" }))
+            .rounded(look.length("pill-radius")).bg(look.color(status_fill))
+            .text_color(look.color(status_text)).text_size(look.length("label-text"))
+            .when(with_dot, |badge| badge.child(div().size(look.length("status-dot"))
+                .rounded(look.length("pill-radius")).bg(look.color(status_dot))))
+            .child(words::get(status_label));
         let header = div().when(!compact_header, |bar| bar.h(look.length("setup-bar-height")))
             .when(compact_header, |bar| bar.flex_wrap().gap(look.length("item-gap")).py(look.length("item-gap")))
             .flex_shrink_0().w_full().flex().items_center()
@@ -70,21 +78,17 @@ impl Onboarding {
                         cx.set_reduce_motion(!reduced_motion);
                         cx.notify();
                     })))
-                .child(div().flex().items_center().gap(look.length("setup-decision-gap"))
-                    .font_family("Fragment Mono").px(look.length("item-gap")).py(look.length("caption-gap"))
-                    .rounded(look.length("pill-radius")).bg(look.color(status_fill))
-                    .text_color(look.color(status_text)).text_size(look.length("label-text"))
-                    .child(div().size(look.length("status-dot")).rounded(look.length("pill-radius")).bg(look.color(status_dot)))
-                    .child(words::get(status_label))));
+                .child(status_badge(true)));
         let title = labelled(div().id("setup.heading").when(compact_header, |title| title.w_full().min_w_0()).font_family("Voyage Label").font_weight(look.weight("setup-heading-weight")).text_size(look.length("header-padding"))
             .line_height(look.length("setup-heading-line")).child(heading.clone()), Role::Heading, heading);
         let body = div().id("setup-content").flex_1().min_w_0().h_full()
             .overflow_y_scroll().track_scroll(&scroll).p(look.length("header-padding")).max_w(look.length("setup-content-width"))
             .flex().flex_col().gap(look.length("card-padding"))
             .when(step != 1, |body| body.child(div().flex().flex_col().gap(look.length("caption-gap"))
-                .child(div().font_family("Fragment Mono").text_size(look.length("label-text")).text_color(look.color("secondary"))
+                .child(div().flex().flex_wrap().items_center().justify_between().child(div().font_family("Fragment Mono").text_size(look.length("label-text")).text_color(look.color("secondary"))
                     .child(format!("{} {} {} {} · {}", words::get("kickoff.step"), step + 1,
-                        words::get("setup.of"), STEPS.len(), words::get(label)).to_uppercase()))
+                        words::get("setup.of"), STEPS.len(), words::get(if step == 3 { "setup.start_first_voyage" } else { label })).to_uppercase()))
+                    .when(step == 3, |row| row.child(status_badge(false))))
                 .child(div().flex().flex_wrap().items_center().justify_between().gap(look.length("item-gap"))
                     .child(div().when(compact_header, |slot| slot.w_full().min_w_0()).child(title))
                     .when(step == 2, |row| row.child(div().min_w_0().max_w_full().font_family("Fragment Mono")
