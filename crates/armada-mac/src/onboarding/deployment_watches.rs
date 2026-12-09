@@ -61,7 +61,34 @@ struct Snapshot {
 }
 
 #[derive(Deserialize)]
-struct PlanRevision { revision: u64, task: String }
+struct PlanRevision {
+    revision: u64,
+    task: String,
+    #[serde(default)]
+    acceptance: Vec<String>,
+    #[serde(default)]
+    scope: Vec<String>,
+    #[serde(default)]
+    inputs: Vec<String>,
+    #[serde(default)]
+    rules: Vec<String>,
+}
+
+impl PlanRevision {
+    fn details(&self) -> Div {
+        let mut body = div().flex().flex_col().child(div().whitespace_normal().child(self.task.clone()));
+        for (heading, values) in [
+            ("report.plan_acceptance", &self.acceptance), ("report.plan_scope", &self.scope),
+            ("report.plan_inputs", &self.inputs), ("report.plan_rules", &self.rules),
+        ] {
+            if !values.is_empty() {
+                body = body.child(words::get(heading))
+                    .children(values.iter().map(|value| div().whitespace_normal().child(value.clone())));
+            }
+        }
+        body
+    }
+}
 
 #[derive(Deserialize)]
 struct Assignment { revision: u64 }
@@ -337,7 +364,7 @@ impl Onboarding {
                 if let Some(assignment) = &snapshot.assignment {
                     card = card.child(words::get("report.approved_revision").replace("{revision}", &assignment.revision.to_string()));
                     if let Some(plan) = snapshot.plans.iter().find(|plan| plan.revision == assignment.revision) {
-                        card = card.child(plan.task.clone());
+                        card = card.child(plan.details());
                     }
                     if let Some(checkpoint) = &snapshot.checkpoint {
                         card = card.child(words::get("report.assigned_worker").replace("{worker}", &checkpoint.worker));
@@ -348,7 +375,7 @@ impl Onboarding {
                     }
                 } else if let Some(proposal) = snapshot.plans.iter().max_by_key(|plan| plan.revision) {
                     card = card.child(words::get("report.proposed_revision").replace("{revision}", &proposal.revision.to_string()))
-                        .child(div().whitespace_normal().child(proposal.task.clone()));
+                        .child(proposal.details());
                 }
                 if !snapshot.landing.is_empty() {
                     card = card.child(words::get("report.landing_dependencies"));
