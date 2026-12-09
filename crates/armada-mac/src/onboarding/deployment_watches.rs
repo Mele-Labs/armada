@@ -106,6 +106,54 @@ mod tests {
     use super::*;
     use std::os::unix::net::UnixListener;
 
+    #[gpui::test]
+    fn debug_button_loads_evidence_from_a_running_voyage(cx: &mut gpui::TestAppContext) {
+        use super::super::{audit_capture, navigation, Role};
+
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        let path = PathBuf::from(format!("/tmp/armada-watch-ui-{}.sock", std::process::id()));
+        let live = std::env::var_os("ARMADA_TEST_DEPLOYMENT_STORE")
+            .zip(std::env::var("ARMADA_TEST_DEPLOYMENT_VOYAGE").ok());
+        let (source, server) = if let Some((dir, voyage)) = live {
+            ((PathBuf::from(dir).join("fleet.sock"), voyage), None)
+        } else {
+            let listener = UnixListener::bind(&path).unwrap();
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = String::new();
+                BufReader::new(&stream).read_line(&mut request).unwrap();
+                writeln!(stream, "{}", serde_json::json!({"ok":{"voyage":"v1","title":"Release","watches":[{
+                    "pr":"app#2","commit":"abc","environment":"staging","state":"passed","evidence":"deploy-12"
+                }]}})).unwrap();
+            });
+            ((path.clone(), "v1".to_owned()), Some(server))
+        };
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            this.deployment_watches.source = Some(source);
+            audit_capture::screen("debug").unwrap().prepare(this, window, cx);
+        }));
+        cx.run_until_parked();
+        let button = cx.update(|window, cx| {
+            cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(),
+                Role::Button, words::get("report.read_watches")).unwrap().bounds.center()
+        });
+        cx.simulate_click(button, gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let panel = &view.read(cx).deployment_watches;
+            assert!(!panel.loading);
+            assert_eq!(panel.reading.as_ref().unwrap().as_ref().unwrap().watches[0].evidence.as_deref(), Some("deploy-12"));
+        });
+        if let Some(server) = server {
+            server.join().unwrap();
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
     #[test]
     fn mac_reads_the_selected_voyage_watch_over_the_proof_socket() {
         let path = PathBuf::from(format!("/tmp/armada-watch-{}.sock", std::process::id()));
