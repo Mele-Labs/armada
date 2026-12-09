@@ -1,10 +1,10 @@
 //! The Loadout tab drawn: the search, the source filter, Used this session and the sort, then Knows and Told, as
 //! Classic's `LoadoutSheet`, `LoadoutMcp` and `LoadoutSkill` lay them out. Every row's kind wears its glyph and hue, a
-//! state is its registry glyph with a tooltip, and the used dot, when it was last used and the acts down a list each sit
-//! in one column of one width. A press on a row opens the item in a tab of its own, drawn here as Classic's
+//! state is its registry glyph with a tooltip, and the name sits above the source or status and last-used text.
+//! A press on a row opens the item in a tab of its own, drawn here as Classic's
 //! `LoadoutItemPanel` draws it, with the row's acts beside its name.
 
-use gpui::{div, prelude::*, relative, Anchor, AnyElement, Context, DismissEvent, Div, ElementId, Entity, Focusable, FontWeight, Hsla, Role, SharedString, Stateful, Toggled, Window};
+use gpui::{div, prelude::*, Anchor, AnyElement, Context, DismissEvent, Div, ElementId, Entity, Focusable, FontWeight, Hsla, Role, SharedString, Stateful, Toggled, Window};
 use gpui_component::input::{InputEvent, InputState};
 use gpui_component::text::TextView;
 use ipc::{LoadoutItemBody, LoadoutItemFormat, LoadoutKind, LoadoutUse, SessionMcpServer};
@@ -254,10 +254,8 @@ impl LoadoutTab {
         let source = model::source_said(item.source, item.from.as_deref());
         let press = self
             .press(&reference, Some(row), look, cx)
-            .child(name_cell(look, &item.name))
-            .child(mark_cell(look, &key, mark))
-            .child(said_cell(look, source))
-            .child(last_cell(look, &key, Some(row)));
+            .child(row_text(look, &item.name, source, Some(last_cell(look, &key, Some(row)))))
+            .child(mark_cell(look, &key, mark));
         let column = acts.then(|| self.skill_cell(&key, &item.name, look, cx));
         let refused = acts.then(|| self.skill_refused.get(&key).map(|said| refusal(look, said))).flatten();
         acted_row(look, labelled(press, Role::Button, item.name.clone()), column, refused)
@@ -272,7 +270,7 @@ impl LoadoutTab {
         let ring = look.color(token::ACCENT);
         div()
             .id(SharedString::from(format!("loadout-row:{}", reference.key())))
-            .flex_1()
+            .w_full()
             .min_w_0()
             .flex()
             .items_center()
@@ -296,10 +294,8 @@ impl LoadoutTab {
         let row = self.server_row_of(&server.name);
         let press = labelled(
             self.press(&reference, row, look, cx)
-                .child(name_cell(look, &server.name))
-                .child(mark_cell(look, &key, Mark::of_server(server)))
-                .child(said_cell(look, model::server_said(server)))
-                .child(last_cell(look, &key, row)),
+                .child(row_text(look, &server.name, model::server_said(server), Some(last_cell(look, &key, row))))
+                .child(mark_cell(look, &key, Mark::of_server(server))),
             Role::Button,
             server.name.clone(),
         );
@@ -532,8 +528,7 @@ impl LoadoutTab {
                         .border_b_1()
                         .border_color(look.color(token::BORDER_SUBTLE))
                         .child(glyph(look, icon, Size::Small, look.color(hue)))
-                        .child(name_cell(look, &one.name))
-                        .child(said_cell(look, model::tool_state_said(one.state).to_string()))
+                        .child(row_text(look, &one.name, model::tool_state_said(one.state).to_string(), None))
                 }))
                 .into_any_element()
         };
@@ -609,17 +604,30 @@ fn acted_row(look: &Look, press: impl IntoElement, acts: Option<AnyElement>, ref
         .flex_col()
         .border_b_1()
         .border_color(look.color(token::BORDER_SUBTLE))
-        .child(div().flex().items_center().gap(look.length(token::SPACE_2)).child(press).children(acts))
+        .child(press)
+        .children(acts.map(|acts| div().flex().justify_end().child(acts)))
         .children(refused)
         .into_any_element()
 }
 
-fn name_cell(look: &Look, name: &str) -> AnyElement {
-    div().flex_1().min_w_0().truncate().font_family(mono(look)).child(SharedString::from(name.to_string())).into_any_element()
-}
-
-fn said_cell(look: &Look, said: String) -> AnyElement {
-    div().min_w_0().max_w(relative(0.30)).truncate().text_color(look.color(token::FG_MUTED)).text_right().child(SharedString::from(said)).into_any_element()
+/// Keep the name above metadata so even a narrow row gives it the full text width.
+fn row_text(look: &Look, name: &str, detail: String, last: Option<AnyElement>) -> Div {
+    div()
+        .w_full()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .child(div().w_full().truncate().font_family(mono(look)).child(SharedString::from(name.to_string())))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_x(look.length(token::SPACE_2))
+                .text_size(look.length(token::TEXT_2XS))
+                .text_color(look.color(token::FG_MUTED))
+                .child(div().child(SharedString::from(detail)))
+                .children(last),
+        )
 }
 
 /// The state's column: its glyph in its hue with its tooltip, or nothing, at one width down the list.
@@ -651,7 +659,7 @@ fn used_dot(look: &Look) -> Div {
     div().flex_none().size(side).rounded(side / 2.).bg(look.color(token::STATUS_RUNNING))
 }
 
-/// When the row was last used, at one width down the list, so the column stands where a row says never.
+/// When the row was last used, shown with the rest of its metadata.
 fn last_cell(look: &Look, key: &str, row: Option<&Row>) -> AnyElement {
     let said = row.map_or_else(|| "never".to_string(), |row| model::last_used_said(row, chrono::Local::now(), crate::settings::time::held()));
     let used = row.is_some_and(|row| row.used);
@@ -659,11 +667,6 @@ fn last_cell(look: &Look, key: &str, row: Option<&Row>) -> AnyElement {
     labelled(
         div()
             .id(SharedString::from(format!("loadout-last:{key}")))
-            .flex_none()
-            .w(look.length(token::H_CONTROL) * 2.5)
-            .max_w(relative(0.25))
-            .truncate()
-            .text_right()
             .text_color(look.color(if used { token::FG_MUTED } else { token::FG_SUBTLE }))
             .child(SharedString::from(said)),
         Role::Label,
