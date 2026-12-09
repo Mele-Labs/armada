@@ -75,6 +75,12 @@ The first proof is a Voyage run through the new Fleet interface with the Mac app
 
 The first implementation slice should cover submitting a brief, reading a proposed plan, approving its revision and observing one assignment start. A command returns a durable result or a reason it could not run. A read tells a newly opened client what is true now. An event tells a connected client what changed and identifies the affected record. Keep command retries and event replay independently safe. The open choice of event transport can be evaluated with the disconnect test.
 
+## New Fleet crate boundaries and build speed
+
+Build production Fleet as modular Rust crates with a thin daemon binary that wires them together. Keep the public protocol usable by the CLI, agents and Mac app without linking the daemon, storage engine, harness adapters or Classic. Group implementation by capabilities that change together. For example, editing a Post subscription rule should rebuild its owning crate and downstream consumers while leaving unrelated harness adapters cached. Keep shared Rust building blocks below both daemons and check the downstream cost before adding dependencies to them.
+
+Use the [rebuild measurement practice](../../docs/practices/armada-mac.md#rebuild-time-is-a-budget) when establishing or changing a Fleet crate boundary. Record cold build time and the incremental time for a representative edit, including which crates actually recompiled. Measure a Fleet-only edit separately from a public protocol edit, which can legitimately rebuild clients. The Python proof exercises behavior; its module layout and timings do not establish production Rust boundaries or build performance.
+
 ## What Fleet must provide
 
 | User promise | Armada Fleet responsibility | Failure case to prove |
