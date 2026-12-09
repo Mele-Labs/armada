@@ -698,7 +698,6 @@ impl Onboarding {
             return self.fixture_pull_requests(cx);
         };
         let look = &self.look;
-        let title = format!("#{} {}", number, request.title);
         let target = request.target_description();
         let branch_context = if request.predecessor().is_some() {
             format!("{} · {target}", request.branch)
@@ -714,7 +713,7 @@ impl Onboarding {
                     .flex_wrap()
                     .gap(look.length("item-gap"))
                     .child(
-                        self.action("pr_fixture.run_review", true, false, cx, |this, _, cx| {
+                        self.action("pr_fixture.run_review", true, true, cx, |this, _, cx| {
                             this.triage.review_tools_open = !this.triage.review_tools_open;
                             if !this.triage.review_ran {
                                 this.triage.review_tools = [true, true, false, false];
@@ -723,11 +722,11 @@ impl Onboarding {
                         }),
                     )
                     .children(
-                        ["pr_fixture.changes", "pr_fixture.approved"].map(|decision| {
+                        [("pr_fixture.request_changes", "pr_fixture.changes"), ("pr_fixture.approve_pr", "pr_fixture.approved")].map(|(action, decision)| {
                             self.action(
-                                decision,
+                                action,
                                 self.triage.review_decision != Some(decision),
-                                decision == "pr_fixture.approved",
+                                false,
                                 cx,
                                 move |this, _, cx| {
                                     this.triage.review_decision = Some(decision);
@@ -741,42 +740,27 @@ impl Onboarding {
             .flex()
             .flex_col()
             .gap(look.length("panel-gap"))
-            .child(div().flex().child(self.workspace_breadcrumb(
-                "pull_requests.title",
-                Route::PullRequests,
-                cx,
-            )))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_end()
-                    .justify_between()
-                    .gap(look.length("panel-gap"))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(look.length("repo-card-min"))
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .font_family("Voyage Label")
-                                    .font_weight(look.weight("title-weight"))
-                                    .text_size(look.length("display-text"))
-                                    .child(title),
-                            )
-                            .child(div().text_color(look.color("on-surface-variant")).child(
-                                format!(
-                                    "{} · {} · {}",
-                                    request.repository(),
-                                    branch_context,
-                                    request.author
-                                ),
-                            )),
-                    )
-                    .child(review),
-            )
+            .child(div().flex().flex_col().gap(look.length("repo-column-gap"))
+                .mx(-look.length("shell-padding")).mt(-look.length("shell-padding"))
+                .px(look.length("shell-padding")).pt(look.length("grid-gap")).pb(look.length("card-padding"))
+                .bg(look.color("surface")).border_b(look.length("hairline")).border_color(look.color("outline-variant"))
+                .child(div().flex().flex_wrap().items_center().justify_between().gap(look.length("item-gap"))
+                    .child(self.workspace_breadcrumb("pull_requests.title", Route::PullRequests, cx))
+                    .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
+                        .text_color(look.color("secondary")).child(format!("{} · {} · +{} -{}{}",
+                            request.repository(), branch_context, request.additions, request.deletions,
+                            if is_focus_review { words::get("pr_fixture.focus_file_summary") } else { "" }))))
+                .child(div().flex().flex_wrap().items_end().justify_between().gap(look.length("panel-gap"))
+                    .child(div().flex_1().min_w(look.length("repo-card-min")).flex().flex_col().gap(look.length("caption-gap"))
+                        .child(div().flex().items_center().gap(look.length("pr-search-gap"))
+                            .child(self.evidence_chip(format!("PR #{number}"), "primary", None))
+                            .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
+                                .text_color(look.color("on-surface-variant")).child(words::get(if is_focus_review {
+                                    "pr_fixture.opened_focus_by"
+                                } else { "pr_fixture.opened_by" }).replace("{author}", request.author))))
+                        .child(div().font_family("Voyage Label").font_weight(look.weight("title-weight"))
+                            .text_size(look.length("pr-detail-title")).child(request.title)))
+                    .child(review)))
             .when(is_focus_review && self.triage.review_tools_open, |page| {
                 page.child(self.fixture_review_tools(cx))
             })

@@ -455,6 +455,9 @@ impl Onboarding {
         if let Some((icon, after)) = match id {
             "repos.add_repository" | "onboarding.new_voyage" => Some(("plus", false)),
             "onboarding.start_voyage" => Some(("sailboat", false)),
+            "pr_fixture.run_review" => Some(("play", false)),
+            "pr_fixture.request_changes" => Some(("pencil", false)),
+            "pr_fixture.approve_pr" => Some(("circle-check", false)),
             "pr_fixture.merge_ready" => Some(("git-merge", false)),
             "setup.read_again" | "pr_fixture.sync" | "pr_fixture.synced" => Some(("refresh-cw", false)),
             "onboarding.start" | "onboarding.open_setup" => Some(("arrow-right", true)),

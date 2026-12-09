@@ -1108,6 +1108,11 @@ placeholder = "Find a page or command"
 empty = "No matches"
 
 [pr_fixture]
+request_changes = "Request changes"
+approve_pr = "Approve PR"
+opened_focus_by = "Opened 2h ago by {author}"
+opened_by = "Opened by {author}"
+focus_file_summary = " · 4 files"
 sync = "Sync GitHub"
 synced = "Synced just now"
 approved_two = "Approved (2)"
