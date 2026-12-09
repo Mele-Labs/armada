@@ -242,13 +242,22 @@ impl Onboarding {
             .active(look.color("primary-pressed"))).bg(look.color("primary"))
     }
 
-    fn evidence_chip(&self, label: String, tone: &str) -> Div {
+    fn evidence_chip(&self, label: String, tone: &str, marker: Option<&str>) -> Div {
         let look = &self.look;
         let ink = look.color(tone);
-        div().flex_none().font_family("Fragment Mono").text_size(look.length("label-text"))
+        div().flex_none().flex().items_center().gap(look.length("caption-gap"))
+            .font_family("Fragment Mono").text_size(look.length("label-text"))
             .px(look.length("rail-workspace-inset")).py(look.length("caption-gap"))
             .rounded(look.length("caption-gap")).border(look.length("hairline"))
-            .border_color(ink.opacity(0.25)).bg(ink.opacity(0.12)).text_color(ink).child(label)
+            .border_color(ink.opacity(0.25)).bg(ink.opacity(0.12)).text_color(ink)
+            .when_some(marker, |chip, marker| {
+                if marker == "dot" {
+                    chip.child(div().flex_none().size(look.length("status-badge-dot")).rounded_full().bg(ink))
+                } else {
+                    chip.child(gpui::svg().flex_none().size(look.length("body-text"))
+                        .path(crate::assets::icon_path(marker)).text_color(ink))
+                }
+            }).child(label)
     }
 
     pub(super) fn fixture_pull_requests(&self, cx: &mut Context<Self>) -> Div {
@@ -568,7 +577,7 @@ impl Onboarding {
                     .child(
                         div().flex().flex_wrap().items_center().justify_between()
                             .gap(look.length("item-gap")).px(look.length("card-padding"))
-                            .py(look.length("pr-queue-header-inset"))
+                            .py(look.length("pr-queue-header-inset")).bg(look.color("surface-container-low"))
                             .child(div().flex().items_center().gap(look.length("item-gap"))
                                 .child(div().font_family("Voyage Label")
                                     .font_weight(look.weight("title-weight"))
@@ -598,7 +607,7 @@ impl Onboarding {
                             .relative()
                             .child(div().absolute().left_0().top_0().bottom_0()
                                 .w(look.length("focus-width")).bg(look.color(request.accent)))
-                            .child(div().size(look.length("pr-queue-avatar")).flex_none()
+                            .child(div().size(look.length("pr-queue-avatar")).mr(look.length("item-gap")).flex_none()
                                 .flex().items_center().justify_center().rounded(look.length("pill-radius"))
                                 .bg(look.color("surface-container-high")).border(look.length("hairline"))
                                 .border_color(look.color(request.accent).opacity(0.4))
@@ -632,7 +641,8 @@ impl Onboarding {
                                         .child(div().text_color(look.color("success")).child(format!("+{}", request.additions)))
                                         .child(div().text_color(look.color("error")).child(format!("-{}", request.deletions)))
                                         .when(request.number == 422, |row| row.child(words::get("pr_fixture.focus_files")))))
-                            .child(self.evidence_chip(words::get(request.checks).to_owned(), request.check_tone))
+                            .child(self.evidence_chip(words::get(request.checks).to_owned(), request.check_tone,
+                                matches!(request.number, 422 | 418).then_some("dot")))
                             .when_some(match request.number {
                                 422 => Some(if self.triage.resolved { 1 } else { 2 }),
                                 418 | 421 => Some(0),
@@ -640,11 +650,11 @@ impl Onboarding {
                                 _ => None,
                             }, |row, count| row.child(self.evidence_chip(
                                 words::get("pr_fixture.open_threads").replace("{count}", &count.to_string()),
-                                "on-surface-variant")))
+                                "on-surface-variant", (request.number == 422 || request.number == 418).then_some("messages-square"))))
                             .when(request.number == 419, |row| row.child(self.evidence_chip(
-                                words::get("pr_fixture.one_decision").to_owned(), "warning")))
+                                words::get("pr_fixture.one_decision").to_owned(), "warning", Some("messages-square"))))
                             .when(request.number == 422, |row| row.child(self.evidence_chip(
-                                words::get("pr_fixture.lookout_ran").to_owned(), "primary")))
+                                words::get("pr_fixture.lookout_ran").to_owned(), "primary", Some("wrench"))))
                             .when(request.number != 421, |row| row.child(
                                 Button::new(("pr.inspect", u32::from(request.number)))
                                     .when(request.number == 422 && self.fixture_pr_matches(request, Filter::Review), |button| {
