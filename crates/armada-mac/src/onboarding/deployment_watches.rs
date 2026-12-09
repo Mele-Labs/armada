@@ -116,8 +116,9 @@ impl Onboarding {
             ("report.cleanup", "report.carpenter_queue", Route::AppCleanup),
         ];
         let look = &self.look;
-        div().flex().flex_col().children(rows.into_iter().map(|(name, detail, route)| {
-            let row = crate::chartroom::list_row(look).w_full()
+        div().w_full().max_w(look.length("session-list-max-width")).flex().flex_col().children(rows.into_iter().map(|(name, detail, route)| {
+            let row = crate::chartroom::list_row(look).w_full().bg(gpui::transparent_black())
+                .p(look.length("session-row-padding"))
                 .child(div().flex_1().flex().flex_col().items_start()
                     .child(div().font_weight(look.weight("title-weight")).child(words::get(name)))
                     .child(div().text_size(look.length("small-text")).text_color(look.color("on-surface-variant"))
