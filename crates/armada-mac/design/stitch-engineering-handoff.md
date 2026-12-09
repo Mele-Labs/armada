@@ -2,7 +2,41 @@
 
 Source is the designer’s December 8, 2026 `engineering_handoff_codex_claude.md` attachment, SHA-256 `a0885bbcf91049869e4a43374d712cfc3d2a7dcc0d5a3abd2d3d022ff5825ec1`. This page is a reference map. Product rulings live in the [working model](../WORKING-MODEL.md) and the screen handoffs.
 
-## Build from an approved design
+## Current design handoff
+
+Complete the spatial interaction system first. Then audit the reusable library against the capabilities below. The consolidated board's approved revisions will govern appearance. Chartroom is retired. The dated exports, historical approvals and native screenshots establish prior behavior and provide comparison evidence.
+
+### Spatial interaction rules to specify
+
+| Interaction | What engineering needs from the approved reference |
+| --- | --- |
+| Move a block or reorder navigation | Show handle discovery, pickup, eligible slots, insertion between neighbors, an invalid target, drop and cancel. Specify keyboard movement and the resulting focus, order and persisted layout. |
+| Resize a rail or block | Show edge and corner hit areas, horizontal and vertical bounds, and behavior as neighboring content reflows. Include keyboard adjustment, reset and a narrow composition. |
+| Inspect a part | Show the selected part, anchor, editable properties and source. Specify context-click and keyboard entry, click-away, Escape and focus restoration. The overlay owns input over its bounds. |
+| Change a block | Specify accepted child kinds, editable fields, available operations and outcomes. Preserve identity across moves so links, focus and settings survive rearrangement. |
+
+### Reusable component coverage audit
+
+These are candidate families to check against the library. Record an existing component and evidence, a missing state or behavior, or a genuinely missing family. If existing components cover the behavior, record a composition example. Request a screen-level exploration only for an unresolved navigation or composition decision, and name that decision.
+
+| Capability | Reusable parts or states to look for | Behavior to demonstrate |
+| --- | --- | --- |
+| Live results | Activity feed, progress row, event boundary, new-results affordance | Results arrive incrementally. Reading an older message preserves position. Reconnect catches up once in order and resumes live updates. |
+| Inline images | Message attachment, caption, thumbnail, full-size viewer, unavailable state | Inspect an image at readable size, dismiss to the same message, reopen it on a second device after the session ends. |
+| Durable resource links | Named resource reference, paragraph anchor, reviewed revision, current revision | Rename or move a resource and open the original link. From a receipt, open the reviewed revision and navigate to current. |
+| Persistent evidence | Evidence card, provenance, revision, open and save actions | Follow an outcome to its exact evidence after a crew session or Voyage closes. Surface retrieval status when the host is offline. |
+| Catch-up summaries | Last-read boundary, summary, links to decisions, work and evidence | Open current state first and ask what changed since leaving. Trace each material change to its source. A quiet week can have no changes. |
+| Human tasks and dependencies | Task row, owner, urgency, snooze, dependency link and ready state | Show one task on Home, My tasks and its Voyage. Completing it updates the dependent step according to its start authority. |
+
+### Representative compositions and acceptance
+
+Use one workspace shell and the same registered families in all three exercises. **Organizing work:** arrange a block, add a human task and return to it with zero agents running. **Active execution:** keep the task and evidence in context as results and an inline image arrive. **Returning after a quiet week:** recover the saved arrangement, find the open task and inspect a previous decision or its evidence. A fresh migration screen for each exercise would leave reuse untested.
+
+For a new composition, start from the user's intent and select component kinds, accepted slots and operations from the library. Populate a named fixture, render at wide and narrow sizes, then verify pointer, keyboard, accessibility and reduced-motion behavior. Compare against approved part references and the nearest representative composition. Record any uncovered requirement before introducing a component variant.
+
+For each approved reference, record its scope, board or artifact ID, exact revision, stable link, and an accessible copy of its artwork or screenshot. Keep approval of an earlier fixture scoped to that fixture. Put screenshots inline alongside the interaction they illustrate. Pair the reference with the existing [interchange v1 contract](../../../docs/contracts/component-interchange.md) and [edited Voyage row example](fixtures/voyage-row/edited.json). Document part identity, slots, semantic tokens, focus and operations there. The audit table is a review aid, not a serialization format.
+
+## Historical December 8 implementation procedure
 
 1. Read [Chartroom](../../../docs/contracts/design-system/maritime-command.md), the [component interchange contract](../../../docs/contracts/component-interchange.md), and the [Mac foundations](../FOUNDATIONS.md). Pin the exact approved export and state from the screen handoff. The designer’s package names identify references. Inclusion in the package does not confer approval or set the build order.
 2. Match the approved layout, hierarchy, controls, grouping, states, and interactions. Use native GPUI and shared Chartroom components. Preserve semantic tokens, surface stepping, typography, spacing, radii, and motion. Use `DESIGN.md` and `tailwind.config.js` in the export to look up design values. Map those values into the native token catalogue in `packages/tokens`. The HTML and Tailwind styles are browser references.

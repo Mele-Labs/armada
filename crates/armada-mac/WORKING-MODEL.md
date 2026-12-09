@@ -1,9 +1,9 @@
 # How projects work in Armada Mac
 
-Read this with the [Armada Mac foundations](FOUNDATIONS.md) and [Chartroom](../../docs/contracts/design-system/maritime-command.md).
+Read this with the [Armada Mac foundations](FOUNDATIONS.md) and the [current design handoff](design/stitch-engineering-handoff.md#current-design-handoff).
 This is the product handoff from *Armada Way of Working* for agents building the new app.
 The original artifacts hold the detailed decisions and examples.
-Chartroom and the current approved Stitch revision govern appearance.
+Approved revisions of the replacement visual system govern appearance. Chartroom references document the retired prototype.
 Older mocks and implementation proposals are reference material for the behavior they describe.
 
 ## Build roadmap
@@ -41,7 +41,7 @@ Exploration screens are references for patterns used by a destination.
 The project starts with its own repositories, crew, and rules.
 Use Add repository to open a grid for choosing an existing repository, cloning one, or creating one. Start fresh skips the example repositories and opens the form for the first new repository. After adding, edit which folders are in scope. Removing an idle repository requires confirmation and offers Undo with the previous scope and repository settings restored. If a Voyage or Skiff is using a repository, name the affected work in the confirmation and offer to stop it and remove the repository. Dismissing the confirmation leaves the work and repository as they were.
 
-Exercise both removal paths in the fixture, including Undo for an idle repository and cancellation and confirmation for a repository with linked work. Use Classic as a reference for repository interactions and the approved Chartroom design and shared components for the new app. The fixture simulates stopping linked work and leaves live operations for the approved Fleet phase. The same native repository controls appear in first-run setup and Project Settings. Add existing accepts a folder path or the macOS folder picker. Clone and New repository add fixture records. Idle Undo restores the whole record, including folder scope. The in-use confirmation lists the affected Voyage or linked Skiff and keeps their stopped history visible.
+Exercise both removal paths in the fixture, including Undo for an idle repository and cancellation and confirmation for a repository with linked work. Use Classic as a reference for repository interactions and the approved design revision and shared components for the new app. The fixture simulates stopping linked work and leaves live operations for the approved Fleet phase. The same native repository controls appear in first-run setup and Project Settings. Add existing accepts a folder path or the macOS folder picker. Clone and New repository add fixture records. Idle Undo restores the whole record, including folder scope. The in-use confirmation lists the affected Voyage or linked Skiff and keeps their stopped history visible.
 The Quartermaster discovers how each repo runs and checks, builds its Manifest, and finds features, design components, landing rules, and project signals.
 The project page fills in as discovery runs and brings evidence and missing inputs to a Setup Sitting.
 Keep credentials in macOS Keychain and mark a repository with no checks as Unchecked.
@@ -187,7 +187,7 @@ A document has a title, kind, and ordered blocks with stable IDs.
 Preserve a note’s target across revisions and let the crew change a single block in place.
 The saved design covers prose with inline formatting, code, data, images and diagrams, layout containers, asks, and app cards backed by references.
 Keep the shared component catalogue able to show variants, themes, states, and where components are used.
-Use native Chartroom implementations for the new Mac app and the interchange spec for shared component data.
+Use the new Mac app’s shared native components and the interchange spec for shared component data.
 
 The earlier plugin design uses an MCP server and a manifest.
 The server supplies tools and resolves declarative blocks.
