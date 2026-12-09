@@ -126,6 +126,7 @@ pub(crate) struct Onboarding {
     project_documents: project_documents::Documents,
     triage: pull_request_fixtures::Triage,
     deployment_watches: deployment_watches::Panel,
+    session_row_focus: [FocusHandle; 4],
     voyage_dock: voyage_dock::Dock,
     scrolls: BTreeMap<Route, ScrollHandle>,
     project: Entity<InputState>,
@@ -268,6 +269,7 @@ impl Onboarding {
         let look = tokens::Tokens::load();
         let mut view = Self {
             deployment_watches: deployment_watches::Panel::configured(),
+            session_row_focus: std::array::from_fn(|_| cx.focus_handle()),
             palette: None, project_documents: project_documents::Documents::default(), triage: pull_request_fixtures::Triage::default(), voyage_dock: voyage_dock::Dock::default(), route: History::new(Route::Repositories), scrolls: BTreeMap::new(), project, artifact_query, file_query, pull_request_query, focus, repo: 0,
             repositories: repositories::Repository::fixtures(), repository_editor: None,
             kickoff_request: cx.new(|cx| TextareaState::new(window, cx).placeholder(words::get("kickoff.placeholder"))),

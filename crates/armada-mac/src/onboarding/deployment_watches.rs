@@ -22,7 +22,7 @@ struct SessionDetail {
     name: &'static str,
     tab: usize,
     focus: gpui::FocusHandle,
-    trigger: Option<gpui::FocusHandle>,
+    trigger: gpui::FocusHandle,
 }
 
 const EVIDENCE: [(&str, &str); 6] = [
@@ -132,7 +132,7 @@ impl Onboarding {
             ("report.cleanup", "report.carpenter_queue"),
         ];
         let look = &self.look;
-        div().w_full().max_w(look.length("session-list-max-width")).flex().flex_col().children(rows.into_iter().map(|(name, detail)| {
+        div().w_full().max_w(look.length("session-list-max-width")).flex().flex_col().children(rows.into_iter().zip(&self.session_row_focus).map(|((name, detail), handle)| {
             let row = crate::chartroom::list_row(look).w_full().bg(gpui::transparent_black())
                 .min_h(look.length("session-row-height")).p(look.length("session-row-padding"))
                 .child(div().flex_1().flex().flex_col().items_start()
@@ -143,26 +143,39 @@ impl Onboarding {
                 .child(gpui::svg().path(crate::assets::icon_path("chevron-right"))
                     .size(look.length("page-glyph-size")).text_color(look.color("on-surface-variant")));
             let label = format!("{}, {}", words::get(name), words::get(detail));
+            let trigger = handle.clone();
             let button = super::Button::new(format!("debug-session-{name}")).ghost().w_full().h_auto().p(gpui::Pixels::ZERO)
-                .accessibility_label(label.clone()).child(row)
+                .track_focus(handle).accessibility_label(label.clone()).child(row)
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    if name == "report.cleanup" {
-                        this.go(super::Route::AppCleanup, window, cx);
-                    } else {
-                        let focus = cx.focus_handle();
-                        let trigger = window.focused(cx);
-                        focus.focus(window, cx);
-                        this.deployment_watches.session = Some(SessionDetail { name, tab: 0, focus, trigger });
-                        cx.notify();
-                    }
+                    this.open_fixture_session(name, trigger.clone(), window, cx);
                 }));
-            super::labelled(div().id(format!("session-row-{name}")).child(button), super::Role::Button, label)
+            let trigger = handle.clone();
+            super::labelled(div().id(format!("session-row-{name}")).child(button)
+                .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
+                    if matches!(event.keystroke.key.as_str(), "enter" | "space") && event.keystroke.modifiers == gpui::Modifiers::none() {
+                        this.open_fixture_session(name, trigger.clone(), window, cx);
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    }
+                })), super::Role::Button, label)
         }))
+    }
+
+    fn open_fixture_session(&mut self, name: &'static str, trigger: gpui::FocusHandle,
+        window: &mut gpui::Window, cx: &mut Context<Self>) {
+        if name == "report.cleanup" {
+            self.go(super::Route::AppCleanup, window, cx);
+            return;
+        }
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
+        self.deployment_watches.session = Some(SessionDetail { name, tab: 0, focus, trigger });
+        cx.notify();
     }
 
     fn dismiss_session(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
         if let Some(session) = self.deployment_watches.session.take() {
-            session.trigger.unwrap_or_else(|| self.focus.clone()).focus(window, cx);
+            session.trigger.focus(window, cx);
             cx.notify();
         }
     }
@@ -382,6 +395,12 @@ mod tests {
                 cx.simulate_keystrokes("escape");
                 cx.run_until_parked();
                 cx.update(|_, cx| assert!(view.read(cx).deployment_watches.session.is_none()));
+                cx.simulate_keystrokes("enter");
+                cx.run_until_parked();
+                cx.update(|_, cx| assert_eq!(view.read(cx).deployment_watches.session.as_ref()
+                    .map(|session| session.name), Some(name), "Enter should reopen the originating session"));
+                cx.simulate_keystrokes("escape");
+                cx.run_until_parked();
             }
         }
     }
