@@ -66,6 +66,15 @@ class Planning(unittest.TestCase):
     def test_no_native_output_when_the_change_misses_the_crate(self):
         self.assertFalse(plan(["build", "apps/pocket:typecheck"])["native"])
 
+    def test_mac_pre_pr_checks_stay_local_in_quick_and_full_plans(self):
+        local = ["crates/armada-mac:test", "crates/armada-mac:build-scope"]
+        for quick in (True, False):
+            answer = plan(local + ["build", "crates/bridge-native:test"], quick=quick)
+            self.assertEqual(answer["excluded"], local)
+            self.assertEqual(answer["unrun"], [])
+            self.assertEqual(answer["checks"], ["build"])
+            self.assertTrue(answer["native"])
+
     def test_an_excluded_key_is_named_and_not_run(self):
         import plan as module
         module.EXCLUDED["packages/x:skip"] = "test"

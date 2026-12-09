@@ -37,6 +37,7 @@ EXCLUDED = {
     "apps/pocket:format_check": "the `format` job runs it on every change, so a Job's pre-PR Check would repeat it",
     "crates/bridge-native:shot_check": "it compares a Job's own prototype scene, which lives in the Job's scratch folder and which no CI runner has",
     "apps/store:format_check": "the `format` job runs it on every change, so a Job's pre-PR Check would repeat it",
+    "crates/armada-mac:build-scope": "the Mac workspace checks dependency scope locally before a PR",
     "crates/armada-mac:test": "gpui builds on no Linux runner and no macOS job runs this crate yet; a Job runs it pre-PR through `armada check`",
 }
 
