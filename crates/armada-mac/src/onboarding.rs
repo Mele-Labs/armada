@@ -230,7 +230,11 @@ impl Voyage {
     fn work_status(&self, enabled: &[bool]) -> (&'static str, &'static str) {
         if self.stopped { return ("repos.work_stopped", "on-surface-variant"); }
         if self.disabled_assignment(enabled).is_some() { return ("kickoff.post_paused", "warning"); }
-        if self.crew_finished() { return ("onboarding.done", "success"); }
+        if let Some(decision) = self.decision {
+            return (decision, if decision == "onboarding.held" { "warning" } else { "success" });
+        }
+        if self.sitting_ready() { return ("onboarding.sitting_ready", "warning"); }
+        if self.crew_finished() { return ("pull_requests.failed", "error"); }
         if self.completed_steps == Post::Surveyor.index() {
             if self.change_holds_uat() { return ("plan_change.held", "warning"); }
             if self.uat_held() { return ("kickoff.held", "warning"); }
@@ -845,7 +849,7 @@ impl Onboarding {
                 .child(div().font_weight(look.weight("title-weight")).child(title))
                 .child(div().text_color(look.color("on-surface-variant")).child(
                     format!("{} · {}", words::get("sitting_review.one_item"), words::get("onboarding.first_mate")))))
-            .child(self.voyage_status(status, if recorded { "success" } else { "warning" }))
+            .child(self.voyage_status(status, if recorded && status != "onboarding.held" { "success" } else { "warning" }))
             .child(self.action(action, true, !recorded, cx, move |this, window, cx| this.go(route, window, cx)))
     }
 
@@ -2646,7 +2650,12 @@ mod tests {
         cx.update(|_, cx| assert!(!view.read(cx).voyage.as_ref().unwrap().hold_selected));
         cx.simulate_keystrokes("2 cmd-enter");
         cx.run_until_parked();
-        cx.update(|_, cx| assert_eq!(view.read(cx).voyage.as_ref().unwrap().decision, Some("onboarding.held")));
+        cx.update(|_, cx| {
+            let state = view.read(cx);
+            let voyage = state.voyage.as_ref().unwrap();
+            assert_eq!(voyage.decision, Some("onboarding.held"));
+            assert_eq!(voyage.work_status(&state.post_enabled), ("onboarding.held", "warning"));
+        });
     }
 
     fn press(cx: &mut gpui::VisualTestContext, name: &str) {
