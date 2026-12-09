@@ -25,4 +25,6 @@ Use the [preview update runbook](PREVIEW-UPDATES.md) when offering a tested Arma
 - No `unwrap` or `expect` outside tests.
 - No style literal: every colour, size and font comes from a token (`no_literals` holds it).
 
+Read the [per-crate build and cache guide](README.md#build-and-check-from-a-leased-slot) for the build, focused checks, and the new Fleet proof.
+
 Tests run only as `armada check crates/armada-mac:test <name> [<name>…]`, every name in one call.

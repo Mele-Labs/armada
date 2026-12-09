@@ -18,6 +18,23 @@ Start with the [build roadmap and page map](WORKING-MODEL.md#build-roadmap). The
 | What a screen should look like and how it should behave | [Chartroom design contract](../../docs/contracts/design-system/maritime-command.md), [Stitch reference map](design/stitch-engineering-handoff.md), and the [Home handoff](design/home-handoff.html). The screen handoff identifies the approved revision. |
 | How an agent builds, checks and delivers an update | [Mac agent entry point](CLAUDE.md), [required UX review](FOUNDATIONS.md#required-ux-review), and [Preview updates](PREVIEW-UPDATES.md) |
 
+## Build and check from a leased slot
+
+Run these commands from the root of your leased worktree. Pick the package you edited. A package check type-checks its dependencies, and the app build produces the runnable binary.
+
+| Changed code | Fast check | Example focused verification |
+| --- | --- | --- |
+| Shared native controls and navigation (`armada-mac-ui`) | `armada run mac-check-ui` | `armada check crates/armada-mac:test navigation_restores_context_and_discards_forward_entries_after_a_new_route` |
+| Home layout and persistence (`armada-mac-home`) | `armada run mac-check-home` | `armada check crates/armada-mac:test home_layout_reopens_edits_and_adds_new_default_blocks` |
+| App shell, routes and integration (`armada-mac`) | `armada run mac-check-app` | `armada check crates/armada-mac:test right_click_opens_and_saves_an_armada_fixture_report` |
+| New Fleet Voyage proof (`tools/voyage-proof`, Python) | `armada run fleet-voyage-proof` | Exercises the CLI, daemon socket, durable state and restart in a temporary store. |
+
+Use the test names that exercise your change and pass them together in one check invocation. For the full Mac workspace run `armada check crates/armada-mac:test`. Use `armada run mac-build` to link all three Mac crates into `crates/armada-mac/target/debug/armada-mac`. Verify the resulting binary without opening a window with `crates/armada-mac/target/debug/armada-mac --list-walks`. For dependency changes also run `armada check crates/armada-mac:build-scope`. Fleet must load the manifest revision defining a named command before it can serve it.
+
+**Cache behavior.** Each Mac command uses the same locked workspace and the same slot-local target directory as the Mac walk. Cargo reuses fresh artifacts and its dev-profile incremental data automatically. Keep that directory between edits. The release preview and test harness have their own artifacts. A first link for either can still take time. Use the leased slot’s target rather than pointing simultaneous agents at a single writable target directory.
+
+Cargo also reuses downloaded dependencies from its user cache. For compiler-cache reuse across slots on a new machine with `sccache` installed, set `rustc-wrapper = "sccache"` in the existing `[build]` section of the user's Cargo config. Honor an existing wrapper. Inspect `sccache --show-stats` before and after a build for hit and miss deltas. These counters include other builds on the machine. See the [build warning procedure](../../docs/instructions/every-change.md#build-warnings) when an edit rebuild, memory reading, or dependency graph regresses.
+
 ## Where the originals live
 
 Open the [original handoff archive](design/decision-archive/README.md) for the saved documents and their revision history, or the [Fleet artifact catalogue](design/decision-archive/CATALOGUE.md) to find an original by title or stable ID. The catalogue links the original **Rules in project Settings** sketch and the other source artifacts cited by the working model.

@@ -29,6 +29,7 @@ verifies their work before advancing them. Rust daemon, Electron app, one repo.
 | **What Armada is for, and what it is not** | **`docs/scope.md`** |
 | A binding rule — architecture, errors, config, design, prompts | `docs/contracts/` |
 | Rust, Bridge, or the seam between them | `docs/practices/` |
+| Per-crate build commands, cache reuse and the new Fleet proof | [Build and check from a leased slot](crates/armada-mac/README.md#build-and-check-from-a-leased-slot) |
 | The new Mac app's build, test and code rules | `docs/practices/armada-mac.md` |
 | What is open, and what is waiting on it | Grep `docs/OPEN.md` for a slug or topic; never read it whole |
 | A value — tokens, icons, settings | `packages/`, `crates/config/settings.toml` |

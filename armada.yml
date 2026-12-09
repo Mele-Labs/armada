@@ -380,6 +380,18 @@ checks:
 
 # Commands gate nothing — they are what a Drone is given to run.
 commands:
+  # All three packages share the Mac workspace lockfile and the slot's warm target.
+  mac-check-ui:
+    run: cargo check --locked --manifest-path crates/armada-mac/Cargo.toml --target-dir crates/armada-mac/target -p armada-mac-ui
+  mac-check-home:
+    run: cargo check --locked --manifest-path crates/armada-mac/Cargo.toml --target-dir crates/armada-mac/target -p armada-mac-home
+  mac-check-app:
+    run: cargo check --locked --manifest-path crates/armada-mac/Cargo.toml --target-dir crates/armada-mac/target -p armada-mac
+  mac-build:
+    run: cargo build --locked --manifest-path crates/armada-mac/Cargo.toml --target-dir crates/armada-mac/target -p armada-mac --bin armada-mac
+  fleet-voyage-proof:
+    run: python3 tools/voyage-proof/proof.py
+
   # `setup.requires` names this; a Drone is never given it. `--frozen-lockfile`
   # so preparation writes nothing the Drone's diff would carry.
   bootstrap:
