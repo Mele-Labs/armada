@@ -54,7 +54,14 @@ async fn codex_recovers_its_door_on_the_same_job_without_the_mod() {
         after: None, held: false, project_rows: Vec::new(), on_your_words: None, workflow: None,
     }).await.expect("started").id;
     rig.send(&id, "continue working").await;
-    rig.stand_in.init(0);
+    let opening = || DroneEvent::Started {
+        autonomous: Some(false),
+        session: String::new(),
+        model: "fixture-model".into(),
+        mcp_servers: 1,
+        harness: adapter_traits::HarnessReading { door: "pending".into(), ..Default::default() },
+    };
+    rig.stand_in.says(0, vec![opening()]);
     rig.stand_in.says(0, vec![DroneEvent::FleetDoorChecked { ready: false }]);
     rig.stand_in.finishes(0, "done");
     let record = || async { Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session };
@@ -71,7 +78,7 @@ async fn codex_recovers_its_door_on_the_same_job_without_the_mod() {
     assert!(rig.stand_in.process(0).ended.load(Ordering::SeqCst));
     assert_eq!(rig.stand_in.starts().len(), 2);
 
-    rig.stand_in.init(1);
+    rig.stand_in.says(1, vec![opening()]);
     rig.stand_in.says(1, vec![DroneEvent::FleetDoorChecked { ready: true }]);
     eventually(|| async { record().await.tools_missing.is_none() }).await;
 }

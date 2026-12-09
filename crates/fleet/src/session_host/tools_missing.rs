@@ -63,13 +63,13 @@ impl Fleet {
     /// **The restart is once per process Fleet started for it.** The replacement is marked by its
     /// generation, so its own failure keeps the mark and does not loop, and a process started later
     /// for any other reason is mended again.
-    pub async fn tools_healed(self: &Arc<Self>, id: &str, runtime: &Arc<Runtime>, reading: &HarnessReading) -> bool {
+    pub async fn tools_healed(self: &Arc<Self>, id: &str, runtime: &Arc<Runtime>, reading: &HarnessReading, one_prompt_per_turn: bool) -> bool {
         let harness = match self.store().lock().await.hosting(id) {
             Ok(Some(hosting)) => self.harness_of(&hosting),
             _ => HostedHarness::AgentCli,
         };
         // The catalog request can outlive turn startup. Preserve the last actual reading.
-        if harness == HostedHarness::Codex {
+        if harness == HostedHarness::Codex && one_prompt_per_turn {
             return false;
         }
         let missing = missing_of(reading, harness);

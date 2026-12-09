@@ -295,7 +295,7 @@ impl Fleet {
                     }
                 }
                 // A process mended on this line has not started the turn: it is sent again to the next.
-                if self.tools_healed(id, runtime, &harness).await {
+                if self.tools_healed(id, runtime, &harness, one_prompt_per_turn).await {
                     return;
                 }
                 self.limit_cleared(id).await;
