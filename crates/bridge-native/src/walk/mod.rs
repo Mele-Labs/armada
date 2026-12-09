@@ -2617,6 +2617,19 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "delete-failed-message",
+        title: "Delete a message that failed to send",
+        screen: Screen::JobsInApp,
+        scenario: "sent-messages",
+        steps: &[
+            step("Open the Job thread", Verb::Press, "row", "Audit the docs index"),
+            step("Type a message for the Job", Verb::Type("This message can go."), "textbox", "Message"),
+            step("Send the message to see the failed row", Verb::PressOn("button", "Send"), "button", "Delete failed message"),
+            step("Delete removes the failed message from the thread", Verb::PressOn("button", "Delete failed message"), "region", "Thread"),
+            step("The failed row is gone", Verb::Absent("img", "Not sent"), "region", "Thread"),
+        ],
+    },
+    Walk {
         name: "native-open-where-left",
         title: "Opens where he left off",
         screen: Screen::Jobs,

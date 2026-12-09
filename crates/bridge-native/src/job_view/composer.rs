@@ -1025,6 +1025,14 @@ impl JobView {
         cx.notify();
     }
 
+    pub(super) fn delete_failed_message(&mut self, id: &SharedString, key: u64, cx: &mut Context<Self>) {
+        let Some(page) = self.pages.get_mut(id) else { return };
+        let Some(at) = page.pending.iter().position(|one| one.key == key && one.failed) else { return };
+        page.pending.remove(at);
+        self.sync(id, cx);
+        cx.notify();
+    }
+
     pub(super) fn on_act(&mut self, act: &crate::keymap::Act, window: &mut Window, cx: &mut Context<Self>) {
         if self.review_act(act, window, cx) {
             return;

@@ -16,9 +16,8 @@ use crate::daemon::Fleet;
 /// An attachment that would not decode, or is too large. A 422.
 pub const ATTACHMENT_REFUSED: &str = "fleet.session_attachment_refused";
 
-/// The most one attachment may be, decoded. Base64 expands 45 MiB to 60 MiB,
-/// leaving space for the message and its metadata under the 64 MiB request limit.
-const MOST_AN_ATTACHMENT: usize = 45 * 1024 * 1024;
+/// The most one attachment may be, decoded.
+const MOST_AN_ATTACHMENT: usize = 25 * 1024 * 1024;
 
 /// Past this many bytes a file is told with its size. About 8 000 tokens, at four bytes each: the
 /// limit Bridge turns a paste into a file at (`LARGE_PASTE_TOKENS`).
@@ -99,7 +98,7 @@ impl Fleet {
                 return Err(self.hosted_refusal(
                     ATTACHMENT_REFUSED,
                     &format!(
-                        "`{}` is larger than {} MiB",
+                        "`{}` is larger than {} MB",
                         upload.name,
                         MOST_AN_ATTACHMENT >> 20
                     ),

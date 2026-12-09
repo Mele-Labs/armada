@@ -261,42 +261,6 @@ async fn a_big_file_is_sent_with_its_size_and_a_small_one_as_its_path() {
     assert!(big.contains("39 KB") && big.contains("in parts"), "{big}");
 }
 
-#[tokio::test]
-async fn a_stitch_sized_archive_is_accepted_as_a_message_attachment() {
-    use base64::Engine as _;
-
-    let rig = rig();
-    rig.started().await;
-    rig.mod_asks().await;
-
-    let name = "design-export.zip";
-    let size = 39_372_588;
-    Arc::clone(&rig.fleet)
-        .send_session_message(SendSessionMessage {
-            session_id: SessionId::carried(ID),
-            text: "Use this design export.".into(),
-            attachments: vec![ipc::SessionUpload {
-                name: name.into(),
-                media_type: "application/zip".into(),
-                data: base64::engine::general_purpose::STANDARD.encode(vec![0; size]),
-            }],
-            mentions: Vec::new(),
-            sketches: Vec::new(),
-        })
-        .await
-        .expect("the archive fits in a message");
-
-    let held = rig.mod_asks().await;
-    assert_eq!(held.len(), 1);
-    assert!(held[0].lines().any(|line| line.starts_with("Attached file: ") && line.contains(name)));
-    let saved = std::fs::read_dir(rig.fleet.uploads_of(ID))
-        .unwrap()
-        .map(|entry| entry.unwrap())
-        .find(|entry| entry.file_name().to_string_lossy().ends_with(name))
-        .expect("Fleet stored the archive");
-    assert_eq!(saved.metadata().unwrap().len(), size as u64);
-}
-
 /// A file is saved by Fleet and the terminal is told its path, in the words a
 /// hosted session is told; a session that ended takes nothing.
 #[tokio::test]
