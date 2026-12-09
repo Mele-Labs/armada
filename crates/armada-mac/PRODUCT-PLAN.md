@@ -62,6 +62,12 @@ Use the Armada Mac build conversation (session `7f6add35-bff4-4074-bde9-24224381
 
 **Acceptance scenario for artifact delivery.** Give someone the same design handoff from a Voyage. From Mac, verify they can save the ZIP, reveal it in Finder, and copy its path. From Pocket, verify they can retrieve the ZIP through the connected project. If the host is unavailable or a transfer limit applies, show the reason on the artifact and an action that actually works in that situation. Open the saved ZIP to confirm it contains the promised files. After the Voyage closes, find the same handoff by searching the project. As other thread failures are reviewed, record the owner's attempted action and what would demonstrate success on their device.
 
+**Thread behavior to verify on Mac and Pocket**
+
+- **Live results.** Start a check from a Voyage and leave its thread open. Show results as they arrive, including a failure while the remaining checks are still running. Someone reading earlier messages keeps their place and can jump to the new results. Disconnect and reconnect during the run. Verify the missed results appear once, in order, followed by live updates.
+- **Images.** Have a crew member share a screenshot in a reply. Verify the image appears inline with its caption, opens at a readable size, and returns to the same message when dismissed. Reopen that thread on the other device after the crew session ends and inspect the same image.
+- **Durable links.** Copy a thread link to a specific paragraph, rename and move the document, then close the originating Voyage. Open the original link from the other device and verify it still lands on that paragraph. For a link in a Sitting receipt, verify it opens the reviewed revision and offers the current one.
+
 ## MVP risk decisions
 
 From Nick’s answers to the *Armada and Fleet MVP gaps and risks* quiz:
