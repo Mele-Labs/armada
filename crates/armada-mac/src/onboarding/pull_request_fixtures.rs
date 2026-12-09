@@ -298,9 +298,13 @@ impl Onboarding {
             .filter(|request| {
                 request.title.to_lowercase().contains(&query)
                     || request.branch.contains(&query)
+                    || request.repository().contains(&query)
+                    || request.author.to_lowercase().contains(&query)
                     || format!("#{}", request.number).contains(&query)
             })
             .collect();
+        let visible_count = words::get(if visible.len() == 1 { "pr_fixture.visible_one" } else { "pr_fixture.visible_many" })
+            .replace("{count}", &visible.len().to_string());
         let look = &self.look;
         let repo_label = repo_buttons
             .iter()
@@ -375,7 +379,9 @@ impl Onboarding {
                     .child(super::labelled(
                         div()
                             .id("pr.fixture.search")
-                            .child(super::Input::new(&self.pull_request_query)),
+                            .child(super::Input::new(&self.pull_request_query).prefix(gpui::svg()
+                                .path(crate::assets::icon_path("search")).size(look.length("page-glyph-size"))
+                                .text_color(look.color("on-surface-variant")))),
                         super::Role::TextInput,
                         words::get("pr_fixture.search"),
                     )),
@@ -583,14 +589,10 @@ impl Onboarding {
                                     .font_weight(look.weight("title-weight"))
                                     .text_size(look.length("title-text"))
                                     .child(words::get("pr_fixture.triage")))
-                                .child(div().font_family("Fragment Mono")
+                                .child(super::labelled(div().id("pr.queue.count").font_family("Fragment Mono")
                                     .text_size(look.length("label-text"))
                                     .text_color(look.color("on-surface-variant"))
-                                    .child(words::get(if visible.len() == 1 {
-                                        "pr_fixture.visible_one"
-                                    } else {
-                                        "pr_fixture.visible_many"
-                                    }).replace("{count}", &visible.len().to_string()))))
+                                    .child(visible_count.clone()), super::Role::Label, visible_count)))
                             .child(div().min_w_0().truncate().font_family("Fragment Mono")
                                 .text_size(look.length("label-text"))
                                 .text_color(look.color("on-surface-variant"))

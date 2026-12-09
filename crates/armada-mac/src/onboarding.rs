@@ -287,7 +287,7 @@ impl Onboarding {
         cx.observe(&artifact_query, |_, _, cx| cx.notify()).detach();
         let file_query = cx.new(|cx| InputState::new(window, cx));
         cx.observe(&file_query, |_, _, cx| cx.notify()).detach();
-        let pull_request_query = cx.new(|cx| InputState::new(window, cx).placeholder(words::get("pr_fixture.search")));
+        let pull_request_query = cx.new(|cx| InputState::new(window, cx).placeholder(words::get("pr_fixture.search_hint")));
         cx.observe(&pull_request_query, |_, _, cx| cx.notify()).detach();
         let focus = cx.focus_handle();
         project.read(cx).focus_handle(cx).focus(window, cx);
@@ -2709,6 +2709,26 @@ mod tests {
             .unwrap_or_else(|| panic!("Missing button {name}")).bounds.center());
         cx.simulate_click(point, gpui::Modifiers::none());
         cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn fixture_pr_search_filters_by_repository_and_author(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| { gpui_component::init(cx); navigation::bind(cx); cx.set_reduce_motion(true); });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            audit_capture::screen("triage-fixture").unwrap().prepare(this, window, cx);
+        }));
+        cx.run_until_parked();
+        let input = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+            .find(window.window_handle().window_id(), Role::TextInput, words::get("pr_fixture.search")).unwrap().bounds.center());
+        cx.simulate_click(input, gpui::Modifiers::none());
+        for (query, count) in [("ARMADA-POCKET", "2 pull requests"), ("Alex Rivera", "1 pull request")] {
+            cx.simulate_keystrokes("cmd-a");
+            cx.simulate_input(query);
+            cx.run_until_parked();
+            cx.update(|window, cx| assert!(cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Label, count).is_some(), "{query}"));
+        }
     }
 
     #[gpui::test]
