@@ -180,6 +180,10 @@ pub(crate) struct Onboarding {
     post_enabled: [bool; 6],
     post_assignments: BTreeMap<Post, Vec<workspace_overview::SampleVoyage>>,
     assigning_post: Option<Post>,
+    assign_trigger_focus: FocusHandle,
+    assign_choice_focus: [FocusHandle; 4],
+    post_names: BTreeMap<Post, String>,
+    renaming_post: Option<(Post, Entity<InputState>)>,
     focus: FocusHandle,
     look: tokens::Tokens,
     install: Option<preview_update::Install>,
@@ -267,7 +271,7 @@ impl Onboarding {
             kickoff_reply: cx.new(|cx| InputState::new(window, cx).placeholder(words::get("kickoff.reply_placeholder"))),
             kickoff_thread_scroll: ScrollHandle::new(), kickoff_plan: None, kickoff_excluded: Default::default(), kickoff_context: Vec::new(), kickoff_transition: None,
             repository_add_open: false, repository_examples: true, repository_remove: None, repository_undo: None,
-            furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], discovery_phase: None, discovery_task: None, discovery_motion_sample: None, discovery_stale: false, rollout: true, credential_ready: false, credential_input: cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("DATABASE_URL")), policy_confirmed: false, home: None, workspace_entered: false, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, recovery_policy: None, inbox_selection: 0, inbox_unread: [true, true, true, false], voyage_gallery: true, voyage_illustrations: BTreeMap::new(), foundation_pages: foundation_pages::Pages::load(), preview_theme: None, post_enabled: [true; 6], post_assignments: BTreeMap::new(), assigning_post: None, crew_run: None, sitting_question, sitting_discussion_visible: false, fixture_check: None,
+            furthest_setup_step: 0, setup_rail_width: None, setup_footer: armada_mac_home::rail_footer::State::new(cx), setup_rail_focus: cx.focus_handle(), setup_rail_drag: None, checklist: [true; 5], discovery_phase: None, discovery_task: None, discovery_motion_sample: None, discovery_stale: false, rollout: true, credential_ready: false, credential_input: cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("DATABASE_URL")), policy_confirmed: false, home: None, workspace_entered: false, skiffs: BTreeMap::new(), _home_routes: None, voyage: None, recovery_policy: None, inbox_selection: 0, inbox_unread: [true, true, true, false], voyage_gallery: true, voyage_illustrations: BTreeMap::new(), foundation_pages: foundation_pages::Pages::load(), preview_theme: None, post_enabled: [true; 6], post_assignments: BTreeMap::new(), assigning_post: None, assign_trigger_focus: cx.focus_handle(), assign_choice_focus: std::array::from_fn(|_| cx.focus_handle()), post_names: BTreeMap::new(), renaming_post: None, crew_run: None, sitting_question, sitting_discussion_visible: false, fixture_check: None,
             boot_frame: None, boot_art: boot::Art::load(&look), crew, look,
             install, update_channel, events, toast: events::Toast::default(),
             report_menu_focus: cx.focus_handle(), report_menu: None, report: None, reports: Vec::new(),
@@ -367,6 +371,7 @@ impl Onboarding {
     ) -> AnyElement {
         let label = words::get(id);
         let mut button = Button::new(id).label(label).disabled(!enabled);
+        if id == "crew.assign" { button = button.track_focus(&self.assign_trigger_focus); }
         let look = &self.look;
         let fill = match id {
             "repos.add_repository" => Some(("primary-container", "on-primary-container")),
@@ -529,6 +534,8 @@ impl Onboarding {
     fn go(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
         self.report_menu = None;
         if self.route.open(route) {
+            self.assigning_post = None;
+            self.renaming_post = None;
             self.foundation_pages.close_controls();
             if let Some(step) = self.setup_step() {
                 self.furthest_setup_step = self.furthest_setup_step.max(step);
@@ -903,7 +910,7 @@ impl Onboarding {
             .items_center().gap(look.length("caption-gap")).border_color(look.color(tone).opacity(0.35))
             .child(img(self.crew[post.index()].clone()).size(look.length("avatar")).rounded_full())
             .child(div().flex().justify_center()
-                .child(self.action(name, true, false, cx, move |this, window, cx| this.go(Route::Post(post), window, cx))))
+                .child(self.source_link(name, self.post_name(post), cx, move |this, window, cx| this.go(Route::Post(post), window, cx))))
             .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
                 .text_color(look.color(tone)).child(words::get(state)))
             .child(div().text_color(look.color("on-surface-variant")).text_align(gpui::TextAlign::Center)
@@ -934,12 +941,58 @@ impl Onboarding {
             .child(if cleanup { self.cleanup(cx) } else { self.card().child(words::get("report.sessions_fixture")) })
     }
 
+    fn post_name(&self, post: Post) -> String {
+        self.post_names.get(&post).cloned().unwrap_or_else(|| words::get(post.words().0).to_owned())
+    }
+
+    fn finish_post_name(&mut self, save: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((post, input)) = &self.renaming_post {
+            if save {
+                let name = input.read(cx).value().trim().to_owned();
+                if name.is_empty() { return; }
+                self.post_names.insert(*post, name);
+            }
+        }
+        self.renaming_post = None;
+        self.focus.focus(window, cx);
+        cx.notify();
+    }
+
     fn post(&self, post: Post, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
         let (state, tone) = self.crew_state(post);
         let active = self.voyage.as_ref().filter(|voyage| CREW_STEPS.contains(&post) && !voyage.stopped && !voyage.crew_finished());
         let enabled = self.post_enabled[post.index()];
         let extra = self.post_assignments.get(&post).map(Vec::as_slice).unwrap_or_default();
+        let title = if let Some((_, input)) = self.renaming_post.as_ref().filter(|(target, _)| *target == post) {
+            div().flex().items_center().gap(look.length("item-gap"))
+                .child(Input::new(input))
+                .child(self.action("crew.save_name", !input.read(cx).value().trim().is_empty(), true, cx,
+                    |this, window, cx| this.finish_post_name(true, window, cx)))
+                .child(self.action("crew.cancel_rename", true, false, cx,
+                    |this, window, cx| this.finish_post_name(false, window, cx)))
+                .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                    match event.keystroke.key.as_str() {
+                        "enter" => this.finish_post_name(true, window, cx),
+                        "escape" => this.finish_post_name(false, window, cx),
+                        _ => return,
+                    }
+                    cx.stop_propagation();
+                }))
+        } else {
+            div().flex().items_center().gap(look.length("item-gap"))
+                .child(div().font_family("Voyage Label").font_weight(look.weight("title-weight"))
+                    .text_size(look.length("display-text")).child(self.post_name(post)))
+                .child(labelled(div().id("crew.rename-control").child(Button::new("crew.rename").ghost().accessibility_label(words::get("crew.rename"))
+                    .child(gpui::svg().path(crate::assets::icon_path("pencil")).size(look.length("page-glyph-size")))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let name = this.post_name(post);
+                        let input = cx.new(|cx| InputState::new(window, cx).default_value(name));
+                        input.read(cx).focus_handle(cx).focus(window, cx);
+                        this.renaming_post = Some((post, input));
+                        cx.notify();
+                    }))), Role::Button, words::get("crew.rename")))
+        };
         let mut page = div().flex().flex_col().gap(look.length("panel-gap"))
             .child(div().flex().child(self.workspace_breadcrumb("crew.title", Route::Crew, cx)))
             .child(div().flex().items_center().flex_wrap().gap(look.length("panel-gap"))
@@ -948,8 +1001,7 @@ impl Onboarding {
                 .child(div().flex_1().min_w_0().flex().flex_col()
                     .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
                         .text_color(look.color("secondary")).child(words::get("crew.post_eyebrow")))
-                    .child(div().font_family("Voyage Label").font_weight(look.weight("title-weight"))
-                        .text_size(look.length("display-text")).child(words::get(post.words().0)))
+                    .child(title)
                     .child(div().flex().items_center().gap(look.length("item-gap"))
                         .child(self.voyage_status(state, tone))
                         .when(post == Post::FirstMate, |row| row.child(labelled(div().id("crew.post-rank")
@@ -969,19 +1021,40 @@ impl Onboarding {
                         this.assigning_post = None;
                         cx.notify();
                     }))
-                .child(self.action("crew.assign", enabled, true, cx, move |this, _, cx| {
-                    this.assigning_post = (this.assigning_post != Some(post)).then_some(post);
+                .child(self.action("crew.assign", enabled && extra.len() < workspace_overview::SampleVoyage::ALL.len(), true, cx, move |this, window, cx| {
+                    if this.assigning_post == Some(post) {
+                        this.assigning_post = None;
+                        this.assign_trigger_focus.focus(window, cx);
+                    } else {
+                        let assigned = this.post_assignments.get(&post);
+                        if let Some(index) = workspace_overview::SampleVoyage::ALL.iter()
+                            .position(|sample| !assigned.is_some_and(|items| items.contains(sample))) {
+                            this.assigning_post = Some(post);
+                            this.assign_choice_focus[index].focus(window, cx);
+                        }
+                    }
                     cx.notify();
                 })));
         if self.assigning_post == Some(post) {
-            page = page.child(self.card().child(words::get("crew.choose_voyage"))
-                .children(workspace_overview::SampleVoyage::ALL.map(|sample| {
-                    self.action(sample.title(), !extra.contains(&sample), false, cx, move |this, _, cx| {
-                        let assigned = this.post_assignments.entry(post).or_default();
-                        if !assigned.contains(&sample) { assigned.push(sample); }
+            page = page.child(self.card().id("crew.assignment-picker").child(words::get("crew.choose_voyage"))
+                .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                    if event.keystroke.key == "escape" {
                         this.assigning_post = None;
+                        this.assign_trigger_focus.focus(window, cx);
+                        cx.stop_propagation();
                         cx.notify();
-                    })
+                    }
+                }))
+                .children(workspace_overview::SampleVoyage::ALL.into_iter().enumerate().map(|(index, sample)| {
+                    Button::new(sample.title()).label(words::get(sample.title())).disabled(extra.contains(&sample))
+                        .track_focus(&self.assign_choice_focus[index])
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            let assigned = this.post_assignments.entry(post).or_default();
+                            if !assigned.contains(&sample) { assigned.push(sample); }
+                            this.assigning_post = None;
+                            this.assign_trigger_focus.focus(window, cx);
+                            cx.notify();
+                        }))
                 })));
         }
         let work_counts = [
@@ -2381,6 +2454,52 @@ mod tests {
         press(cx, "Dismiss");
         cx.update(|window, cx| assert!(cx.global::<crate::labels::LabelBook>()
             .find(window.window_handle().window_id(), Role::Button, "Dismiss").is_none()));
+    }
+
+    #[gpui::test]
+    fn post_assignment_picker_restores_focus_and_assigns_from_the_keyboard(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| { gpui_component::init(cx); navigation::bind(cx); cx.set_reduce_motion(true); });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            this.open_home(window, cx);
+            this.go(Route::Post(Post::FirstMate), window, cx);
+        }));
+        cx.run_until_parked();
+        press(cx, words::get("crew.assign"));
+        cx.update(|window, cx| assert!(view.read(cx).assign_choice_focus[0].is_focused(window)));
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        cx.update(|window, cx| assert!(view.read(cx).assign_trigger_focus.is_focused(window)));
+        for _ in 0..2 {
+            let key = gpui::Keystroke::parse("enter").unwrap();
+            cx.simulate_event(gpui::KeyDownEvent { keystroke: key.clone(), is_held: false, prefer_character_input: false });
+            cx.simulate_event(gpui::KeyUpEvent { keystroke: key });
+            cx.run_until_parked();
+        }
+        cx.update(|_, cx| assert_eq!(view.read(cx).post_assignments.get(&Post::FirstMate).unwrap(),
+            &[workspace_overview::SampleVoyage::FileViewer]));
+    }
+
+    #[gpui::test]
+    fn post_rename_keeps_the_roster_link_and_cancel_discards_edits(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| { gpui_component::init(cx); navigation::bind(cx); cx.set_reduce_motion(true); });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            this.open_home(window, cx);
+            this.go(Route::Post(Post::FirstMate), window, cx);
+        }));
+        cx.run_until_parked();
+        press(cx, words::get("crew.rename"));
+        cx.simulate_keystrokes("cmd-a");
+        cx.simulate_input("Harbor lead");
+        press(cx, words::get("crew.save_name"));
+        cx.update(|_, cx| assert_eq!(view.read(cx).post_name(Post::FirstMate), "Harbor lead"));
+        press(cx, words::get("crew.rename"));
+        cx.simulate_input("changed");
+        press(cx, words::get("crew.cancel_rename"));
+        press(cx, words::get("crew.title"));
+        press(cx, "Harbor lead");
+        cx.update(|_, cx| assert_eq!(*view.read(cx).route.current(), Route::Post(Post::FirstMate)));
     }
 
     #[gpui::test]

@@ -621,6 +621,9 @@ mark_unread = "Mark unread"
 open_source = "Open source Sitting"
 
 [crew]
+rename = "Rename post"
+save_name = "Save"
+cancel_rename = "Cancel"
 work_assigned = "Assigned"
 work_ready = "Ready"
 trusted = "Trusted hand"
