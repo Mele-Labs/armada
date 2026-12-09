@@ -366,7 +366,7 @@ impl Onboarding {
             })))
     }
 
-    pub(super) fn repository_cards(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn repository_cards(&self, columns: usize, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
         let row = || div().flex().flex_wrap().gap(look.length("item-gap"));
         div().flex().flex_col().gap(look.length("panel-gap"))
@@ -465,10 +465,10 @@ impl Onboarding {
                         }))
                         .child(self.action("repos.apply_scope", true, true, cx, Self::save_repository))))
             })
-            .children(self.repositories.chunks(3).enumerate().map(|(row_index, repos)| {
-                div().flex().gap(look.length("repo-column-gap")).children((0..3).map(|column| {
+            .children(self.repositories.chunks(columns).enumerate().map(|(row_index, repos)| {
+                div().flex().gap(look.length("repo-column-gap")).children((0..columns).map(|column| {
                     let Some(repo) = repos.get(column) else { return div().flex_1().min_w_0().into_any_element(); };
-                    let index = row_index * 3 + column;
+                    let index = row_index * columns + column;
                     let explicit_scope = !repo.folders.is_empty();
                     let mono = || div().font_family("Fragment Mono").text_size(look.length("label-text")).line_height(look.length("setup-label-line"));
                     let id = format!("repo.{}", repo.name);

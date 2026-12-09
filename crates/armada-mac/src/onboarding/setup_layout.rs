@@ -286,11 +286,14 @@ impl Onboarding {
             .child(footer)
     }
 
-    pub(super) fn setup_repositories(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn setup_repositories(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
+        let columns = if window.viewport_size().width >= look.length("setup-check-breakpoint") { 2 } else { 1 };
+        let wide = window.viewport_size().width >= look.length("setup-repo-breakpoint");
+        let checks = ["onboarding.manifests", "onboarding.catalogs", "onboarding.landing", "onboarding.signals", "setup.crew"];
         let quiet = look.color("on-surface-variant");
-        let row = || div().flex().gap(look.length("panel-gap"));
-        let card = || self.card().flex_1().min_w_0().p(look.length("setup-project-padding"));
+        let row = || div().flex().when(!wide, |row| row.flex_col()).gap(look.length("panel-gap"));
+        let card = || self.card().when(wide, |card| card.flex_1()).min_w_0().p(look.length("setup-project-padding"));
         div().flex().flex_col().gap(look.length("card-padding"))
             .child(row()
                 .child(card().child(div().font_weight(look.weight("title-weight")).child(words::get("onboarding.project_name")))
@@ -310,32 +313,29 @@ impl Onboarding {
                             this.rollout = *checked;
                             cx.notify();
                         })))))
-            .child(self.card().child(self.repository_cards(cx))
+            .child(self.card().child(self.repository_cards(if wide { 3 } else { 1 }, cx))
                 .child(div().border_t(look.length("hairline")).border_color(look.color("outline-variant"))
                     .pt(look.length("rail-padding")).flex().flex_col().gap(look.length("item-gap"))
                     .child(div().font_weight(look.weight("title-weight")).child(words::get("onboarding.quartermaster")))
-                    .child(row().children([
-                        ["onboarding.manifests", "onboarding.landing", "setup.crew"],
-                        ["onboarding.catalogs", "onboarding.signals", ""],
-                    ].into_iter().enumerate().map(|(column, items)| {
-                        div().flex_1().flex().flex_col().gap(look.length("caption-gap"))
-                            .children(items.into_iter().enumerate().filter(|(_, item)| !item.is_empty())
-                                .map(|(row, item)| {
-                                    let index = row * 2 + column;
+                    .child(div().flex().flex_col().gap(look.length("caption-gap"))
+                        .children(checks.chunks(columns).enumerate().map(|(row_index, items)| {
+                            div().flex().gap(look.length("item-gap")).children(items.iter().copied().enumerate()
+                                .map(|(column, item)| {
+                                    let index = row_index * columns + column;
                                     let checked = self.checklist[index];
                                     let indicator = crate::chartroom::check_indicator(look, checked);
                                     let change = cx.listener(move |this, state: &gpui_base::CheckboxState, _, cx| {
                                         this.checklist[index] = *state == gpui_base::CheckboxState::Checked;
                                         cx.notify();
                                     });
-                                    labelled(div().id(("setup.check-label", index)).child(
+                                    div().flex_1().min_w_0().child(labelled(div().id(("setup.check-label", index)).child(
                                         gpui_base::Checkbox::new(("setup.check", index))
                                             .checked(checked).accessibility_label(words::get(item))
                                             .cursor_pointer().h(look.length("setup-check-row")).w_full()
                                             .flex().items_center().gap(look.length("item-gap"))
                                             .text_size(look.length("small-text")).child(indicator).child(words::get(item))
                                             .on_change(move |state, _, window, cx| change(&state, window, cx))),
-                                        Role::CheckBox, words::get(item))
+                                        Role::CheckBox, words::get(item)))
                                 }))
                     })))))
             .child(div().flex().items_center().justify_end().gap(look.length("item-gap"))

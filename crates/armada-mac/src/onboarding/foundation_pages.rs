@@ -187,7 +187,7 @@ impl Onboarding {
                 .child(self.card().flex_1().min_w_0().child(title("onboarding.policy"))
                     .child(quiet("onboarding.policy_detail"))
                     .child(quiet(if self.policy_confirmed { "onboarding.policy_confirmed" } else { "foundation.landing_pending" }))))
-            .child(self.card().child(self.repository_cards(cx)));
+            .child(self.card().child(self.repository_cards(3, cx)));
         page.child(div().flex().flex_wrap().gap(look.length("item-gap"))
             .child(self.foundation_link(Page::AppSettings, cx)).child(self.foundation_link(Page::Pacing, cx)))
     }
@@ -200,7 +200,7 @@ impl Onboarding {
             (Page::Projects, "project") => column().child(self.project.read(cx).value()).child(
                 self.action("setup.project_settings", true, false, cx, |this, window, cx| this.go(Route::ProjectSettings, window, cx)))
                 .child(self.project_documents_panel(cx)),
-            (Page::Projects, _) => column().child(self.repository_cards(cx)),
+            (Page::Projects, _) => column().child(self.repository_cards(3, cx)),
             (Page::Design, "palette") => div().flex().flex_wrap().gap(look.length("item-gap"))
                 .children(["surface", "surface-container", "primary", "secondary", "success", "warning", "error"]
                     .into_iter().map(|token| crate::chartroom::list_row(look)

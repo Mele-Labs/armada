@@ -589,10 +589,6 @@ impl Onboarding {
         self.scan_repositories(window, cx);
     }
 
-    fn repositories(&self, cx: &mut Context<Self>) -> Div {
-        self.setup_repositories(cx)
-    }
-
     fn setup_sitting(&self, cx: &mut Context<Self>) -> Div {
         let needs_credential = self.repositories.iter().any(|repo| repo.name == "shop-api");
         let look = &self.look;
@@ -1237,7 +1233,7 @@ impl Render for Onboarding {
                 .children(self.home.clone()).children(self.toast(cx)).children(self.report_menu(cx)).children(self.report_preview(window, cx)).children(self.command_palette(cx))).into_any_element();
         }
         let (title, content) = match self.route.current() {
-            Route::Repositories => ("onboarding.title", self.repositories(cx)),
+            Route::Repositories => ("onboarding.title", self.setup_repositories(window, cx)),
             Route::Discovery => ("onboarding.discovery", self.discovery(cx)),
             Route::SetupSitting => ("onboarding.setup_sitting", self.setup_sitting(cx)),
             Route::FirstVoyage => ("setup.first_voyage", self.first_voyage_setup(cx)),
@@ -1355,7 +1351,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         navigation::bind(cx);
     });
     let look = tokens::Tokens::load();
-    let width = if matches!(stage.as_str(), "report-narrow" | "audit-app-cleanup-queue-narrow" | "audit-review-narrow" | "audit-review-narrow-thread") { look.length("report-narrow-reference-width") }
+    let width = if matches!(stage.as_str(), "setup-narrow" | "report-narrow" | "audit-app-cleanup-queue-narrow" | "audit-review-narrow" | "audit-review-narrow-thread") { look.length("report-narrow-reference-width") }
         else { look.length("setup-reference-width") };
     let size = gpui::size(width, look.length("setup-reference-height"));
     let audit = stage.strip_prefix("audit-").map(audit_capture::screen).transpose()?;
@@ -1378,7 +1374,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
             let mut view = Onboarding::new(window, cx);
             view.boot_frame = boot_frame;
             view.discovery_motion_sample = discovery_motion_time;
-            if stage.starts_with("discovery") || matches!(stage.as_str(), "setup" | "sitting" | "first-voyage"
+            if stage.starts_with("discovery") || matches!(stage.as_str(), "setup" | "setup-narrow" | "sitting" | "first-voyage"
                 | "setup-update" | "setup-menu" | "setup-menu-over-status" | "setup-menu-hover" | "setup-menu-dismiss" | "setup-status")
             {
                 view.update_status = preview_update::Status::fixture();

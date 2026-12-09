@@ -55,6 +55,8 @@
   --setup-reference-width: 1440px;
   --setup-reference-height: 1024px;
   --setup-start-height: 38px;
+  --setup-repo-breakpoint: 768px;
+  --setup-check-breakpoint: 640px;
   --setup-project-padding: 16px;
   --setup-content-width: 1024px;
   --setup-heading-weight: 700;
