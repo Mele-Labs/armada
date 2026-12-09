@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS plan (voyage TEXT, revision INTEGER, task TEXT NOT NU
     PRIMARY KEY(voyage, revision));
 CREATE TABLE IF NOT EXISTS assignment (voyage TEXT PRIMARY KEY, revision INTEGER,
     id TEXT UNIQUE, receipt TEXT UNIQUE);
+CREATE TABLE IF NOT EXISTS checkpoint (voyage TEXT PRIMARY KEY, version INTEGER,
+    worker TEXT NOT NULL, note TEXT NOT NULL, evidence TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS event (position INTEGER PRIMARY KEY AUTOINCREMENT,
     id TEXT UNIQUE, voyage TEXT, kind TEXT, payload TEXT);
 """
@@ -54,8 +56,36 @@ def handle(db, request):
     plan = db.execute("SELECT revision,task FROM plan WHERE voyage=? ORDER BY revision DESC LIMIT 1",
                       (voyage,)).fetchone()
     assignment = db.execute("SELECT revision,id,receipt FROM assignment WHERE voyage=?", (voyage,)).fetchone()
+    checkpoint = db.execute("SELECT version,worker,note,evidence FROM checkpoint WHERE voyage=?",
+                            (voyage,)).fetchone()
+    if op in ("claim", "checkpoint", "handoff"):
+        if assignment is None:
+            raise ValueError("approve a plan before claiming work")
+        previous = checkpoint["version"] if checkpoint else 0
+        expected = request.get("version")
+        if type(expected) is not int or expected != previous:
+            raise ValueError("checkpoint changed; read current status")
+        worker = words(request, "worker")
+        if op == "claim":
+            if checkpoint:
+                raise ValueError("assignment already claimed")
+            note, evidence = "", ""
+        else:
+            if not checkpoint or worker != checkpoint["worker"]:
+                raise ValueError("assignment belongs to another worker")
+            if op == "handoff":
+                worker = words(request, "to")
+                note, evidence = checkpoint["note"], checkpoint["evidence"]
+            else:
+                note, evidence = words(request, "note"), words(request, "evidence")
+        state = dict(version=previous + 1, worker=worker, note=note, evidence=evidence)
+        db.execute("INSERT OR REPLACE INTO checkpoint VALUES(?,?,?,?,?)",
+                   (voyage, state["version"], worker, note, evidence))
+        emit(db, voyage, "assignment." + op, state)
+        return state
     if op == "status":
         return {"voyage": voyage, "brief": row["brief"], "plan": dict(plan) if plan else None,
+                "checkpoint": dict(checkpoint) if checkpoint else None,
                 "assignment": dict(assignment) if assignment else None}
     if op == "propose":
         if assignment:
@@ -102,7 +132,7 @@ class Requests(socketserver.StreamRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("operation", choices=["serve", "create", "propose", "approve", "status", "events"])
+    parser.add_argument("operation", choices=["serve", "create", "propose", "approve", "status", "events", "claim", "checkpoint", "handoff"])
     args = parser.parse_args()
     address = str(args.directory / "fleet.sock")
     if args.operation == "serve":
