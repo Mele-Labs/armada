@@ -365,9 +365,11 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     };
     let mut sessions = ipc::decode::<SessionList>("SessionList", bytes).map(|list| list.sessions).map_err(|why| why.to_string())?;
     if scenario == "kit-mcp-loadout" {
-        for (id, harness) in [("mock-01", "claude_code"), ("mock-04", "codex")] {
+        for (id, hosted) in [
+            ("mock-01", r#"{"turn":{"state":"idle"},"mode":"auto","running":true}"#),
+            ("mock-04", r#"{"turn":{"state":"idle"},"mode":"auto","running":true,"harness":"codex"}"#),
+        ] {
             if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == id) {
-                let hosted = format!(r#"{{"turn":{{"state":"idle"}},"mode":"auto","running":true,"harness":"{harness}"}}"#);
                 one.hosted = Some(ipc::decode("HostedFacts", hosted.as_bytes()).map_err(|why| why.to_string())?);
             }
         }
