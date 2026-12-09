@@ -2772,6 +2772,18 @@ mod tests {
         press(cx, "Dismiss");
         cx.update(|window, cx| assert!(cx.global::<crate::labels::LabelBook>()
             .find(window.window_handle().window_id(), Role::Button, "Dismiss").is_none()));
+        press(cx, "Sittings");
+        press(cx, "Review sitting");
+        press(cx, "Approve");
+        press(cx, "Sittings");
+        press(cx, "Open receipt");
+        cx.update(|_, cx| {
+            let state = view.read(cx);
+            let reviewed = state.voyage.as_ref().unwrap();
+            assert_eq!(*state.route.current(), Route::Review);
+            assert_eq!(reviewed.title, source);
+            assert_eq!(reviewed.decision, Some("onboarding.approved"));
+        });
     }
 
     #[gpui::test]
