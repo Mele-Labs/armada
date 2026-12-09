@@ -368,11 +368,18 @@ The original four groups split across the two concepts: AI Behavior and the tool
 
 **A scout gets no MCP server.** [Scout](scout.md) starts with none, and the sources it reads are fetched by Fleet rather than opened by the agent, so nothing here widens a scout.
 
-A hosted Job loads the harness's own configured servers and the Kit servers granted to its repository. In **Kit → MCP servers → Add**, choose HTTP or Local command, fill in the server, and choose **This project** or **All projects**. The project choice grants access to the repositories currently in that project's Kit scope. Changes apply to new Job processes.
+A hosted Job loads the harness's own configured servers and the Kit servers granted to its repository.
+In **Kit → MCP servers → Add**, choose HTTP or Local command, fill in the server, and choose **This project** or **All projects**.
+The project choice grants access to the repositories currently in that project's Kit scope.
+Changes apply to new Job processes.
 
-For a server that uses an API key, enter the header name and secret value in Kit. For Stitch, use `https://stitch.googleapis.com/mcp` and `X-Goog-Api-Key`. Armada keeps header values in macOS Keychain and gives the harness a helper bound to that server URL.
+For a server that uses an API key, enter the header name and secret value in Kit.
+For Stitch, use `https://stitch.googleapis.com/mcp` and `X-Goog-Api-Key`.
+Armada keeps header values in macOS Keychain and gives the harness a helper bound to that server URL.
 
-Open the Job's Loadout to check the server. Claude reports live status and the tool count. The hosted Codex runner marks a Kit server unverified until it observes a successful tool call, because Codex's turn stream has no full tool inventory.
+Open the Job's Loadout to check the server.
+Claude reports live status and the tool count.
+The hosted Codex runner marks a Kit server unverified until it observes a successful tool call, because Codex's turn stream has no full tool inventory.
 
 ### Kit's allowlist
 
