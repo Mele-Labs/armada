@@ -34,7 +34,11 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 assert "error" in call(directory, "worker-brief", voyage=voyage)
                 reviewed = call(directory, "status", voyage=voyage)["ok"]["plan"]
                 assert reviewed["acceptance"] == ["Both links open the same guide"]
+                assert call(directory, "rename", voyage=voyage, title="Project guides")["ok"]["voyage"] == voyage
+                assert call(directory, "pause", voyage=voyage)["ok"]["paused"]
                 receipt = call(directory, "approve", voyage=voyage, revision=2)["ok"]
+                assert "error" in call(directory, "claim", voyage=voyage, worker="Claude", version=0)
+                assert not call(directory, "resume", voyage=voyage)["ok"]["paused"]
                 assert "ok" in call(directory, "claim", voyage=voyage, worker="Claude", version=0)
                 assert "error" in call(directory, "claim", voyage=voyage, worker="Codex", version=0)
                 saved = call(directory, "checkpoint", voyage=voyage, worker="Claude", version=1,
@@ -60,6 +64,7 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 report = dict(voyage=voyage, request="retry-key", summary="Fleet lost its window connection")
                 report_receipt = call(directory, "report_armada_issue", **report)["ok"]
                 assert call(directory, "post-queue", project="Armada", post="Cleanup")["ok"] == []
+                call(directory, "pause", voyage=voyage)
                 snapshot = call(directory, "debug", voyage=voyage)["ok"]
                 assert snapshot["landing"] == held and len(snapshot["plans"]) == 2
                 events = call(directory, "events", voyage=voyage)["ok"]
@@ -75,6 +80,9 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 assert [r["payload"]["kind"] for r in records] == ["process", "log"]
                 other = call(directory, "create", brief="Separate voyage")["ok"]["voyage"]
                 assert call(directory, "debug-runtime", voyage=other)["ok"] == []
+                assert snapshot["paused"] and snapshot["title"] == "Project guides"
+                assert "error" in call(directory, "handoff", voyage=voyage, version=2, worker="Claude", to="Codex")
+                call(directory, "resume", voyage=voyage)
                 transfer = call(directory, "handoff", voyage=voyage, version=2, worker="Claude", to="Codex")["ok"]
                 brief = call(directory, "worker-brief", voyage=voyage)["ok"]
                 assert brief["instructions"] == reviewed and brief["assignment"] == receipt

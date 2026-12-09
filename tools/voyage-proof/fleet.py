@@ -19,6 +19,7 @@ def identifier():
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS voyage (id TEXT PRIMARY KEY, brief TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS voyage_controls (voyage TEXT PRIMARY KEY, title TEXT NOT NULL, paused INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS voyage_project (voyage TEXT PRIMARY KEY, project TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS report_receipt (voyage TEXT, request TEXT, receipt TEXT UNIQUE, summary TEXT NOT NULL, PRIMARY KEY(voyage,request));
 CREATE TABLE IF NOT EXISTS plan (voyage TEXT, revision INTEGER, task TEXT NOT NULL,
@@ -55,6 +56,8 @@ def handle(db, request):
         db.execute("INSERT INTO voyage VALUES(?,?)", (voyage, brief))
         if "project" in request:
             db.execute("INSERT INTO voyage_project VALUES(?,?)", (voyage, words(request, "project")))
+        if "title" in request:
+            db.execute("INSERT INTO voyage_controls VALUES(?,?,0)", (voyage, words(request, "title")))
         emit(db, voyage, "voyage.created", {"brief": brief})
         return {"voyage": voyage}
 
@@ -62,6 +65,18 @@ def handle(db, request):
     row = db.execute("SELECT brief FROM voyage WHERE id=?", (voyage,)).fetchone()
     if row is None:
         raise ValueError("unknown voyage")
+    controls = db.execute("SELECT title,paused FROM voyage_controls WHERE voyage=?", (voyage,)).fetchone()
+    title = controls["title"] if controls else "Untitled Voyage"
+    paused = bool(controls["paused"]) if controls else False
+    if op in ("rename", "pause", "resume"):
+        next_title = words(request, "title") if op == "rename" else title
+        next_paused = paused if op == "rename" else op == "pause"
+        if (title, paused) != (next_title, next_paused):
+            db.execute("INSERT OR REPLACE INTO voyage_controls VALUES(?,?,?)", (voyage, next_title, next_paused))
+            emit(db, voyage, "voyage." + op, {"title": next_title, "paused": next_paused})
+        return {"voyage": voyage, "title": next_title, "paused": next_paused}
+    if paused and op in ("claim", "handoff"):
+        raise ValueError("Voyage paused; resume before dispatch")
     if op == "report_armada_issue":
         key, summary = words(request, "request"), words(request, "summary")
         existing = db.execute("SELECT receipt,summary FROM report_receipt WHERE voyage=? AND request=?", (voyage,key)).fetchone()
@@ -92,7 +107,7 @@ def handle(db, request):
         revisions = db.execute("SELECT revision FROM plan WHERE voyage=? ORDER BY revision", (voyage,))
         maximum = db.execute("SELECT COALESCE(MAX(position),0) FROM event WHERE voyage=?", (voyage,)).fetchone()[0]
         plans = [read_plan(r["revision"]) for r in revisions]
-        return {"schema": 1, "voyage": voyage, "brief": row["brief"], "plans": plans,
+        return {"schema": 1, "voyage": voyage, "title": title, "paused": paused, "brief": row["brief"], "plans": plans,
                 "assignment": dict(assignment) if assignment else None,
                 "checkpoint": dict(checkpoint) if checkpoint else None,
                 "landing": landing.operate(db, voyage, "landing-status", request, emit),
@@ -141,7 +156,7 @@ def handle(db, request):
         emit(db, voyage, "assignment." + op, state)
         return state
     if op == "status":
-        return {"voyage": voyage, "brief": row["brief"], "plan": read_plan(plan["revision"]) if plan else None,
+        return {"voyage": voyage, "title": title, "paused": paused, "brief": row["brief"], "plan": read_plan(plan["revision"]) if plan else None,
                 "checkpoint": dict(checkpoint) if checkpoint else None,
                 "assignment": dict(assignment) if assignment else None}
     if op == "propose":
@@ -203,7 +218,7 @@ class Requests(socketserver.StreamRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("operation", choices=[*posts.OPS, "serve", "report_armada_issue", "create", "propose", "approve", "status", "events", "debug", "debug-runtime", "report-runtime", "landing-configure", "landing-observe", "landing-status", "worker-brief", "claim", "checkpoint", "handoff"])
+    parser.add_argument("operation", choices=[*posts.OPS, "serve", "rename", "pause", "resume", "report_armada_issue", "create", "propose", "approve", "status", "events", "debug", "debug-runtime", "report-runtime", "landing-configure", "landing-observe", "landing-status", "worker-brief", "claim", "checkpoint", "handoff"])
     args = parser.parse_args()
     address = str(args.directory / "fleet.sock")
     if args.operation == "serve":
