@@ -49,8 +49,21 @@ struct Entry { voyage: String, title: String }
 struct Snapshot {
     voyage: String,
     title: String,
+    #[serde(default)]
+    plans: Vec<PlanRevision>,
+    assignment: Option<Assignment>,
+    checkpoint: Option<Checkpoint>,
     watches: Vec<Watch>,
 }
+
+#[derive(Deserialize)]
+struct PlanRevision { revision: u64, task: String }
+
+#[derive(Deserialize)]
+struct Assignment { revision: u64 }
+
+#[derive(Deserialize)]
+struct Checkpoint { worker: String, note: String, evidence: String }
 
 #[derive(Deserialize)]
 struct Watch {
@@ -293,6 +306,19 @@ impl Onboarding {
         match &panel.reading {
             Some(Ok(snapshot)) => {
                 card = card.child(div().child(snapshot.title.clone()));
+                if let Some(assignment) = &snapshot.assignment {
+                    card = card.child(words::get("report.approved_revision").replace("{revision}", &assignment.revision.to_string()));
+                    if let Some(plan) = snapshot.plans.iter().find(|plan| plan.revision == assignment.revision) {
+                        card = card.child(plan.task.clone());
+                    }
+                    if let Some(checkpoint) = &snapshot.checkpoint {
+                        card = card.child(words::get("report.assigned_worker").replace("{worker}", &checkpoint.worker));
+                        if !checkpoint.note.is_empty() { card = card.child(checkpoint.note.clone()); }
+                        if !checkpoint.evidence.is_empty() { card = card.child(checkpoint.evidence.clone()); }
+                    } else {
+                        card = card.child(words::get("report.awaiting_worker"));
+                    }
+                }
                 if snapshot.watches.is_empty() {
                     card = card.child(words::get("report.no_watches"));
                 }
