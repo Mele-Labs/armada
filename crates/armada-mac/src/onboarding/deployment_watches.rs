@@ -454,6 +454,8 @@ mod tests {
                  serde_json::json!({"voyages":[{"voyage":"v2","title":"Deploy search"}],"next":null})),
                 (serde_json::json!({"op":"debug","voyage":"v2"}),
                  serde_json::json!({"voyage":"v2","title":"Deploy search","watches":[]})),
+                (serde_json::json!({"op":"debug","voyage":"v2"}),
+                 serde_json::json!({"voyage":"v2","title":"Deploy search","watches":[]})),
             ];
             for (expected, reply) in exchanges {
                 let (mut stream, _) = listener.accept().unwrap();
@@ -483,6 +485,22 @@ mod tests {
             let snapshot = view.read(cx).deployment_watches.reading.as_ref().unwrap().as_ref().unwrap();
             assert_eq!(snapshot.voyage, "v2");
             assert!(snapshot.watches.is_empty());
+        });
+        // Change project before the outstanding Voyage read can update the view.
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            this.load_debug_watches(path.clone(), "v2".to_owned(), cx);
+            this.project.update(cx, |input, cx| input.set_value("Other project", window, cx));
+            cx.notify();
+        }));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let book = cx.global::<crate::labels::LabelBook>();
+            let window_id = window.window_handle().window_id();
+            for label in ["Billing", "Deploy search", words::get("report.read_watches")] {
+                assert!(book.find(window_id, Role::Button, label).is_none());
+            }
+            assert!(book.find(window_id, Role::Button, words::get("report.choose_voyage")).is_some());
+            assert!(!view.read(cx).deployment_watches.loading);
         });
         server.join().unwrap();
         std::fs::remove_file(path).unwrap();
