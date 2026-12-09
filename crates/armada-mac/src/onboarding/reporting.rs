@@ -157,6 +157,7 @@ impl Onboarding {
                 project: draft.project_context.then_some(draft.project),
                 voyage: draft.voyage.filter(|_| draft.project_context),
             });
+            self.report_query.update(cx, |input, cx| input.set_value("", window, cx));
             self.go(Route::AppCleanup, window, cx);
         }
     }
@@ -274,9 +275,18 @@ impl Onboarding {
     }
 
     pub(super) fn cleanup(&self, cx: &mut Context<Self>) -> Div {
-        self.card().child(words::get("report.fixture"))
+        let query = self.report_query.read(cx).value().trim().to_lowercase();
+        let mut matches = self.reports.iter().filter(|report| {
+            query.is_empty() || [report.target.label.as_str(), &report.target.part, &report.note]
+                .iter().any(|text| text.to_lowercase().contains(&query))
+        }).peekable();
+        let no_matches = matches.peek().is_none() && !self.reports.is_empty();
+        self.card().child(super::labelled(div().id("report.search-field").max_w(self.look.length("report-search-width"))
+                .child(gpui_component::input::Input::new(&self.report_query)), Role::TextInput, words::get("report.search")))
+            .child(words::get("report.fixture"))
+            .when(no_matches, |card| card.child(words::get("report.no_matches")))
             .when(self.reports.is_empty(), |card| card.child(words::get("report.none")))
-            .children(self.reports.iter().map(|report| self.card()
+            .children(matches.map(|report| self.card()
                 .child(report.target.label.clone()).child(report.target.part.clone()).child(report.note.clone())
                 .children(report.project.clone()).children(report.voyage.clone())
                 .child(self.report_image(report.screenshot.as_ref()))))
