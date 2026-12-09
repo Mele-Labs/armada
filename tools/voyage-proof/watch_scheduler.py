@@ -14,7 +14,7 @@ def start(path, emit, identifier):
         try:
             while not stopped.is_set():
                 row = db.execute("SELECT w.* FROM github_watch_schedule s JOIN deploy_watch w ON w.id=s.watch "
-                                 "WHERE w.evidence IS NULL AND s.due<=unixepoch() ORDER BY s.due,w.id LIMIT 1").fetchone()
+                                 "WHERE w.evidence IS NULL AND w.stopped=0 AND s.due<=unixepoch() ORDER BY s.due,w.id LIMIT 1").fetchone()
                 if row is None:
                     stopped.wait(1)
                     continue
@@ -24,8 +24,9 @@ def start(path, emit, identifier):
                 try:
                     for fact in observations(target):
                         with db:
+                            db.execute("BEGIN IMMEDIATE")
                             state = watches.operate(db, "watch-observe", {**target, **fact}, identifier, emit)
-                        if state["state"] == "passed":
+                        if state["state"] != "waiting":
                             break
                 except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
                     with db:

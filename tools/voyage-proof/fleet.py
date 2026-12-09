@@ -260,6 +260,7 @@ def main():
                 server.db = sqlite3.connect(args.directory / "voyages.sqlite")
                 server.db.row_factory = sqlite3.Row
                 server.db.executescript(SCHEMA + watches.SCHEMA + posts.SCHEMA + terminals.SCHEMA)
+                watches.migrate(server.db)
                 terminals.reconnect_all(args.directory, server.db)
                 scheduler = watch_scheduler.start(args.directory / "voyages.sqlite", emit, identifier)
                 try:

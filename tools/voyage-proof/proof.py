@@ -113,6 +113,15 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 assert call(directory, "landing-status", voyage=voyage)["ok"] == held
                 success = dict(id="success", kind="deployment", commit="abc", environment="staging", result="passed")
                 assert call(directory, "watch-start", **target)["ok"] == tracked
+                cancelled = call(directory, "watch-start", **{**target, "environment": "production"})["ok"]
+                scope = {"voyage": voyage, "watch": cancelled["watch"]}
+                stopped = call(directory, "watch-stop", **scope)["ok"]
+                assert stopped == {**cancelled, "state": "stopped"}
+                assert call(directory, "watch-stop", **scope)["ok"] == stopped
+                late = {**scope, "pr": target["pr"], "commit": "abc", "environment": "production",
+                        "id": "in-flight-at-stop", "result": "passed"}
+                assert call(directory, "watch-observe", **late)["ok"] == stopped
+                assert call(directory, "landing-status", voyage=voyage)["ok"] == held
                 delivery = {**target, "watch": tracked["watch"], "id": "success", "result": "passed"}
                 for changed in ({"commit": "other"}, {"environment": "production"}, {"pr": "app#42"}):
                     assert "error" in call(directory, "watch-observe", **{**delivery, **changed})
@@ -131,6 +140,7 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 assert json.loads(via_flags.stdout)["ok"] == reading
                 assert reading == {**tracked, "state": "passed", "evidence": "success"}
                 assert call(directory, "debug", voyage=voyage)["ok"]["watches"][0]["evidence"] == reading["evidence"]
+                assert sum(e["kind"] == "watch.stopped" for e in history) == 1
                 completions = [e for e in history if e["kind"] == "watch.finished"]
                 assert [e["payload"] for e in completions] == [reading]
                 matches = [e["payload"] for e in history if e["kind"] == "landing.observed"
