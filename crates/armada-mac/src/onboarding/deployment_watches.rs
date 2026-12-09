@@ -124,9 +124,11 @@ impl Onboarding {
                         .child(words::get(detail))))
                 .child(gpui::svg().path(crate::assets::icon_path("chevron-right"))
                     .size(look.length("page-glyph-size")).text_color(look.color("on-surface-variant")));
-            super::Button::new(format!("debug-session-{name}")).ghost().w_full().h_auto().p(gpui::Pixels::ZERO)
-                .accessibility_label(format!("{}, {}", words::get(name), words::get(detail))).child(row)
-                .on_click(cx.listener(move |this, _, window, cx| this.go(route, window, cx)))
+            let label = format!("{}, {}", words::get(name), words::get(detail));
+            let button = super::Button::new(format!("debug-session-{name}")).ghost().w_full().h_auto().p(gpui::Pixels::ZERO)
+                .accessibility_label(label.clone()).child(row)
+                .on_click(cx.listener(move |this, _, window, cx| this.go(route, window, cx)));
+            super::labelled(div().id(format!("session-row-{name}")).child(button), super::Role::Button, label)
         }))
     }
 
@@ -252,6 +254,39 @@ mod tests {
         if let Some(server) = server {
             server.join().unwrap();
             std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[gpui::test]
+    fn fixture_session_rows_open_their_source_and_preserve_history(cx: &mut gpui::TestAppContext) {
+        use super::super::{audit_capture, navigation, Post, Role, Route};
+
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            this.deployment_watches = Panel::default();
+            audit_capture::screen("debug").unwrap().prepare(this, window, cx);
+        }));
+        for (name, detail, destination) in [
+            ("workspace_pages.offline_recovery", "report.voyage_working", Route::OfflineRecoveryVoyage),
+            ("crew.navigator", "report.post_reviewing", Route::Post(Post::Navigator)),
+            ("report.replay_evidence", "report.subagent_finished", Route::RecoveryReplayLog),
+            ("report.cleanup", "report.carpenter_queue", Route::AppCleanup),
+        ] {
+            cx.run_until_parked();
+            let label = format!("{}, {}", words::get(name), words::get(detail));
+            let position = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, &label).unwrap().bounds.center());
+            cx.simulate_click(position, gpui::Modifiers::none());
+            cx.run_until_parked();
+            cx.update(|window, cx| view.update(cx, |this, cx| {
+                assert_eq!(*this.route.current(), destination);
+                this.back(window, cx);
+                assert_eq!(*this.route.current(), Route::Debug);
+            }));
         }
     }
 
