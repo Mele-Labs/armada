@@ -5,6 +5,7 @@ verifies their work before advancing them. Rust daemon, Electron app, one repo.
 
 - **Read `cargo xtask verify-foundations` as a delta against `main`, not as a
   colour.** Red is legitimate — read what each line names, and never chase green.
+- **Investigate every build-time, memory, disk, or dependency-scope warning on Armada and Fleet work.** Follow [Build warnings](docs/instructions/every-change.md#build-warnings) and record the disposition in the Voyage or PR.
 - **The acceptance test is a milestone's own claim**, written before the code.
   `docs/practices/acceptance-tests.md`.
 - **v1 is deleted.** A bare file path in a doc means `git show v1-final:<path>`.

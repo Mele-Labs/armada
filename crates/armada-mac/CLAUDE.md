@@ -15,7 +15,7 @@ Use one shared Chartroom implementation for any component used by multiple pages
 Follow Classic walk mechanics only when using Classic as the review host.
 Use the [preview update runbook](PREVIEW-UPDATES.md) when offering a tested Armada Preview build.
 
-- Rebuild time is a budget: a change that makes the warm rebuild or the test run slower says so and why.
+- Report and explain any increase in warm rebuild or test duration. Investigate build-time and resource warnings using the shared [build warning instructions](../../docs/instructions/every-change.md#build-warnings). The [Mac build measurements](FOUNDATIONS.md#crate-boundaries-and-build-speed) name the dependency check and preview log.
 - Split by place into small crates with a thin app crate on top. Follow the [crate boundaries and build measurements](FOUNDATIONS.md#crate-boundaries-and-build-speed) when deciding where work belongs.
 - Release builds use thin LTO and `codegen-units = 1`.
 - Concrete or `dyn` types across a crate edge, never generics a caller has to monomorphise.
