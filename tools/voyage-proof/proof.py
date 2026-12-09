@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                                            text=True, capture_output=True, check=True)
                 tools = json.loads(discovery.stdout)["result"]["tools"]
                 assert contract["version"] == 1
-                assert tools == [{"name": name.replace("-", "_"), **spec}
+                assert [tool for tool in tools if tool["name"].startswith("watch_")] == [{"name": name.replace("-", "_"), **spec}
                                  for name, spec in contract["operations"].items()]
                 tracked = json.loads(response.stdout)["result"]["structuredContent"]
                 assert tracked["state"] == "waiting"
@@ -96,7 +96,10 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 assert call(directory, "debug", voyage=voyage)["ok"] == snapshot
                 records = call(directory, "debug-runtime", voyage=voyage, through=snapshot["runtime"]["through"])["ok"]
                 assert [r["payload"]["kind"] for r in records] == ["process", "log"]
-                other = call(directory, "create", brief="Separate voyage")["ok"]["voyage"]
+                other = call(directory, "create", project="Independent", brief="Separate voyage")["ok"]["voyage"]
+                directory_page = call(directory, "voyage-list", project="Chariot")["ok"]
+                assert directory_page == {"voyages": [{"voyage": voyage, "title": "Project guides", "paused": True}], "next": None}
+                assert "error" in call(directory, "voyage-list", project="Chariot", before=other)
                 assert call(directory, "debug", voyage=other)["ok"]["watches"] == []
                 assert call(directory, "debug-runtime", voyage=other)["ok"] == []
                 assert snapshot["paused"] and snapshot["title"] == "Project guides"

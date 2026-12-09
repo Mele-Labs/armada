@@ -4,6 +4,7 @@ from pathlib import Path
 import socket
 import sys
 
+import voyage_directory
 from watches import CATALOG, contract
 
 
@@ -15,13 +16,13 @@ def dispatch(directory, method, params):
         return {}
     if method == "tools/list":
         return {"tools": [{"name": name.replace("-", "_"), **spec}
-                          for name, spec in contract()["operations"].items()]}
+                          for name, spec in {**contract()["operations"], "voyage-list": voyage_directory.SPEC}.items()]}
     if method != "tools/call":
         raise LookupError("unknown method")
     if not isinstance(params.get("name"), str) or not isinstance(params.get("arguments"), dict):
         raise ValueError("tools/call requires a tool name and an arguments object")
     op = params["name"].replace("_", "-")
-    if op not in CATALOG:
+    if op not in CATALOG and op != "voyage-list":
         raise ValueError("unknown watch tool")
     with socket.socket(socket.AF_UNIX) as client:
         client.connect(str(directory / "fleet.sock"))
