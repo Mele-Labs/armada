@@ -56,7 +56,7 @@ async fn write_on(rig: &Rig, harness: HostedHarness, selected: Option<&str>) -> 
 async fn agent_cli_retro_uses_the_model_reported_by_the_job() {
     let (rig, judge) = rig_answering(r#"{"items":[],"worked":[]}"#);
     assert_eq!(write_on(&rig, HostedHarness::AgentCli, None).await, OBSERVED);
-    assert_eq!(judge.models().last().map(String::as_str), Some(OBSERVED));
+    assert!(judge.models().iter().any(|model| model == OBSERVED));
 }
 
 #[tokio::test]
@@ -68,7 +68,7 @@ async fn codex_retro_uses_the_codex_binary_and_the_reported_model() {
 [ "$1" = exec ] || exit 2
 [ "$2" = --json ] || exit 3
 [ "$6" = --model ] && [ "$7" = fixture-observed-model ] || exit 4
-/usr/bin/grep 'What it worked with' >/dev/null || exit 5
+/usr/bin/grep -F 'Write the retro:' >/dev/null || exit 5
 printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"{\"items\":[],\"worked\":[]}"}}'
 printf '%s\n' '{"type":"turn.completed"}'
 "##).expect("write fake Codex");
@@ -76,5 +76,5 @@ printf '%s\n' '{"type":"turn.completed"}'
     rig.fleet.hosts().processes().codex_installed_at(codex.display().to_string());
 
     assert_eq!(write_on(&rig, HostedHarness::Codex, Some("fixture-original-model")).await, OBSERVED);
-    assert!(judge.asked().iter().all(|prompt| !prompt.contains("What it worked with")));
+    assert!(judge.asked().iter().all(|prompt| !prompt.contains(RETRO_WRITER_PROMPT)));
 }

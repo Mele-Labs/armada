@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use adapter_traits::{Ask, Heard, JudgeCall, ModelClient};
 use api::{Refusal, Retros};
 use ipc::{HandWorked, SessionId, WorkedChange, WorkedKind, WorkedLands, WorkedLine, WorkedMark, WorkedOffer, WorkedTouched, WorkedWith};
 use store::{feature_link_kind, KeptFeature, KeptFeatureLink, KeptSection};
@@ -15,6 +16,7 @@ const AT: &str = "2026-12-05T10:00:00.000Z";
 
 /// The start of what the agent is asked before its retro is written.
 const RETRO_ASKED: &str = "What got in your way since";
+const RETRO_WRITER_PROMPT: &str = "Write the retro:";
 
 /// A retro naming no item, and one update for each of the two features and one for an entry it was not handed.
 const WRITTEN: &str = r#"{"items":[],"worked":[
@@ -31,13 +33,13 @@ const REPLACES: &str = r#"{"items":[],"worked":[
   {"entry":"feature:snooze","kind":"section","section":"debt","words":"A snooze on a pull request ends when it merges.","removes":["No snooze ends on merge yet."]}
 ]}"#;
 
-/// A rig whose retro call answers `WRITTEN` once it is handed what the Job worked with.
+/// A rig whose retro call answers `WRITTEN`.
 fn rig() -> (Rig, Arc<FakeJudge>) {
     rig_answering(WRITTEN)
 }
 
 fn rig_answering(written: &str) -> (Rig, Arc<FakeJudge>) {
-    let judge = Arc::new(FakeJudge::answering(&[("What it worked with", written)]));
+    let judge = Arc::new(FakeJudge::answering(&[(RETRO_WRITER_PROMPT, written)]));
     let fitted = Arc::clone(&judge);
     (rig_fitted(move |fittings| fittings.judge = fitted), judge)
 }
@@ -122,9 +124,35 @@ async fn retro_written(rig: &Rig, id: &SessionId) {
     writing.await.expect("ran").expect("written");
 }
 
+struct RetryWriter {
+    background: FakeJudge,
+    retro: FakeJudge,
+}
+
+impl ModelClient for RetryWriter {
+    fn render(&self, ask: &Ask) -> JudgeCall {
+        self.background.render(ask)
+    }
+
+    fn render_watched(&self, ask: &Ask) -> JudgeCall {
+        if ask.question().contains(RETRO_WRITER_PROMPT) {
+            self.retro.render_watched(ask)
+        } else {
+            self.background.render_watched(ask)
+        }
+    }
+
+    fn heard(&self, line: &str) -> Heard {
+        self.retro.heard(line)
+    }
+}
+
 #[tokio::test]
 async fn a_failed_retro_reuses_the_agent_note_on_retry() {
-    let judge = Arc::new(FakeJudge::answering_in_turn(&["invalid retro", WRITTEN]));
+    let judge = Arc::new(RetryWriter {
+        background: FakeJudge::answering(&[]),
+        retro: FakeJudge::answering_in_turn(&["invalid retro", WRITTEN]),
+    });
     let fitted = Arc::clone(&judge);
     let rig = rig_fitted(move |fittings| fittings.judge = fitted);
     let id = rig.start().await;
@@ -147,8 +175,7 @@ async fn a_failed_retro_reuses_the_agent_note_on_retry() {
     assert_eq!(pending.as_ref().map(|(_, text)| text.as_str()), Some(note));
 
     Arc::clone(&rig.fleet).write_session_retro(id.as_str().to_string()).await.expect("retry wrote retro");
-    let prompts = judge.asked();
-    let writes: Vec<_> = prompts.iter().filter(|prompt| prompt.contains("What it worked with")).collect();
+    let writes = judge.retro.asked();
     assert_eq!(writes.len(), 2);
     assert!(writes.iter().all(|prompt| prompt.contains(note)));
     let process = rig.stand_in.process_of(id.as_str()).expect("hosted process");

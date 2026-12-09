@@ -270,7 +270,7 @@ naming no place its fix lands or a place that is not one of the three. **The
 place is never defaulted.** An item that will not read is dropped alone, and the
 items beside it are kept.
 
-**Project retros and lesson calls use the Judge's client and budget.** Their
+**Logbook and lesson calls use the Judge's client and budget.** Their
 model defaults to Sonnet and is set by `settings.retro-model` or overridden by
 `ARMADA_RETRO_MODEL`. These calls count against no cost cap.
 

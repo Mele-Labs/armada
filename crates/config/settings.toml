@@ -1237,7 +1237,7 @@ peer_polarity = "Member of the Kit set"
 owner = "Fleet"
 read_by = "adapters, fleet"
 notes = """
-The owner chose Sonnet on 4 Oct 2026 after the cheap tier produced an unreadable retro. Sonnet remains the default for project retros and lesson calls, which use the Judge's client and budget. A Job's own retro uses the Job's harness and effective model.
+The owner chose Sonnet on 4 Oct 2026 after the cheap tier produced an unreadable retro. Sonnet remains the default for Logbook and lesson calls, which use the Judge's client and budget. A Job's own retro uses the Job's harness and effective model.
 
 Overridden by ARMADA_RETRO_MODEL, resolved at the composition root, and nothing below Fleet reads it. The adapter states the default and a test holds it to the roster and above the Judge's.
 
