@@ -51,7 +51,8 @@
 # native app's `incremental` directory is removed.** The preview builds that app
 # with an incremental cache, and a build killed in the middle can leave one
 # rustc cannot read. The strings are rustc's own: `incremental compilation`,
-# `dep graph` or `dep-graph`, and `unstable fingerprints`.
+# `dep graph`, `unstable fingerprints`, and a missing LTO bitcode file in
+# the native release incremental cache.
 #
 # Knobs for tests: `ARMADA_RESTART_SCRIPT` and `ARMADA_PREVIEW_SCRIPT` name the
 # scripts this runs, `HOME` moves the record and the log,
@@ -67,7 +68,12 @@ import sys
 import urllib.request
 
 STALE = "libsqlite3-sys"
-INCREMENTAL = re.compile(r"incremental compilation|dep[- ]graph|unstable fingerprints", re.I)
+INCREMENTAL = re.compile(
+    r"incremental compilation|dep[- ]graph|unstable fingerprints"
+    r"|failed to open LTO bitcode file [^\n]*[/\\]release[/\\]incremental[/\\][^\n]*"
+    r"\.pre-lto\.bc[^\n]*No such file or directory",
+    re.I,
+)
 INCREMENTAL_DIR = os.path.join("crates", "bridge-native", "target", "release", "incremental")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 SAID = re.compile(r"^(?:restart|preview): (?:!!! )?(.*)$")
