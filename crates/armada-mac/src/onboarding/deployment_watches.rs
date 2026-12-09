@@ -2,7 +2,7 @@
 use std::{io::{BufRead, BufReader, Read, Write}, os::unix::net::UnixStream, path::PathBuf, time::Duration};
 
 use gpui::prelude::*;
-use gpui_component::Disableable;
+use gpui_component::{button::ButtonVariants, Disableable};
 use serde::Deserialize;
 
 use super::{div, words, Context, Div, Onboarding};
@@ -107,6 +107,29 @@ impl Onboarding {
         cx.notify();
     }
 
+    fn fixture_sessions(&self, cx: &mut Context<Self>) -> Div {
+        use super::{Post, Route};
+        let rows = [
+            ("workspace_pages.offline_recovery", "report.voyage_working", Route::OfflineRecoveryVoyage),
+            ("crew.navigator", "report.post_reviewing", Route::Post(Post::Navigator)),
+            ("report.replay_evidence", "report.subagent_finished", Route::RecoveryReplayLog),
+            ("report.cleanup", "report.carpenter_queue", Route::AppCleanup),
+        ];
+        let look = &self.look;
+        div().flex().flex_col().children(rows.into_iter().map(|(name, detail, route)| {
+            let row = crate::chartroom::list_row(look).w_full()
+                .child(div().flex_1().flex().flex_col().items_start()
+                    .child(div().font_weight(look.weight("title-weight")).child(words::get(name)))
+                    .child(div().text_size(look.length("small-text")).text_color(look.color("on-surface-variant"))
+                        .child(words::get(detail))))
+                .child(gpui::svg().path(crate::assets::icon_path("chevron-right"))
+                    .size(look.length("page-glyph-size")).text_color(look.color("on-surface-variant")));
+            super::Button::new(format!("debug-session-{name}")).ghost().w_full().h_auto().p(gpui::Pixels::ZERO)
+                .accessibility_label(format!("{}, {}", words::get(name), words::get(detail))).child(row)
+                .on_click(cx.listener(move |this, _, window, cx| this.go(route, window, cx)))
+        }))
+    }
+
     pub(super) fn debug_sessions(&self, cx: &mut Context<Self>) -> Div {
         let panel = &self.deployment_watches;
         let project = self.project.read(cx).value().trim().to_owned();
@@ -147,7 +170,7 @@ impl Onboarding {
             }
         }
         let Some((path, voyage)) = panel.source.clone() else {
-            return if panel.directory.is_some() { card } else { card.child(words::get("report.sessions_fixture")) };
+            return if panel.directory.is_some() { card } else { self.fixture_sessions(cx) };
         };
         if panel.selection_project.as_ref().is_some_and(|scope| scope != &project) { return card; }
         let mut card = card.child(self.action("report.read_watches", !panel.loading, false, cx, move |this, _, cx| {

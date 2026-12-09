@@ -800,7 +800,11 @@ none = "No reports yet"
 current_screen = "Current screen"
 debug = "Debug"
 cleanup = "App cleanup"
-sessions_fixture = "No diagnostic sessions in this fixture."
+voyage_working = "Voyage · Working"
+post_reviewing = "Post · Reviewing"
+replay_evidence = "Replay evidence"
+subagent_finished = "Subagent · Finished"
+carpenter_queue = "Carpenter · One report at a time"
 
 
 [inspector]
