@@ -168,6 +168,10 @@ fn system_event(system: SystemLine) -> DroneEvent {
                 harness,
             }
         }
+        "fleet_door_checked" => match system.ready {
+            Some(ready) => DroneEvent::FleetDoorChecked { ready },
+            None => DroneEvent::Unrecognised { kind: String::from("system/fleet_door_checked") },
+        },
         "plan_updated" => DroneEvent::PlanUpdated {
             tasks: system.plan.into_iter().map(|(text, status)| {
                 let status = match status {
@@ -224,7 +228,7 @@ fn harness_read(system: &SystemLine) -> HarnessReading {
         // unusable. The Codex turn runner's synthetic init has no startup tool list.
         door_connected: system.mcp_servers.iter().any(|one| {
             one.name() == Some(ipc::door::SERVER) && one.status() == Some("connected")
-        }) && (system.model.as_deref() == Some(crate::codex_turns::CODEX_HARNESS)
+        }) && (system.autonomous.is_some() || system.model.as_deref() == Some(crate::codex_turns::CODEX_HARNESS)
             || system.tools.iter().filter_map(Entry::name).any(|name| name.starts_with("mcp__") && kept_tool(name))),
         task_tools: system.tools.iter().filter_map(Entry::name).any(|name| TASK_TOOLS.contains(&name)),
         door: door_state(system),
@@ -544,6 +548,7 @@ enum Line {
 #[derive(Deserialize)]
 struct SystemLine {
     subtype: String,
+    ready: Option<bool>,
     #[serde(default)]
     plan: Vec<(String, ipc::ReportedTaskStatus)>,
     autonomous: Option<bool>,

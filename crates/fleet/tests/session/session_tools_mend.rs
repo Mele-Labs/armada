@@ -39,6 +39,44 @@ fn lines_of(rig: &Rig, index: usize) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn codex_recovers_its_door_on_the_same_job_without_the_mod() {
+    use adapter_traits::DroneEvent;
+    use ipc::{SessionMode, StartSession, ToolMissing};
+
+    let rig = rig_placing(None);
+    rig.fleet.hosts().processes().codex_installed_at("/usr/bin/true".into());
+    let id = rig.fleet.start_session(StartSession {
+        harness: Some(adapters::HostedHarness::Codex.name().into()),
+        model: None,
+        manifest_id: rig.manifest.clone(),
+        mode: Some(SessionMode::Plan),
+        title: None, project: None, effort: None, root: None, fork: None, request: None,
+        after: None, held: false, project_rows: Vec::new(), on_your_words: None, workflow: None,
+    }).await.expect("started").id;
+    rig.send(&id, "continue working").await;
+    rig.stand_in.init(0);
+    rig.stand_in.says(0, vec![DroneEvent::FleetDoorChecked { ready: false }]);
+    rig.stand_in.finishes(0, "done");
+    let record = || async { Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session };
+    eventually(|| async {
+        record().await.tools_missing.is_some_and(|tools| tools.missing == [ToolMissing::Door])
+            && rig.turn(&id).await == ipc::SessionTurn::Idle
+    }).await;
+    assert_eq!(rig.stand_in.starts().len(), 1, "a catalog failure does not interrupt a turn");
+    assert!(!copy_of(&rig).exists());
+
+    let restarting = Arc::clone(&rig.fleet).mend_session_tools(mend(&id)).await.expect("mended without the mod");
+    assert_eq!(restarting.id, id);
+    assert!(restarting.tools_missing.is_some(), "the prior failure remains until checked");
+    assert!(rig.stand_in.process(0).ended.load(Ordering::SeqCst));
+    assert_eq!(rig.stand_in.starts().len(), 2);
+
+    rig.stand_in.init(1);
+    rig.stand_in.says(1, vec![DroneEvent::FleetDoorChecked { ready: true }]);
+    eventually(|| async { record().await.tools_missing.is_none() }).await;
+}
+
+#[tokio::test]
 async fn a_job_with_unfinished_lines_is_restarted_and_the_lines_go_to_the_new_process() {
     let rig = rig_placing(None);
     copy_present(&rig);

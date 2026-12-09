@@ -271,6 +271,9 @@ impl Fleet {
             self.signed_in_heard(id).await;
         }
         match event {
+            DroneEvent::FleetDoorChecked { ready } => {
+                self.codex_door_checked(id, runtime, ready).await;
+            }
             DroneEvent::Started { model, harness, autonomous, .. } => {
                 let one_prompt_per_turn = autonomous.is_some();
                 let autonomous = autonomous.unwrap_or(false);

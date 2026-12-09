@@ -201,14 +201,14 @@ impl JobView {
             .into_any_element()
     }
 
-    fn frame(&self, name: &'static str, panel: Option<AnyElement>, bar: gpui::Div) -> gpui::Stateful<gpui::Div> {
+    fn frame(&self, name: &'static str, panel: AnyElement, bar: gpui::Div) -> gpui::Stateful<gpui::Div> {
         div()
             .id(SharedString::from(format!("{name}-band")))
             .relative()
             .flex_none()
             .w_full()
-            .children(panel.map(|panel| div().absolute().bottom_full().left_0().right_0().child(panel)))
             .child(bar)
+            .child(panel)
     }
 
     // ---- Tools missing ------------------------------------------------------------------------------
@@ -293,7 +293,7 @@ impl JobView {
                 cx.stop_propagation();
             }
         })).child(panel);
-        labelled(self.frame("tools", Some(panel.into_any_element()), self.bar(look, hue, true, trigger, Some(away))), Role::Region, SharedString::from(said)).into_any_element()
+        labelled(self.frame("tools", panel.into_any_element(), self.bar(look, hue, true, trigger, Some(away))), Role::Region, SharedString::from(said)).into_any_element()
     }
 
     fn put_tools_away(&mut self, cx: &mut Context<Self>) {
@@ -308,6 +308,19 @@ impl JobView {
     /// Put one piece right: the agent restarts with Fleet's copy of the mod, or its door reconnects.
     fn mend(&mut self, piece: ToolMissing, restart: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
+        if self.fleet.is_none() && crate::mock::scenario_is("job-bands")
+            && restart && piece == ToolMissing::Door && self.record(&id, cx).is_some_and(|record| record.harness == "codex")
+        {
+            // The native walk receives the fixture's successful catalog result after restart.
+            let mut records = self.mock_records.take().unwrap_or_else(|| self.list.read(cx).records().to_vec());
+            if let Some(record) = records.iter_mut().find(|record| record.id.as_str() == id.as_str()) {
+                record.tools_missing = None;
+            }
+            self.mock_records = Some(records);
+            self.sync(&id, cx);
+            cx.notify();
+            return;
+        }
         let session_id = SessionId::carried(id.to_string());
         let (route, body): (&'static str, _) = match piece {
             ToolMissing::TaskTools => return,
