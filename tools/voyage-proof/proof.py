@@ -110,7 +110,14 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 assert call(directory, "landing-status", voyage=voyage)["ok"] == held
                 success = dict(id="success", kind="deployment", commit="abc", environment="staging", result="passed")
                 assert call(directory, "watch-start", **target)["ok"] == tracked
-                released = observe(**success)
+                delivery = {**target, "watch": tracked["watch"], "id": "success", "result": "passed"}
+                for changed in ({"commit": "other"}, {"environment": "production"}, {"pr": "app#42"}):
+                    assert "error" in call(directory, "watch-observe", **{**delivery, **changed})
+                assert call(directory, "landing-status", voyage=voyage)["ok"] == held
+                completed = call(directory, "watch-observe", **delivery)["ok"]
+                assert call(directory, "watch-observe", **delivery)["ok"] == completed
+                assert "error" in call(directory, "watch-observe", **{**delivery, "result": "failed"})
+                released = call(directory, "landing-status", voyage=voyage)["ok"]
                 assert released[1]["state"] == "dependencies met" and released[2]["state"] == "waiting"
                 assert observe(**success) == released
                 history = call(directory, "events", voyage=voyage)["ok"]

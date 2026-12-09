@@ -1,10 +1,14 @@
 """Deployment watches in the local Fleet proof. Observations are immutable provider facts."""
 import json
 
+import landing
+
 # This catalog supplies the socket operation names, CLI choices and MCP input schemas.
 CATALOG = {
     "watch-start": ("Watch for a successful deployment of this PR commit.",
                     ("voyage", "pr", "commit", "environment")),
+    "watch-observe": ("Record a provider deployment result for the exact target of this watch.",
+                      ("voyage", "watch", "pr", "commit", "environment", "id", "result")),
     "watch-get": ("Read the watch state and its matching deployment evidence.", ("voyage", "watch")),
 }
 WATCH_RESULT = {
@@ -71,4 +75,11 @@ def operate(db, op, req, identifier, emit):
     row = db.execute("SELECT * FROM deploy_watch WHERE voyage=? AND id=?", (voyage, watch)).fetchone()
     if not row:
         raise ValueError("unknown watch in this Voyage")
+    if op == "watch-observe":
+        if (row["pr"], row["sha"], row["environment"]) != (req["pr"], req["commit"], req["environment"]):
+            raise ValueError("deployment does not match the watch target")
+        fact = {**req, "kind": "deployment"}
+        landing.operate(db, voyage, "landing-observe", fact, emit)
+        observe(db, voyage, fact, emit)
+        row = db.execute("SELECT * FROM deploy_watch WHERE voyage=? AND id=?", (voyage, watch)).fetchone()
     return result(row)
