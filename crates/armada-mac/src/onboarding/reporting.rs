@@ -316,6 +316,35 @@ impl Onboarding {
             .h(self.look.length("report-shot-height")).object_fit(gpui::ObjectFit::Contain)))
     }
 
+    fn close_report_detail(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.report_detail = None;
+        self.focus.focus(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn report_detail_dialog(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let (index, focus) = self.report_detail.as_ref()?;
+        let report = self.reports.get(*index)?;
+        let body = self.card().id("report.detail-content").occlude().overflow_y_scroll()
+            .w(gpui::relative(0.9)).max_w(self.look.length("session-dialog-width")).max_h(gpui::relative(0.8))
+            .child(div().text_size(self.look.length("title-text")).child(report.target.label.clone()))
+            .child(format!("{} · {}", report.status.label(), report.target.part))
+            .child(report.note.clone()).children(report.project.clone()).children(report.voyage.clone())
+            .child(self.report_image(report.screenshot.as_ref()))
+            .child(self.action("report.close_session", true, false, cx, Self::close_report_detail));
+        Some(super::labelled(div().id("report.detail-dialog").absolute().inset_0().occlude().tab_group()
+            .track_focus(focus).bg(gpui::black().opacity(0.62)).flex().items_center().justify_center()
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    this.close_report_detail(window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .child(div().id("report.detail-backdrop").absolute().inset_0()
+                .on_click(cx.listener(|this, _, window, cx| { this.close_report_detail(window, cx); cx.stop_propagation(); })))
+            .child(body), Role::Dialog, report.target.label.clone()))
+    }
+
     pub(super) fn cleanup(&self, cx: &mut Context<Self>) -> Div {
         let query = self.report_query.read(cx).value().trim().to_lowercase();
         let selection = self.report_filter;
@@ -337,22 +366,43 @@ impl Onboarding {
                             }); }))
                     })
             });
-        let mut matches = self.reports.iter().filter(|report| {
+        let mut matches = self.reports.iter().enumerate().filter(|(_, report)| {
             selection.is_none_or(|status| report.status == status) && (query.is_empty() || [report.target.label.as_str(), &report.target.part, &report.note]
                 .iter().any(|text| text.to_lowercase().contains(&query)))
         }).peekable();
         let no_matches = matches.peek().is_none() && !self.reports.is_empty();
-        self.card().child(div().flex().flex_wrap().items_center().gap(self.look.length("item-gap"))
+        div().flex().flex_col().gap(self.look.length("item-gap")).child(div().flex().flex_wrap().items_center().gap(self.look.length("item-gap"))
             .child(super::labelled(div().id("report.search-field").w(self.look.length("report-search-width"))
                 .child(gpui_component::input::Input::new(&self.report_query)), Role::TextInput, words::get("report.search")))
             .child(status_menu))
             .child(words::get("report.fixture"))
             .when(no_matches, |card| card.child(words::get("report.no_matches")))
             .when(self.reports.is_empty(), |card| card.child(words::get("report.none")))
-            .children(matches.map(|report| self.card()
-                .child(report.target.label.clone()).child(report.status.label()).child(report.target.part.clone()).child(report.note.clone())
-                .children(report.project.clone()).children(report.voyage.clone())
-                .child(self.report_image(report.screenshot.as_ref()))))
+            .children(matches.map(|(index, report)| {
+                let look = &self.look;
+                let thumbnail = div().w(look.length("report-thumb-width")).h(look.length("report-thumb-height"))
+                    .flex_shrink_0().flex().items_center().justify_center().bg(look.color("surface-dim"));
+                let thumbnail = match &report.screenshot {
+                    Some(shot) => thumbnail.child(img(shot.image.clone()).size_full().object_fit(gpui::ObjectFit::Contain)),
+                    None => thumbnail.child(gpui::svg().path(crate::assets::icon_path("file-text")).size(look.length("page-glyph-size"))),
+                };
+                let row = crate::chartroom::list_row(look).w_full().bg(gpui::transparent_black())
+                    .p(look.length("session-row-padding")).child(thumbnail)
+                    .child(div().flex_1().min_w_0().flex().flex_col().items_start()
+                        .child(div().font_weight(look.weight("title-weight")).child(report.target.label.clone()))
+                        .child(div().text_size(look.length("small-text")).text_color(look.color("on-surface-variant"))
+                            .child(report.note.chars().take(120).collect::<String>())))
+                    .child(div().rounded_full().px(look.length("item-gap")).bg(look.color("surface-container-high"))
+                        .child(report.status.label()));
+                let button = Button::new(("report.receipt", index)).ghost().w_full().h_auto().p(gpui::Pixels::ZERO)
+                    .accessibility_label(report.target.label.clone()).child(row).on_click(cx.listener(move |this, _, window, cx| {
+                        let focus = cx.focus_handle();
+                        focus.focus(window, cx);
+                        this.report_detail = Some((index, focus));
+                        cx.notify();
+                    }));
+                super::labelled(div().id(("report.row", index)).child(button), Role::Button, report.target.label.clone())
+            }))
             .child(self.action("report.open", true, false, cx, |this, window, cx| this.open_report(None, window, cx)))
     }
 }

@@ -117,6 +117,8 @@
   --grid-gap: 24px;
   --debug-tab-gap: 20px;
   --session-title-line: 22px;
+  --report-thumb-width: 76px;
+  --report-thumb-height: 48px;
   --report-search-width: 288px;
   --session-dialog-width: 608px;
   --session-list-max-width: 768px;
