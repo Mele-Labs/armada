@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use gpui::{div, prelude::*, px, rgb, Context, FocusHandle, FontWeight, Hsla, Pixels, Role, SharedString, Window};
+use gpui::{div, prelude::*, px, Rgba, Context, FocusHandle, FontWeight, Hsla, Pixels, Role, SharedString, Window};
 use serde_json::Value;
 
 use crate::labels::labelled;
@@ -38,9 +38,12 @@ impl VoyageRow {
     }
 
     fn color(&self, name: &str) -> Hsla {
-        self.tokens.get(name).and_then(|value| value.strip_prefix('#'))
-            .and_then(|value| u32::from_str_radix(value, 16).ok())
-            .map_or(Hsla::default(), |color| rgb(color).into())
+        self.tokens.get(name).and_then(|value| Rgba::try_from(*value).ok())
+            .map(Into::into).unwrap_or_default()
+    }
+
+    fn weight(&self, name: &str) -> FontWeight {
+        self.tokens.get(name).and_then(|value| value.parse().ok()).map(FontWeight).unwrap_or_default()
     }
 
     fn length(&self, name: &str) -> Pixels {
@@ -62,7 +65,7 @@ impl Render for VoyageRow {
             .rounded(self.length("action-radius")).border(self.length("focus-width"))
             .border_color(if self.focus.is_focused(window) { self.color("on-primary") } else { Hsla::default() })
             .bg(self.color("primary")).text_color(self.color("on-primary"))
-            .font_family("Voyage Action").font_weight(FontWeight::SEMIBOLD)
+            .font_family("Voyage Action").font_weight(self.weight("row-font-weight"))
             .text_size(self.length("action-size")).line_height(self.length("action-line"))
             .child(action_text)
             .on_click(cx.listener({
@@ -89,7 +92,7 @@ impl Render for VoyageRow {
         let row = div().flex().items_center().gap(self.length("row-gap")).p(self.length("row-padding"))
             .rounded(self.length("row-radius")).border(self.length("row-hairline"))
             .border_color(self.color("outline-variant")).bg(self.color(background)).text_color(self.color("fg"))
-            .font_family("Voyage Label").font_weight(FontWeight::SEMIBOLD)
+            .font_family("Voyage Label").font_weight(self.weight("row-font-weight"))
             .text_size(self.length("label-size")).line_height(self.length("label-line"));
         if self.spec["slots"]["primary"]["children"][0] == action["instance_id"] {
             row.child(button).child(label)

@@ -19,6 +19,7 @@
   --row-gap: 12px;
   --row-radius: 10px;
   --row-hairline: 1px;
+  --row-font-weight: 600;
   --label-size: 14px;
   --label-line: 20px;
   --action-size: 13px;
@@ -38,7 +39,7 @@ article {
   border: var(--row-hairline) solid var(--outline-variant);
   border-radius: var(--row-radius);
   color: var(--fg);
-  font: 600 var(--label-size)/var(--label-line) "Voyage Label", sans-serif;
+  font: var(--row-font-weight) var(--label-size)/var(--label-line) "Voyage Label", sans-serif;
 }
 article[data-background="bg-base"] { background: var(--bg-base); }
 article[data-background="bg-hover"] { background: var(--bg-hover); }
@@ -54,7 +55,7 @@ button {
   border-radius: var(--action-radius);
   background: var(--primary);
   color: var(--on-primary);
-  font: 600 var(--action-size)/var(--action-line) "Voyage Action", sans-serif;
+  font: var(--row-font-weight) var(--action-size)/var(--action-line) "Voyage Action", sans-serif;
 }
 button:focus-visible, [data-review-focus] button {
   border-color: var(--on-primary);
