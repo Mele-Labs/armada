@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Inspect the app's transitive compile and build-script dependencies without compiling.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+target=${CARGO_BUILD_TARGET:-$(rustc -vV | awk '$1 == "host:" { print $2 }')}
+packages=$(cargo tree --locked --manifest-path Cargo.toml -p armada-mac --target "$target" \
+    --edges normal,build --prefix none --format '{p}')
+awk -v target="$target" '
+    !seen[$1 " " $2]++ { count++ }
+    ($1 == "bridge-native" || $1 == "fleet") && !reported[$1]++ {
+        print "Unexpected Mac dependency: " $1 > "/dev/stderr"
+        print "Trace with: cargo tree --locked --manifest-path Cargo.toml -p armada-mac --target " target " -e normal,build -i " $1 > "/dev/stderr"
+        failed = 1
+    }
+    END {
+        print "armada-mac (" target "): " count " distinct package name/version pairs in the build graph"
+        exit failed
+    }
+' <<< "$packages"

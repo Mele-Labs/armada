@@ -111,6 +111,8 @@ A local Home view edit rebuilt Home and the app crate, and left the shared UI cr
 
 The build spike at roughly 370,000 lines measured 6.1 seconds after a one-file edit in one crate and 2.0 seconds split into crates.
 Those values describe the spike setup.
+The Mac workspace’s `scripts/check-build-scope` inspects the locked normal and build dependency graph. The `build-scope` pre-PR check rejects a dependency path to `bridge-native` or the `fleet` daemon and prints the command to trace it. Its package count describes graph size. Use elapsed time and memory measurements for build cost.
+
 Track the current app's cold build and warm one-file rebuild separately when changing crate boundaries.
 
 [Edit rebuild time at Classic’s size](armada://artifact/ebe6f8c18efa66a1d11420e281c74883) and [Voyage sample measurements](armada://artifact/05fbabfce97757e78db19d4093fc4a1e).

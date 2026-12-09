@@ -28,3 +28,13 @@ checks:
       - "build.rs"
       - "Cargo.toml"
       - "Cargo.lock"
+  build-scope:
+    run: ./scripts/check-build-scope
+    runs_at: pre_pr
+    when:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "home/Cargo.toml"
+      - "ui/Cargo.toml"
+      - "scripts/check-build-scope"
+      - "armada.yml"
