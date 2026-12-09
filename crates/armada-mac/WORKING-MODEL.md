@@ -85,7 +85,11 @@ Live submission needs a Fleet change. The agent-scoped `report_bug` command take
 
 ## Voyages, crew, and Sittings
 
-The First mate keeps Voyages in order and the Navigator breaks work into items with dependencies.
+A Voyage can stay open for weeks as a place to organize a subproject. Its task list can hold conversations, data analysis, decisions, and code changes together. A task can belong to the owner, wait on someone outside Armada, or be assigned to crew. Listing an item preserves it for later. Fleet starts crew work only when an assignment is authorized and its conditions are met.
+
+A quiet Voyage is an ordinary state. When nothing is running, keep the tasks, owners, dependencies, and latest evidence visible. Elapsed time alone must never trigger a crew start, an Inbox demand, or a First mate prompt to close the Voyage. A crew assignment can finish, or its PR can land, while the surrounding Voyage stays open. The owner can return and pick up a task at their own pace.
+
+For crew-led delivery, the First mate keeps Voyages in order and the Navigator breaks work into items with dependencies.
 Crew work, handovers, and checks should be visible on the Voyage.
 The workflow design has the Bosun review built items and the Surveyor prepare and run UAT cases.
 Adding or dropping an item or changing what the person will see is a plan change that asks for a decision.
