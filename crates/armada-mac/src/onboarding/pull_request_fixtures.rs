@@ -313,6 +313,7 @@ impl Onboarding {
         let selection = self.triage.pocket;
         let view = cx.entity().downgrade();
         let repo_menu = Button::new("pr.fixture.repos")
+            .min_w(look.length("pr-repo-width"))
             .accessibility_label(words::get(repo_label))
             .child(
                 div()
@@ -360,33 +361,28 @@ impl Onboarding {
                 Button::new(key)
                     .ghost()
                     .selected(self.triage.filter == filter)
+                    .when(self.triage.filter != filter, |tab| tab.text_color(look.color("on-surface-variant")))
                     .label(format!("{} ({count})", words::get(key)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.triage.filter = filter;
                         cx.notify();
                     }))
             }));
-        let filters = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(look.length("item-gap"))
-            .child(filter_strip)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(look.length("rail-width"))
-                    .child(super::labelled(
-                        div()
-                            .id("pr.fixture.search")
-                            .child(super::Input::new(&self.pull_request_query).prefix(gpui::svg()
-                                .path(crate::assets::icon_path("search")).size(look.length("page-glyph-size"))
-                                .text_color(look.color("on-surface-variant")))),
-                        super::Role::TextInput,
-                        words::get("pr_fixture.search"),
-                    )),
-            )
+        let search_controls = div().flex().flex_wrap().items_center().max_w_full()
+            .gap(look.length("pr-search-gap"))
+            .child(super::labelled(
+                div().id("pr.fixture.search").w(look.length("pr-search-width")).max_w_full()
+                    .child(super::Input::new(&self.pull_request_query).prefix(gpui::svg()
+                        .path(crate::assets::icon_path("search")).size(look.length("page-glyph-size"))
+                        .text_color(look.color("on-surface-variant")))),
+                super::Role::TextInput,
+                words::get("pr_fixture.search"),
+            ))
             .child(repo_menu);
+        let filters = div().flex().flex_wrap().items_center().justify_between()
+            .gap(look.length("panel-gap"))
+            .child(filter_strip.max_w_full())
+            .child(search_controls);
         div()
             .flex()
             .flex_col()

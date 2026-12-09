@@ -35,7 +35,7 @@ pub(super) fn screen(name: &str) -> Result<Screen, String> {
         "voyages" => (Route::Voyages, Running),
         "voyages-gallery" => (Route::Voyages, Workspace),
         "inbox" => (Route::Inbox, ReviewReady),
-        "triage-fixture" => (Route::PullRequests, Workspace),
+        "triage-fixture" | "triage-fixture-narrow" => (Route::PullRequests, Workspace),
         "pr-422-fixture" => (Route::FixturePullRequest(422), Workspace),
         "pull-requests" => (Route::PullRequests, CheckFailed),
         "pull-request" => (Route::PullRequest, CheckFailed),

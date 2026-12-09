@@ -1431,7 +1431,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
         navigation::bind(cx);
     });
     let look = tokens::Tokens::load();
-    let width = if matches!(stage.as_str(), "setup-narrow" | "sitting-narrow" | "report-narrow" | "audit-app-cleanup-queue-narrow" | "audit-review-narrow" | "audit-review-narrow-thread") { look.length("report-narrow-reference-width") }
+    let width = if matches!(stage.as_str(), "setup-narrow" | "sitting-narrow" | "report-narrow" | "audit-app-cleanup-queue-narrow" | "audit-triage-fixture-narrow" | "audit-review-narrow" | "audit-review-narrow-thread") { look.length("report-narrow-reference-width") }
         else { look.length("setup-reference-width") };
     let size = gpui::size(width, look.length("setup-reference-height"));
     let audit = stage.strip_prefix("audit-").map(audit_capture::screen).transpose()?;
