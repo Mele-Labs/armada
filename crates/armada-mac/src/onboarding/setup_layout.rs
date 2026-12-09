@@ -33,6 +33,11 @@ impl Onboarding {
         let motion_label = words::get(if reduced_motion { "setup.motion_on" } else { "setup.motion_off" });
         let command_held = window.modifiers().platform;
         let compact_header = window.viewport_size().width - self.setup_width(window) < look.length("setup-check-breakpoint");
+        let (status_label, status_fill, status_text, status_dot) = if self.furthest_setup_step >= 2 && self.setup_decisions_ready() {
+            ("setup.ready_to_start", "success-container", "success", "success")
+        } else {
+            ("setup.in_progress", "warning-container", "on-warning-container", "warning")
+        };
         let header = div().when(!compact_header, |bar| bar.h(look.length("setup-bar-height")))
             .when(compact_header, |bar| bar.flex_wrap().gap(look.length("item-gap")).py(look.length("item-gap")))
             .flex_shrink_0().w_full().flex().items_center()
@@ -65,10 +70,10 @@ impl Onboarding {
                     })))
                 .child(div().flex().items_center().gap(look.length("setup-decision-gap"))
                     .font_family("Fragment Mono").px(look.length("item-gap")).py(look.length("caption-gap"))
-                    .rounded(look.length("pill-radius")).bg(look.color("warning-container"))
-                    .text_color(look.color("on-warning-container")).text_size(look.length("label-text"))
-                    .child(div().size(look.length("status-dot")).rounded(look.length("pill-radius")).bg(look.color("warning")))
-                    .child(words::get("setup.in_progress"))));
+                    .rounded(look.length("pill-radius")).bg(look.color(status_fill))
+                    .text_color(look.color(status_text)).text_size(look.length("label-text"))
+                    .child(div().size(look.length("status-dot")).rounded(look.length("pill-radius")).bg(look.color(status_dot)))
+                    .child(words::get(status_label))));
         let title = labelled(div().id("setup.heading").when(compact_header, |title| title.w_full().min_w_0()).font_family("Voyage Label").font_weight(look.weight("setup-heading-weight")).text_size(look.length("header-padding"))
             .line_height(look.length("setup-heading-line")).child(heading), Role::Heading, heading);
         let body = div().id("setup-content").flex_1().min_w_0().h_full()

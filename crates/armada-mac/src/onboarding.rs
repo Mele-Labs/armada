@@ -591,6 +591,10 @@ impl Onboarding {
         self.scan_repositories(window, cx);
     }
 
+    fn setup_decisions_ready(&self) -> bool {
+        !self.checklist[2] || self.policy_confirmed
+    }
+
     fn setup_sitting(&self, cx: &mut Context<Self>) -> Div {
         let needs_credential = self.checklist[0] && self.repositories.iter().any(|repo| repo.name == "shop-api");
         let look = &self.look;
@@ -621,8 +625,12 @@ impl Onboarding {
                             cx.notify();
                         })))
                 })
-                .when(self.checklist[2], |row| row.child(self.card().flex_1().min_w_0().border_color(look.color("warning").opacity(0.45))
-                    .child(heading("setup.uat_title", "setup.confirm", "warning", "warning-container"))
+                .when(self.checklist[2], |row| row.child(self.card().flex_1().min_w_0().border_color(look.color(if self.policy_confirmed { "success" } else { "warning" }).opacity(0.45))
+                    .child(if self.policy_confirmed {
+                        heading("setup.landing_summary", "setup.confirmed", "success", "success-container")
+                    } else {
+                        heading("setup.uat_title", "setup.confirm", "warning", "warning-container")
+                    })
                     .when(self.policy_confirmed, |card| card.child(words::get("onboarding.policy_confirmed")))
                     .when(!self.policy_confirmed, |card| card.child(div().flex().flex_col()
                         .children(["setup.proposed_uat", "setup.deploy_path", "setup.after_signoff"]
@@ -646,7 +654,7 @@ impl Onboarding {
                 })))
             .child(div().flex().justify_between()
                 .child(self.action("onboarding.back", true, false, cx, |this, window, cx| this.go(Route::Discovery, window, cx)))
-                .child(self.action("setup.continue_voyage", !self.checklist[2] || self.policy_confirmed, true, cx,
+                .child(self.action("setup.continue_voyage", self.setup_decisions_ready(), true, cx,
                     |this, window, cx| this.go(Route::FirstVoyage, window, cx))))
     }
 
@@ -1369,7 +1377,7 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
     let route = match stage.as_str() {
         "inspector" | "splitter-home" => Route::Home,
         "discovery" | "discovery-mid" | "discovery-results" | "discovery-stale" => Route::Discovery,
-        "sitting" => Route::SetupSitting,
+        "sitting" | "sitting-confirmed" => Route::SetupSitting,
         "first-voyage" => Route::FirstVoyage,
         "kickoff-entry" | "kickoff-scope" | "kickoff-checks" | "kickoff-environment" | "kickoff-checking" | "kickoff-approval" | "kickoff-running" => Route::Compose,
         "updates" | "rail-menu" | "rail-menu-over-status" | "rail-menu-hover" | "rail-menu-dismiss" | "rail-status" => Route::Updates,
@@ -1405,6 +1413,10 @@ pub(crate) fn capture(path: &std::path::Path) -> Result<(), String> {
                 "discovery-mid" => Some(2),
                 _ => None,
             };
+            if stage == "sitting-confirmed" {
+                view.policy_confirmed = true;
+                view.credential_ready = true;
+            }
             view.discovery_stale = stage == "discovery-stale";
             if stage.starts_with("kickoff-") {
                 view.project.update(cx, |input, cx| input.set_value("Armada", window, cx));
