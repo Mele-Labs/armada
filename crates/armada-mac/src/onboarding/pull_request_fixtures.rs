@@ -546,30 +546,37 @@ impl Onboarding {
                     ),
             )
             .child(
-                self.card()
+                self.card().p_0().gap_0()
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(
-                                div()
-                                    .font_family("Voyage Label")
-                                    .font_weight(self.look.weight("title-weight"))
-                                    .text_size(self.look.length("title-text"))
-                                    .child(words::get("pr_fixture.triage")),
-                            )
-                            .child(
-                                div()
-                                    .text_color(self.look.color("on-surface-variant"))
-                                    .child(visible.len().to_string()),
-                            ),
+                        div().flex().flex_wrap().items_center().justify_between()
+                            .gap(look.length("item-gap")).px(look.length("card-padding"))
+                            .py(look.length("item-gap"))
+                            .child(div().flex().items_center().gap(look.length("item-gap"))
+                                .child(div().font_family("Voyage Label")
+                                    .font_weight(look.weight("title-weight"))
+                                    .text_size(look.length("title-text"))
+                                    .child(words::get("pr_fixture.triage")))
+                                .child(div().font_family("Fragment Mono")
+                                    .text_size(look.length("label-text"))
+                                    .text_color(look.color("on-surface-variant"))
+                                    .child(words::get(if visible.len() == 1 {
+                                        "pr_fixture.visible_one"
+                                    } else {
+                                        "pr_fixture.visible_many"
+                                    }).replace("{count}", &visible.len().to_string()))))
+                            .child(div().min_w_0().truncate().font_family("Fragment Mono")
+                                .text_size(look.length("label-text"))
+                                .text_color(look.color("on-surface-variant"))
+                                .child(words::get("pr_fixture.inspect_hint"))),
                     )
                     .when(visible.is_empty(), |queue| {
                         queue.child(words::get("pull_requests.empty"))
                     })
                     .children(visible.into_iter().map(|request| {
-                        crate::chartroom::list_row(&self.look)
+                        crate::chartroom::list_row(look)
+                            .rounded_none().flex_wrap().p(look.length("panel-gap"))
+                            .bg(look.color("surface-container"))
+                            .border_t(look.length("hairline")).border_color(look.color("outline-variant"))
                             .child(
                                 div()
                                     .flex_1()
