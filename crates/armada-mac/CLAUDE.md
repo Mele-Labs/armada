@@ -1,5 +1,7 @@
 # crates/armada-mac/
 
+Start with the [new Armada product guide](README.md) for the roadmap, owner decisions, design sources and handoffs.
+
 Armada, the Mac app. Read `docs/practices/armada-mac.md` before writing here: it
 holds the reasons behind each rule below. `docs/practices/rust.md` binds here too.
 
