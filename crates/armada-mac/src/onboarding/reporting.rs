@@ -229,7 +229,8 @@ impl Onboarding {
                 .child(draft.target.label.clone())
                 .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
                     .text_color(look.color("on-surface-variant")).child(draft.target.part.clone()))
-                .child(div().text_color(look.color("on-surface-variant")).child(words::get("report.destination"))))
+                .child(div().text_color(look.color("on-surface-variant")).child(words::get("report.destination")))
+                .child(div().text_color(look.color("on-surface-variant")).child(words::get("report.fixture"))))
             .child(div().flex().flex_col().gap(look.length("caption-gap"))
                 .child(words::get("report.note"))
                 .child(super::labelled(div().id("report.notes-label")
@@ -410,7 +411,7 @@ impl Onboarding {
             .accessibility_label(format!("{}: {}", words::get("report.status"), status_label(selection)))
             .child(div().flex().items_center().gap(self.look.length("item-gap"))
                 .child(status_label(selection)).child(gpui::svg().path(crate::assets::icon_path("chevron-down"))
-                    .size(self.look.length("page-glyph-size"))))
+                    .size(self.look.length("page-glyph-size")).text_color(self.look.color("on-surface-variant"))))
             .dropdown_menu(move |menu, _, _| {
                 [None, Some(ReportStatus::Waiting), Some(ReportStatus::Resolved), Some(ReportStatus::Reopened)]
                     .into_iter().fold(menu, |menu, status| {
@@ -431,7 +432,6 @@ impl Onboarding {
             .child(super::labelled(div().id("report.search-field").w(self.look.length("report-search-width"))
                 .child(gpui_component::input::Input::new(&self.report_query)), Role::TextInput, words::get("report.search")))
             .child(status_menu))
-            .child(words::get("report.fixture"))
             .when(no_matches, |card| card.child(words::get("report.no_matches")))
             .when(self.reports.is_empty(), |card| card.child(words::get("report.none")))
             .children(matches.map(|(index, report)| {
@@ -440,7 +440,7 @@ impl Onboarding {
                     .flex_shrink_0().flex().items_center().justify_center().bg(look.color("surface-dim"));
                 let thumbnail = match &report.screenshot {
                     Some(shot) => thumbnail.child(img(shot.image.clone()).size_full().object_fit(gpui::ObjectFit::Contain)),
-                    None => thumbnail.child(gpui::svg().path(crate::assets::icon_path("file-text")).size(look.length("page-glyph-size"))),
+                    None => thumbnail.child(gpui::svg().path(crate::assets::icon_path("file-text")).size(look.length("mark-size")).text_color(look.color("on-surface-variant"))),
                 };
                 let row = crate::chartroom::list_row(look).w_full().bg(gpui::transparent_black())
                     .p(look.length("session-row-padding")).child(thumbnail)
@@ -486,6 +486,31 @@ fn screenshot(window: &Window) -> Option<ReportCapture> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn typing_a_report_note_filters_the_queue_and_clearing_restores_it(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| { gpui_component::init(cx); cx.set_reduce_motion(true); });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            super::super::audit_capture::screen("app-cleanup-queue").unwrap().prepare(this, window, cx);
+        }));
+        cx.run_until_parked();
+        let find = |cx: &mut gpui::VisualTestContext, role, label: &str| cx.update(|window, cx| {
+            cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, label)
+                .map(|entry| entry.bounds.center())
+        });
+        let search = find(cx, Role::TextInput, words::get("report.search")).unwrap();
+        cx.simulate_click(search, gpui::Modifiers::none());
+        cx.simulate_input("KEYBOARD FOCUS");
+        cx.run_until_parked();
+        assert!(find(cx, Role::Button, "Voyage history").is_some());
+        assert!(find(cx, Role::Button, "Repository scope").is_none());
+        assert!(find(cx, Role::Button, "Rail resize handle").is_none());
+        cx.simulate_keystrokes("cmd-a backspace");
+        cx.run_until_parked();
+        assert!(find(cx, Role::Button, "Repository scope").is_some());
+        assert!(find(cx, Role::Button, "Rail resize handle").is_some());
+    }
 
     #[gpui::test]
     fn keyboard_reopens_the_report_that_was_dismissed(cx: &mut gpui::TestAppContext) {
