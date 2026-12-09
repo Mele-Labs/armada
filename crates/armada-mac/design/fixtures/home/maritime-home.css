@@ -115,6 +115,8 @@
   --sitting-thread-scroll: 440px;
   --action-padding: 14px;
   --grid-gap: 24px;
+  --debug-tab-gap: 20px;
+  --session-title-line: 22px;
   --session-list-max-width: 768px;
   --session-row-padding: 12px;
   --panel-gap: 16px;

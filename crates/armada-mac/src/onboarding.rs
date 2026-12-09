@@ -938,10 +938,17 @@ impl Onboarding {
     }
 
     fn debug_content(&self, cleanup: bool, cx: &mut Context<Self>) -> Div {
-        div().flex().flex_col().gap(self.look.length("panel-gap"))
+        use gpui_component::Selectable;
+        let tabs = [("report.sessions", Route::Debug, !cleanup), ("report.cleanup", Route::AppCleanup, cleanup)];
+        div().flex().flex_col().gap(self.look.length("debug-tab-gap"))
             .child(div().flex().items_center().gap(self.look.length("item-gap"))
-                .child(self.action("report.sessions", true, !cleanup, cx, |this, window, cx| this.go(Route::Debug, window, cx)))
-                .child(self.action("report.cleanup", true, cleanup, cx, |this, window, cx| this.go(Route::AppCleanup, window, cx))))
+                .children(tabs.into_iter().map(|(key, route, active)| {
+                    let title = words::get(key);
+                    let button = Button::new(key).ghost().selected(active).label(title)
+                        .when(active, |b| b.bg(self.look.color("surface-container-high")))
+                        .on_click(cx.listener(move |this, _, window, cx| this.go(route, window, cx)));
+                    labelled(div().id(format!("debug-tab-{key}")).child(button), Role::Button, title)
+                })))
             .child(if cleanup { self.cleanup(cx) } else { self.debug_sessions(cx) })
     }
 
