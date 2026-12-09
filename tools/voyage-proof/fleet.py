@@ -3,6 +3,7 @@ import landing
 import posts
 import terminals
 import watches
+import watch_scheduler
 import argparse
 import fcntl
 import json
@@ -257,7 +258,11 @@ def main():
                 server.db.row_factory = sqlite3.Row
                 server.db.executescript(SCHEMA + watches.SCHEMA + posts.SCHEMA + terminals.SCHEMA)
                 terminals.reconnect_all(args.directory, server.db)
-                server.serve_forever()
+                scheduler = watch_scheduler.start(args.directory / "voyages.sqlite", emit, identifier)
+                try:
+                    server.serve_forever()
+                finally:
+                    scheduler.set()
             finally:
                 os.unlink(address)
         return

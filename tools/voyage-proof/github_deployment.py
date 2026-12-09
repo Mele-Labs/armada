@@ -11,16 +11,20 @@ from urllib.parse import urlencode
 
 def pages(endpoint):
     response = subprocess.check_output(
-        ["gh", "api", "--method", "GET", "--paginate", "--slurp", endpoint], text=True)
+        ["gh", "api", "--method", "GET", "--paginate", "--slurp", endpoint], text=True, timeout=30)
     for page in json.loads(response):
         yield from page
 
 
-def observations(target, read=pages):
-    pr = re.fullmatch(r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#[1-9][0-9]*", target["pr"])
+def github_repository(reference):
+    pr = re.fullmatch(r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#[1-9][0-9]*", reference)
     if not pr or any(part in (".", "..") for part in pr[1].split("/")):
         raise ValueError("GitHub deployment watches need an owner/repository#number PR")
-    base = f"repos/{pr[1]}/deployments"
+    return pr[1]
+
+
+def observations(target, read=pages):
+    base = f"repos/{github_repository(target['pr'])}/deployments"
     filters = urlencode({"sha": target["commit"], "environment": target["environment"], "per_page": 100})
     for deployment in read(f"{base}?{filters}"):
         if deployment["sha"] != target["commit"] or deployment["environment"] != target["environment"]:

@@ -2,11 +2,14 @@
 import json
 
 import landing
+from github_deployment import github_repository
 
 # This catalog supplies the socket operation names, CLI choices and MCP input schemas.
 CATALOG = {
     "watch-start": ("Watch for a successful deployment of this PR commit.",
                     ("voyage", "pr", "commit", "environment")),
+    "watch-start-github": ("Start Fleet polling GitHub deployment statuses for this target.",
+                           ("voyage", "pr", "commit", "environment")),
     "watch-observe": ("Record a provider deployment result for the exact target of this watch.",
                       ("voyage", "watch", "pr", "commit", "environment", "id", "result")),
     "watch-get": ("Read the watch state and its matching deployment evidence.", ("voyage", "watch")),
@@ -37,6 +40,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS deploy_watch (
     id TEXT PRIMARY KEY, voyage TEXT NOT NULL, pr TEXT NOT NULL, sha TEXT NOT NULL,
     environment TEXT NOT NULL, evidence TEXT, UNIQUE(voyage,pr,sha,environment));
+CREATE TABLE IF NOT EXISTS github_watch_schedule (watch TEXT PRIMARY KEY, due INTEGER NOT NULL);
 """
 
 
@@ -60,7 +64,9 @@ def operate(db, op, req, identifier, emit):
     if any(not isinstance(req.get(k), str) or not req[k].strip() for k in fields):
         raise ValueError("required watch fields: " + ", ".join(fields))
     voyage = req["voyage"]
-    if op == "watch-start":
+    if op in ("watch-start", "watch-start-github"):
+        if op == "watch-start-github":
+            github_repository(req["pr"])
         keys = tuple(req[k] for k in fields)
         row = db.execute("SELECT * FROM deploy_watch WHERE voyage=? AND pr=? AND sha=? AND environment=?", keys).fetchone()
         if not row:
@@ -70,6 +76,8 @@ def operate(db, op, req, identifier, emit):
             for fact, in db.execute("SELECT payload FROM event WHERE voyage=? AND kind='landing.observed' ORDER BY position", (voyage,)):
                 observe(db, voyage, json.loads(fact), emit)
         watch = row["id"]
+        if op == "watch-start-github":
+            db.execute("INSERT OR IGNORE INTO github_watch_schedule VALUES(?,0)", (watch,))
     else:
         watch = req["watch"]
     row = db.execute("SELECT * FROM deploy_watch WHERE voyage=? AND id=?", (voyage, watch)).fetchone()
