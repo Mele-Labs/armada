@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS plan (voyage TEXT, revision INTEGER, task TEXT NOT NU
     PRIMARY KEY(voyage, revision));
 CREATE TABLE IF NOT EXISTS assignment (voyage TEXT PRIMARY KEY, revision INTEGER,
     id TEXT UNIQUE, receipt TEXT UNIQUE);
+CREATE TABLE IF NOT EXISTS plan_context (voyage TEXT, revision INTEGER, body TEXT NOT NULL, PRIMARY KEY(voyage, revision));
 CREATE TABLE IF NOT EXISTS checkpoint (voyage TEXT PRIMARY KEY, version INTEGER,
     worker TEXT NOT NULL, note TEXT NOT NULL, evidence TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS event (position INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,6 +59,21 @@ def handle(db, request):
     assignment = db.execute("SELECT revision,id,receipt FROM assignment WHERE voyage=?", (voyage,)).fetchone()
     checkpoint = db.execute("SELECT version,worker,note,evidence FROM checkpoint WHERE voyage=?",
                             (voyage,)).fetchone()
+    def read_plan(revision):
+        entry = db.execute("SELECT p.task, c.body FROM plan p LEFT JOIN plan_context c "
+                           "ON p.voyage=c.voyage AND p.revision=c.revision "
+                           "WHERE p.voyage=? AND p.revision=?", (voyage, revision)).fetchone()
+        result = {"revision": revision, "task": entry["task"]}
+        if entry["body"]:
+            result.update(json.loads(entry["body"]))
+        return result
+
+    if op == "worker-brief":
+        if assignment is None:
+            raise ValueError("worker brief requires an approved plan")
+        return {"voyage": voyage, "brief": row["brief"], "assignment": dict(assignment),
+                "instructions": read_plan(assignment["revision"]),
+                "resume": dict(checkpoint) if checkpoint else None}
     if op in ("claim", "checkpoint", "handoff"):
         if assignment is None:
             raise ValueError("approve a plan before claiming work")
@@ -84,7 +100,7 @@ def handle(db, request):
         emit(db, voyage, "assignment." + op, state)
         return state
     if op == "status":
-        return {"voyage": voyage, "brief": row["brief"], "plan": dict(plan) if plan else None,
+        return {"voyage": voyage, "brief": row["brief"], "plan": read_plan(plan["revision"]) if plan else None,
                 "checkpoint": dict(checkpoint) if checkpoint else None,
                 "assignment": dict(assignment) if assignment else None}
     if op == "propose":
@@ -93,7 +109,15 @@ def handle(db, request):
         revision = plan["revision"] + 1 if plan else 1
         task = words(request, "task")
         db.execute("INSERT INTO plan VALUES(?,?,?)", (voyage, revision, task))
-        emit(db, voyage, "plan.proposed", {"revision": revision, "task": task})
+        context = {}
+        for key in ("acceptance", "inputs", "rules", "scope"):
+            if key in request:
+                values = request[key]
+                if not isinstance(values, list) or not all(isinstance(v, str) and v.strip() for v in values):
+                    raise ValueError(f"{key} requires a list of nonempty strings")
+                context[key] = values
+        db.execute("INSERT INTO plan_context VALUES(?,?,?)", (voyage, revision, json.dumps(context)))
+        emit(db, voyage, "plan.proposed", read_plan(revision))
         return {"revision": revision}
     if op == "approve":
         revision = request.get("revision")
@@ -132,7 +156,7 @@ class Requests(socketserver.StreamRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("operation", choices=["serve", "create", "propose", "approve", "status", "events", "claim", "checkpoint", "handoff"])
+    parser.add_argument("operation", choices=["serve", "create", "propose", "approve", "status", "events", "worker-brief", "claim", "checkpoint", "handoff"])
     args = parser.parse_args()
     address = str(args.directory / "fleet.sock")
     if args.operation == "serve":

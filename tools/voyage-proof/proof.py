@@ -28,8 +28,12 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
             if attempt == 0:
                 voyage = call(directory, "create", brief="Share the setup guide")["ok"]["voyage"]
                 for task in ["Draft the guide", "Verify both links"]:
-                    call(directory, "propose", voyage=voyage, task=task)
+                    call(directory, "propose", voyage=voyage, task=task, acceptance=["Both links open the same guide"],
+                         scope=["docs/"], inputs=["fixture://guide/revision/1"])
                 assert "error" in call(directory, "approve", voyage=voyage, revision=1)
+                assert "error" in call(directory, "worker-brief", voyage=voyage)
+                reviewed = call(directory, "status", voyage=voyage)["ok"]["plan"]
+                assert reviewed["acceptance"] == ["Both links open the same guide"]
                 receipt = call(directory, "approve", voyage=voyage, revision=2)["ok"]
                 assert "ok" in call(directory, "claim", voyage=voyage, worker="Claude", version=0)
                 assert "error" in call(directory, "claim", voyage=voyage, worker="Codex", version=0)
@@ -44,6 +48,9 @@ with tempfile.TemporaryDirectory(dir="/tmp") as directory:
                 assert call(directory, "events", voyage=voyage, after=events[-2]["position"])["ok"] == events[-1:]
                 assert call(directory, "status", voyage=voyage)["ok"]["checkpoint"] == saved
                 transfer = call(directory, "handoff", voyage=voyage, version=2, worker="Claude", to="Codex")["ok"]
+                brief = call(directory, "worker-brief", voyage=voyage)["ok"]
+                assert brief["instructions"] == reviewed and brief["assignment"] == receipt
+                assert brief["resume"] == transfer
                 assert transfer == {**saved, "version": 3, "worker": "Codex"}
                 assert "error" in call(directory, "checkpoint", voyage=voyage, worker="Claude", version=3,
                                        note="Late update", evidence="fixture://checks/41")
