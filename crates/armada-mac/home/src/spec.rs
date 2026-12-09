@@ -87,13 +87,18 @@ pub struct Item {
 
 #[derive(Deserialize)]
 pub struct Budget {
-    pub used: String,
-    pub reset: String,
-    pub shares: Vec<(String, u8)>,
+    pub harnesses: Vec<HarnessBudget>,
 }
 
-impl Budget {
+#[derive(Deserialize)]
+pub struct HarnessBudget {
+    pub name: String,
+    pub used_percent: u8,
+    pub reset: String,
+}
+
+impl HarnessBudget {
     pub fn fraction(&self) -> f32 {
-        self.shares.iter().map(|(_, share)| f32::from(*share) / 100.).sum()
+        f32::from(self.used_percent.min(100)) / 100.
     }
 }

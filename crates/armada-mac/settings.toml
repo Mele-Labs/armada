@@ -2,6 +2,9 @@
 # `~/Library/Application Support/Armada/app-settings.toml`; what that file says wins, key for key.
 # Fleet's settings stay in settings.json beside it.
 
+[language]
+locale = "en"
+
 [theme]
 # How many themes the open list shows before it scrolls.
 rows_shown = 8

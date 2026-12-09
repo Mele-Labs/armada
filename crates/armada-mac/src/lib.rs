@@ -57,7 +57,7 @@ use shell::Shell;
 /// Open the window and run until it closes.
 pub fn run() {
     prefs::load(fleet::support_dir().map(|dir| dir.join(prefs::OVERRIDES_FILE)).as_deref());
-    words::load(fleet::support_dir().map(|dir| dir.join(words::OVERRIDES_FILE)).as_deref());
+    words::load(fleet::support_dir().as_deref(), &prefs::get().language.locale);
     if let Some(path) = std::env::var_os("ARMADA_ONBOARDING_PNG") {
         if let Err(why) = onboarding::capture(std::path::Path::new(&path)) {
             log::warn("onboarding capture failed", [("why", why.into())]);

@@ -1,9 +1,7 @@
 //! Every word the app shows, looked up by id, so any of them can be renamed without a build.
 //!
-//! The defaults are `words.toml` beside `Cargo.toml`, compiled in. At start the person's own file,
-//! [`OVERRIDES_FILE`] in the support folder beside settings.json, is laid over them, id for id. A view calls
-//! `words::get("theme.title")`; an id neither file has shows as the id itself, and is logged once. Customise
-//! renames a word by laying a new file over the defaults ([`set_overrides`]); the next frame draws it.
+//! Shipped English, the selected locale, and personal wording are layered by id in that order.
+//! Customise replaces the personal layer without disturbing the selected locale.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -15,14 +13,29 @@ pub const OVERRIDES_FILE: &str = "words.toml";
 const DEFAULTS: &str = include_str!("../words.toml");
 
 static WORDS: OnceLock<RwLock<HashMap<String, &'static str>>> = OnceLock::new();
+static LOCALE: OnceLock<BTreeMap<String, String>> = OnceLock::new();
 static TOLD: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
 
 /// Lay the person's file over the defaults before anything is drawn, and say what it held. A file that is not
 /// there is no change; one that does not read is logged and left out whole.
-pub fn load(overrides: Option<&Path>) -> BTreeMap<String, String> {
-    let own = overrides.map(read_overrides).unwrap_or_default();
+pub fn load(support: Option<&Path>, locale: &str) {
+    LOCALE.get_or_init(|| {
+        support
+            .and_then(|dir| locale_path(dir, locale))
+            .map(|path| read_overrides(&path))
+            .unwrap_or_default()
+    });
+    let own = support.map(|dir| read_overrides(&dir.join(OVERRIDES_FILE))).unwrap_or_default();
     set_overrides(&own);
-    own
+}
+
+fn locale_path(support: &Path, locale: &str) -> Option<std::path::PathBuf> {
+    if locale == "en"
+        || !locale.split('-').all(|part| !part.is_empty() && part.bytes().all(|c| c.is_ascii_alphanumeric()))
+    {
+        return None;
+    }
+    Some(support.join("locales").join(format!("{locale}.toml")))
 }
 
 /// The person's words file, as ids and words. Nothing where it is not there or does not read.
@@ -55,7 +68,7 @@ pub fn overrides_text(own: &BTreeMap<String, String>) -> Result<String, String> 
 
 /// Put `own` over the defaults from now on: what Customise renamed, or an undo of it. The next frame draws it.
 pub fn set_overrides(own: &BTreeMap<String, String>) {
-    let mut words = defaults();
+    let mut words = localized_defaults(LOCALE.get());
     words.extend(own.iter().map(|(id, word)| (id.clone(), word.clone())));
     let words = kept(words);
     let table = WORDS.get_or_init(|| RwLock::new(HashMap::new()));
@@ -64,9 +77,19 @@ pub fn set_overrides(own: &BTreeMap<String, String>) {
     }
 }
 
-/// The word `words.toml` ships for `id`, which Reset goes back to.
+/// The selected locale's word for `id`, with shipped English as fallback.
 pub fn shipped(id: &str) -> Option<String> {
-    defaults().remove(id)
+    localized_defaults(LOCALE.get()).remove(id)
+}
+
+fn localized_defaults(locale: Option<&BTreeMap<String, String>>) -> HashMap<String, String> {
+    let mut words = defaults();
+    for (id, translation) in locale.into_iter().flatten() {
+        if let Some(word) = words.get_mut(id) {
+            word.clone_from(translation);
+        }
+    }
+    words
 }
 
 /// The word for `id`, or the id itself where there is none.
@@ -145,7 +168,7 @@ mod tests {
                     folders.push(path);
                 } else if path.extension().is_some_and(|ext| ext == "rs") {
                     let text = std::fs::read_to_string(&path).expect("a source file reads");
-                    for lookup in ["words::get(\"", "self.word(\""] {
+                    for lookup in ["words::get(\"", "self.word(\"", "this.word(\""] {
                         for (at, call) in text.match_indices(lookup) {
                             if let Some(id) = text[at + call.len()..].split('"').next() {
                                 found.push((path.display().to_string(), id.to_string()));
@@ -188,5 +211,16 @@ mod tests {
     fn an_id_with_no_word_shows_as_itself() {
         assert_eq!(get("no.such.word"), "no.such.word");
         assert_eq!(get("theme.title"), "Theme");
+    }
+
+    #[test]
+    fn partial_translation_preserves_other_shipped_words() {
+        let locale = parse_overrides("[theme]\ntitle = \"Thème\"\nunknown = \"Unused\"").unwrap();
+        let words = localized_defaults(Some(&locale));
+        assert_eq!(words["theme.title"], "Thème");
+        assert_eq!(words["rail.projects"], "Projects");
+        assert!(!words.contains_key("theme.unknown"));
+        assert_eq!(locale_path(Path::new("support"), "fr-CA").unwrap(), Path::new("support/locales/fr-CA.toml"));
+        assert!(locale_path(Path::new("support"), "../fr").is_none());
     }
 }

@@ -136,7 +136,7 @@ impl Onboarding {
             target, screenshot, include_screenshot: true, project_context: false, note, return_focus,
             dialog_focus: cx.focus_handle(), save_focus: cx.focus_handle(),
             project: self.project.read(cx).value().to_string(),
-            voyage: self.voyage.as_ref().map(|voyage| voyage.request.clone()),
+            voyage: self.voyage.as_ref().map(|voyage| voyage.title.clone()),
         });
         cx.notify();
     }

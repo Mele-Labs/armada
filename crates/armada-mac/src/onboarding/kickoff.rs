@@ -40,6 +40,10 @@ pub(super) enum Environment {
 }
 
 impl Plan {
+    pub(super) fn title(&self) -> String {
+        words::get("kickoff.fixture_title").replace("{repository}", &self.primary_repo)
+    }
+
     pub(super) fn short_id(&self) -> String {
         let environment = match self.environment {
             Environment::Hold => 0,
@@ -375,7 +379,7 @@ impl Onboarding {
         div().relative().flex().flex_col().gap(look.length("panel-gap")).child(master)
             .child(div().child(quiet(eyebrow).font_family("Fragment Mono").text_size(look.length("label-text"))
                 .text_color(look.color("secondary")))
-                .child(div().text_size(look.length("body-line")).font_weight(look.weight("title-weight")).child(plan.brief.clone())))
+                .child(div().text_size(look.length("body-line")).font_weight(look.weight("title-weight")).child(plan.title())))
             .child(div().flex().items_start().gap(look.length("panel-gap")).child(chat).child(decision))
             .when(plan.draft_open && plan.stage != Stage::Approval, |page| page.child(
                 gpui::deferred(div().id("kickoff.plan-drawer").absolute().right_0().top_0()
@@ -400,7 +404,7 @@ impl Onboarding {
                                 cx.notify();
                             }
                         })))
-                    .child(div().font_weight(look.weight("title-weight")).child(plan.brief.clone()))
+                    .child(div().font_weight(look.weight("title-weight")).child(plan.title()))
                     .child(card().child(words::get("kickoff.objective")).child(plan.brief.clone())
                         .child(plan.repositories.join(", ")))
                     .child(self.kickoff_steps(plan, None)))))
@@ -461,7 +465,7 @@ impl Onboarding {
             .child(self.card().w(look.length("kickoff-drawer-width")).max_w_full()
                 .child(div().text_color(look.color("primary")).child(words::get("kickoff.locking")))
                 .child(div().font_weight(look.weight("title-weight")).text_size(look.length("title-text"))
-                    .child(voyage.request.clone()))
+                    .child(voyage.title.clone()))
                 .child(words::get("kickoff.launching"))))
     }
 

@@ -47,6 +47,7 @@ mod tests {
     fn a_registry_name_is_a_path_the_set_serves() {
         assert_eq!(icon_path("bot"), "icons/bot.svg");
         assert!(has("bot"));
+        assert!(has("clock"));
         assert!(!has("no-such-glyph"));
     }
 }

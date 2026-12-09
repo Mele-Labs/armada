@@ -30,13 +30,16 @@ impl Onboarding {
         let hairline = look.length("hairline");
         let stepper = self.onboarding_stepper(step, cx);
         let reduced_motion = cx.reduce_motion();
+        let command_held = window.modifiers().platform;
         let header = div().h(look.length("setup-bar-height")).flex_shrink_0().w_full().flex().items_center()
             .justify_between().px(look.length("shell-padding"))
             .bg(look.color("surface-dim")).border_b(hairline).border_color(border)
             .child(div().flex().items_center().gap(look.length("item-gap"))
-                .child(Button::new("onboarding.back").label("← ⌘[").accessibility_label(words::get("onboarding.back"))
+                .child(Button::new("onboarding.back").label("←").accessibility_label(words::get("onboarding.back"))
+                    .child(navigation::key_hint(look, "⌘[", command_held && self.route.can_back()))
                     .disabled(!self.route.can_back()).on_click(cx.listener(|this, _, window, cx| this.back(window, cx))))
-                .child(Button::new("onboarding.forward").label("⌘] →").accessibility_label(words::get("onboarding.forward"))
+                .child(Button::new("onboarding.forward").label("→").accessibility_label(words::get("onboarding.forward"))
+                    .child(navigation::key_hint(look, "⌘]", command_held && self.route.can_forward()))
                     .disabled(!self.route.can_forward()).on_click(cx.listener(|this, _, window, cx| this.forward(window, cx))))
                 .child(div().font_family("Fragment Mono").text_size(look.length("label-text")).text_color(quiet)
                     .child(format!("{}. {}", step + 1, if step == 0 && !project.is_empty() {
@@ -75,6 +78,7 @@ impl Onboarding {
             .line_height(look.length("body-line")).bg(look.color("surface")).text_color(look.color("on-surface"))
             .track_focus(&self.focus).key_context(navigation::CONTEXT)
             .on_key_down(navigation::tab)
+            .on_modifiers_changed(cx.listener(|_, _: &gpui::ModifiersChangedEvent, _, cx| cx.notify()))
             .on_action(cx.listener(|this, _: &navigation::Back, window, cx| this.back(window, cx)))
             .on_action(cx.listener(|this, _: &navigation::Forward, window, cx| this.forward(window, cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::show_report_menu))

@@ -40,7 +40,7 @@
       "name": "File viewer Voyage",
       "children": [
         {"route": "file-viewer-notes", "name": "File viewer notes", "icon": "file-text"},
-        {"route": "offline-recovery", "name": "Offline recovery", "icon": "history"}
+        {"route": "offline-recovery", "name": "Offline recovery", "icon": "clock"}
       ]
     }, {
       "name": "Window tree polish",
@@ -68,7 +68,10 @@
       ]
     },
     "progress": {"title": "File viewer Voyage", "detail": "Carpenter · 4 PRs stacked"},
-    "budget": {"used": "62%", "reset": "62% used · Resets Mon", "shares": [["Offline recovery",30],["File viewer",20],["Pacing",12]]}
+    "budget": {"harnesses": [
+      {"name": "Codex", "used_percent": 62, "reset": "Mon 9:00 AM"},
+      {"name": "Claude Code", "used_percent": 38, "reset": "Wed 10:00 AM"}
+    ]}
   },
   "fixtures": {"workspace-overview": {"start": "home", "route": "fixture.sitting"}},
   "extensions": {}

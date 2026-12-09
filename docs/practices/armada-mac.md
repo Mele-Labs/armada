@@ -144,6 +144,20 @@ Every token an agent spends finding its place is one it does not spend on the ch
 **The path follows from the id by rule, and a test fails a module whose crate breaks it.**
 The id is written once, as a `const` in its place's crate, so a search for it finds the definition first.
 
+### Use the word catalogue for UI copy
+
+Give visible labels, placeholders, empty states, and accessible names stable ids in
+`crates/armada-mac/words.toml`. Resolve them at the view boundary. Keep route ids,
+operation ids, and fixture content independent of the displayed wording. For dynamic
+copy, put the full phrase in the catalogue with named placeholders so a translation
+can reorder its values.
+
+Armada starts with the shipped English catalogue. To select a translation, set
+`[language]` with `locale = "fr-CA"` in the support folder's `app-settings.toml`,
+put the translated word ids in `locales/fr-CA.toml`, and relaunch. Omitted ids use
+English. Personal `words.toml` edits take precedence, and Reset restores the word
+from the selected locale. English is the only catalogue bundled today.
+
 ### The app says where each part is drawn
 
 **Every module, part and button registers the file and line that drew it, in debug builds only.**

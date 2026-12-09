@@ -58,7 +58,7 @@ impl Onboarding {
         crate::chartroom::list_row(&self.look)
             .child(div().flex_1().flex().flex_col()
                 .child(words::get("plan_change.title"))
-                .children(self.voyage.as_ref().map(|voyage| voyage.request.clone())))
+                .children(self.voyage.as_ref().map(|voyage| voyage.title.clone())))
             .child(self.action("plan_change.open", true, true, cx, |this, window, cx| {
                 this.go(Route::PlanChange, window, cx);
             }))
@@ -74,7 +74,7 @@ impl Onboarding {
             State::Approved => "plan_change.approved",
         };
         self.card().border_color(self.look.color("sitting-border"))
-            .child(div().font_weight(self.look.weight("title-weight")).child(voyage.request.clone()))
+            .child(div().font_weight(self.look.weight("title-weight")).child(voyage.title.clone()))
             .child(div().font_family("Fragment Mono").text_color(self.look.color("secondary"))
                 .child(format!("{} {} · {} {}", words::get("plan_change.from"), change.previous_id(),
                     words::get(if change.state == State::Approved { "kickoff.revision_id" } else { "plan_change.revision" }), change.proposed.short_id())))
@@ -96,7 +96,7 @@ impl Onboarding {
                 .child(self.action("plan_change.open_evidence", true, false, cx, |this, window, cx| this.go(Route::PlanEvidence, window, cx)))
                 .when(voyage.crew_finished(), |row| row.child(self.action("artifacts.open_log", true, false, cx,
                     |this, window, cx| this.go(Route::CheckLog, window, cx)))))
-            .child(self.action("plan_change.source", true, false, cx, |this, window, cx| this.go(Route::Voyage, window, cx)))
+            .child(self.source_link("plan_change.source", voyage.title.clone(), cx, |this, window, cx| this.go(Route::Voyage, window, cx)))
             .when(change.state == State::Ready && !voyage.stopped, |card| card.child(div().flex().gap(self.look.length("item-gap"))
                 .child(self.action("plan_change.send_back", true, false, cx, |this, _, cx| {
                     if let Some(change) = this.voyage.as_mut().and_then(|voyage| voyage.change.as_mut()) {

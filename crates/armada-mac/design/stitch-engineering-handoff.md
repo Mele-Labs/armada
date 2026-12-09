@@ -35,3 +35,81 @@ Names in this table are from the designer’s package. Individual Stitch exports
 ## First-run defaults the design leaves open
 
 The designer flags whether fresh projects enable Voyages and Sittings automatically, whether fresh installs start in Ship or Plain language, and whether an Unchecked repo can auto-land or needs human sign-off. Use the effective settings and recorded product decisions for these defaults. An example switch or policy in the fixture does not settle the question.
+
+## Pull requests and Offline recovery reference dock
+
+The three December 8 attachments for the native fixture pass are pinned below.
+They belong to the Armada Mac job's attachments and should be used together
+with the Home and lower-rail revisions cited separately in the working model.
+
+| Stitch export | SHA-256 | Native capture stage |
+|---|---|---|
+| `pull_requests.html` | `e4332910af3cd32181ba7b1ca35325b836a629471b6fda44de228c1106df2976` | `audit-triage-fixture` |
+| `pull_request_detail_422_window_tree_focus_ring.html` | `350e7000e8ecd743e71aa1eecb3d025f0a5063e459eac78f2c66340d3fd1c75d` | `audit-pr-422-fixture` |
+| `explore_b_side_by_side_reference_dock.html` | `25e87f18f22a28acb54bc2ffb0c6f63b3f6e42945f6ae3ab3f2828045380409d` | `audit-voyage-dock`, `audit-voyage-dock-open` |
+
+The PR triage fixture runs locally with PR #422 and the seven other records
+in the supplied design. The connected kickoff continues to use its own PR
+and failure state. Offline recovery has its own entry in Voyages and keeps
+its blocks and decisions separate from the ongoing kickoff fixture.
+Project documents use the shared block document type and validator. Their
+drafts stay in the current window for this experiment.
+
+Visual review remains open. Captures and regional diffs at 1440 × 1024 with
+2× scale are in the held slot under
+`.armada/navigation-fit/dec9-stitch-final/`. The triage row actions and merge
+stack, the PR file walkthrough and review tools, and the Voyage gutters,
+thread composer, and dock reference detail still differ from Stitch. Reuse
+the pinned exports and check corresponding closed and open states before
+offering these screens. The older Home reference shows the previous rail
+footer and is unsuitable for approving the latest footer and interaction
+states.
+
+## Stitch export 5 and the workspace layout pass
+
+The current reference archive is `stitch_armada_ai_workspace_ui(5).zip` in
+`~/Development/armada-design-reference`, SHA-256
+`35094eafcebe9a9376ad03ba370a1d5a6fffc5bafaba387a31b72f3556288218`.
+Use `home`, `voyages`, `sitting_review_decisions`,
+`crew_post_first_mate`, and `pull_requests` within the archive. Crew and
+the Sittings queue have no standalone screen in this export. The owner
+authorized extrapolating those pages from the shared visual hierarchy.
+The current fixture has one connected Sitting and only three assignable
+posts, so its states cannot exercise a multi-item agenda or the full roster.
+
+Sitting review deliberately places the agenda, evidence and decision, and
+First mate discussion in separate columns on wide windows. The discussion
+has its own scroll region above the reply field. Small windows retain the agenda and switch between Review item and
+Discussion without dropping a draft. Compare the content and controls against
+the decision screen while allowing for the changed column arrangement.
+
+Capture pairs and comparator results are local in
+`.armada/navigation-fit/stitch-5/` and `.armada/navigation-fit/stitch-5-refined/`.
+The first comparison and independent reviews found clipping in the Voyage
+summary, Sitting discussion and PR search, plus mismatches in gallery
+artwork, fixture inventory, and review tools. Recheck these with the actual
+state in the app. The work is an exploratory pass and has no parity sign-off.
+
+The follow-up adds a narrow Sitting split between Review item and Discussion.
+The same draft state is used in both sizes, and the wide view retains its
+separate agenda, decision, and thread panes. The Crew roster presents all
+six posts, while the connected execution fixture still runs only First mate,
+Carpenter, and Surveyor. PR #422 has local changeset expansion, review-tool
+selection, a review decision, and a resolvable thread.
+
+The Voyages archive points to remote artwork URLs that return a Google
+sign-in page when fetched outside Stitch. Keep that source constraint in the
+visual review. A native card with valid metadata and no artwork still differs
+from the illustrated export.
+
+Follow-up captures are under `.armada/navigation-fit/stitch-5-followup/`.
+The narrow discussion capture uses a 620-point window and exercises the
+shared rail, narrowed title, discussion tab, and local reply field.
+
+The PR queue now keeps the connected Voyage card above the fixture triage
+queue so a running Voyage uses the same Pull Requests destination. Review
+filters show counts, the repository filter uses the shared dropdown, and
+the connected PR detail has a named source link and a Pull Requests
+breadcrumb. Crew Post uses work counts derived from the current fixture
+assignment, alongside its assignments and Brief/Ways. The PR queue and
+Crew Post comparison runs are under `.armada/navigation-fit/stitch-5-queue-post/`.

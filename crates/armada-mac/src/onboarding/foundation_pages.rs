@@ -198,7 +198,8 @@ impl Onboarding {
         let quiet = |key| div().text_color(look.color("on-surface-variant")).child(words::get(key));
         match (page, section) {
             (Page::Projects, "project") => column().child(self.project.read(cx).value()).child(
-                self.action("setup.project_settings", true, false, cx, |this, window, cx| this.go(Route::ProjectSettings, window, cx))),
+                self.action("setup.project_settings", true, false, cx, |this, window, cx| this.go(Route::ProjectSettings, window, cx)))
+                .child(self.project_documents_panel(cx)),
             (Page::Projects, _) => column().child(self.repository_cards(cx)),
             (Page::Design, "palette") => div().flex().flex_wrap().gap(look.length("item-gap"))
                 .children(["surface", "surface-container", "primary", "secondary", "success", "warning", "error"]
@@ -292,6 +293,34 @@ mod tests {
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
         cx.update(|_, cx| assert_eq!(*view.read(cx).route.current(), Route::Artifacts));
+    }
+
+    #[gpui::test]
+    fn workspace_places_can_be_reordered_by_pointer(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            navigation::bind(cx);
+        });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| this.open_home(window, cx)));
+        cx.run_until_parked();
+        let bounds = |cx: &mut gpui::VisualTestContext, name| cx.update(|window, cx| {
+            cx.global::<crate::labels::LabelBook>()
+                .find(window.window_handle().window_id(), Role::Button, name)
+                .expect("visible place").bounds
+        });
+        let home = bounds(cx, "Home");
+        let voyage = bounds(cx, "Voyages");
+        let start = voyage.center();
+        let drop = gpui::point(home.center().x, home.top() - gpui::px(1.));
+        let bare = gpui::Modifiers::none();
+        cx.simulate_mouse_down(start, gpui::MouseButton::Left, bare);
+        cx.simulate_mouse_move(start + gpui::point(gpui::px(0.), gpui::px(-10.)), gpui::MouseButton::Left, bare);
+        cx.run_until_parked();
+        cx.simulate_mouse_move(drop, gpui::MouseButton::Left, bare);
+        cx.simulate_mouse_up(drop, gpui::MouseButton::Left, bare);
+        cx.run_until_parked();
+        assert!(bounds(cx, "Voyages").top() < bounds(cx, "Home").top());
     }
 
     #[gpui::test]

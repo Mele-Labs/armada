@@ -16,6 +16,7 @@ static PREFS: OnceLock<Prefs> = OnceLock::new();
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Prefs {
+    pub language: LanguagePrefs,
     pub theme: ThemePrefs,
     pub agents: AgentPrefs,
     pub keys: Keys,
@@ -33,6 +34,11 @@ pub struct Prefs {
     /// The type roles by name: `body`, `heading`, `code`, `label`.
     #[serde(rename = "type")]
     pub roles: BTreeMap<String, Role>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct LanguagePrefs {
+    pub locale: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]

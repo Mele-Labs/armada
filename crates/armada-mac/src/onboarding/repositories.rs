@@ -166,7 +166,7 @@ impl Onboarding {
             else { return (None, false) };
         let running = !voyage.stopped && voyage.decision.is_none();
         let skiff = self.skiffs.get(&SkiffKind::CheckInvestigation).is_some_and(|skiff| !skiff.ended);
-        (running.then_some(voyage.request.as_str()), skiff)
+        (running.then_some(voyage.title.as_str()), skiff)
     }
 
     fn request_repository_removal(&mut self, index: usize, cx: &mut Context<Self>) {

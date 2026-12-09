@@ -299,3 +299,11 @@ shared component spec replaces them once the Studio Job lands it.
 - **Button** → `@components/button.html` — `button-primary`, `button-icon`, `button-with-icon`
 - **Card** → `@components/card.html` — `card-elevated`, `card-action`, `card-interactive`, `card-interactive-2`
 - **Tabs** → `@components/tabs.html` — `tabs-horizontal`, `tabs-with-icon`
+
+## Shortcut hints
+
+While Command is held, controls with an active shortcut reveal the shared `kbd`
+indicator using the actual installed binding. Release Command to hide the hint.
+Reserve its space so labels and hit targets stay put. Keep the binding available
+to assistive technology, and hide the hint if the action cannot run in this
+context. The Shortcuts settings page can list bindings at rest.

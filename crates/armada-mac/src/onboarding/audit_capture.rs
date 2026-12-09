@@ -12,8 +12,10 @@ pub(super) struct Screen {
 enum Sample {
     Workspace,
     Running,
+    VoyageDockOpen,
     CheckFailed,
     ReviewReady,
+    ReviewThread,
     ReviewRecorded,
     PlanBaseline,
     Theme(&'static str),
@@ -26,8 +28,12 @@ pub(super) fn screen(name: &str) -> Result<Screen, String> {
     let (route, sample) = match name {
         "home" => (Route::Home, Workspace),
         "project-settings" => (Route::ProjectSettings, Workspace),
+        "voyage-dock" => (Route::OfflineRecoveryVoyage, Workspace),
+        "voyage-dock-open" => (Route::OfflineRecoveryVoyage, VoyageDockOpen),
         "voyages" => (Route::Voyages, Running),
         "inbox" => (Route::Inbox, ReviewReady),
+        "triage-fixture" => (Route::PullRequests, Workspace),
+        "pr-422-fixture" => (Route::FixturePullRequest(422), Workspace),
         "pull-requests" => (Route::PullRequests, CheckFailed),
         "pull-request" => (Route::PullRequest, CheckFailed),
         "artifacts" => (Route::Artifacts, CheckFailed),
@@ -42,6 +48,9 @@ pub(super) fn screen(name: &str) -> Result<Screen, String> {
         "carpenter" => (Route::Post(Post::Carpenter), Running),
         "surveyor" => (Route::Post(Post::Surveyor), Running),
         "sittings" => (Route::Sittings, ReviewReady),
+        "review-narrow" => (Route::Review, ReviewReady),
+        "review-narrow-thread" => (Route::Review, ReviewThread),
+        "review-ready" => (Route::Review, ReviewReady),
         "receipt" => (Route::Review, ReviewRecorded),
         "plan-baseline" => (Route::PlanBaseline, PlanBaseline),
         "debug" => (Route::Debug, Workspace),
@@ -65,6 +74,8 @@ impl Screen {
         view.refresh_update_entry(cx);
         if let Sample::Theme(id) = self.sample {
             view.select_preview_theme(Some(id), cx);
+        } else if matches!(self.sample, Sample::VoyageDockOpen) {
+            view.voyage_dock.open_fixture_reference();
         } else if !matches!(self.sample, Sample::Workspace) {
             view.begin_kickoff(window, cx);
             view.answer_kickoff("kickoff.selected_repo", cx);
@@ -76,17 +87,20 @@ impl Screen {
                 view.propose_plan_change(cx);
             }
             if let Some(voyage) = &mut view.voyage {
-                if matches!(self.sample, Sample::CheckFailed | Sample::ReviewReady | Sample::ReviewRecorded) {
+                if matches!(self.sample, Sample::CheckFailed | Sample::ReviewReady | Sample::ReviewThread | Sample::ReviewRecorded) {
                     voyage.completed_steps = CREW_STEPS.len();
                     voyage.staging_confirmed = true;
                 }
-                if matches!(self.sample, Sample::ReviewReady | Sample::ReviewRecorded) {
+                if matches!(self.sample, Sample::ReviewReady | Sample::ReviewThread | Sample::ReviewRecorded) {
                     voyage.review_check_passed = true;
                 }
                 if matches!(self.sample, Sample::ReviewRecorded) {
                     voyage.decision = Some("onboarding.approved");
                 }
             }
+        }
+        if matches!(self.sample, Sample::ReviewThread) {
+            view.sitting_discussion_visible = true;
         }
         if let Route::Skiff(kind) = self.route {
             view.open_skiff(kind, window, cx);

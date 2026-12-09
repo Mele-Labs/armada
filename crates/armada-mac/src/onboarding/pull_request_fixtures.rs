@@ -1,0 +1,788 @@
+//! Independent review fixtures pinned to the Pull requests and PR #422 Stitch handoffs.
+
+use gpui::prelude::*;
+use gpui_component::{
+    button::ButtonVariants,
+    menu::{DropdownMenu, PopupMenuItem},
+    Selectable,
+};
+
+use super::{div, words, Button, Context, Div, Onboarding, Route};
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Filter {
+    #[default]
+    All,
+    Review,
+    Stack,
+    Ready,
+    Mine,
+}
+
+#[derive(Default)]
+pub(super) struct Triage {
+    filter: Filter,
+    pocket: Option<bool>,
+    review_ran: bool,
+    review_tools_open: bool,
+    review_tools: [bool; 4],
+    expanded_file: Option<usize>,
+    review_decision: Option<&'static str>,
+    resolved: bool,
+    merged: std::collections::BTreeSet<u16>,
+}
+
+struct Request {
+    number: u16,
+    title: &'static str,
+    branch: &'static str,
+    author: &'static str,
+    pocket: bool,
+    filter: Filter,
+    status: &'static str,
+    checks: &'static str,
+}
+
+const REQUESTS: &[Request] = &[
+    Request {
+        number: 422,
+        title: "Fix Window tree focus ring on macOS Sequoia",
+        branch: "fix/window-tree-focus",
+        author: "Alex Rivera",
+        pocket: false,
+        filter: Filter::Review,
+        status: "pr_fixture.review",
+        checks: "6/7",
+    },
+    Request {
+        number: 418,
+        title: "Pin stable operation IDs in recovery journal",
+        branch: "voyage/offline-recovery-1",
+        author: "Carpenter",
+        pocket: false,
+        filter: Filter::Ready,
+        status: "pr_fixture.first",
+        checks: "6/6",
+    },
+    Request {
+        number: 419,
+        title: "Defer v1.4 Pocket writes until Mac lease syncs",
+        branch: "voyage/offline-recovery-2",
+        author: "First mate",
+        pocket: true,
+        filter: Filter::Review,
+        status: "pr_fixture.review",
+        checks: "5/5",
+    },
+    Request {
+        number: 421,
+        title: "Add composer harness, model, and effort toolbar",
+        branch: "feat/composer-toolbar",
+        author: "You",
+        pocket: false,
+        filter: Filter::Ready,
+        status: "pr_fixture.approved",
+        checks: "7/7",
+    },
+    Request {
+        number: 420,
+        title: "Attach replay trace logs to Surveyor evidence",
+        branch: "voyage/offline-recovery-3",
+        author: "Surveyor",
+        pocket: false,
+        filter: Filter::Stack,
+        status: "pr_fixture.third",
+        checks: "4/6",
+    },
+    Request {
+        number: 417,
+        title: "Batch Pocket sitting notifications over APNs",
+        branch: "feat/apns-batch",
+        author: "Samira Chen",
+        pocket: true,
+        filter: Filter::All,
+        status: "pr_fixture.changes",
+        checks: "5/6",
+    },
+    Request {
+        number: 415,
+        title: "Update Flagship Formation app icon assets",
+        branch: "chore/flagship-icons",
+        author: "You",
+        pocket: false,
+        filter: Filter::Mine,
+        status: "pr_fixture.draft",
+        checks: "6/7",
+    },
+    Request {
+        number: 414,
+        title: "Clean up stale skiff worktree locks on exit",
+        branch: "fix/skiff-locks",
+        author: "Devon Park",
+        pocket: false,
+        filter: Filter::All,
+        status: "pr_fixture.auto_merge",
+        checks: "6/6",
+    },
+];
+
+impl Request {
+    fn repository(&self) -> &'static str {
+        if self.pocket {
+            "armada-pocket"
+        } else {
+            "armada-mac"
+        }
+    }
+
+    fn matches(&self, filter: Filter) -> bool {
+        match filter {
+            Filter::All => true,
+            Filter::Stack => matches!(self.number, 418..=420),
+            Filter::Mine => self.author == "You",
+            other => self.filter == other,
+        }
+    }
+}
+
+impl Onboarding {
+    fn fixture_pr_matches(&self, request: &Request, filter: Filter) -> bool {
+        request.matches(filter)
+            && !(request.number == 422
+                && filter == Filter::Review
+                && self.triage.review_decision.is_some())
+    }
+
+    fn fixture_pr_status(&self, request: &Request) -> &'static str {
+        self.triage
+            .review_decision
+            .filter(|_| request.number == 422)
+            .unwrap_or(request.status)
+    }
+
+    pub(super) fn fixture_pull_requests(&self, cx: &mut Context<Self>) -> Div {
+        let open = |request: &&Request| !self.triage.merged.contains(&request.number);
+        let ready = REQUESTS
+            .iter()
+            .filter(open)
+            .filter(|request| request.matches(Filter::Ready))
+            .count();
+        let filter_buttons = [
+            (Filter::All, "pr_fixture.all"),
+            (Filter::Review, "pr_fixture.review"),
+            (Filter::Stack, "pr_fixture.stack"),
+            (Filter::Ready, "pr_fixture.ready"),
+            (Filter::Mine, "pr_fixture.mine"),
+        ];
+        let repo_buttons = [
+            (None, "pr_fixture.all_repos"),
+            (Some(false), "pr_fixture.mac_repo"),
+            (Some(true), "pr_fixture.pocket_repo"),
+        ];
+        let query = self
+            .pull_request_query
+            .read(cx)
+            .value()
+            .trim()
+            .to_lowercase();
+        let visible: Vec<_> = REQUESTS
+            .iter()
+            .filter(open)
+            .filter(|request| {
+                self.fixture_pr_matches(request, self.triage.filter)
+                    && self
+                        .triage
+                        .pocket
+                        .is_none_or(|pocket| pocket == request.pocket)
+            })
+            .filter(|request| {
+                request.title.to_lowercase().contains(&query)
+                    || request.branch.contains(&query)
+                    || format!("#{}", request.number).contains(&query)
+            })
+            .collect();
+        let look = &self.look;
+        let repo_label = repo_buttons
+            .iter()
+            .find(|(repo, _)| *repo == self.triage.pocket)
+            .map_or("pr_fixture.all_repos", |(_, key)| *key);
+        let selection = self.triage.pocket;
+        let view = cx.entity().downgrade();
+        let repo_menu = Button::new("pr.fixture.repos")
+            .accessibility_label(words::get(repo_label))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(look.length("item-gap"))
+                    .child(words::get(repo_label))
+                    .child(
+                        gpui::svg()
+                            .path(crate::assets::icon_path("chevron-down"))
+                            .size(look.length("page-glyph-size"))
+                            .text_color(look.color("on-surface-variant")),
+                    ),
+            )
+            .dropdown_menu(move |menu, _, _| {
+                repo_buttons.into_iter().fold(menu, |menu, (repo, key)| {
+                    let view = view.clone();
+                    menu.item(
+                        PopupMenuItem::new(words::get(key))
+                            .checked(selection == repo)
+                            .on_click(move |_, _, cx| {
+                                let _ = view.update(cx, |this, cx| {
+                                    this.triage.pocket = repo;
+                                    cx.notify();
+                                });
+                            }),
+                    )
+                })
+            });
+        let filter_strip = div()
+            .flex()
+            .flex_wrap()
+            .gap(look.length("caption-gap"))
+            .p(look.length("caption-gap"))
+            .rounded(look.length("item-radius"))
+            .bg(look.color("surface-container-low"))
+            .border(look.length("hairline"))
+            .border_color(look.color("outline-variant"))
+            .children(filter_buttons.into_iter().map(|(filter, key)| {
+                let count = REQUESTS
+                    .iter()
+                    .filter(open)
+                    .filter(|request| self.fixture_pr_matches(request, filter))
+                    .count();
+                Button::new(key)
+                    .ghost()
+                    .selected(self.triage.filter == filter)
+                    .label(format!("{} ({count})", words::get(key)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.triage.filter = filter;
+                        cx.notify();
+                    }))
+            }));
+        let filters = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(look.length("item-gap"))
+            .child(filter_strip)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(look.length("rail-width"))
+                    .child(super::labelled(
+                        div()
+                            .id("pr.fixture.search")
+                            .child(super::Input::new(&self.pull_request_query)),
+                        super::Role::TextInput,
+                        words::get("pr_fixture.search"),
+                    )),
+            )
+            .child(repo_menu);
+        div()
+            .flex()
+            .flex_col()
+            .gap(self.look.length("panel-gap"))
+            .child(self.overview_heading(
+                "pull_requests.title",
+                "pr_fixture.description",
+                div().child(self.action(
+                    "pr_fixture.merge_ready",
+                    ready > 0,
+                    true,
+                    cx,
+                    |this, _, cx| {
+                        this.triage.merged.extend(
+                            REQUESTS
+                                .iter()
+                                .filter(|request| request.matches(Filter::Ready))
+                                .map(|request| request.number),
+                        );
+                        cx.notify();
+                    },
+                )),
+            ))
+            .children(self.connected_pull_request_card(cx))
+            .child(
+                div().flex().gap(self.look.length("item-gap")).children(
+                    [Filter::Review, Filter::Ready, Filter::Stack]
+                        .into_iter()
+                        .zip(["pr_fixture.review", "pr_fixture.ready", "pr_fixture.stack"])
+                        .map(|(filter, key)| {
+                            let count = REQUESTS
+                                .iter()
+                                .filter(open)
+                                .filter(|request| self.fixture_pr_matches(request, filter))
+                                .count();
+                            self.card()
+                                .flex_1()
+                                .min_w_0()
+                                .child(words::get(key))
+                                .child(count.to_string())
+                        }),
+                ),
+            )
+            .child(filters)
+            .child(
+                self.card()
+                    .child(
+                        div()
+                            .font_family("Voyage Label")
+                            .font_weight(self.look.weight("title-weight"))
+                            .text_size(self.look.length("title-text"))
+                            .child(words::get("pr_fixture.merge_order")),
+                    )
+                    .child(
+                        div()
+                            .text_color(self.look.color("on-surface-variant"))
+                            .child(words::get("pr_fixture.merge_order_hint")),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap(self.look.length("item-gap"))
+                            .children(
+                                REQUESTS
+                                    .iter()
+                                    .filter(open)
+                                    .filter(|request| request.matches(Filter::Stack))
+                                    .map(|request| {
+                                        let (rank, name) = match request.number {
+                                            418 => ("pr_fixture.first", "pr_fixture.stack_ids"),
+                                            419 => ("pr_fixture.second", "pr_fixture.stack_pocket"),
+                                            _ => ("pr_fixture.third", "pr_fixture.stack_trace"),
+                                        };
+                                        let title =
+                                            format!("#{} {}", request.number, words::get(name));
+                                        div().flex_1().min_w(look.length("repo-card-min")).child(
+                                            Button::new((
+                                                "pr.merge_order",
+                                                usize::from(request.number),
+                                            ))
+                                            .ghost()
+                                            .w_full()
+                                            .h(look.length("setup-bar-height"))
+                                            .accessibility_label(title.clone())
+                                            .bg(look.color("surface-container-low"))
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .w_full()
+                                                    .min_w_0()
+                                                    .items_center()
+                                                    .gap(look.length("item-gap"))
+                                                    .child(
+                                                        div()
+                                                            .flex_none()
+                                                            .text_size(look.length("label-text"))
+                                                            .text_color(look.color("primary"))
+                                                            .child(words::get(rank)),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .flex_1()
+                                                            .min_w_0()
+                                                            .flex()
+                                                            .flex_col()
+                                                            .items_start()
+                                                            .child(
+                                                                div()
+                                                                    .max_w_full()
+                                                                    .truncate()
+                                                                    .child(title),
+                                                            )
+                                                            .child(
+                                                                div()
+                                                                    .text_size(
+                                                                        look.length("label-text"),
+                                                                    )
+                                                                    .text_color(look.color(
+                                                                        "on-surface-variant",
+                                                                    ))
+                                                                    .child(format!(
+                                                                        "{} · {}",
+                                                                        words::get(request.status),
+                                                                        request.checks
+                                                                    )),
+                                                            ),
+                                                    )
+                                                    .child(
+                                                        gpui::svg()
+                                                            .path(crate::assets::icon_path(
+                                                                "chevron-right",
+                                                            ))
+                                                            .size(look.length("page-glyph-size"))
+                                                            .flex_none(),
+                                                    ),
+                                            )
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                this.go(
+                                                    Route::FixturePullRequest(request.number),
+                                                    window,
+                                                    cx,
+                                                )
+                                            })),
+                                        )
+                                    }),
+                            ),
+                    ),
+            )
+            .child(
+                self.card()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .font_family("Voyage Label")
+                                    .font_weight(self.look.weight("title-weight"))
+                                    .text_size(self.look.length("title-text"))
+                                    .child(words::get("pr_fixture.triage")),
+                            )
+                            .child(
+                                div()
+                                    .text_color(self.look.color("on-surface-variant"))
+                                    .child(visible.len().to_string()),
+                            ),
+                    )
+                    .when(visible.is_empty(), |queue| {
+                        queue.child(words::get("pull_requests.empty"))
+                    })
+                    .children(visible.into_iter().map(|request| {
+                        crate::chartroom::list_row(&self.look)
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .child(
+                                        div().font_weight(self.look.weight("title-weight")).child(
+                                            format!("#{} {}", request.number, request.title),
+                                        ),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_color(self.look.color("on-surface-variant"))
+                                            .text_size(self.look.length("small-text"))
+                                            .child(format!(
+                                                "{} · {} → main · {}",
+                                                request.repository(),
+                                                request.branch,
+                                                request.author
+                                            )),
+                                    ),
+                            )
+                            .child(words::get(self.fixture_pr_status(request)))
+                            .child(request.checks)
+                            .child(
+                                Button::new(("pr.inspect", u32::from(request.number)))
+                                    .ghost()
+                                    .label(words::get(
+                                        if self.fixture_pr_matches(request, Filter::Review) {
+                                            "pr_fixture.review_pr"
+                                        } else {
+                                            "pr_fixture.inspect"
+                                        },
+                                    ))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.go(
+                                            Route::FixturePullRequest(request.number),
+                                            window,
+                                            cx,
+                                        )
+                                    })),
+                            )
+                    })),
+            )
+    }
+
+    pub(super) fn fixture_pull_request(&self, number: u16, cx: &mut Context<Self>) -> Div {
+        let Some(request) = REQUESTS.iter().find(|request| request.number == number) else {
+            return self.fixture_pull_requests(cx);
+        };
+        let look = &self.look;
+        let title = format!("#{} {}", number, request.title);
+        let is_focus_review = number == 422;
+        let review = div()
+            .flex()
+            .flex_wrap()
+            .gap(look.length("item-gap"))
+            .children(is_focus_review.then(|| {
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(look.length("item-gap"))
+                    .child(
+                        self.action("pr_fixture.run_review", true, false, cx, |this, _, cx| {
+                            this.triage.review_tools_open = !this.triage.review_tools_open;
+                            if !this.triage.review_ran {
+                                this.triage.review_tools = [true, true, false, false];
+                            }
+                            cx.notify();
+                        }),
+                    )
+                    .children(
+                        ["pr_fixture.changes", "pr_fixture.approved"].map(|decision| {
+                            self.action(
+                                decision,
+                                self.triage.review_decision != Some(decision),
+                                decision == "pr_fixture.approved",
+                                cx,
+                                move |this, _, cx| {
+                                    this.triage.review_decision = Some(decision);
+                                    cx.notify();
+                                },
+                            )
+                        }),
+                    )
+            }));
+        div()
+            .flex()
+            .flex_col()
+            .gap(look.length("panel-gap"))
+            .child(div().flex().child(self.workspace_breadcrumb(
+                "pull_requests.title",
+                Route::PullRequests,
+                cx,
+            )))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_end()
+                    .justify_between()
+                    .gap(look.length("panel-gap"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(look.length("repo-card-min"))
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .font_family("Voyage Label")
+                                    .font_weight(look.weight("title-weight"))
+                                    .text_size(look.length("display-text"))
+                                    .child(title),
+                            )
+                            .child(div().text_color(look.color("on-surface-variant")).child(
+                                format!(
+                                    "{} · {} → main · {}",
+                                    request.repository(),
+                                    request.branch,
+                                    request.author
+                                ),
+                            )),
+                    )
+                    .child(review),
+            )
+            .when(is_focus_review && self.triage.review_tools_open, |page| {
+                page.child(self.fixture_review_tools(cx))
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_start()
+                    .gap(look.length("panel-gap"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(look.length("sitting-thread-width"))
+                            .flex()
+                            .flex_col()
+                            .gap(look.length("panel-gap"))
+                            .child(self.card().child(words::get("pr_fixture.overview")).child(
+                                if is_focus_review {
+                                    words::get("pr_fixture.focus_overview")
+                                } else {
+                                    request.title
+                                },
+                            ))
+                            .when(is_focus_review, |content| {
+                                content.child(self.fixture_changesets(cx))
+                            }),
+                    )
+                    .child(
+                        div()
+                            .w(gpui::relative(0.32))
+                            .min_w(look.length("repo-card-min"))
+                            .flex_grow(1.)
+                            .flex()
+                            .flex_col()
+                            .gap(look.length("panel-gap"))
+                            .child(
+                                self.card()
+                                    .child(words::get("pr_fixture.review"))
+                                    .child(words::get(
+                                        self.triage
+                                            .review_decision
+                                            .filter(|_| is_focus_review)
+                                            .unwrap_or(request.status),
+                                    ))
+                                    .when(is_focus_review, |reviewers| {
+                                        reviewers
+                                            .child(words::get("pr_fixture.code_owner"))
+                                            .child(words::get("pr_fixture.lookout_reviewer"))
+                                            .child(words::get("pr_fixture.first_mate_approved"))
+                                    }),
+                            )
+                            .child(
+                                self.card()
+                                    .child(words::get("pr_fixture.checks"))
+                                    .child(request.checks)
+                                    .when(is_focus_review, |checks| {
+                                        checks.children(
+                                            [
+                                                "pr_fixture.snapshot",
+                                                "pr_fixture.swift_test",
+                                                "pr_fixture.swiftlint",
+                                                "pr_fixture.a11y",
+                                            ]
+                                            .map(
+                                                |key| {
+                                                    crate::chartroom::list_row(look)
+                                                        .child(words::get(key))
+                                                },
+                                            ),
+                                        )
+                                    }),
+                            )
+                            .when(is_focus_review, |aside| {
+                                aside.child(
+                                    self.card()
+                                        .child(words::get("pr_fixture.comments"))
+                                        .child(words::get("pr_fixture.lookout_note"))
+                                        .child(self.action(
+                                            if self.triage.resolved {
+                                                "pr_fixture.reopen"
+                                            } else {
+                                                "pr_fixture.resolve"
+                                            },
+                                            true,
+                                            false,
+                                            cx,
+                                            |this, _, cx| {
+                                                this.triage.resolved = !this.triage.resolved;
+                                                cx.notify();
+                                            },
+                                        ))
+                                        .when(self.triage.review_ran, |card| {
+                                            card.child(words::get("pr_fixture.review_completed"))
+                                        }),
+                                )
+                            }),
+                    ),
+            )
+    }
+
+    fn fixture_changesets(&self, cx: &mut Context<Self>) -> Div {
+        let look = &self.look;
+        self.card()
+            .child(words::get("pr_fixture.changesets"))
+            .children(
+                [
+                    (
+                        "WindowTreeRow.swift",
+                        "pr_fixture.focus_stroke",
+                        ".stroke(ringStroke, lineWidth: isRowFocused ? 2 : 0)",
+                    ),
+                    (
+                        "OutlineCoordinator.swift",
+                        "pr_fixture.responder",
+                        "restoreFirstResponderIfNeeded(for: item)",
+                    ),
+                    (
+                        "FocusTokens.swift",
+                        "pr_fixture.focus_token",
+                        r#"static let beaconAmberInset = Color("BeaconAmber")"#,
+                    ),
+                    (
+                        "FocusRingTests.swift",
+                        "pr_fixture.focus_test",
+                        "XCTAssertTrue(row.hasVisibleBeaconFocusRing)",
+                    ),
+                ]
+                .into_iter()
+                .enumerate()
+                .map(|(index, (file, key, patch))| {
+                    let open = self.triage.expanded_file == Some(index);
+                    self.card()
+                        .p(look.length("item-gap"))
+                        .bg(look.color("surface-container-low"))
+                        .child(
+                            Button::new(("pr.file", index))
+                                .ghost()
+                                .label(file)
+                                .selected(open)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.triage.expanded_file =
+                                        if open { None } else { Some(index) };
+                                    cx.notify();
+                                })),
+                        )
+                        .when(open, |section| {
+                            section.child(words::get(key)).child(
+                                div()
+                                    .font_family("Fragment Mono")
+                                    .whitespace_normal()
+                                    .text_color(look.color("success"))
+                                    .child(patch),
+                            )
+                        })
+                }),
+            )
+    }
+
+    fn fixture_review_tools(&self, cx: &mut Context<Self>) -> Div {
+        self.card()
+            .child(words::get("pr_fixture.review_tools"))
+            .children(
+                [
+                    "pr_fixture.tool_risks",
+                    "pr_fixture.tool_lookout",
+                    "pr_fixture.tool_bugs",
+                    "pr_fixture.tool_performance",
+                ]
+                .into_iter()
+                .enumerate()
+                .map(|(index, key)| {
+                    Button::new(key)
+                        .label(words::get(key))
+                        .selected(self.triage.review_tools[index])
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.triage.review_tools[index] = !this.triage.review_tools[index];
+                            cx.notify();
+                        }))
+                }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(self.look.length("item-gap"))
+                    .child(
+                        self.action("pr_fixture.cancel", true, false, cx, |this, _, cx| {
+                            this.triage.review_tools_open = false;
+                            cx.notify();
+                        }),
+                    )
+                    .child(self.action(
+                        "pr_fixture.run_selected",
+                        self.triage.review_tools.contains(&true),
+                        true,
+                        cx,
+                        |this, _, cx| {
+                            this.triage.review_tools_open = false;
+                            this.triage.review_ran = true;
+                            cx.notify();
+                        },
+                    )),
+            )
+    }
+}

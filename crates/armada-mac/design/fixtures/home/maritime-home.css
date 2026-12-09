@@ -74,7 +74,9 @@
   --repo-card-min: 174px;
   --setup-check-glyph: 11px;
   --rail-workspace-inset: 10px;
-  --rail-workspace-row-pad: 5px;
+  --rail-workspace-row-pad: 6px;
+  --rail-place-gap: 2px;
+  --rail-heading-line: 16px;
   --setup-check-size: 16px;
   --setup-check-row: 23px;
   --setup-icon-size: 17px;
@@ -104,6 +106,10 @@
   --header-padding: 28px;
   --card-padding: 20px;
   --sitting-padding: 24px;
+  --sitting-review-wide: 1040px;
+  --sitting-agenda-width: 208px;
+  --sitting-thread-width: 288px;
+  --sitting-thread-scroll: 440px;
   --action-padding: 14px;
   --grid-gap: 24px;
   --panel-gap: 16px;

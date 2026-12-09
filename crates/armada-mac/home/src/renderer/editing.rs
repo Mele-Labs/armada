@@ -19,8 +19,10 @@ pub(super) struct Inspector {
 
 pub(super) struct Resize {
     id: String,
-    start: Pixels,
-    height: f32,
+    start: gpui::Point<Pixels>,
+    size: gpui::Size<Pixels>,
+    width_changed: bool,
+    height_changed: bool,
 }
 
 impl HomeFixture {
@@ -46,13 +48,6 @@ impl HomeFixture {
                 (self.host.layout_error)(why);
             }
         }
-    }
-
-    fn block_height(&self, id: &str, window: &Window, cx: &gpui::App) -> f32 {
-        self.layout.height(id).or_else(|| {
-            (self.host.bounds)(window, cx, Role::Group, &self.block_title(id))
-                .map(|bounds| f32::from(bounds.size.height))
-        }).unwrap_or_else(|| f32::from(self.length("post-height")))
     }
 
     pub(super) fn inspect(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -96,23 +91,35 @@ impl HomeFixture {
         self.inspect(order[next].clone(), window, cx);
     }
 
-    pub(super) fn block_resize_handle(&self, id: &str, group: String, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn block_resize_handle(&self, id: &str, group: String,
+        size: std::rc::Rc<std::cell::Cell<gpui::Size<Pixels>>>, cx: &mut Context<Self>) -> impl IntoElement {
         let block = id.to_owned();
         let label = format!("{} {}", self.word("home_blocks.resize"), self.block_title(id));
         self.label(div().id("resize-block").absolute().bottom_0().right_0()
-            .size(self.length("grid-gap")).flex().items_center().justify_center().cursor_row_resize()
+            .size(self.length("grid-gap")).flex().items_center().justify_center().cursor(gpui::CursorStyle::ResizeUpLeftDownRight)
             .opacity(0.).hover(|style| style.opacity(1.)).group_hover(group, |style| style.opacity(1.))
             .child(self.icon("grip-horizontal", "on-surface-variant"))
-            .on_mouse_down(MouseButton::Left, cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
-                this.block_resize = Some(Resize { id: block.clone(), start: event.position.y,
-                    height: this.block_height(&block, window, cx) });
+            .on_mouse_down(MouseButton::Left, cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                this.block_resize = Some(Resize {
+                    id: block.clone(), start: event.position, size: size.get(),
+                    width_changed: false, height_changed: false,
+                });
                 cx.stop_propagation();
             })), Role::Splitter, label)
     }
 
-    pub(super) fn drag_block_size(&mut self, position: Pixels, cx: &mut Context<Self>) {
-        if let Some(resize) = &self.block_resize {
-            self.layout.resize(&resize.id, resize.height + f32::from(position - resize.start));
+    pub(super) fn drag_block_size(&mut self, position: gpui::Point<Pixels>, cx: &mut Context<Self>) {
+        let min_width = self.length("rail-min-width");
+        if let Some(resize) = &mut self.block_resize {
+            let delta = position - resize.start;
+            resize.width_changed |= delta.x != Pixels::ZERO;
+            resize.height_changed |= delta.y != Pixels::ZERO;
+            if resize.width_changed {
+                self.layout.resize_width(&resize.id, f32::from((resize.size.width + delta.x).max(min_width)));
+            }
+            if resize.height_changed {
+                self.layout.resize(&resize.id, f32::from(resize.size.height + delta.y));
+            }
             cx.notify();
         }
     }

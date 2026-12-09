@@ -34,6 +34,7 @@ enum Place {
 /// Destinations the workspace host can open from Home.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Destination {
+    Find,
     Home,
     Voyages,
     Inbox,
@@ -70,7 +71,10 @@ pub struct HomeFixture {
     rail_width: Pixels,
     rail_focus: FocusHandle,
     more_places: bool,
+    places_scroll: ScrollHandle,
     more_places_focus: FocusHandle,
+    find_focus: FocusHandle,
+    project_menu_open: bool,
     update_entry: Option<bool>,
     update_includes_fleet: bool,
     rail_footer: crate::rail_footer::State,
@@ -142,7 +146,7 @@ impl HomeFixture {
                 .into_iter().chain(armada_mac_ui::workspace_page::Page::ALL.into_iter().map(Destination::Foundation))
                 .map(|destination| (destination, cx.focus_handle())).collect(),
             avatars, flagship, routes: History::new(Place::Home), focus, action: cx.focus_handle(),
-            rail_width, rail_focus: cx.focus_handle(), rail_drag: None, dragged_block: None, more_places: false, more_places_focus: cx.focus_handle(), update_entry: None, update_includes_fleet: false, rail_footer: crate::rail_footer::State::new(cx),
+            rail_width, rail_focus: cx.focus_handle(), rail_drag: None, dragged_block: None, more_places: false, places_scroll: ScrollHandle::new(), more_places_focus: cx.focus_handle(), find_focus: cx.focus_handle(), project_menu_open: false, update_entry: None, update_includes_fleet: false, rail_footer: crate::rail_footer::State::new(cx),
             closed_folders: ["Window tree polish".to_owned(), "Release v1.4 notes".to_owned()].into(), pages_filter: None,
             layout, defaults, layout_path, block_resize: None, inspector: None, picker: None,
         }))
@@ -212,6 +216,10 @@ impl HomeFixture {
         }
     }
 
+    pub fn rail_width(&self) -> Pixels {
+        self.rail_width
+    }
+
     pub fn rail_splitter_focus(&self) -> gpui::FocusHandle {
         self.rail_focus.clone()
     }
@@ -222,6 +230,7 @@ impl HomeFixture {
 
     fn navigate(&mut self, destination: Destination, cx: &mut Context<Self>) {
         if self.workspace {
+            self.project_menu_open = false;
             self.rail_footer.menu_open = false;
             cx.emit(destination);
             cx.notify();

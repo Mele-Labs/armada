@@ -26,12 +26,16 @@ pub struct Layout {
     edits: BTreeMap<String, BlockEdit>,
     #[serde(default)]
     rail: Option<f32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    places: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct BlockEdit {
     title: Option<String>,
     height: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    width: Option<f32>,
     #[serde(default)]
     muted_surface: bool,
     #[serde(default)]
@@ -47,7 +51,7 @@ impl Layout {
     }
 
     pub fn with_options(order: Vec<String>, accepted: BTreeSet<String>) -> Self {
-        Self { version: VERSION, order, accepted, edits: BTreeMap::new(), rail: None }
+        Self { version: VERSION, order, accepted, edits: BTreeMap::new(), rail: None, places: Vec::new() }
     }
 
     pub fn read(path: &Path, defaults: &Self) -> io::Result<Self> {
@@ -134,6 +138,24 @@ impl Layout {
         self.edits.get(id)?.height
     }
 
+    pub fn resize_width(&mut self, id: &str, width: f32) {
+        if width.is_finite() && width > 0. && self.order.iter().any(|block| block == id) {
+            self.edits.entry(id.to_owned()).or_default().width = Some(width);
+        }
+    }
+
+    pub fn width(&self, id: &str) -> Option<f32> {
+        self.edits.get(id)?.width.filter(|width| width.is_finite() && *width > 0.)
+    }
+
+    pub fn place_order(&self) -> &[String] {
+        &self.places
+    }
+
+    pub fn set_place_order(&mut self, places: Vec<String>) {
+        self.places = places;
+    }
+
     pub fn rail_width(&self) -> Option<f32> {
         self.rail
     }
@@ -199,6 +221,8 @@ mod tests {
         assert!(layout.move_block("sitting", 0));
         layout.rename("posts", " Crew posts ");
         layout.resize("posts", MAX_BLOCK_HEIGHT + 1.);
+        layout.resize_width("posts", 420.);
+        layout.set_place_order(vec!["Voyages".into(), "Home".into()]);
         layout.toggle_visibility("sitting");
         layout.toggle_surface("sitting");
         layout.save(&path).expect("save the Home arrangement");
@@ -210,6 +234,8 @@ mod tests {
         assert_eq!(loaded.order(), ["sitting", "posts", "voyages"]);
         assert_eq!(loaded.title("posts"), Some("Crew posts"));
         assert_eq!(loaded.height("posts"), Some(MAX_BLOCK_HEIGHT));
+        assert_eq!(loaded.width("posts"), Some(420.));
+        assert_eq!(loaded.place_order(), ["Voyages", "Home"]);
         assert!(loaded.hidden("sitting"));
         assert!(loaded.muted_surface("sitting"));
     }

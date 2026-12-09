@@ -36,7 +36,7 @@ impl Onboarding {
         let finding = if linked { "skiffs.finding" } else { "skiffs.fixture_reply" };
         let voyage = self.voyage.as_ref().filter(|_| linked);
         self.card()
-            .when_some(voyage, |card, voyage| card.child(voyage.request.clone())
+            .when_some(voyage, |card, voyage| card.child(voyage.title.clone())
                 .child(words::get("skiffs.check_question"))
                 .child(div().flex().gap(self.look.length("item-gap"))
                     .child(self.action("pull_requests.open", true, false, cx, |this, window, cx| this.go(Route::PullRequest, window, cx)))
