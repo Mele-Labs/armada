@@ -1108,6 +1108,10 @@ placeholder = "Find a page or command"
 empty = "No matches"
 
 [pr_fixture]
+code_owner_name = "You (Code owner)"
+review_requested = "Review requested"
+inline_note = "1 inline note"
+required_count = "{count} required"
 request_changes = "Request changes"
 approve_pr = "Approve PR"
 opened_focus_by = "Opened 2h ago by {author}"

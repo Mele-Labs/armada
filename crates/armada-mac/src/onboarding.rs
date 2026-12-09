@@ -2753,6 +2753,25 @@ mod tests {
     }
 
     #[gpui::test]
+    fn approving_a_pr_completes_the_requested_code_owner_review(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| { gpui_component::init(cx); navigation::bind(cx); cx.set_reduce_motion(true); });
+        let (view, cx) = cx.add_window_view(Onboarding::new);
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            audit_capture::screen("pr-422-fixture").unwrap().prepare(this, window, cx);
+        }));
+        cx.run_until_parked();
+        let check = |cx: &mut gpui::VisualTestContext, count: &str| cx.update(|window, cx| {
+            let name = words::get("pr_fixture.required_count").replace("{count}", count);
+            assert!(cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), Role::Label, &name).is_some());
+        });
+        check(cx, "1");
+        press(cx, words::get("pr_fixture.approve_pr"));
+        check(cx, "0");
+        cx.update(|window, cx| assert!(cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(),
+            Role::Button, words::get("pr_fixture.approved")).is_some()));
+    }
+
+    #[gpui::test]
     fn fixture_merge_ready_recounts_open_requests(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
             gpui_component::init(cx);

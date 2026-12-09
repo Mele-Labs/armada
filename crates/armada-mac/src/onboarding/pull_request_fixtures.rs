@@ -724,8 +724,8 @@ impl Onboarding {
                     )
                     .children(
                         [("pr_fixture.request_changes", "pr_fixture.changes"), ("pr_fixture.approve_pr", "pr_fixture.approved")].map(|(action, decision)| {
-                            self.action(
-                                action,
+                            self.named_action(
+                                action, words::get(if self.triage.review_decision == Some(decision) { decision } else { action }).into(),
                                 self.triage.review_decision != Some(decision),
                                 false,
                                 cx,
@@ -782,22 +782,7 @@ impl Onboarding {
                             .flex()
                             .flex_col()
                             .gap(look.length("panel-gap"))
-                            .child(
-                                self.card()
-                                    .child(words::get("pr_fixture.review"))
-                                    .child(words::get(
-                                        self.triage
-                                            .review_decision
-                                            .filter(|_| is_focus_review)
-                                            .unwrap_or(request.status),
-                                    ))
-                                    .when(is_focus_review, |reviewers| {
-                                        reviewers
-                                            .child(words::get("pr_fixture.code_owner"))
-                                            .child(words::get("pr_fixture.lookout_reviewer"))
-                                            .child(words::get("pr_fixture.first_mate_approved"))
-                                    }),
-                            )
+                            .child(self.fixture_reviewers(request))
                             .child(
                                 self.card()
                                     .child(words::get("pr_fixture.checks"))
@@ -845,6 +830,53 @@ impl Onboarding {
                             }),
                     ),
             )
+    }
+
+    fn fixture_reviewers(&self, request: &Request) -> Div {
+        let look = &self.look;
+        let heading = div().font_family("Voyage Label").font_weight(look.weight("title-weight"))
+            .text_size(look.length("title-text")).child(words::get("pr_fixture.review"));
+        let panel = self.card().p(look.length("panel-gap")).gap(look.length("repo-column-gap"));
+        if request.number != 422 {
+            return panel.child(heading).child(words::get(request.status));
+        }
+        let (owner_state, owner_tone, owner_icon) = match self.triage.review_decision {
+            Some("pr_fixture.approved") => ("pr_fixture.approved", "success", Some("circle-check")),
+            Some("pr_fixture.changes") => ("pr_fixture.changes", "warning", Some("pencil")),
+            _ => ("pr_fixture.review_requested", "primary", None),
+        };
+        let count = words::get("pr_fixture.required_count").replace("{count}",
+            if self.triage.review_decision.is_none() { "1" } else { "0" });
+        panel.child(div().flex().items_center().justify_between().child(heading)
+            .child(super::labelled(div().id("pr.required").child(self.evidence_chip(count.clone(),
+                if self.triage.review_decision.is_some() { owner_tone } else { "primary" }, None)
+                .rounded(look.length("pill-radius"))), super::Role::Label, count)))
+            .child(div().flex().flex_col().gap(look.length("item-gap")).children([
+                (None, "pr_fixture.code_owner_name", owner_state, owner_tone, owner_icon),
+                (Some(Post::Lookout), "crew.lookout", "pr_fixture.inline_note", "warning", Some("message-square")),
+                (Some(Post::FirstMate), "onboarding.first_mate", "pr_fixture.approved", "success", Some("circle-check")),
+            ].into_iter().map(|(post, name, state, tone, icon)| {
+                let ink = look.color(tone);
+                crate::chartroom::list_row(look).p(look.length("pr-search-gap")).gap(look.length("pr-search-gap"))
+                    .border(look.length("hairline")).border_color(look.color("outline-variant"))
+                    .when(post.is_none(), |row| row.bg(ink.opacity(0.09)).border_color(ink.opacity(0.35)))
+                    .child(div().size(look.length("pr-review-avatar")).flex_none().flex().items_center().justify_center()
+                        .rounded(look.length("pill-radius")).bg(look.color("surface-container-high"))
+                        .map(|avatar| match post {
+                            Some(post) => avatar.child(gpui::img(self.crew[post.index()].clone()).size_full().rounded(look.length("pill-radius"))),
+                            None => avatar.child(gpui::svg().path(crate::assets::icon_path("user-round"))
+                                .size(look.length("page-glyph-size")).text_color(look.color("on-surface-variant"))),
+                        }))
+                    .child(div().flex_1().min_w_0().flex().flex_col()
+                        .child(div().font_family("Voyage Label").text_size(look.length("body-text")).child(words::get(name)))
+                        .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
+                            .text_color(if matches!(post, Some(Post::Lookout)) { look.color("on-surface-variant") } else { ink })
+                            .child(words::get(state))))
+                    .map(|row| match icon {
+                        Some(icon) => row.child(gpui::svg().path(crate::assets::icon_path(icon)).size(look.length("page-glyph-size")).text_color(ink)),
+                        None => row.child(div().size(look.length("status-dot")).rounded(look.length("pill-radius")).bg(ink)),
+                    })
+            })))
     }
 
     fn fixture_pr_overview(&self, request: &Request, cx: &mut Context<Self>) -> Div {
