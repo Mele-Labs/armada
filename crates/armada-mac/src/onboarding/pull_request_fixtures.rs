@@ -41,6 +41,9 @@ struct Request {
     filter: Filter,
     status: &'static str,
     checks: &'static str,
+    check_tone: &'static str,
+    additions: u16,
+    deletions: u16,
 }
 
 const REQUESTS: &[Request] = &[
@@ -52,7 +55,10 @@ const REQUESTS: &[Request] = &[
         pocket: false,
         filter: Filter::Review,
         status: "pr_fixture.review",
-        checks: "6/7",
+        checks: "pr_fixture.check_focus",
+        check_tone: "secondary",
+        additions: 84,
+        deletions: 19,
     },
     Request {
         number: 418,
@@ -62,7 +68,10 @@ const REQUESTS: &[Request] = &[
         pocket: false,
         filter: Filter::Ready,
         status: "pr_fixture.first",
-        checks: "6/6",
+        checks: "pr_fixture.check_six_passed",
+        check_tone: "success",
+        additions: 112,
+        deletions: 28,
     },
     Request {
         number: 419,
@@ -72,7 +81,10 @@ const REQUESTS: &[Request] = &[
         pocket: true,
         filter: Filter::Review,
         status: "pr_fixture.review",
-        checks: "5/5",
+        checks: "pr_fixture.check_five_passed",
+        check_tone: "success",
+        additions: 64,
+        deletions: 12,
     },
     Request {
         number: 421,
@@ -82,7 +94,10 @@ const REQUESTS: &[Request] = &[
         pocket: false,
         filter: Filter::Ready,
         status: "pr_fixture.approved",
-        checks: "7/7",
+        checks: "pr_fixture.check_seven_passed",
+        check_tone: "success",
+        additions: 196,
+        deletions: 44,
     },
     Request {
         number: 420,
@@ -92,7 +107,10 @@ const REQUESTS: &[Request] = &[
         pocket: false,
         filter: Filter::Stack,
         status: "pr_fixture.third",
-        checks: "4/6",
+        checks: "pr_fixture.check_running",
+        check_tone: "secondary",
+        additions: 48,
+        deletions: 7,
     },
     Request {
         number: 417,
@@ -102,7 +120,10 @@ const REQUESTS: &[Request] = &[
         pocket: true,
         filter: Filter::All,
         status: "pr_fixture.changes",
-        checks: "5/6",
+        checks: "pr_fixture.check_failed",
+        check_tone: "error",
+        additions: 134,
+        deletions: 51,
     },
     Request {
         number: 415,
@@ -112,7 +133,10 @@ const REQUESTS: &[Request] = &[
         pocket: false,
         filter: Filter::Mine,
         status: "pr_fixture.draft",
-        checks: "6/7",
+        checks: "pr_fixture.check_pending",
+        check_tone: "warning",
+        additions: 22,
+        deletions: 18,
     },
     Request {
         number: 414,
@@ -122,11 +146,23 @@ const REQUESTS: &[Request] = &[
         pocket: false,
         filter: Filter::All,
         status: "pr_fixture.auto_merge",
-        checks: "6/6",
+        checks: "pr_fixture.check_six_passed",
+        check_tone: "success",
+        additions: 39,
+        deletions: 14,
     },
 ];
 
 impl Request {
+    fn target_description(&self) -> String {
+        let predecessor = match self.number {
+            419 => 418,
+            420 => 419,
+            _ => return format!("{} → main", self.branch),
+        };
+        words::get("pr_fixture.stacked_on").replace("{number}", &predecessor.to_string())
+    }
+
     fn repository(&self) -> &'static str {
         if self.pocket {
             "armada-pocket"
@@ -177,6 +213,15 @@ impl Onboarding {
             .text_size(self.look.length("label-text"))
             .text_color(self.look.color(ink))
             .child(words::get(status))
+    }
+
+    fn evidence_chip(&self, label: String, tone: &str) -> Div {
+        let look = &self.look;
+        let ink = look.color(tone);
+        div().flex_none().font_family("Fragment Mono").text_size(look.length("label-text"))
+            .px(look.length("rail-workspace-inset")).py(look.length("caption-gap"))
+            .rounded(look.length("caption-gap")).border(look.length("hairline"))
+            .border_color(ink.opacity(0.25)).bg(ink.opacity(0.12)).text_color(ink).child(label)
     }
 
     pub(super) fn fixture_pull_requests(&self, cx: &mut Context<Self>) -> Div {
@@ -452,7 +497,7 @@ impl Onboarding {
                                                                     .child(format!(
                                                                         "{} · {}",
                                                                         words::get(request.status),
-                                                                        request.checks
+                                                                        words::get(request.checks)
                                                                     )),
                                                             ),
                                                     )
@@ -508,32 +553,31 @@ impl Onboarding {
                                     .min_w_0()
                                     .flex()
                                     .flex_col()
-                                    .child(
-                                        div().font_weight(self.look.weight("title-weight")).child(
-                                            format!("#{} {}", request.number, request.title),
-                                        ),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_color(self.look.color("on-surface-variant"))
-                                            .text_size(self.look.length("small-text"))
-                                            .child(format!(
-                                                "{} · {} → main · {}",
-                                                request.repository(),
-                                                request.branch,
-                                                request.author
-                                            )),
-                                    ),
-                            )
-                            .child(self.fixture_pr_status_chip(request))
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .font_family("Fragment Mono")
-                                    .text_size(self.look.length("label-text"))
-                                    .text_color(self.look.color("on-surface-variant"))
-                                    .child(request.checks),
-                            )
+                                    .child(div().flex().flex_wrap().items_center().gap(look.length("item-gap"))
+                                        .child(div().font_family("Fragment Mono").text_size(look.length("label-text"))
+                                            .text_color(look.color("primary")).child(format!("#{}", request.number)))
+                                        .child(div().font_weight(look.weight("title-weight")).child(request.title))
+                                        .child(self.fixture_pr_status_chip(request)))
+                                    .child(div().flex().flex_wrap().items_center().gap(look.length("caption-gap"))
+                                        .font_family("Fragment Mono").text_size(look.length("label-text"))
+                                        .text_color(look.color("on-surface-variant"))
+                                        .child(format!("{} · {} · {} ·", request.repository(), request.target_description(), request.author))
+                                        .child(div().text_color(look.color("success")).child(format!("+{}", request.additions)))
+                                        .child(div().text_color(look.color("error")).child(format!("-{}", request.deletions)))
+                                        .when(request.number == 422, |row| row.child(words::get("pr_fixture.focus_files")))))
+                            .child(self.evidence_chip(words::get(request.checks).to_owned(), request.check_tone))
+                            .when_some(match request.number {
+                                422 => Some(if self.triage.resolved { 1 } else { 2 }),
+                                418 | 421 => Some(0),
+                                417 => Some(3),
+                                _ => None,
+                            }, |row, count| row.child(self.evidence_chip(
+                                words::get("pr_fixture.open_threads").replace("{count}", &count.to_string()),
+                                "on-surface-variant")))
+                            .when(request.number == 419, |row| row.child(self.evidence_chip(
+                                words::get("pr_fixture.one_decision").to_owned(), "warning")))
+                            .when(request.number == 422, |row| row.child(self.evidence_chip(
+                                words::get("pr_fixture.lookout_ran").to_owned(), "primary")))
                             .child(
                                 Button::new(("pr.inspect", u32::from(request.number)))
                                     .ghost()
@@ -704,7 +748,7 @@ impl Onboarding {
                             .child(
                                 self.card()
                                     .child(words::get("pr_fixture.checks"))
-                                    .child(request.checks)
+                                    .child(words::get(request.checks))
                                     .when(is_focus_review, |checks| {
                                         checks.children(
                                             [
