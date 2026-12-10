@@ -124,7 +124,7 @@ pub(super) fn reaches_into_owners_files(said: &str) -> Vec<(String, bool)> {
 fn settings(words: &[String]) -> usize {
     let declares = words.first().is_some_and(|word| DECLARES.contains(&word.as_str()));
     let skip = usize::from(declares);
-    skip + words[skip..].iter().take_while(|word| assignment(word).is_some()).count()
+    skip + leaders(&words[skip..])
 }
 
 /// What sets every assignment after it rather than running a program with it.
@@ -133,10 +133,7 @@ const DECLARES: &[&str] = &["export", "local", "readonly", "declare", "typeset"]
 /// Which of a segment's words is the script it runs: its program, the operand handed to
 /// `bash`, `sh` or `zsh`, or what `source` and `.` read.
 fn script_run(words: &[String]) -> Option<usize> {
-    let mut rest = words
-        .iter()
-        .enumerate()
-        .skip_while(|(_, word)| assignment(word).is_some() || KEYWORDS.contains(&word.as_str()));
+    let mut rest = words.iter().enumerate().skip(leaders(words));
     let (at, program) = rest.next()?;
     let program = program.trim_start_matches('(');
     match program.rsplit('/').next().unwrap_or(program) {
@@ -326,13 +323,33 @@ const KEYWORDS: &[&str] = &[
     "env", "command", "do", "then", "else", "elif", "if", "while", "until", "time", "!", "{", "(",
 ];
 
-/// The program a segment runs, and its arguments: the first word that is not an assignment, a
-/// leading `env` or `command`, or the keyword that opens a clause (`do rm x` is an `rm`).
+/// How many of a segment's first words come before its program: assignments, a leading `env` or
+/// `command`, the keyword that opens a clause, and `env`'s own options. **`env -i HOME=$HOME node x`
+/// runs `node`** (10 Dec 2026): it was read as a program `-i`, and `HOME=$HOME` as a reach into
+/// the whole home, put to the owner on every capture line.
+fn leaders<S: AsRef<str>>(words: &[S]) -> usize {
+    let (mut at, mut after_env) = (0, false);
+    while let Some(word) = words.get(at).map(AsRef::as_ref) {
+        if after_env && word.starts_with('-') {
+            // `-u NAME` and `-P PATH` take the next word with them.
+            at += if matches!(word, "-u" | "-P") { 2 } else { 1 };
+            continue;
+        }
+        if assignment(word).is_none() && !KEYWORDS.contains(&word) {
+            break;
+        }
+        after_env |= word == "env";
+        at += 1;
+    }
+    at
+}
+
+/// The program a segment runs, and its arguments: the first word past its [`leaders`]
+/// (`do rm x` is an `rm`).
 pub(super) fn command_of(said: &str) -> Option<(&str, Vec<&str>)> {
-    let mut rest = words_in(said)
-        .into_iter()
-        .skip_while(|word| assignment(word).is_some() || KEYWORDS.contains(word))
-        .peekable();
+    let words = words_in(said);
+    let skip = leaders(&words);
+    let mut rest = words.into_iter().skip(skip).peekable();
     let program = rest.next()?;
     // A subshell's `(` is not the program: `(cd x && ls)` runs `cd`.
     let program = program.trim_start_matches('(');

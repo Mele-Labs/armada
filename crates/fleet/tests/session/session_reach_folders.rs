@@ -266,6 +266,19 @@ fn printing_a_path_reads_it_and_runs() {
     assert!(listed(&bash("echo x > ~/.cargo/y"), &[], &[]).is_some());
 }
 
+#[test]
+fn env_and_its_options_come_before_the_program_it_runs() {
+    let capture = "env -i HOME=$HOME PATH=$PATH node design/capture.cjs | tail -2";
+    assert_eq!(listed(&bash(capture), &[], &[]), None);
+    assert_eq!(kind_of("env -i HOME=$HOME node tools/x.cjs ~/Desktop/y").0, kind("node", Some("x.cjs")));
+    assert_eq!(kind_of("env -u CI -i FOO=1 cp a ~/Desktop/y").0, kind("cp", None));
+    // What the program is handed is still read.
+    assert_eq!(
+        listed(&bash("env -i HOME=$HOME cat ~/Documents/x.md"), &[], &[]),
+        asks(Because::ReachesOutside, "/Users/user/Documents/x.md")
+    );
+}
+
 /// The guard with these kinds allowed for the session, and the owner's blocked folders.
 fn allowing(line: &str, kinds: &[KindAllowed], block: &[&str]) -> Option<Guarded> {
     let block: Vec<String> = block.iter().map(|one| one.to_string()).collect();
