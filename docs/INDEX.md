@@ -66,6 +66,22 @@ Each ends with the questions it found and did not answer.
 - [`practices/armada-mac.md`](practices/armada-mac.md) — the new Mac app's build,
   test and code rules: rebuild time as a budget, crates split by place without
   losing run-time speed, dependencies, and tests that are useful and fast.
+- [Original Armada handoffs](../crates/armada-mac/design/decision-archive/README.md) and [artifact catalogue](../crates/armada-mac/design/decision-archive/CATALOGUE.md) — versioned sources, stable IDs and recovery limits.
+- [Armada and Fleet product plan](../crates/armada-mac/PRODUCT-PLAN.md) — user journeys, prototype milestones, proposed MVP scope, and Fleet capabilities, with [recorded quiz summaries](../crates/armada-mac/design/decision-archive/QUIZ-SUMMARIES.md).
+- [New Armada terminology](../crates/armada-mac/TERMINOLOGY.md) — product meanings, Fleet concepts and open naming decisions.
+- [New Armada product guide](../crates/armada-mac/README.md) — start here for the roadmap, decisions, original artifacts, and design handoffs.
+- [Armada Mac foundations](../crates/armada-mac/FOUNDATIONS.md) — accessibility,
+  customization, themes, pages, keybindings, macros, plugins, and iteration.
+- [Armada Mac working model](../crates/armada-mac/WORKING-MODEL.md) — project
+  setup, Voyages, Sittings, crew, documents, build roadmap, and saved product decisions.
+- [Voyage discovery handoff](../crates/armada-mac/VOYAGE-DISCOVERY-HANDOFF.md) — the archived revision 18 rulings and fixture scenarios for Voyages, Skiffs, and Fleet boundaries.
+- [Armada Stitch engineering handoff](../crates/armada-mac/design/stitch-engineering-handoff.md) — reference screens, shared patterns, and how to build and verify their native equivalents.
+- [Armada Preview updates](../crates/armada-mac/PREVIEW-UPDATES.md) — how agents
+  verify and stage tested Mac builds, and how Voyage and Skiff offers work.
+- [Engineering handoff v3](../crates/armada-mac/design/engineering-handoff-v3/START-HERE.md) — the v3 engineering brief to design, with its media at the archive tag.
+- [Design's reply to v3](../crates/armada-mac/design/engineering-handoff-v3/design-reply-2026-12-09.md) — design's 9 Dec 2026 decisions on themes, plugins, spatial interactions and crew artwork, verbatim.
+- The `armada-mac-v3-final` tag — the closed draft PR 4526 as it last stood: the decision archive with its media, `tools/voyage-proof`, the design fixtures and visual check, and the native code.
+  Read a file with `git show armada-mac-v3-final:<path>`, or run one from `git worktree add <dir> armada-mac-v3-final`.
 
 ## Contracts
 
@@ -74,6 +90,7 @@ you are about to build, before you build it. **Contract** is a rule others may
 not override, **spec** is a designed artifact, **reference** is lookup material.
 
 - [`contracts/component-interchange.md`](contracts/component-interchange.md) — *contract.* Shared component data for HTML and gpui.
+- [`contracts/runtime-themes.md`](contracts/runtime-themes.md) — Runtime appearance, crew and illustration packs for New Armada.
 - [`contracts/system-architecture.md`](contracts/system-architecture.md) —
   *reference.* Topology, trust boundaries and the component taxonomy. The map
   with the why attached; `ARCHITECTURE.md` is the map with the where. The

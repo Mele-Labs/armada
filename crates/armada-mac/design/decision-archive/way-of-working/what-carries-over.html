@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What carries over</title>
+<meta name="armada-for" content="Marks the parts of today's Armada you want kept through the move to Voyages; each Keep is checked against every plan.">
+<link rel="stylesheet" href="armada-kit.css">
+<style>td:last-child { inline-size: 1%; white-space: nowrap; }</style>
+</head>
+<body>
+<h1>What carries over</h1>
+<p>Press Keep on anything in today's Armada that works well and that you don't want lost. A feature you don't press is not dropped. While Armada moves to Voyages, the Navigator checks each plan against what you kept. An item that would change a kept feature comes to you before it is built, and one that would remove a feature you didn't keep is shown in your next sitting. The page is archived once the move is done.</p>
+
+<h2>Armada's features, by what you see</h2>
+<p>Each press reaches me, and I keep the list. Keep opens a box for a note on why it matters; leave it empty and press Send or ⌘↵ to keep it as it is. Press Keep again on the same row to take it back.</p>
+<h3>Title bar, Settings and keys</h3>
+<table>
+<thead><tr><th>Feature</th><th>What it is</th><th></th></tr></thead>
+<tbody>
+<tr><td>Title bar and switcher</td><td>Places, projects, usage</td><td><armada-action id="keep-title-bar-and-switcher" act="message" label="Keep" item="title-bar-and-switcher"></armada-action></td></tr>
+<tr><td>Command palette</td><td>Search and act</td><td><armada-action id="keep-command-palette" act="message" label="Keep" item="command-palette"></armada-action></td></tr>
+<tr><td>Settings overlay</td><td>Settings over the window</td><td><armada-action id="keep-settings-overlay" act="message" label="Keep" item="settings-overlay"></armada-action></td></tr>
+<tr><td>Settings</td><td>Machine and preferences</td><td><armada-action id="keep-settings" act="message" label="Keep" item="settings"></armada-action></td></tr>
+<tr><td>Key bindings</td><td>Every key, rebindable</td><td><armada-action id="keep-key-bindings" act="message" label="Keep" item="key-bindings"></armada-action></td></tr>
+<tr><td>Usage and plan meters</td><td>Limits and spend</td><td><armada-action id="keep-usage-and-plan-meters" act="message" label="Keep" item="usage-and-plan-meters"></armada-action></td></tr>
+<tr><td>Toasts and Fleet down</td><td>Banners and the centred panel</td><td><armada-action id="keep-toasts-and-fleet-down" act="message" label="Keep" item="toasts-and-fleet-down"></armada-action></td></tr>
+<tr><td>First run</td><td>Getting started</td><td><armada-action id="keep-first-run" act="message" label="Keep" item="first-run"></armada-action></td></tr>
+<tr><td>Voice</td><td>Dictation and listening</td><td><armada-action id="keep-voice" act="message" label="Keep" item="voice"></armada-action></td></tr>
+<tr><td>Fleet link</td><td>Connecting to Fleet</td><td><armada-action id="keep-fleet-link" act="message" label="Keep" item="fleet-link"></armada-action></td></tr>
+<tr><td>Mods</td><td>Themes, layouts, words, commands</td><td><armada-action id="keep-mods" act="message" label="Keep" item="mods"></armada-action></td></tr>
+<tr><td>Plugin mods</td><td>Mods that change Claude Code itself</td><td><armada-action id="keep-plugin-mods" act="message" label="Keep" item="plugin-mods"></armada-action></td></tr>
+</tbody>
+</table>
+<h3>Starting and listing Jobs</h3>
+<table>
+<thead><tr><th>Feature</th><th>What it is</th><th></th></tr></thead>
+<tbody>
+<tr><td>Start a Job</td><td>Start card proposes title, workflow, model</td><td><armada-action id="keep-start-a-job" act="message" label="Keep" item="start-a-job"></armada-action></td></tr>
+<tr><td>Dispatch</td><td>Start a Job, session or Autopilot</td><td><armada-action id="keep-dispatch" act="message" label="Keep" item="dispatch"></armada-action></td></tr>
+<tr><td>Job list and live status</td><td>What runs, what is wrong, what it waits on</td><td><armada-action id="keep-job-list-and-live-status" act="message" label="Keep" item="job-list-and-live-status"></armada-action></td></tr>
+<tr><td>Jobs list</td><td>Every Job in the project, by state</td><td><armada-action id="keep-jobs-list" act="message" label="Keep" item="jobs-list"></armada-action></td></tr>
+<tr><td>Job proposals</td><td>A Job proposes another Job for you to start</td><td><armada-action id="keep-session-proposal" act="message" label="Keep" item="session-proposal"></armada-action></td></tr>
+<tr><td>Sessions without a Job</td><td>Raw agent sessions, take over</td><td><armada-action id="keep-sessions-without-a-job" act="message" label="Keep" item="sessions-without-a-job"></armada-action></td></tr>
+<tr><td>Terminal Jobs</td><td>A Job in a shared terminal</td><td><armada-action id="keep-terminal-jobs" act="message" label="Keep" item="terminal-jobs"></armada-action></td></tr>
+</tbody>
+</table>
+<h3>A Job&#x27;s thread</h3>
+<table>
+<thead><tr><th>Feature</th><th>What it is</th><th></th></tr></thead>
+<tbody>
+<tr><td>Thread and composer</td><td>Messages, quick replies, edits</td><td><armada-action id="keep-thread-and-composer" act="message" label="Keep" item="thread-and-composer"></armada-action></td></tr>
+<tr><td>Send now</td><td>Cut a running turn off for your message</td><td><armada-action id="keep-send-now" act="message" label="Keep" item="send-now"></armada-action></td></tr>
+<tr><td>Model and context</td><td>Context ring, plan limit, downshift</td><td><armada-action id="keep-model-and-context" act="message" label="Keep" item="model-and-context"></armada-action></td></tr>
+<tr><td>Harness picker</td><td>Pick Claude or Codex per Job, install and sign in</td><td><armada-action id="keep-harness" act="message" label="Keep" item="harness"></armada-action></td></tr>
+<tr><td>Pause, resume, stop, snooze</td><td>Control a running Job</td><td><armada-action id="keep-pause-resume-stop-snooze" act="message" label="Keep" item="pause-resume-stop-snooze"></armada-action></td></tr>
+<tr><td>Hand off, fork, move</td><td>Carry a Job on elsewhere</td><td><armada-action id="keep-hand-off-fork-move" act="message" label="Keep" item="hand-off-fork-move"></armada-action></td></tr>
+<tr><td>Jobs that run other Jobs</td><td>Start, read, command, wait on one</td><td><armada-action id="keep-jobs-that-run-other-jobs" act="message" label="Keep" item="jobs-that-run-other-jobs"></armada-action></td></tr>
+<tr><td>Job story</td><td>What a Job did, told in order</td><td><armada-action id="keep-job-story" act="message" label="Keep" item="job-story"></armada-action></td></tr>
+<tr><td>Done card</td><td>The card that asks whether a Job met its goal</td><td><armada-action id="keep-done-card" act="message" label="Keep" item="done-card"></armada-action></td></tr>
+<tr><td>Retros and teaching</td><td>What a Job learnt</td><td><armada-action id="keep-retros-and-teaching" act="message" label="Keep" item="retros-and-teaching"></armada-action></td></tr>
+<tr><td>Retros</td><td>What went wrong in a Job, filed for fixing</td><td><armada-action id="keep-retro" act="message" label="Keep" item="retro"></armada-action></td></tr>
+</tbody>
+</table>
+<h3>Beside a Job&#x27;s thread</h3>
+<table>
+<thead><tr><th>Feature</th><th>What it is</th><th></th></tr></thead>
+<tbody>
+<tr><td>Job strip</td><td>The step line over a Job&#x27;s right column: features, workflow, step and time</td><td><armada-action id="keep-job-strip" act="message" label="Keep" item="job-strip"></armada-action></td></tr>
+<tr><td>Plans</td><td>Groups, tasks, file touches, approval</td><td><armada-action id="keep-plans" act="message" label="Keep" item="plans"></armada-action></td></tr>
+<tr><td>The rail</td><td>The step a Job is on, as Fleet saw it</td><td><armada-action id="keep-the-rail" act="message" label="Keep" item="the-rail"></armada-action></td></tr>
+<tr><td>Lanes</td><td>Canvas and editor</td><td><armada-action id="keep-lanes" act="message" label="Keep" item="lanes"></armada-action></td></tr>
+<tr><td>Job side pane</td><td>The panes beside a Job&#x27;s thread</td><td><armada-action id="keep-job-side-pane" act="message" label="Keep" item="job-side-pane"></armada-action></td></tr>
+<tr><td>Job workflow</td><td>The steps a Job is on and skips</td><td><armada-action id="keep-job-workflow" act="message" label="Keep" item="job-workflow"></armada-action></td></tr>
+<tr><td>Job time</td><td>Where a Job&#x27;s time went</td><td><armada-action id="keep-job-time" act="message" label="Keep" item="job-time"></armada-action></td></tr>
+<tr><td>Token use</td><td>What a Job spends, and on what</td><td><armada-action id="keep-token-use" act="message" label="Keep" item="token-use"></armada-action></td></tr>
+<tr><td>Build record</td><td>Walk, push, PR, checks, merge</td><td><armada-action id="keep-build-record" act="message" label="Keep" item="build-record"></armada-action></td></tr>
+<tr><td>File viewer</td><td>Read and save a file in Armada</td><td><armada-action id="keep-file-viewer" act="message" label="Keep" item="file-viewer"></armada-action></td></tr>
+<tr><td>Servers and app runs</td><td>Dev servers and running the app</td><td><armada-action id="keep-servers-and-app-runs" act="message" label="Keep" item="servers-and-app-runs"></armada-action></td></tr>
+<tr><td>Live graphs</td><td>Numbers that move in a Job&#x27;s thread</td><td><armada-action id="keep-live-graphs" act="message" label="Keep" item="live-graphs"></armada-action></td></tr>
+<tr><td>Watches</td><td>Follow CI, a deploy, a terminal</td><td><armada-action id="keep-watches" act="message" label="Keep" item="watches"></armada-action></td></tr>
+</tbody>
+</table>
+<h3>Needs you and asking</h3>
+<table>
+<thead><tr><th>Feature</th><th>What it is</th><th></th></tr></thead>
+<tbody>
+<tr><td>Needs you</td><td>The band and card on a Job that hold what waits on you</td><td><armada-action id="keep-needs-you" act="message" label="Keep" item="needs-you"></armada-action></td></tr>
+<tr><td>Waiting items</td><td>What waits on you, approve or dismiss</td><td><armada-action id="keep-waiting-items" act="message" label="Keep" item="waiting-items"></armada-action></td></tr>
+<tr><td>Notices and sounds</td><td>Banners and alerts</td><td><armada-action id="keep-notices-and-sounds" act="message" label="Keep" item="notices-and-sounds"></armada-action></td></tr>
+<tr><td>Quizzes</td><td>Rounds of questions with picks and costs</td><td><armada-action id="keep-quiz" act="message" label="Keep" item="quiz"></armada-action></td></tr>
+<tr><td>Questions as pictures</td><td>Options drawn as mocks</td><td><armada-action id="keep-questions-as-pictures" act="message" label="Keep" item="questions-as-pictures"></armada-action></td></tr>
+</tbody>
+</table>
+<h3>Pages, sketches and walks</h3>
+<table>
+<thead><tr><th>Feature</th><th>What it is</th><th></th></tr></thead>
+<tbody>
+<tr><td>Documents</td><td>Pages a Job writes, noted in place</td><td><armada-action id="keep-documents" act="message" label="Keep" item="documents"></armada-action></td></tr>
+<tr><td>Block documents</td><td>Pages built from blocks a Job can patch</td><td><armada-action id="keep-block-documents" act="message" label="Keep" item="block-documents"></armada-action></td></tr>
+<tr><td>Votes and actions</td><td>Picks and buttons on a page</td><td><armada-action id="keep-votes-and-actions" act="message" label="Keep" item="votes-and-actions"></armada-action></td></tr>
+<tr><td>Sketches</td><td>Diagrams and mocks a Job shows</td><td><armada-action id="keep-sketches" act="message" label="Keep" item="sketches"></armada-action></td></tr>
+<tr><td>Walks</td><td>A page you walk, notes sent as one turn</td><td><armada-action id="keep-walks" act="message" label="Keep" item="walks"></armada-action></td></tr>
+<tr><td>Live prototypes</td><td>Scenes of the real app you click through</td><td><armada-action id="keep-live-prototypes" act="message" label="Keep" item="live-prototypes"></armada-action></td></tr>
+<tr><td>Annotate and capture</td><td>Notes on any screen</td><td><armada-action id="keep-annotate-and-capture" act="message" label="Keep" item="annotate-and-capture"></armada-action></td></tr>
+<tr><td>Studios</td><td>Studios and findings</td><td><armada-action id="keep-studios" act="message" label="Keep" item="studios"></armada-action></td></tr>
+<tr><td>Artifacts</td><td>A Job&#x27;s sketches, drafts and pages, kept and folded</td><td><armada-action id="keep-artifacts" act="message" label="Keep" item="artifacts"></armada-action></td></tr>
+<tr><td>Approved looks</td><td>Looks you approved, kept so later work matches them</td><td><armada-action id="keep-approved-looks" act="message" label="Keep" item="approved-looks"></armada-action></td></tr>
+<tr><td>Design place</td><td>The component library, proposals and changes</td><td><armada-action id="keep-design-place" act="message" label="Keep" item="design-place"></armada-action></td></tr>
+</tbody>
+</table>
+<h3>Pull requests and landing</h3>
+<table>
+<thead><tr><th>Feature</th><th>What it is</th><th></th></tr></thead>
+<tbody>
+<tr><td>Pull request panel</td><td>A Job&#x27;s PR and its description</td><td><armada-action id="keep-pull-request-panel" act="message" label="Keep" item="pull-request-panel"></armada-action></td></tr>
+<tr><td>Pull request files</td><td>Files and diffs in the pull request panel</td><td><armada-action id="keep-pull-review" act="message" label="Keep" item="pull-review"></armada-action></td></tr>
+<tr><td>Reviews</td><td>PRs waiting on you, notes on lines</td><td><armada-action id="keep-reviews" act="message" label="Keep" item="reviews"></armada-action></td></tr>
+<tr><td>Agent reviews</td><td>A review run by an agent</td><td><armada-action id="keep-agent-reviews" act="message" label="Keep" item="agent-reviews"></armada-action></td></tr>
+<tr><td>Preview</td><td>Offers, Refresh, your build</td><td><armada-action id="keep-preview" act="message" label="Keep" item="preview"></armada-action></td></tr>
+<tr><td>Merge line</td><td>The queue to main</td><td><armada-action id="keep-merge-line" act="message" label="Keep" item="merge-line"></armada-action></td></tr>
+<tr><td>Red main</td><td>Claimed, fixed, merges held</td><td><armada-action id="keep-red-main" act="message" label="Keep" item="red-main"></armada-action></td></tr>
+<tr><td>Write clashes</td><td>Two Jobs writing one file</td><td><armada-action id="keep-write-clashes" act="message" label="Keep" item="write-clashes"></armada-action></td></tr>
+<tr><td>Landing</td><td>Committing and attaching a PR</td><td><armada-action id="keep-landing" act="message" label="Keep" item="landing"></armada-action></td></tr>
+</tbody>
+</table>
+<h3>Checks and health</h3>
+<table>
+<thead><tr><th>Feature</th><th>What it is</th><th></th></tr></thead>
+<tbody>
+<tr><td>Checks and gates</td><td>What must pass before a Job advances</td><td><armada-action id="keep-checks-and-gates" act="message" label="Keep" item="checks-and-gates"></armada-action></td></tr>
+<tr><td>Judge</td><td>A verdict on a Job&#x27;s work, on demand</td><td><armada-action id="keep-judge" act="message" label="Keep" item="judge"></armada-action></td></tr>
+<tr><td>UAT rounds</td><td>Test cases, rounds and sign-off</td><td><armada-action id="keep-uat" act="message" label="Keep" item="uat"></armada-action></td></tr>
+<tr><td>Test map</td><td>Which tests reach each file</td><td><armada-action id="keep-test-map" act="message" label="Keep" item="test-map"></armada-action></td></tr>
+<tr><td>Flaky tests</td><td>Found, claimed, fixed</td><td><armada-action id="keep-flaky-tests" act="message" label="Keep" item="flaky-tests"></armada-action></td></tr>
+<tr><td>Repair</td><td>A Drone that heals a stopped Job</td><td><armada-action id="keep-repair" act="message" label="Keep" item="repair"></armada-action></td></tr>
+<tr><td>Doctor</td><td>Health grid</td><td><armada-action id="keep-doctor" act="message" label="Keep" item="doctor"></armada-action></td></tr>
+<tr><td>Vitals</td><td>Load and each Job&#x27;s share of it</td><td><armada-action id="keep-vitals" act="message" label="Keep" item="vitals"></armada-action></td></tr>
+</tbody>
+</table>
+<h3>Projects and ideas</h3>
+<table>
+<thead><tr><th>Feature</th><th>What it is</th><th></th></tr></thead>
+<tbody>
+<tr><td>Projects</td><td>Repositories and folders grouped</td><td><armada-action id="keep-projects" act="message" label="Keep" item="projects"></armada-action></td></tr>
+<tr><td>New project</td><td>Starting one</td><td><armada-action id="keep-new-project" act="message" label="Keep" item="new-project"></armada-action></td></tr>
+<tr><td>Project dashboard</td><td>A project&#x27;s board of blocks, metrics and system map</td><td><armada-action id="keep-project-dashboard" act="message" label="Keep" item="project-dashboard"></armada-action></td></tr>
+<tr><td>Feature catalog</td><td>The library of a project&#x27;s features, their code and what Jobs wrote</td><td><armada-action id="keep-feature-catalog" act="message" label="Keep" item="feature-catalog"></armada-action></td></tr>
+<tr><td>Feature library</td><td>Each feature&#x27;s page, tests and debt</td><td><armada-action id="keep-feature-library" act="message" label="Keep" item="feature-library"></armada-action></td></tr>
+<tr><td>Ideas</td><td>Ideas kept, staged and turned into Jobs</td><td><armada-action id="keep-ideas" act="message" label="Keep" item="ideas"></armada-action></td></tr>
+<tr><td>Project ideas</td><td>A project&#x27;s ideas page</td><td><armada-action id="keep-project-ideas" act="message" label="Keep" item="project-ideas"></armada-action></td></tr>
+<tr><td>Issues and queries</td><td>The tracker, read and claimed</td><td><armada-action id="keep-issues-and-queries" act="message" label="Keep" item="issues-and-queries"></armada-action></td></tr>
+<tr><td>Trackers</td><td>Issue trackers through mods</td><td><armada-action id="keep-trackers" act="message" label="Keep" item="trackers"></armada-action></td></tr>
+<tr><td>Repository setup</td><td>Profiles and armada.yml</td><td><armada-action id="keep-repository-setup" act="message" label="Keep" item="repository-setup"></armada-action></td></tr>
+<tr><td>Manifest</td><td>How a repository builds, tests and checks</td><td><armada-action id="keep-manifest" act="message" label="Keep" item="manifest"></armada-action></td></tr>
+</tbody>
+</table>
+<h3>The Operator and the first mate</h3>
+<table>
+<thead><tr><th>Feature</th><th>What it is</th><th></th></tr></thead>
+<tbody>
+<tr><td>Operator chat and cards</td><td>The agent that watches every project</td><td><armada-action id="keep-operator-chat-and-cards" act="message" label="Keep" item="operator-chat-and-cards"></armada-action></td></tr>
+<tr><td>Operator page</td><td>Its feed and queue</td><td><armada-action id="keep-operator-page" act="message" label="Keep" item="operator-page"></armada-action></td></tr>
+<tr><td>Routing your words</td><td>A thought sent to the right place</td><td><armada-action id="keep-routing-your-words" act="message" label="Keep" item="routing-your-words"></armada-action></td></tr>
+<tr><td>First mate</td><td>A project&#x27;s own lead you talk to</td><td><armada-action id="keep-first-mate" act="message" label="Keep" item="first-mate"></armada-action></td></tr>
+</tbody>
+</table>
+<h3>Workflows and Autopilot</h3>
+<table>
+<thead><tr><th>Feature</th><th>What it is</th><th></th></tr></thead>
+<tbody>
+<tr><td>Workflow templates</td><td>Steps and checks a Job follows</td><td><armada-action id="keep-workflow-templates" act="message" label="Keep" item="workflow-templates"></armada-action></td></tr>
+<tr><td>Edit and publish a workflow</td><td>Drafts and versions</td><td><armada-action id="keep-edit-and-publish-a-workflow" act="message" label="Keep" item="edit-and-publish-a-workflow"></armada-action></td></tr>
+<tr><td>Move Jobs to a new version</td><td>Running Jobs follow a change</td><td><armada-action id="keep-move-jobs-to-a-new-version" act="message" label="Keep" item="move-jobs-to-a-new-version"></armada-action></td></tr>
+<tr><td>Triggers</td><td>Saved triggers that start a Drone</td><td><armada-action id="keep-triggers" act="message" label="Keep" item="triggers"></armada-action></td></tr>
+<tr><td>Autopilot</td><td>A repository works its backlog</td><td><armada-action id="keep-autopilot" act="message" label="Keep" item="autopilot"></armada-action></td></tr>
+</tbody>
+</table>
+<h3>Pocket</h3>
+<table>
+<thead><tr><th>Feature</th><th>What it is</th><th></th></tr></thead>
+<tbody>
+<tr><td>Phone app</td><td>The page on the phone</td><td><armada-action id="keep-phone-app" act="message" label="Keep" item="phone-app"></armada-action></td></tr>
+<tr><td>Pocket</td><td>Armada on the phone</td><td><armada-action id="keep-pocket" act="message" label="Keep" item="pocket"></armada-action></td></tr>
+<tr><td>Pocket ideas</td><td>Ideas spoken or typed on the phone</td><td><armada-action id="keep-pocket-ideas" act="message" label="Keep" item="pocket-ideas"></armada-action></td></tr>
+<tr><td>Phone gateway and pairing</td><td>Reaching Fleet from the phone</td><td><armada-action id="keep-phone-gateway-and-pairing" act="message" label="Keep" item="phone-gateway-and-pairing"></armada-action></td></tr>
+<tr><td>Tunnel</td><td>The way in from outside</td><td><armada-action id="keep-tunnel" act="message" label="Keep" item="tunnel"></armada-action></td></tr>
+</tbody>
+</table>
+<h3>Work you don&#x27;t see: slots, Macs and the kit</h3>
+<table>
+<thead><tr><th>Feature</th><th>What it is</th><th></th></tr></thead>
+<tbody>
+<tr><td>Slot leases and the pool</td><td>A Job&#x27;s worktree, and how many there are</td><td><armada-action id="keep-slot-leases-and-the-pool" act="message" label="Keep" item="slot-leases-and-the-pool"></armada-action></td></tr>
+<tr><td>Full pool</td><td>Waiting for a free slot</td><td><armada-action id="keep-full-pool" act="message" label="Keep" item="full-pool"></armada-action></td></tr>
+<tr><td>Stranded slots</td><td>Found and rescued</td><td><armada-action id="keep-stranded-slots" act="message" label="Keep" item="stranded-slots"></armada-action></td></tr>
+<tr><td>Disk reclaim</td><td>Space given back</td><td><armada-action id="keep-disk-reclaim" act="message" label="Keep" item="disk-reclaim"></armada-action></td></tr>
+<tr><td>Behind main</td><td>Notices when a slot falls behind</td><td><armada-action id="keep-behind-main" act="message" label="Keep" item="behind-main"></armada-action></td></tr>
+<tr><td>Kit</td><td>Skills, MCP servers, plugins</td><td><armada-action id="keep-kit" act="message" label="Keep" item="kit"></armada-action></td></tr>
+<tr><td>Logbook</td><td>What Jobs learnt, kept for the next</td><td><armada-action id="keep-logbook" act="message" label="Keep" item="logbook"></armada-action></td></tr>
+<tr><td>The Claude Code plugin</td><td>Agents, hooks and skills</td><td><armada-action id="keep-the-claude-code-plugin" act="message" label="Keep" item="the-claude-code-plugin"></armada-action></td></tr>
+<tr><td>HTTP requests</td><td>Collections and environments</td><td><armada-action id="keep-http-requests" act="message" label="Keep" item="http-requests"></armada-action></td></tr>
+<tr><td>Sign-in and profiles</td><td>Who you are on this Mac</td><td><armada-action id="keep-sign-in-and-profiles" act="message" label="Keep" item="sign-in-and-profiles"></armada-action></td></tr>
+<tr><td>Claims store</td><td>What each Mac and teammate holds</td><td><armada-action id="keep-claims-store" act="message" label="Keep" item="claims-store"></armada-action></td></tr>
+<tr><td>Shared home</td><td>One home across Macs</td><td><armada-action id="keep-shared-home" act="message" label="Keep" item="shared-home"></armada-action></td></tr>
+<tr><td>Pairing and other Macs</td><td>See and move Jobs between Macs</td><td><armada-action id="keep-pairing-and-other-macs" act="message" label="Keep" item="pairing-and-other-macs"></armada-action></td></tr>
+<tr><td>Store deploy</td><td>Putting the store on Cloudflare</td><td><armada-action id="keep-store-deploy" act="message" label="Keep" item="store-deploy"></armada-action></td></tr>
+</tbody>
+</table>
+
+<h2>Left out</h2>
+<p>Library entries that name no single thing you use: the wire between Fleet and the apps, Fleet's own tests, the native Bridge as a whole, and placeholder entries the librarian has not named yet.</p>
+</body>
+</html>
