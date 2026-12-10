@@ -19,6 +19,14 @@ The [terminology guide](TERMINOLOGY.md) separates established meanings from nami
 | Project knowledge survives the session and the handoff. | Ideas and notes live on editable block pages. A person or an authorized agent can search the same project for a closed Voyage’s document, open its stable link and see its source and revisions. A linked Skiff shares findings only on request. [Search](FOUNDATIONS.md#project-search-for-people-and-agents) · [Skiffs](WORKING-MODEL.md#skiffs) |
 | The new app uses reusable native components and the approved revisions of the replacement visual system. Pages are always live. | Users can rearrange and resize blocks, reorder navigation and inspect an element in place. Named layouts share arrangement only. Words, themes, keyboard bindings and macros have their own settings. Keyboard access, accessible labels and Reduce Motion belong in the first workflow. [Foundations](FOUNDATIONS.md) · [Design handoff](design/stitch-engineering-handoff.md) |
 
+## A real large Voyage: designing and building New Armada
+
+In the Armada project, treat this redesign of the Mac UX and Fleet backend as one long-running Voyage. Nick moves between engineering in Codex, a design lead in ChatGPT, and Google Stitch for assembling design artifacts. The roadmap, working model, board revisions, exported artwork, native captures, review findings and implementation PRs all contribute to the same outcome. Each can advance or pause on its own. For example, engineering can pause while Nick and the design lead consolidate the spatial system.
+
+Use a real handoff as the acceptance exercise. From the Voyage, find the engineering brief sent to the design lead, see which decision prompted its revision, and open the exact Stitch export or screenshot it references. Bring a design response back to the same work item with its source and revision. Distinguish proposed artwork from an approved reference, and follow the reference through a native comparison to the implementing PR. A person can attach a response from an external tool manually; this exercise does not assume an integration with that tool.
+
+After a quiet week, ask the First mate “What changed, what did I approve, and what do I owe the design lead?” Verify the answer against the decisions, open tasks and artifacts in the Voyage. A new crew member should be able to pick up the work from those links without Nick reconstructing three conversations. Use this as the large-scale acceptance case for the shared workspace, search, inspector, evidence and catch-up components.
+
 ## User journeys the prototype should let Nick try
 
 Use **Offline recovery** as one continuous example. Keep the project, repo scope, Voyage, plan revision and evidence recognizable across screens. The scenario below is proposed fixture content. Its decision rules come from the records above.
