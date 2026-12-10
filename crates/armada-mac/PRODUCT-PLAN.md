@@ -191,6 +191,8 @@ Acceptance: pair two Macs, share one project and operate it remotely. Then move 
 
 ## Design work that still needs judgment
 
+The [runtime theme architecture](../../docs/contracts/runtime-themes.md) sets out the Midnight baseline, independently installable packs, live-switch acceptance proof and future Theme Studio.
+
 Complete the spatial interaction system, then audit reusable component coverage. Validate organizing work, active crew execution and returning after a quiet week as three states of one workspace. The migration remains a product fixture. Use the [design handoff and coverage audit](design/stitch-engineering-handoff.md#current-design-handoff) for the interaction rules, evidence and criteria for opening a screen-level design question.
 
 Exact treatments for blocked drafts, dropped work, capacity decisions and partial release still need design. Plugin sharing and the local block expression model remain open. Carry those forward as open decisions. A passing screenshot comparison, a working control, or an archived mock is insufficient to call a journey accepted; record what Nick actually tried alongside the approved screen revision and any simulated outcome.

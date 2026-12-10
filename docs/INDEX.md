@@ -86,6 +86,7 @@ you are about to build, before you build it. **Contract** is a rule others may
 not override, **spec** is a designed artifact, **reference** is lookup material.
 
 - [`contracts/component-interchange.md`](contracts/component-interchange.md) — *contract.* Shared component data for HTML and gpui.
+- [`contracts/runtime-themes.md`](contracts/runtime-themes.md) — Runtime appearance, crew and illustration packs for New Armada.
 - [`contracts/system-architecture.md`](contracts/system-architecture.md) —
   *reference.* Topology, trust boundaries and the component taxonomy. The map
   with the why attached; `ARCHITECTURE.md` is the map with the where. The

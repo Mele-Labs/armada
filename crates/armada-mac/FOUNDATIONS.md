@@ -34,7 +34,7 @@ Keep language defaults and user overrides separate from the stable identities th
 ## Themes and shared components
 
 Resolve color, type, spacing, shape, and motion through semantic tokens.
-Keep Chartroom as the default dark theme in the catalogue and keep the other themes available.
+Midnight and the illustrated animal crew are the flagship built-in composition. Keep existing catalogue choices available. Resolve replaceable artwork, typography and motion through the [runtime theme architecture](../../docs/contracts/runtime-themes.md).
 Let a person change the theme and override supported tokens through the app.
 Use one shared implementation for any component used on two pages, from small controls to whole panels.
 Put supported differences in variants or slots so fixes to interaction, typography, or accessibility reach every caller.

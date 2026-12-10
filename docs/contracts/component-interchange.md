@@ -1,5 +1,7 @@
 # Component interchange
 
+The [runtime theme architecture](runtime-themes.md) defines how renderers resolve portable appearance and semantic media references while retaining component identity.
+
 The interchange document is UTF-8 JSON. Version 1 exchanges spec-backed components between HTML and gpui. A renderer resolves semantic tokens and binds registered operations locally.
 
 | Field | Version 1 meaning |
