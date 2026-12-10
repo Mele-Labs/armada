@@ -4,6 +4,8 @@ Source is the designer’s December 8, 2026 `engineering_handoff_codex_claude.md
 
 ## Current design handoff
 
+The [version 3 engineering-to-design brief](engineering-handoff-v3/START-HERE.md) inventories the implemented native surfaces, approved product decisions and open design questions against a pinned source revision.
+
 Before finalizing the library, agree on the [runtime theme architecture and minimum proof](../../../docs/contracts/runtime-themes.md). Supply semantic art states, fallback posters and token roles for each representative composition.
 
 Complete the spatial interaction system first. Then audit the reusable library against the capabilities below. The consolidated board's approved revisions will govern appearance. Chartroom is retired. The dated exports, historical approvals and native screenshots establish prior behavior and provide comparison evidence.
