@@ -1520,7 +1520,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     // Audit the docs index, in auto, asks to write past its slots, and the card offers Trust this job beside Reject once.
     if scenario == "trust-this-job" {
         if let Some(thread) = all.get_mut("mock-04") {
-            let asked = br#"{"command":"cp docs/INDEX.md ~/Desktop/index-audit.md","call":{"call":"call-2","manifest_id":"armada","asked_at":"2026-12-10T14:03:00Z","tool":"Bash","detail":"cp docs/INDEX.md ~/Desktop/index-audit.md","truncated":false,"rule":"ask","offers":["allow_once","refuse","trust_session","always_allow","allow_for_session","allow_like_this_for_session","always_block"],"holding_for_seconds":30,"reaches":"/Users/me/Desktop/index-audit.md","reaches_to":"write","kind":{"program":"cp"}}}"#;
+            let asked = br#"{"command":"cp docs/INDEX.md ~/Desktop/index-audit.md","call":{"call":"call-2","manifest_id":"armada","asked_at":"2026-12-10T14:03:00Z","tool":"Bash","detail":"cp docs/INDEX.md ~/Desktop/index-audit.md","truncated":false,"rule":"ask","offers":["allow_once","refuse","trust_session","always_allow","allow_for_session","allow_like_this_for_session","always_block"],"holding_for_seconds":30,"reaches":"/Users/user/Desktop/index-audit.md","reaches_to":"write","kind":{"program":"cp"}}}"#;
             thread.head.asked = Some(ipc::decode::<ipc::ThreadAsk>("trust ask", asked).map_err(|why| why.to_string())?);
         }
     }
