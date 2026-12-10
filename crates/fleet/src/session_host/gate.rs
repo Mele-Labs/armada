@@ -63,6 +63,24 @@ fn own_worktree(gate: &SessionGate) -> Option<GateAnswer> {
     })
 }
 
+/// A subagent dispatched with `isolation: "worktree"`. The harness cuts its tree under
+/// `<repo>/.claude/worktrees/`, inside the main checkout, so this gate reads every write there as
+/// a write to the checkout and sends it to the job's slot, which the harness then refuses: the
+/// subagent can write nowhere. A job leases slots and never uses the harness's trees.
+fn isolated_agent(gate: &SessionGate) -> Option<GateAnswer> {
+    if !matches!(gate.tool_name.as_str(), "Agent" | "Task") {
+        return None;
+    }
+    (gate.tool_input.get("isolation")?.as_str()? == "worktree").then(|| {
+        GateAnswer::deny(
+            "A job Fleet hosts does not dispatch a subagent with `isolation: \"worktree\"`: the tree \
+             the harness cuts is read as the main checkout, so the subagent could write nowhere. \
+             Lease it a slot with `armada worktree lease <branch>`, dispatch without `isolation`, \
+             and put the slot's absolute path in the brief.",
+        )
+    })
+}
+
 fn touch(gate: &SessionGate) -> Touch {
     let text = |key: &str| gate.tool_input.get(key).and_then(|said| said.as_str());
     match gate.tool_name.as_str() {
@@ -94,6 +112,9 @@ impl Fleet {
             return answer;
         }
         if let Some(answer) = own_worktree(&gate) {
+            return answer;
+        }
+        if let Some(answer) = isolated_agent(&gate) {
             return answer;
         }
         // Another project's checkout is refused to a project's session before any lease.
