@@ -80,7 +80,7 @@ Each ends with the questions it found and did not answer.
   verify and stage tested Mac builds, and how Voyage and Skiff offers work.
 - [Engineering handoff v3](../crates/armada-mac/design/engineering-handoff-v3/START-HERE.md) — the v3 engineering brief to design, with its media at the archive tag.
 - [Design's reply to v3](../crates/armada-mac/design/engineering-handoff-v3/design-reply-2026-12-09.md) — design's 9 Dec 2026 decisions on themes, plugins, spatial interactions and crew artwork, verbatim.
-- The `armada-mac-v3-final` tag — the closed draft PR 4526 as it last stood: the decision archive with its media, `tools/voyage-proof`, the design fixtures and visual check, and the native code.
+- The `armada-mac-v3-final` tag — the archived draft PR 4526 as it last stood: the decision archive with its media, `tools/voyage-proof`, the design fixtures and visual check, and the native code.
   Read a file with `git show armada-mac-v3-final:<path>`, or run one from `git worktree add <dir> armada-mac-v3-final`.
 
 ## Contracts
