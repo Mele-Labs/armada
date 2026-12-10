@@ -143,7 +143,7 @@ pub fn ruled(children: &[Child], command: &StartedCommand) -> Result<Do, Refused
             let words = command.text.as_deref().map(str::trim).filter(|text| !text.is_empty());
             match act {
                 StartedAct::Answer if command.choice.is_none() && words.is_none() => {
-                    Err(Refused { code: NEEDS_ANSWER, said: format!("answering job {id} needs a choice or words") })
+                    Err(Refused { code: NEEDS_ANSWER, said: format!("answering job {id} needs `choice` or `words`") })
                 }
                 StartedAct::Answer => Ok(Do::Answer { item_id, choice: command.choice, text: words.map(str::to_string) }),
                 StartedAct::PassUp => Ok(Do::PassUp { item_id }),
