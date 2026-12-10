@@ -51,6 +51,32 @@ fn subagent_off(gate: &SessionGate, on: &[String]) -> Option<GateAnswer> {
         .then(|| GateAnswer::deny(format!("The model `{model}` is switched off. Name one of {}, or none.", on.join(", "))))
 }
 
+/// The acts that speak for the whole Job: claiming it done, giving back its slots, setting what it waits on.
+const JOB_ACTS: [&str; 3] = ["all_done", "finish_up", "waiting_for"];
+
+/// A subagent's Job act, through the door or as `armada job <act>` in a shell. **The door places a call by the
+/// Job's process, which a subagent shares**, so the gate is the one place that knows a subagent made it; let
+/// through, it is taken as the Job's own (armada-fa6n).
+fn subagent_job_act(gate: &SessionGate) -> Option<GateAnswer> {
+    gate.agent_id.as_ref()?;
+    let act = match gate.tool_name.strip_prefix(&format!("mcp__{}__", ipc::door::SERVER)) {
+        Some(called) => JOB_ACTS.into_iter().find(|act| *act == called),
+        None if gate.tool_name == "Bash" => {
+            let line = gate.tool_input.get("command").and_then(|said| said.as_str()).unwrap_or_default();
+            let words: Vec<&str> =
+                line.split(|c: char| c.is_whitespace() || ";&|()".contains(c)).filter(|word| !word.is_empty()).collect();
+            words.windows(3).find_map(|three| {
+                let armada = three[0] == "armada" || three[0].ends_with("/armada");
+                (armada && three[1] == "job").then(|| JOB_ACTS.into_iter().find(|act| *act == three[2])).flatten()
+            })
+        }
+        None => None,
+    }?;
+    Some(GateAnswer::deny(format!(
+        "A subagent does not call {act}: the Job it works for does. Put it in your final message to the Job instead."
+    )))
+}
+
 /// The harness's own worktree tool. **Its worktree outlives a resume**, so the move into a slot
 /// leaves the session there, writing nowhere: the harness holds it to that worktree, and this gate
 /// reads the worktree as the main checkout.
@@ -91,6 +117,9 @@ impl Fleet {
         // Every call of a hosted session that is open, whatever the gate then decides.
         self.call_seen(&gate);
         if let Some(answer) = subagent_off(&gate, &self.models_on()) {
+            return answer;
+        }
+        if let Some(answer) = subagent_job_act(&gate) {
             return answer;
         }
         if let Some(answer) = own_worktree(&gate) {
