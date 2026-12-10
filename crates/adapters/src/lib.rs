@@ -124,7 +124,6 @@ mod landing;
 pub mod language_model;
 /// The pool of warm worktrees a repository leases out, shared by agents.
 pub mod leasing;
-mod mac_build;
 pub mod machine_vitals;
 mod main_ci;
 mod manifest_edit;

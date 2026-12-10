@@ -931,7 +931,6 @@ check_bay:
   Each verdict names the branch it checked and says how long after the push it came, and Fleet's console keeps the wait and the whole time.
 - **On, a Job is refused builds in its own slot.**
   `cargo build`, `check` and `clippy` and `armada check build` are refused with a sentence that names the bay; tests still run with `armada check test`.
-  **A cargo build of only `crates/armada-mac` is not refused**: it is a Cargo workspace of its own with its own `target/`, so it answers in seconds and grows no output of the root workspace. A line builds only the app when it passes `--manifest-path` naming `crates/armada-mac/Cargo.toml`, or runs in `crates/armada-mac` or under it, as the Job's working directory or after a `cd` earlier in the line. `-p armada-mac` from the root does not count, since the root workspace does not hold the app, and a line that cannot be read as either stays refused.
 - **One car at a time per repository**, in `.armada/check-bay`, behind every Check a Drone waits on.
   A newer push of a Job's branch replaces that branch's car still queued, so a Job that works two branches in two slots has a car for each, checked from the slot that holds its branch.
 - **A queued car is kept across a restart.**

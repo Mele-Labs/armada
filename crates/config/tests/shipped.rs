@@ -131,17 +131,8 @@ fn five_shipped_workflows_send_their_work_out_and_four_do_not() {
 }
 
 #[test]
-fn the_mac_walk_target_builds_its_app_and_classic_keeps_the_default() {
+fn the_default_walk_recipe_is_the_native_bridges() {
     let manifest = config::Manifest::load(&root().join("armada.yml")).expect("it loads");
-    let (target, mac) = manifest.walk_recipe("mac-home-fixture").expect("the Mac app is declared");
-    assert_eq!(target, Some("mac"));
-    assert_eq!(mac.binary(), "crates/armada-mac/target/debug/armada-mac");
-    assert!(mac.build().contains("--manifest-path crates/armada-mac/Cargo.toml"));
-    assert!(!mac.build().contains("bridge-native"));
-    assert_eq!(mac.seed(), Some("crates/armada-mac/target"));
-    assert!(mac.shots().is_some());
-    assert!(mac.against().is_some());
-
     let (target, classic) = manifest.walk_recipe("jobs-list").expect("the default is declared");
     assert_eq!(target, None);
     assert_eq!(classic, manifest.walks().expect("the Classic recipe"));

@@ -139,8 +139,6 @@ pub enum Component {
     BridgeUi,
     /// The native Bridge, `crates/bridge-native`.
     BridgeNative,
-    /// Armada, the new Mac app, `crates/armada-mac`.
-    ArmadaMac,
     Drone,
 }
 
@@ -152,7 +150,6 @@ impl Component {
             Component::BridgeMain => "bridge-main",
             Component::BridgeUi => "bridge-ui",
             Component::BridgeNative => "bridge-native",
-            Component::ArmadaMac => "armada-mac",
             Component::Drone => "drone",
         }
     }

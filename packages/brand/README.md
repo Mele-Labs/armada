@@ -78,15 +78,13 @@ and the mark should not be used — set the wordmark alone instead.
 pnpm --filter @armada/brand build:appicon
 iconutil -c icns packages/brand/macos/AppIcon.iconset
 iconutil -c icns packages/brand/macos/ClassicIcon.iconset
-iconutil -c icns packages/brand/macos/DawnIcon.iconset
 ```
 
 The first command draws the SVG masters and renders the ten PNGs of each iconset; the
 others pack them. Run both after changing anything in
 `scripts/build-appicon.mjs`, which is the only place the icon's geometry and
 colour live — the masters and the PNGs are output, and editing one by hand is
-undone by the next build. `appicon-dawn.svg` is the one exception: it is kept by
-hand, and the script only renders it.
+undone by the next build.
 
 **The rasteriser is `@resvg/resvg-js`, a devDependency of this package**, so the
 build needs no system library and no Homebrew. It also needs one thing the
@@ -103,12 +101,6 @@ Bridge: the same tile with the accent drained to grey, so the Dock tells the
 two apps apart. `appicon-accent.svg` is drawn
 alongside it and nothing consumes it; it exists so the light-bodied tone stays
 in step if it is ever wanted.
-
-`appicon-dawn.svg` is `DawnIcon`, worn by the new Mac app (`crates/armada-mac`).
-It is Dawn Fleet: three masted boats on two blue swells, with amber dawn light
-behind them. Gemini drew it and the owner picked it on 6 Dec 2026, so the Dock
-tells the new app apart from Armada Classic. The amber is light behind the
-mark; the boats stay flat ink.
 
 ## The wordmark
 

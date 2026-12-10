@@ -28,7 +28,6 @@ use ipc::SessionMode;
 use serde::Serialize;
 
 use crate::harness::HeadlessAgent;
-use crate::mac_build::Standing;
 use crate::operator_prompt::OperatorPrompt;
 
 /// What the ledger calls the harness a hosted session runs in: the name the
@@ -643,24 +642,15 @@ fn subcommand<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<&'a str> {
 }
 
 /// Whether `line` compiles the repository in place: a `cargo build`, `check` or `clippy`, or an
-/// `armada check build`. A line [`segments`] cannot read is not judged. A cargo build of only
-/// `crates/armada-mac` is not in place: it is a workspace and a `target/` of its own. `cwd` is where the
-/// line starts; a `cd` before the build moves it.
-pub fn builds_in_place(line: &str, cwd: &str) -> bool {
+/// `armada check build`. A line [`segments`] cannot read is not judged.
+pub fn builds_in_place(line: &str) -> bool {
     let Some(segments) = segments(line) else {
         return false;
     };
-    let mut standing = Standing::at(cwd);
-    for segment in &segments {
-        if segment_builds(segment, &standing) {
-            return true;
-        }
-        standing = standing.after(segment.trim());
-    }
-    false
+    segments.iter().any(|segment| segment_builds(segment))
 }
 
-fn segment_builds(segment: &str, standing: &Standing) -> bool {
+fn segment_builds(segment: &str) -> bool {
     // A subshell's or a group's brackets are not words of the command they hold.
     let segment = segment.trim().trim_start_matches(['(', '{', ' ']).trim_end_matches([')', '}', ' ']);
     let mut words = segment.split_whitespace().peekable();
@@ -677,7 +667,7 @@ fn segment_builds(segment: &str, standing: &Standing) -> bool {
     match program.rsplit('/').next() {
         Some("cargo") => {
             let args: Vec<&str> = words.collect();
-            subcommand(args.iter().copied()).is_some_and(|sub| BUILDS.contains(&sub)) && !standing.builds_only_the_app(&args)
+            subcommand(args.iter().copied()).is_some_and(|sub| BUILDS.contains(&sub))
         }
         Some("armada") => words.next() == Some("check") && words.next() == Some("build"),
         _ => false,

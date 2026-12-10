@@ -1,7 +1,5 @@
 //! Routes each offered tip to the previews affected by its changes from main.
 
-mod mac_update;
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -23,7 +21,6 @@ pub(crate) fn installed(support: &Path, app: &str) -> Vec<(String, String)> {
 pub(crate) struct RoutedBranches {
     pub apps: BTreeMap<String, Vec<String>>,
     pub fleet: Vec<String>,
-    pub mac_view_only: Vec<String>,
 }
 
 pub(crate) async fn branches(root: Option<PathBuf>, rows: &[PreviewOfferRow]) -> RoutedBranches {
@@ -62,9 +59,6 @@ pub(crate) async fn branches(root: Option<PathBuf>, rows: &[PreviewOfferRow]) ->
             if fleet {
                 routed.fleet.push(branch.clone());
             }
-            if mac_update::view_only(&paths) {
-                routed.mac_view_only.push(branch.clone());
-            }
             for app in targets {
                 routed.apps.entry(app.to_owned()).or_default().push(branch.clone());
             }
@@ -79,8 +73,6 @@ fn targets<'a>(paths: impl IntoIterator<Item = &'a str>) -> (Vec<&'static str>, 
     for path in paths {
         if path.starts_with("crates/bridge-native/") {
             apps[0] = true;
-        } else if path.starts_with("crates/armada-mac/") {
-            apps[1] = true;
         } else if path.starts_with("apps/pocket/") || path.starts_with("crates/pocket/") {
             apps[2] = true;
         } else if path.starts_with("crates/") || path.starts_with("scripts/")

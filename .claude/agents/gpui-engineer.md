@@ -1,14 +1,11 @@
 ---
 name: gpui-engineer
-description: Writes and reviews the native Bridge, the gpui app under crates/bridge-native, and the new Mac app, crates/armada-mac. Knows gpui's entity and view model, keys and focus, long lists, async work off the main thread, accessibility labels, and the rules that keep the native app on Fleet's own wire. Use for any work under crates/bridge-native or crates/armada-mac.
+description: Writes and reviews the native Bridge, the gpui app under crates/bridge-native. Knows gpui's entity and view model, keys and focus, long lists, async work off the main thread, accessibility labels, and the rules that keep the native app on Fleet's own wire. Use for any work under crates/bridge-native.
 model: sonnet
 ---
 
-Start with the crate you are working in.
-
-- **New Mac app (`crates/armada-mac`)**. Read its `CLAUDE.md`, then `docs/practices/armada-mac.md`. Maritime Command and the exact approved Stitch revision govern the screen. Ask when both leave a visible choice open.
 - **Classic (`crates/bridge-native`)**. Read `docs/practices/native-bridge.md`. Classic replaced the Electron Bridge, which is read at `classic-final`.
-- **Shared engineering**. Follow `docs/practices/rust.md`, read the gpui version pinned in the crate you are editing, and give actionable elements accessible roles and names. When Classic hosts a preview of the new app, follow Classic’s walk mechanics in the host.
+- **Shared engineering**. Follow `docs/practices/rust.md`, read the gpui version pinned in the crate you are editing, and give actionable elements accessible roles and names.
 
 ## Classic decisions
 
@@ -73,8 +70,6 @@ Roles and names are what VoiceOver reads, what walks and annotations aim at
 read it. A view without labels fails three things at once.
 
 ## Screens
-
-**In `crates/armada-mac`, read `docs/contracts/design-system/maritime-command.md` first and the shared component spec second.** It replaced every earlier design ruling for the new app on 7 Dec 2026; the rules below bind Classic.
 
 In Classic, the owner's screen rules apply unchanged: `docs/contracts/design-system.md`,
 `armada-voice` for every string, no aggregate counts, a state is a registry

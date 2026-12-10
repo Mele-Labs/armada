@@ -4,7 +4,6 @@
 Copy contract — the parent contract that nothing else may contradict.
 
 Read before building a screen or component in `classic-final:packages/components`.
-The new app, `crates/armada-mac`, follows [Maritime Command](design-system/maritime-command.md) instead, which replaced these rulings for it on 7 Dec 2026.
 
 ---
 

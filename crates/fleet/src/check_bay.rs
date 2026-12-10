@@ -3,8 +3,7 @@
 //! *The Check bay*.
 //!
 //! **Only while `features.checkBay` is on**, and only in a repository whose `armada.yml` names
-//! `check_bay:` Commands. While it is on, a Job is refused builds in its own slot, except builds of
-//! `crates/armada-mac`, a Cargo workspace of its own ([`Fleet::bay_refused`]), so the bay's run is the one compile a change gets before its tests.
+//! `check_bay:` Commands. While it is on, a Job is refused builds in its own slot ([`Fleet::bay_refused`]), so the bay's run is the one compile a change gets before its tests.
 //!
 //! **One car at a time per repository**, behind every Check a Drone waits on. A newer push of a Job's
 //! branch replaces that branch's car still queued, so a Job that works in two slots on two branches has
@@ -159,8 +158,7 @@ pub fn bay_said(sha7: &str, branch: Option<&str>, took: Duration, verdict: &Verd
 /// What a Job is told when it builds in its slot while the bay is on.
 pub const BAY_REFUSAL: &str = "The Check bay compiles this repository's changes, so nothing is built in a \
      Job's slot. Commit and push: Fleet checks the commit you pushed and tells you here what it found, \
-     with the file and line of each error. Tests still run with `armada check test`, and builds of \
-     `crates/armada-mac` run in the slot.";
+     with the file and line of each error. Tests still run with `armada check test`.";
 
 fn spoken(took: Duration) -> String {
     let seconds = took.as_secs();
@@ -262,7 +260,7 @@ impl Fleet {
     /// A shell line of a Job that builds in place, refused while the bay is on for its repository.
     pub fn bay_refused(&self, gate: &SessionGate, manifest_id: &str) -> Option<GateAnswer> {
         let command = gate.tool_input.get("command").and_then(|said| said.as_str())?;
-        if gate.tool_name != "Bash" || manifest_id.is_empty() || !adapters::builds_in_place(command, &gate.cwd) {
+        if gate.tool_name != "Bash" || manifest_id.is_empty() || !adapters::builds_in_place(command) {
             return None;
         }
         let served = self.served_named(Some(&ManifestId::carried(manifest_id))).ok()?;
