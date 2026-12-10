@@ -513,6 +513,7 @@ pub fn card_answer_says(answer: ipc::CallAnswer) -> String {
         ipc::CallAnswer::AlwaysBlock => "Answered: always block the folder",
         ipc::CallAnswer::AllowForSession => "Answered: allow the folder for this job",
         ipc::CallAnswer::AllowLikeThisForSession => "Answered: allow calls like this for this job",
+        ipc::CallAnswer::TrustSession => "Answered: trust this job",
     }
     .to_string()
 }

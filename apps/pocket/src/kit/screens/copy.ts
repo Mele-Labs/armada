@@ -56,6 +56,11 @@ export const CALL_ANSWER: Record<
     means:
       "Runs it, and every call of this kind until the job is closed. Settings does not list it.",
   },
+  trust_session: {
+    label: "Trust this job",
+    means:
+      "Runs this and every call this job asks for until it closes. Removals, sudo and folders you blocked stay refused.",
+  },
 };
 
 /** The once answers on a card over a session reaching past its slots, in the owner's words for them. */

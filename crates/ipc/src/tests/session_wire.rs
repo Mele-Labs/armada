@@ -236,6 +236,14 @@ fn a_reach_cards_kind_is_sent_when_set_and_left_out_when_not() {
     assert!(!json.contains(r#""kind""#), "{json}");
 }
 
+/// Trusting a job travels under its own word and carries no folder or kind.
+#[test]
+fn trusting_the_job_travels_as_its_own_word() {
+    let answer = decode::<crate::CallAnswer>("an answer", br#""trust_session""#).expect("a word");
+    assert_eq!(answer, crate::CallAnswer::TrustSession);
+    assert_eq!(encode(&answer).expect("plain data"), r#""trust_session""#);
+}
+
 /// The answer that allows calls of a kind travels under its own word, with the width chosen.
 #[test]
 fn allowing_calls_like_this_round_trips_with_its_kind() {

@@ -329,10 +329,12 @@ impl Asks {
 }
 
 /// What a card over a reach past a session's slots offers. **No `AllowAndRemember`**: its rule
-/// matches a command, not a folder, and the guard never reads it.
+/// matches a command, not a folder, and the guard never reads it. Trust is beside the once answers,
+/// since it names no folder.
 const REACHING_OFFERS: &[CallAnswer] = &[
     CallAnswer::AllowOnce,
     CallAnswer::Refuse,
+    CallAnswer::TrustSession,
     CallAnswer::AlwaysAllow,
     CallAnswer::AllowForSession,
     CallAnswer::AlwaysBlock,
@@ -439,7 +441,8 @@ pub fn answering(asking: &AskingToRun, said: &Said) -> RunOrNot {
         | CallAnswer::AllowAndRemember
         | CallAnswer::AlwaysAllow
         | CallAnswer::AllowForSession
-        | CallAnswer::AllowLikeThisForSession => {
+        | CallAnswer::AllowLikeThisForSession
+        | CallAnswer::TrustSession => {
             RunOrNot::Allow {
                 updated_input: asking.input.clone(),
             }

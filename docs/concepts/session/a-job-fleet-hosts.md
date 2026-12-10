@@ -246,17 +246,22 @@ or "Permission to write", and "Always applies to reads of" or "writes to" over t
 the command, and "Always applies to commands on" the path. Write is kept for a call known to change
 files, so a read-only line is never asked as an edit. What runs and what is refused is the same
 either way. It offers
-Allow once, Reject once, Always allow, Always allow for this job and Always block, the last
+Allow once, Reject once, Trust this job, Always allow, Always allow for this job and Always block, the last
 three over the path the guard named first, drawn as its folders so a press on `Documents` chooses
 everything under it. **The folder list answers before a card is drawn** (`features.reachFolders`
 in settings.json, shown and edited in Settings, Features): a path in a blocked folder is refused
 with no card, one in an allowed folder runs, and the deeper entry wins, a block winning a tie.
 **Always allow for this job lets only that job in**, until it is closed: Fleet holds the
 folder in memory beside the job, writes it nowhere, and Settings does not list it. It is read
-after his list, so a folder he blocked stays blocked, and a Fleet restart drops it. Nobody answering inside the hold (`fleet::asks::AskHold`, set by
+after his list, so a folder he blocked stays blocked, and a Fleet restart drops it. **Trust this job lets that job past its
+slots** (the owner, 10 Dec 2026), until it is closed: the call runs, and every later read, write or
+command past its slots that would have been put to him runs with no card. Fleet holds it beside the
+job as it holds the folders, writes it nowhere, and Settings does not list it. It is read after his
+list, so a folder he blocked stays blocked, and a question is still asked. An edit over a file
+already there past its slots is an overwrite, and still asks. A Fleet restart drops it. Nobody answering inside the hold (`fleet::asks::AskHold`, set by
 `timeouts.askHoldSeconds`) is a refusal, so a job never hangs while he is away. **A removal is not a reach**: `rm`, `mv`,
 `chmod`, `chown` or a truncating redirect outside the slots and `/tmp` is refused with a reason the
-agent reads and works around, whatever folder he allowed, and `sudo` and `kill -9 -1` stay refused.
+agent reads and works around, whatever folder he allowed or job he trusted, and `sudo` and `kill -9 -1` stay refused.
 `launchctl print`, `diskutil list`, an awk script's `~` and `$5`, jq's `//`, and a read of another
 job's slot all run. `chmod` and `chown` in a held slot are the job's work as `rm` is, and a
 redirect into `/tmp` runs however `$$` or a variable the line set spells it. Writing another
