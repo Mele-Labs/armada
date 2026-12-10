@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use api::{HostedSessions, Sessions};
 use ipc::{
-    AllDone, Instant, SessionId, SessionRecord, SessionRow, SessionVoice, SetWaitingFor,
+    AllDone, GateAnswer, Instant, SessionGate, SessionId, SessionRecord, SessionRow, SessionVoice, SetWaitingFor,
     WaitingAct, WaitingActKind, WaitingInput,
 };
 
@@ -276,4 +276,30 @@ async fn a_sign_off_is_kept_on_the_record_and_one_that_breaks_a_rule_is_refused_
 
     rig.send(&id, "one more thing").await;
     assert_eq!(read(&rig, &id).await.done_sign_off, None, "it goes with the claim");
+}
+
+/// What the harness does with a call: asks the gate, and runs it on the Job's connection unless the gate denied it.
+async fn called(rig: &fleet_support::session_host::Rig, id: &SessionId, agent: Option<&str>) {
+    let by = agent.map(|agent| format!(r#","agent_id":"{agent}""#)).unwrap_or_default();
+    let tool = format!("mcp__{}__all_done", ipc::door::SERVER);
+    let call = format!(r#"{{"session_id":"{}","cwd":"/work","tool_name":"{tool}","tool_input":{{"body":{{}}}}{by}}}"#, id.as_str());
+    let gate: SessionGate = ipc::decode("a gate", call.as_bytes()).expect("a gate");
+    let answer = Arc::clone(&rig.fleet).gate_session_call(gate).await.unwrap();
+    if !matches!(answer, GateAnswer::Hold { ref held } if held.decision == "deny") {
+        rig.fleet.all_done(None, done(id)).await.unwrap();
+    }
+}
+
+/// armada-fa6n: a subagent's `all_done` reached the door on its Job's connection and was taken as the Job's claim,
+/// so the person was shown a done card and the Job asked its retro while it still had work running.
+#[tokio::test]
+async fn a_subagents_all_done_claims_nothing_for_its_job() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+
+    called(&rig, &id, Some("a1b7f5b804af3381e")).await;
+    assert_eq!(read(&rig, &id).await.done_since, None, "a subagent's call is no claim of the Job's");
+
+    called(&rig, &id, None).await;
+    assert!(read(&rig, &id).await.done_since.is_some(), "the Job's own call is still taken");
 }

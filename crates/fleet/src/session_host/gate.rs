@@ -51,6 +51,15 @@ fn subagent_off(gate: &SessionGate, on: &[String]) -> Option<GateAnswer> {
         .then(|| GateAnswer::deny(format!("The model `{model}` is switched off. Name one of {}, or none.", on.join(", "))))
 }
 
+/// A subagent's `all_done`. **The door places a call by the Job's process, which a subagent shares**, so the
+/// gate is the one place that knows a subagent made it; let through, it is taken as the Job's claim (armada-fa6n).
+fn subagent_done(gate: &SessionGate) -> Option<GateAnswer> {
+    let done = gate.tool_name == format!("mcp__{}__all_done", ipc::door::SERVER);
+    (done && gate.agent_id.is_some()).then(|| {
+        GateAnswer::deny("A subagent does not call all_done: the Job it works for does, once all its work is done. Say what you did in your final message instead.")
+    })
+}
+
 /// The harness's own worktree tool. **Its worktree outlives a resume**, so the move into a slot
 /// leaves the session there, writing nowhere: the harness holds it to that worktree, and this gate
 /// reads the worktree as the main checkout.
@@ -91,6 +100,9 @@ impl Fleet {
         // Every call of a hosted session that is open, whatever the gate then decides.
         self.call_seen(&gate);
         if let Some(answer) = subagent_off(&gate, &self.models_on()) {
+            return answer;
+        }
+        if let Some(answer) = subagent_done(&gate) {
             return answer;
         }
         if let Some(answer) = own_worktree(&gate) {
