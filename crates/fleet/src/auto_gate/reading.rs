@@ -255,12 +255,14 @@ fn redirects(said: &str) -> bool {
     truncating_redirect(&bare) || bare.contains(">>")
 }
 
-/// Whether a segment only reads: a program that reads, and no redirect into a file.
+/// Whether a segment only reads: a program that reads, and no redirect into a file. **`echo` and
+/// `printf` print the path they are handed** (10 Dec 2026): `R=$(echo ~/.cargo/registry/src/*/x)`
+/// was asked as a run over the cargo registry.
 fn only_reads(said: &str) -> bool {
     const READERS: &[&str] = &[
         "cat", "ls", "head", "tail", "wc", "grep", "egrep", "fgrep", "rg", "stat", "file", "find",
         "du", "tree", "realpath", "readlink", "diff", "cmp", "command", "which", "type", "jq",
-        "strings", "cut", "nl", "shasum", "md5", "xxd", "od", "mdls", "cd", "pushd",
+        "strings", "cut", "nl", "shasum", "md5", "xxd", "od", "mdls", "cd", "pushd", "echo", "printf",
     ];
     if redirects(said) {
         return false;
