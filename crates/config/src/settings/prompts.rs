@@ -13,7 +13,6 @@ use super::{Applies, Entry, Kind, Section, Shipped, Words};
 pub const PROMPT_SCOUT_ASK: Words = Words("prompts.scoutAsk");
 pub const PROMPT_SCOUT_READ_IN: Words = Words("prompts.scoutReadIn");
 pub const PROMPT_SCOUT_RESCUE: Words = Words("prompts.scoutRescue");
-pub const PROMPT_REPAIR_QUIET: Words = Words("prompts.repairQuiet");
 pub const PROMPT_REPAIR_HUNG: Words = Words("prompts.repairHung");
 pub const PROMPT_REPAIR_CHECKOUT: Words = Words("prompts.repairCheckout");
 pub const PROMPT_REPAIR_RED_PULL: Words = Words("prompts.repairRedPull");
@@ -158,13 +157,6 @@ pub(super) const PROMPTS: &[Entry] = &[
         "Answering a decision",
         "What Autopilot's helper is asked for each decision it may answer. {instruction} is the person's instruction, {kind} the kind of decision, {decision} what is being decided and the ways to answer it, and {earlier} how this repository's earlier decisions were answered. Its answer is read by field name, so keep the field names.",
         &["instruction", "kind", "decision", "earlier"],
-    ),
-    prompt(
-        PromptSection::Repairs,
-        PROMPT_REPAIR_QUIET,
-        "A quiet stop",
-        "What a repair is told when a Job's agent stopped twice with nothing running and nothing asked. The Job's id, title, branch, checkout and what Fleet saw follow it. Fleet reads the first line of its report, so keep REPAIRED and NOT REPAIRED.",
-        &[],
     ),
     prompt(
         PromptSection::Repairs,

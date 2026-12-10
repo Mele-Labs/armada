@@ -82,7 +82,7 @@ async fn a_job_that_stops_is_told_once_and_stopping_again_reads_stopped_with_no_
     let row = record(&rig, &id).await;
     let stopped = row.stopped.expect("why it stopped");
     assert_eq!(stopped.reason, StopReason::TurnEnded);
-    assert!(!stopped.gave_up, "a repair is on its way, so Fleet has not run out");
+    assert!(stopped.gave_up, "a quiet stop gets no repair, so only he moves it");
     assert!(row.waiting_for.is_empty(), "no item: the mark and the call reach him");
 
     rig.fleet.stops_told().await;
@@ -302,11 +302,11 @@ async fn a_dead_job_gets_no_repair_and_no_nudge() {
 async fn a_running_repair_is_on_the_record_in_fleets_words_and_gone_when_it_ends() {
     let rig = rig_placing(None);
     holding(&rig);
-    let id = stopped_again(&rig).await;
+    let id = red_stopped_again(&rig).await;
     assert!(record(&rig, &id).await.repairing.is_none(), "none runs yet");
     rig.fleet.stops_told().await;
     let repairing = record(&rig, &id).await.repairing.expect("the repair is on the record");
-    assert_eq!(repairing.said, "it stopped twice with nothing asked");
+    assert_eq!(repairing.said, "checks failed on #7");
     assert!(!repairing.since.as_str().is_empty());
 
     released(&rig);
@@ -318,7 +318,7 @@ async fn a_running_repair_is_on_the_record_in_fleets_words_and_gone_when_it_ends
 async fn a_repair_that_ends_with_neither_marker_is_not_repaired() {
     let rig = rig_placing(None);
     std::fs::write(rig.repair_state.join("answer"), "I looked at it and it is fine.").expect("an answer");
-    let id = stopped_again(&rig).await;
+    let id = red_stopped_again(&rig).await;
     rig.fleet.stops_told().await;
     eventually(|| async { fleet_notes(&rig.rows(&id).await).iter().any(|note| note.starts_with("Not repaired: ")) }).await;
     assert_eq!(record(&rig, &id).await.stopped.expect("stopped").repair, Some(StopRepair::Failed));
@@ -329,7 +329,7 @@ async fn a_repair_that_ends_with_neither_marker_is_not_repaired() {
 async fn a_jobs_next_turn_or_its_end_stops_a_repair_still_running() {
     let rig = rig_placing(None);
     holding(&rig);
-    let id = stopped_again(&rig).await;
+    let id = red_stopped_again(&rig).await;
     rig.fleet.stops_told().await;
     let repair = rig.fleet.store().lock().await.session_stop(id.as_str()).unwrap().repair_job.expect("a repair");
     eventually(|| async { fleet_support::repairing::turns(&rig.repair_state).len() == 1 }).await;
@@ -346,7 +346,7 @@ async fn a_jobs_next_turn_or_its_end_stops_a_repair_still_running() {
 async fn closing_a_job_stops_the_repair_running_for_it() {
     let rig = rig_placing(None);
     holding(&rig);
-    let id = stopped_again(&rig).await;
+    let id = red_stopped_again(&rig).await;
     rig.fleet.stops_told().await;
     let repair = rig.fleet.store().lock().await.session_stop(id.as_str()).unwrap().repair_job.expect("a repair");
     eventually(|| async { fleet_support::repairing::turns(&rig.repair_state).len() == 1 }).await;
@@ -354,36 +354,27 @@ async fn closing_a_job_stops_the_repair_running_for_it() {
     eventually(|| async { rig.fleet.store().lock().await.repair(&repair).unwrap().unwrap().outcome.as_deref() == Some("stopped") }).await;
 }
 
+/// **A quiet stop starts no repair agent.** Its row says Stopped, amber at once, and only he moves it.
 #[tokio::test]
-async fn a_job_stopped_again_with_its_agent_alive_gets_one_hidden_quiet_repair() {
+async fn a_job_stopped_again_with_its_agent_alive_gets_no_repair_agent() {
     let rig = rig_placing(None);
-    holding(&rig);
     let id = stopped_again(&rig).await;
-    assert!(quiet_repair_of(&rig, &id).await.is_none(), "none before Fleet's tick");
-    let live = rig.fleet.store().lock().await.live_session_ids().unwrap();
 
     rig.fleet.stops_told().await;
-    let kept = quiet_repair_of(&rig, &id).await.expect("a repair");
-    assert_eq!((kept.session_id.as_str(), kept.broke.as_str(), kept.ended_at), (id.as_str(), "quiet", None));
+    rig.fleet.stops_told().await;
+    assert_eq!(rig.fleet.store().lock().await.session_stop(id.as_str()).unwrap().repair_job, None, "no repair");
+    assert!(!rig.fleet.repairs().running_for(id.as_str()), "none running");
+    assert!(fleet_support::repairing::turns(&rig.repair_state).is_empty(), "no agent was told anything");
     let stopped = record(&rig, &id).await.stopped.expect("still stopped");
-    assert_eq!((stopped.repair, stopped.gave_up), (Some(StopRepair::Running), false), "the repair under way, not amber");
-    assert_eq!(rig.fleet.store().lock().await.live_session_ids().unwrap(), live, "no Job was started for it");
-    assert!(fleet_notes(&rig.rows(&id).await).contains(&"Repair: it stopped twice with nothing asked".to_string()));
-    eventually(|| async { fleet_support::repairing::turns(&rig.repair_state).len() == 1 }).await;
-    let told = fleet_support::repairing::turns(&rig.repair_state).remove(0);
-    assert!(told.contains(id.as_str()) && told.contains("Its last turn ended"), "told which Job and what Fleet saw");
-
-    rig.fleet.stops_told().await;
-    rig.fleet.stops_told().await;
-    assert_eq!(fleet_support::repairing::turns(&rig.repair_state).len(), 1, "one repair for the stop");
+    assert_eq!((stopped.repair, stopped.gave_up), (None, true), "only he moves it");
     assert_eq!(nudges(&rig.rows(&id).await), 1, "and still one nudge");
 }
 
 #[tokio::test]
-async fn a_quiet_repair_that_did_not_repair_leaves_the_row_amber_and_starts_no_second() {
+async fn a_red_pull_repair_that_did_not_repair_leaves_the_row_amber_and_starts_no_second() {
     let rig = rig_placing(None);
     std::fs::write(rig.repair_state.join("answer"), "NOT REPAIRED: it waits on nothing").expect("an answer");
-    let id = stopped_again(&rig).await;
+    let id = red_stopped_again(&rig).await;
     assert!(!record(&rig, &id).await.stopped.expect("stopped").gave_up, "not amber while a repair is to come");
 
     rig.fleet.stops_told().await;
@@ -395,33 +386,13 @@ async fn a_quiet_repair_that_did_not_repair_leaves_the_row_amber_and_starts_no_s
 }
 
 #[tokio::test]
-async fn nothing_waiting_on_him_is_the_only_stop_a_quiet_repair_is_started_for() {
+async fn a_red_pull_repair_for_a_job_that_waits_on_a_lapsed_question_is_not_started() {
     let rig = rig_placing(None);
     holding(&rig);
-    let id = stopped_again(&rig).await;
-    Arc::clone(&rig.fleet)
-        .set_waiting(
-            None,
-            SetWaitingFor {
-                session_id: Some(id.clone()),
-                items: vec![WaitingInput { approves: false, id: "pick".into(), text: "Pick the name".into(), act: None, options: Vec::new(), steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None }],
-            },
-        )
-        .await
-        .expect("kept");
-    rig.fleet.stops_told().await;
-    assert!(quiet_repair_of(&rig, &id).await.is_none(), "an item for him is not silence");
-    assert!(fleet_support::repairing::turns(&rig.repair_state).is_empty());
-}
-
-#[tokio::test]
-async fn a_quiet_repair_for_a_job_that_waits_on_a_lapsed_question_is_not_started() {
-    let rig = rig_placing(None);
-    holding(&rig);
-    let id = stopped_again(&rig).await;
+    let id = red_stopped_again(&rig).await;
     fleet_support::session_waiting::lapsed_clock_question(&rig, &id).await;
     rig.fleet.stops_told().await;
-    assert!(quiet_repair_of(&rig, &id).await.is_none(), "a lapsed question waits on him");
+    assert!(stop_repair_of(&rig, &id).await.is_none(), "a lapsed question waits on him");
 }
 
 #[test]
@@ -455,7 +426,7 @@ async fn a_turn_quiet_past_the_bound_gets_one_hidden_hung_repair_naming_its_proc
     assert_eq!(record(&rig, &id).await.standing, Some(SessionStanding::Stuck));
 
     rig.fleet.standing_checked().await;
-    let kept = quiet_repair_of(&rig, &id).await.expect("a repair");
+    let kept = stop_repair_of(&rig, &id).await.expect("a repair");
     assert_eq!((kept.session_id.as_str(), kept.broke.as_str(), kept.ended_at), (id.as_str(), "hung", None));
     assert!(fleet_notes(&rig.rows(&id).await).contains(&"Repair: a command hung".to_string()));
     eventually(|| async { fleet_support::repairing::turns(&rig.repair_state).len() == 1 }).await;
@@ -483,7 +454,7 @@ async fn a_quiet_turn_that_waits_on_him_is_no_hung_command() {
         .await
         .expect("kept");
     rig.fleet.standing_checked().await;
-    assert!(quiet_repair_of(&rig, &id).await.is_none(), "an item for him is not a hung command");
+    assert!(stop_repair_of(&rig, &id).await.is_none(), "an item for him is not a hung command");
 }
 
 #[tokio::test]
@@ -516,10 +487,10 @@ async fn a_job_told_its_pull_request_failed_that_pushed_nothing_is_nudged_then_g
     assert_eq!(nudges(&rig.rows(&id).await), 1, "nudged once");
     rig.stand_in.finishes(0, "Still red.");
     eventually(|| async { record(&rig, &id).await.standing == Some(SessionStanding::Stopped) }).await;
-    assert!(quiet_repair_of(&rig, &id).await.is_none(), "none before Fleet's tick");
+    assert!(stop_repair_of(&rig, &id).await.is_none(), "none before Fleet's tick");
 
     rig.fleet.stops_told().await;
-    let kept = quiet_repair_of(&rig, &id).await.expect("a repair");
+    let kept = stop_repair_of(&rig, &id).await.expect("a repair");
     assert_eq!((kept.session_id.as_str(), kept.broke.as_str(), kept.ended_at), (id.as_str(), "red_pull", None));
     assert!(fleet_notes(&rig.rows(&id).await).contains(&"Repair: checks failed on #7".to_string()));
     let stopped = record(&rig, &id).await.stopped.expect("stopped");
@@ -550,7 +521,7 @@ async fn a_red_pull_request_never_draws_a_repair_while_something_waits_on_him() 
         .await
         .expect("kept");
     rig.fleet.stops_told().await;
-    assert!(quiet_repair_of(&rig, &id).await.is_none(), "an item for him is not silence");
+    assert!(stop_repair_of(&rig, &id).await.is_none(), "an item for him is not silence");
 }
 
 #[tokio::test]
@@ -607,14 +578,15 @@ async fn a_stop_waits_a_full_minute_after_the_work_it_stood_on_ends() {
     assert_eq!(nudges(&rig.rows(&id).await), 0, "not told in the instant the work ended");
 }
 
-/// **A repair never runs in the repository's own checkout.** A stopped Job that holds no slot has one
-/// leased for its repair, held under the repair's id while it runs and given back when it ends.
+/// **A repair never runs in the repository's own checkout.** A hung Job that holds no slot has one
+/// leased for its repair on a branch cut for it, held under the repair's id while it runs and given back
+/// when it ends. A red pull request's repair leases onto the pull request's own branch instead.
 #[tokio::test]
-async fn a_stopped_job_holding_no_slot_has_its_repair_in_a_leased_slot_and_the_slot_is_given_back() {
+async fn a_hung_job_holding_no_slot_has_its_repair_in_a_leased_slot_and_the_slot_is_given_back() {
     let rig = rig_placing(None);
     holding(&rig);
-    let id = stopped_again(&rig).await;
-    rig.fleet.stops_told().await;
+    let id = hung_job(&rig).await;
+    rig.fleet.standing_checked().await;
     eventually(|| async { fleet_support::repairing::turns(&rig.repair_state).len() == 1 }).await;
     let repair = rig.fleet.store().lock().await.session_stop(id.as_str()).unwrap().repair_job.expect("a repair");
 
@@ -642,7 +614,7 @@ async fn a_slot_a_repair_held_when_fleet_stopped_is_given_back_at_boot() {
     let id = rig.start().await;
     {
         let mut store = rig.fleet.store().lock().await;
-        store.keep_repair_started(id.as_str(), "a-repair", "quiet", ENDED).unwrap();
+        store.keep_repair_started(id.as_str(), "a-repair", "hung", ENDED).unwrap();
         store.keep_repair_slot("a-repair", 1, false).unwrap();
     }
     rig.fleet.fake_vcs().hold_slot(&rig.root, 1, "a-repair");

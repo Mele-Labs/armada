@@ -123,7 +123,18 @@ pub async fn stopped_again(rig: &Rig) -> SessionId {
     id
 }
 
-pub async fn quiet_repair_of(rig: &Rig, id: &SessionId) -> Option<store::KeptRepair> {
+/// A Job stopped again with its agent alive and a pull request Fleet told it failed, #7, pushed to since by nothing.
+pub async fn red_stopped_again(rig: &Rig) -> SessionId {
+    let id = stopped_a_while_ago(rig).await;
+    red_pull(rig, &id, Some("checks_failed"), "aaa", "aaa").await;
+    tell_ripe(rig, &id).await;
+    rig.stand_in.finishes(0, "Still red.");
+    eventually(|| async { record(rig, &id).await.standing == Some(SessionStanding::Stopped) }).await;
+    id
+}
+
+/// The repair a Job's stop record names, of any kind.
+pub async fn stop_repair_of(rig: &Rig, id: &SessionId) -> Option<store::KeptRepair> {
     let store = rig.fleet.store().lock().await;
     let repair = store.session_stop(id.as_str()).unwrap().repair_job?;
     store.repair(&repair).unwrap()

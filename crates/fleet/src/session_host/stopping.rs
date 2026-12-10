@@ -86,7 +86,7 @@ fn repair_of(kept: &KeptStop, repair_over: bool) -> Option<ipc::StopRepair> {
     }
 }
 
-/// Whether a repair for a stop, silent or on a red pull request, has run since the person last wrote.
+/// Whether a repair for a stop on a red pull request has run since the person last wrote.
 /// **One between two things he says**: a repair that put things right wakes the Job or pushes its branch,
 /// and a Job that then stops again would otherwise draw another, so Fleet and a Job could loop at the cost
 /// of a repair each time round.
@@ -96,8 +96,8 @@ pub fn stop_repair_spent(last: Option<&str>, spoke: Option<&str>) -> bool {
 }
 
 /// What the row says of a Job that stopped with its agent alive: why, and what Fleet is doing about it.
-/// `repair_due` is a repair for the stop still to come, which only a Job with its agent alive and no
-/// repair since he last wrote has: with none, only he moves it now.
+/// `repair_due` is a repair for the stop still to come, which only a Job with its agent alive, a red pull
+/// request and no repair since he last wrote has: with none, only he moves it now.
 pub fn stopped(stop: &str, record: &ipc::SessionRecord, kept: &KeptStop, repair_over: bool, repair_due: bool) -> ipc::SessionStopped {
     let tasks: Vec<String> = record
         .activity
@@ -180,14 +180,14 @@ impl Owed {
 /// The Jobs read Stopped with their agent alive and a repair still to come: the stop, and the pull
 /// request Fleet told them failed where one has not been pushed to since.
 #[derive(Default)]
-pub struct Silent(std::sync::Mutex<HashMap<String, (String, Option<u64>)>>);
+pub struct Silent(std::sync::Mutex<HashMap<String, (String, u64)>>);
 
 impl Silent {
-    /// What a read of the Job found. `None` is no stop to repair.
-    pub fn noted(&self, session: &str, stop: Option<&str>, red: Option<u64>) {
+    /// What a read of the Job found: its stop and its red pull request. `None` is no stop to repair.
+    pub fn noted(&self, session: &str, stop: Option<(&str, u64)>) {
         let mut held = self.0.lock().expect("held across no panic");
         match stop {
-            Some(stop) => {
+            Some((stop, red)) => {
                 held.insert(session.to_string(), (stop.to_string(), red));
             }
             None => {
@@ -202,7 +202,7 @@ impl Silent {
         ids
     }
 
-    pub fn stop_of(&self, session: &str) -> Option<(String, Option<u64>)> {
+    pub fn stop_of(&self, session: &str) -> Option<(String, u64)> {
         self.0.lock().expect("held across no panic").get(session).cloned()
     }
 }
@@ -243,22 +243,17 @@ impl Fleet {
         self.repairs_started().await;
     }
 
-    /// A Job stopped again with its agent alive gets a hidden repair, one at a time across Fleet, unless
-    /// Fleet itself is unhealthy, when a new agent would fail the same way and he is told instead. A Job
-    /// whose process died is not repaired: its restarts are the continues of `reviving`.
+    /// A Job stopped again with its agent alive and a pull request Fleet told it failed gets a hidden
+    /// repair, one at a time across Fleet, unless Fleet itself is unhealthy, when a new agent would fail
+    /// the same way and he is told instead. A quiet stop gets none: its row says Stopped and only he moves
+    /// it. Nor does a Job whose process died: its restarts are the continues of `reviving`.
     async fn repairs_started(self: &Arc<Self>) {
         if self.repairs().running_any() {
             return;
         }
-        if let Some((id, stop, red)) = self.silent_stop().await {
-            let mut saw = Vec::new();
-            let broke = match red {
-                Some(number) => {
-                    saw.push((String::from("Pull request"), format!("#{number}")));
-                    crate::repair::RepairBreak::RedPull { number }
-                }
-                None => crate::repair::RepairBreak::Quiet,
-            };
+        if let Some((id, stop, number)) = self.silent_stop().await {
+            let mut saw = vec![(String::from("Pull request"), format!("#{number}"))];
+            let broke = crate::repair::RepairBreak::RedPull { number };
             if let Some(log) = adapters::terminal_thread::find(&self.host().home, &id) {
                 saw.push((String::from("Its transcript"), log.display().to_string()));
             }
@@ -267,9 +262,9 @@ impl Fleet {
         }
     }
 
-    /// The first Job read Stopped with its agent alive that nothing waits on and no repair has run for,
-    /// read again so that an excuse that came since is seen, with the stop and its red pull request.
-    async fn silent_stop(self: &Arc<Self>) -> Option<(String, String, Option<u64>)> {
+    /// The first Job read Stopped with its agent alive and a red pull request that nothing waits on and no
+    /// repair has run for, read again so that an excuse that came since is seen, with the stop and its pull request.
+    async fn silent_stop(self: &Arc<Self>) -> Option<(String, String, u64)> {
         for id in self.hosts().stops_silent().ids() {
             let unrepaired = self.store().lock().await.session_stop(&id).is_ok_and(|kept| kept.repair_job.is_none());
             if !unrepaired || self.hosts().of(&id).state().process.is_none() || self.stop_read_again(&id).await.is_none() {

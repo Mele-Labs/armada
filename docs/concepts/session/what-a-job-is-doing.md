@@ -76,12 +76,13 @@ It raises no item.
 A process that dies in a turn is started again and told to continue, up to three times inside five minutes ([What a restart does to a job](a-job-fleet-hosts.md)).
 One that dies a fourth time, with `session_open_turn` showing the restarts spent, ends no turn, so no turn's end says it: the ledger reads it `stopped`, `process_gone`, or `fleet_down` where its open turn overlapped a stretch in `fleet_outages`.
 It gets no repair, and reads amber with `gave_up` at once.
-A live agent that stopped again gets a hidden repair beside it instead (`repairs_started`, `repair_started`).
+A live agent that stopped again quietly gets no repair either: its row says Stopped, amber with `gave_up` at once, and only he moves it (the owner, 10 Dec 2026).
+A repair is for something Fleet can name as broken: a hung command, or a pull request it told the Job failed (`repairs_started`, `repair_started`).
 A repair is an agent process Fleet hosts, with no session row, no place in the Jobs list and no start card.
 It runs one turn in the Job's own checkout, or in a slot of its own where the Job holds none, with the edit and run tools a hosted Job has, and ends by itself.
 Fleet starts one repair at a time, and never two for one Job.
 If a probe of `get_health` fails, a new agent would fail the same way, so Fleet starts none and the row says so.
-Fleet's note in the thread says what broke when it starts, such as `Repair: it stopped twice with nothing asked`, and the Now panel reads `Repairing: it stopped twice with nothing asked` until a `Repaired: ` or `Not repaired: ` note follows.
+Fleet's note in the thread says what broke when it starts, such as `Repair: checks failed on #7`, and the Now panel reads `Repairing: checks failed on #7` until a `Repaired: ` or `Not repaired: ` note follows.
 The Job's card says it too, on any state: `Stuck · Repairing: a command hung`, where the repairing clause stands in for the restart's words (`SessionRecord.repairing`, [the repair under way](../../practices/protocol/a-jobs-repairing-line.md)).
 A repair that ended without putting things right reads `Not repaired` beside the stop, and an unhealthy Fleet reads `No repair: Fleet is unhealthy`.
 What is kept is in `job_repairs` (id, the Job, the kind of break, when it started and ended, the outcome and the sentence it said), and `stop_nudges.repair_job` names the one the row reads.
@@ -89,27 +90,25 @@ What is kept is in `job_repairs` (id, the Job, the kind of break, when it starte
 **Fleet reads how a repair ended, and the agent does not announce it.**
 Its brief ends with one rule: the first line of its final message starts `REPAIRED: ` or `NOT REPAIRED: `, then one sentence.
 `REPAIRED` writes `Repaired: <sentence>` in the thread.
-For a quiet stop, a hung command or a broken checkout it then wakes the Job once, `Fleet: a repair <did what>. Carry on.`
+For a hung command or a broken checkout it then wakes the Job once, `Fleet: a repair <did what>. Carry on.`
 `NOT REPAIRED`, a final message with neither marker, a process that would not finish its turn, or twenty minutes (`REPAIR_LIMIT`, unmeasured; an interrupt, then its process group) write `Not repaired: <sentence or why>` and wake nobody.
 A Job's next turn beginning, or the Job ending, stops a repair still running, and the note says the Job moved on first.
 A Fleet that starts finds a repair left open, gives its slot back and ends it as abandoned.
-A live agent that stopped again gets a Quiet repair, from the facts that it read `stopped`, nothing waits on him and no repair has run since he last wrote.
-Its row reads `Repairing` while that runs, and amber with `gave_up` only once the repair ended without `REPAIRED`, Fleet is unhealthy, or its agent is gone.
-A Quiet repair that put things right wakes the Job, and a Job that stops silently again before he writes reads amber, so Fleet and a Job never loop.
 **A pull request Fleet told a Job failed is no wait once the Job pushes nothing.**
 The notice, its pull request and the commit it was sent at are kept in `pull_notices`, and `pull_heads` keeps the commit Fleet last read the pull request at.
 A notice at that same commit means the Job was told and has pushed nothing since, so the pull request no longer excuses the stop or holds the Job open, and the Job is nudged once like any other.
-Its next stop draws a RedPull repair, under the same bound as Quiet: one repair of either kind between two things he says.
+Its next stop draws a RedPull repair, from the facts that it read `stopped` with its agent alive, nothing waits on him and no RedPull repair has run since he last wrote: one between two things he says.
+Its row reads `Repairing` while that runs, and amber with `gave_up` only once the repair ended without `REPAIRED`, Fleet is unhealthy, or its agent is gone.
+A Job that stops again before he writes reads amber, so Fleet and a Job never loop.
 A push moves the commit, a passing rerun or a cleared conflict takes the notice away, and either puts the excuse back.
 A turn beginning clears the repair, so a later stop gets its own.
 
 **A repair is suited to what broke.**
-Each kind has its own brief, an overridable prompt under Repairs in Settings (`prompts.repairQuiet`, `repairHung`, `repairCheckout`, `repairRedPull`, `repairStranded`), whose wording is [contract 5i](../../contracts/agent-prompt/5i-the-repair-briefs.md).
+Each kind has its own brief, an overridable prompt under Repairs in Settings (`prompts.repairHung`, `repairCheckout`, `repairRedPull`, `repairStranded`), whose wording is [contract 5i](../../contracts/agent-prompt/5i-the-repair-briefs.md).
 The Job's id and title, its branch, its checkout and what Fleet saw go last, after the rules.
 
 | Break | What it does | Triggered |
 |---|---|---|
-| Quiet: it stopped twice with nothing asked, its agent alive | Reads the Job's transcript and plan, and reports the next step, what it waits on, or that its work has landed | Yes, `repairs_started`, once between two things he says |
 | Hung: a turn running with nothing heard for `STUCK_AFTER` | Finds the command that hung in the Job's process tree and stops it | Yes, `standing_checked`, once a turn |
 | Checkout: conflict markers, a half finished merge, missing dependencies or a binary | Finishes the merge, resolves the markers, reinstalls what is missing, on the Job's own branch | Not yet |
 | RedPull: a pull request's checks failed or it conflicts, and its Job ended or stopped | On the pull request's branch, fixes the check or merges the base in, and pushes it | Yes, `repairs_started`, for a stopped Job once between two things he says |
@@ -121,7 +120,7 @@ A repair never runs in the repository's own checkout, which is the main checkout
 A Job that holds no slot gets one leased for the repair on a branch cut for it, and a pull request whose Job ended gets one leased on the pull request's branch.
 The slot is given back on every ending, repaired or not, the twenty minutes, an early stop and a Fleet restart, before the repair leaves the list.
 While a repair runs its slot reads as an open holder's, so it is never told and never read by a rescue Scout.
-A repair never starts while anything waits on him: a Quiet repair is read off a stop that nothing excuses, and a Hung one off a stuck turn whose row lists no item.
+A repair never starts while anything waits on him: a RedPull repair for a stopped Job is read off a stop that nothing excuses, and a Hung one off a stuck turn whose row lists no item.
 Checkout and Stranded have no trigger: Fleet reads no checkout for conflict markers, and a stranded slot is the Scout's.
 
 **Fleet's own acts stand in Now, Open and Done**, read from what is kept: each word and note of Fleet's in the thread is over, the nudge coming is read off the row, and the repair running is read off Fleet's notes, a start note with no end note after it.

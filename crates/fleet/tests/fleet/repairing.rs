@@ -15,7 +15,6 @@ use fleet_support::repairing::*;
 #[test]
 fn what_broke_is_said_in_plain_words_and_kept_under_a_key() {
     let words: Vec<(&str, String)> = [
-        RepairBreak::Quiet,
         RepairBreak::Hung,
         RepairBreak::Checkout,
         RepairBreak::RedPull { number: 3417 },
@@ -27,7 +26,6 @@ fn what_broke_is_said_in_plain_words_and_kept_under_a_key() {
     assert_eq!(
         words,
         [
-            ("quiet", "it stopped twice with nothing asked".to_string()),
             ("hung", "a command hung".to_string()),
             ("checkout", "its checkout is broken".to_string()),
             ("red_pull", "checks failed on #3417".to_string()),
@@ -42,7 +40,6 @@ fn only_a_break_with_an_agent_to_carry_on_wakes_its_job() {
     assert_eq!(
         woken,
         [
-            Some("worked out why it stopped"),
             Some("stopped the command that hung"),
             Some("put its checkout right"),
             None,

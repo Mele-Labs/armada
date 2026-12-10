@@ -311,7 +311,7 @@ impl Fleet {
             lanes,
             flying,
             repair_over: stop.repair_job.as_deref().is_some_and(|repair| store.repair_over(repair).unwrap_or(true)),
-            stop_repaired_at: store.last_repair_started(&session.id, [crate::repair::RepairBreak::Quiet.key(), crate::repair::RepairBreak::RedPull { number: 0 }.key()]).unwrap_or_default(),
+            stop_repaired_at: store.last_repair_started(&session.id, crate::repair::RepairBreak::RedPull { number: 0 }.key()).unwrap_or_default(),
             red_pulls,
             away: open_turn
                 .as_ref()
@@ -566,8 +566,11 @@ impl Fleet {
         let stop = session.last_turn_at.as_deref().filter(|_| !excused);
         let stop_after = self.machine_settings().now().get(config::settings::STOP_NOTICE_SECONDS);
         let read = stop.map(|stop| crate::session_host::stopping::read(stop, &reads.stop, spoke.as_deref(), self.now().epoch_millis().unwrap_or(0), stop_after));
-        // A repair is due for a stop with its agent alive, until one has run since he last wrote.
-        let repair_due = self.hosts().of(&session.id).state().process.is_some()
+        // A repair is due for a stop with its agent alive and a red pull request, until one has run since he last wrote.
+        // A quiet stop gets none: its row says Stopped and only he moves it.
+        let red = reads.red_pulls.first().copied();
+        let repair_due = red.is_some()
+            && self.hosts().of(&session.id).state().process.is_some()
             && !crate::session_host::stopping::stop_repair_spent(reads.stop_repaired_at.as_deref(), spoke.as_deref());
         let stopped_alive = read == Some(crate::session_host::stopping::Read::Stopped);
         if stopped_alive {
@@ -586,8 +589,8 @@ impl Fleet {
             && !parked
             && reads.open_turn.as_ref().is_some_and(crate::session_host::stopping::restart_spent)
             && self.hosts().of(&session.id).state().process.is_none();
-        let silent = stop.filter(|_| stopped_alive && repair_due && !dead);
-        self.hosts().stops_silent().noted(&session.id, silent, reads.red_pulls.first().copied());
+        let silent = stop.filter(|_| stopped_alive && repair_due && !dead).zip(red);
+        self.hosts().stops_silent().noted(&session.id, silent);
         if dead {
             record.standing = Some(ipc::SessionStanding::Stopped);
             record.stopped = reads.open_turn.as_ref().map(|turn| crate::session_host::stopping::dead(turn, &reads.away, died_saying));
