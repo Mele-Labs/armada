@@ -473,7 +473,7 @@ impl Fleet {
             (!tips.is_empty()).then(|| (app.to_owned(), tips.into_iter().collect()))
         }).collect();
         let routed = crate::preview_apps::branches(self.build_checkout(), &rows).await;
-        PreviewOffers { offers: rows, app_branches: routed.apps, fleet_branches: routed.fleet, mac_view_only: routed.mac_view_only,
+        PreviewOffers { offers: rows, app_branches: routed.apps, fleet_branches: routed.fleet, mac_view_only: Vec::new(),
             app_installed, refresh, left_out: partners.left_out.clone(), restarting }
     }
 

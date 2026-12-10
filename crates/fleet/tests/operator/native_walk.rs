@@ -79,7 +79,7 @@ walks:
 walk_targets:
   mac:
     build: sh {home}/mac-walk-build.sh
-    binary: crates/armada-mac/target/debug/armada-mac
+    binary: crates/other-app/target/debug/other-app
     list: ${{binary}} --list-walks
     open: ${{binary}} --walk ${{walk}} --job ${{job}} --url ${{url}} --fleet-port ${{fleet_port}}
 "#);
@@ -89,8 +89,8 @@ walk_targets:
     leased(&rig, &id).await;
     builds_with(&rig, script(&["sidebar"]));
     let mac = script(&["mac-home"]).replace(
-        "crates/bridge-native/target/release/bridge-native", "crates/armada-mac/target/debug/armada-mac",
-    ).replace("crates/bridge-native/target/release", "crates/armada-mac/target/debug");
+        "crates/bridge-native/target/release/bridge-native", "crates/other-app/target/debug/other-app",
+    ).replace("crates/bridge-native/target/release", "crates/other-app/target/debug");
     std::fs::write(Path::new(&rig.fleet.host().home).join("mac-walk-build.sh"), mac).expect("the Mac build");
     rig.fleet.show_window(None, shown(&id, MAC)).await.expect("Mac walk shown");
     built_all(&rig).await;

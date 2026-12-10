@@ -1,7 +1,6 @@
 # Rust
 /target/
 crates/bridge-native/target/
-crates/armada-mac/target/
 tools/lm-train/target/
 tools/nli-spike/target/
 **/*.rs.bk

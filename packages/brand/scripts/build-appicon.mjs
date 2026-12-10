@@ -9,7 +9,7 @@
 // Run: pnpm --filter @armada/brand build:appicon
 
 import { Resvg } from "@resvg/resvg-js";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,10 +17,6 @@ const BRAND = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MACOS = join(BRAND, "macos");
 const ICONSET = join(MACOS, "AppIcon.iconset");
 const CLASSIC_ICONSET = join(MACOS, "ClassicIcon.iconset");
-// The new Mac app's icon, Dawn Fleet. Drawn by Gemini and picked by the owner, so it is a
-// master kept by hand: this script renders it and never writes it.
-const DAWN_ICONSET = join(MACOS, "DawnIcon.iconset");
-const DAWN = readFileSync(join(MACOS, "appicon-dawn.svg"), "utf8");
 
 /** The hull, and the three positions of the arc. From svg/armada-mark.svg. */
 const HULL =
@@ -221,7 +217,6 @@ const ICONSET_SIZES = [
 for (const dir of [
   ICONSET,
   CLASSIC_ICONSET,
-  DAWN_ICONSET,
 ]) {
   mkdirSync(dir, {
     recursive: true,
@@ -242,13 +237,9 @@ for (const [master, dir] of [
     "appicon-classic.svg",
     CLASSIC_ICONSET,
   ],
-  [
-    "appicon-dawn.svg",
-    DAWN_ICONSET,
-  ],
 ]) {
   for (const [name, width] of ICONSET_SIZES) {
-    const png = new Resvg(MASTERS[master] ?? DAWN, {
+    const png = new Resvg(MASTERS[master], {
       fitTo: {
         mode: "width",
         value: width,
@@ -262,5 +253,5 @@ for (const [master, dir] of [
 }
 
 console.log(
-  "\nNow: iconutil -c icns on packages/brand/macos/AppIcon.iconset, ClassicIcon.iconset and DawnIcon.iconset",
+  "\nNow: iconutil -c icns on packages/brand/macos/AppIcon.iconset and ClassicIcon.iconset",
 );

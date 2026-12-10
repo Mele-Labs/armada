@@ -698,39 +698,6 @@ native_stale() {
   fi
 }
 
-# **Armada, the new Mac app (`crates/armada-mac`), builds the way the native Bridge does**: its own
-# manifest, lockfile and target, and a stamp beside the binary. It is tried beside the native Bridge
-# and nothing waits on it, so it never stops a restart: a build that fails is one warning. It speaks
-# no wire yet, so its stamp holds no protocol. Stale when anything its build reads moved: its own
-# folder, the crates it links by path, and the tokens and brand files it embeds.
-mac_dir="$src/crates/armada-mac"
-mac_binary="$mac_dir/target/release/armada-mac"
-mac_stamp="$mac_dir/target/release/.armada-restart-stamp"
-mac_pending="$mac_stamp.pending"
-# Where it runs from: `Armada.app`, made from the build by `scripts/mac-app`, so the next build in the preview
-# never writes over the running binary and the Dock shows a name and an icon. It is named Armada like the native
-# Bridge, so it is found by its bundle id, never by its process name. `mac_bare` is the copy of the binary an
-# earlier restart ran, which has no bundle.
-mac_app="$support/armada-mac/Armada.app"
-mac_id="dev.armada.mac"
-mac_bare="$support/armada-mac/armada-mac"
-mac_log="$home/Library/Logs/Armada/armada-mac.log"
-mac_present() { [[ -f "$mac_dir/Cargo.toml" ]]; }
-# Whether Launch Services has it running. Asked of `lsappinfo`, which answers nothing for an id it does not know,
-# where `osascript` would put a "Where is dev.armada.mac?" dialog on his screen.
-mac_is_running() { [[ -n "$(lsappinfo find "bundleid=$mac_id" 2>/dev/null)" ]]; }
-mac_stale() {
-  if [[ ! -f "$mac_binary" || ! -f "$mac_stamp" ]]; then
-    mac_why="no build stamp there"
-  elif [[ -n "$(find "$mac_dir" "$src/Cargo.toml" "$src/crates/ipc" "$src/crates/config" "$src/crates/store" "$src/crates/core-model" \
-      "$src/crates/adapters" "$src/crates/adapter-traits" "$src/crates/checks-runner" "$src/packages/tokens" "$src/packages/brand" -type f \
-      -not -path '*/node_modules/*' -not -path "$mac_dir/target/*" -newer "$mac_stamp" -print 2>/dev/null | head -n 1)" ]]; then
-    mac_why="crates/armada-mac, a crate it links, packages/tokens, packages/brand or the root Cargo.toml moved since its last build"
-  else
-    return 1
-  fi
-}
-
 # What a dry run says of one Bridge: whether it would reopen, and why. Reads only.
 # `$1` names it, `$2` is where its launchd job runs from (empty when not loaded), and the
 # rest is the `scripts/running-bridge` call that reads its process.
@@ -784,14 +751,6 @@ if $dry_run; then
       native --support "$support" --service "$native_service"
   elif [[ -z "$app" ]]; then
     echo "would keep no native Bridge — $src has no crates/bridge-native"
-  fi
-  if [[ -z "$app" ]] && mac_present; then
-    if mac_stale; then
-      echo "would build Armada, the new Mac app, from $src — $mac_why; a build that fails is a warning and the restart goes on"
-    else
-      echo "would not build Armada, the new Mac app — unchanged since its last build in $src"
-    fi
-    echo "would quit Armada, the new Mac app, if $mac_id is running, make $mac_app from $mac_binary (scripts/mac-app — its binary named Armada, an Info.plist naming it Armada under $mac_id, the brand icon, signed by scripts/signing-identity) and open it beside the native Bridge, its output to $mac_log"
   fi
   if [[ "$(ipc_built_protocol)" != "" && "$(ipc_built_protocol)" != "$(tree_protocol)" ]]; then
     echo "would touch $src/crates/ipc/build.rs — ipc was last built at protocol $(ipc_built_protocol) and the wire files hash to $(tree_protocol)"
@@ -930,27 +889,6 @@ if [[ -z "$app" || "$app" == classic ]] && native_present; then
   fi
 fi
 
-# Armada, the new Mac app, built the same way (see `mac_stale`). `mac_built` says whether there is a
-# binary to open; a failed build leaves the last one, if any, and says so.
-mac_built=false
-if [[ -z "$app" ]] && mac_present; then
-  if mac_stale; then
-    say "Building Armada, the new Mac app — $mac_why"
-    mkdir -p "$mac_dir/target/release"
-    : >"$mac_pending"
-    if (cd "$src" && CARGO_PROFILE_RELEASE_INCREMENTAL=true cargo build --release --manifest-path crates/armada-mac/Cargo.toml --target-dir crates/armada-mac/target --message-format=json-render-diagnostics) | units_from \
-        && [[ -f "$mac_binary" ]]; then
-      prune_build "$mac_dir/target/release"
-      mv -f "$mac_pending" "$mac_stamp"
-    else
-      rm -f "$mac_pending"
-      echo "restart: warning: Armada, the new Mac app, did not build, so the restart goes on without it — the cargo output above says why" >&2
-    fi
-  else
-    say "Armada, the new Mac app, is unchanged since its last build"
-  fi
-  [[ -f "$mac_binary" ]] && mac_built=true
-fi
 rm -f "$units"
 
 # The phone app, so the Gateway serves the tree it is restarted onto. Built on
@@ -1200,39 +1138,6 @@ if [[ ( -z "$app" || "$app" == classic ) && -n "$new_native_key" ]]; then
   fi
 fi
 
-# **Armada, the new Mac app, opens beside the native Bridge on every restart**, after a running one
-# is quit by its bundle id, so he tries the build just made. It runs from its own `Armada.app`, which
-# Launch Services starts, so it is no child of this script. Nothing here stops the restart.
-mac_opened=false
-if $mac_built; then
-  if mac_is_running; then
-    say "Quitting the running Armada, the new Mac app"
-    osascript -e "tell application id \"$mac_id\" to quit" >/dev/null 2>&1 || true
-    for _ in $(seq 20); do
-      mac_is_running || break
-      sleep 0.25
-    done
-  fi
-  # A bare binary from before it was a bundle: one more quit by its name, which no bundle shares, and its copy goes.
-  if [[ -f "$mac_bare" ]]; then
-    pkill -x armada-mac || true
-    rm -f "$mac_bare"
-  fi
-  mkdir -p "$(dirname "$mac_app")" "$(dirname "$mac_log")"
-  if mac_is_running; then
-    echo "restart: warning: Armada, the new Mac app, did not quit, so $mac_app was not replaced or opened" >&2
-  elif "$root/scripts/mac-app" "$mac_binary" "$(dirname "$mac_app")" >/dev/null; then
-    say "Opening Armada, the new Mac app, from $mac_app"
-    if open --stdout "$mac_log" --stderr "$mac_log" "$mac_app"; then
-      mac_opened=true
-    else
-      echo "restart: warning: Armada, the new Mac app, could not be opened from $mac_app" >&2
-    fi
-  else
-    echo "restart: warning: Armada, the new Mac app, could not be made into $mac_app, so it was not opened" >&2
-  fi
-fi
-
 # **`~/Applications/Armada.app` is kept on every restart**, so Raycast and Finder list Armada: an opener
 # with the kept build's icon that brings the running Bridge forward or has launchd start it (`scripts/app-entry`).
 "$root/scripts/app-entry" || echo "restart: warning: ~/Applications/Armada.app could not be written — run scripts/app-entry to see why" >&2
@@ -1253,5 +1158,4 @@ fi
 
 say "Done"
 echo "Fleet: pid ${old_pid:-none} -> $new_pid, port $new_port, protocol $protocol"
-echo "Armada, the new Mac app, opened: $mac_opened"
 echo "Native Bridge reopened: $native_reopened"

@@ -93,12 +93,12 @@ NEVER = ("main", "preview")
 PUSHED = "preview/"
 # Exit code of `--at` when the ref has moved to a newer commit: scripts/restart-build reads it.
 SUPERSEDED = 75
-# What `git clean` keeps: the build directories, the native Bridge's, the new
-# Mac app's and the phone app's build stamps `scripts/restart` compares sources against, the test
+# What `git clean` keeps: the build directories, the native Bridge's
+# and the phone app's build stamps `scripts/restart` compares sources against, the test
 # list Fleet's build script writes (a recompile of Fleet when it goes), and the
 # notes the owner pins from the Bridge he runs here, which the annotation layer
 # writes under the checkout.
-KEEP = ("/target", "node_modules", "/crates/bridge-native/target", "/crates/armada-mac/target",
+KEEP = ("/target", "node_modules", "/crates/bridge-native/target",
         "/apps/pocket/dist", "/crates/fleet/tests/*/mods.inc", "/.armada/annotations")
 
 
