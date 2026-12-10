@@ -416,3 +416,22 @@ async fn a_job_cannot_cut_its_own_worktree_and_is_still_moved_at_its_first_write
         .await;
     assert!(reason(&first).contains("Slot 1"), "{}", reason(&first));
 }
+
+#[tokio::test]
+async fn a_subagent_dispatched_with_worktree_isolation_is_refused_and_one_without_passes() {
+    let rig = rig_placing(Some(Placing::nothing()));
+    let id = rig.start().await;
+    rig.send(&id, "change a file").await;
+    rig.stand_in.init(0);
+    for tool in ["Agent", "Task"] {
+        let cut = rig
+            .gate(&id, tool, r#"{"prompt":"fix it","isolation":"worktree"}"#)
+            .await;
+        assert!(denied(&cut), "{tool}: the harness would put it in a tree this gate reads as the checkout");
+        assert!(reason(&cut).contains("armada worktree lease"), "{}", reason(&cut));
+    }
+    let hosting = rig.fleet.store().lock().await.hosting(id.as_str()).unwrap().unwrap();
+    assert_eq!(hosting.lease_slot, None, "the refusal leases nothing");
+    assert!(!denied(&rig.gate(&id, "Agent", r#"{"prompt":"fix it"}"#).await));
+    assert!(!denied(&rig.gate(&id, "Agent", r#"{"prompt":"fix it","isolation":"remote"}"#).await));
+}
