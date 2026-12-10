@@ -707,6 +707,13 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if scenario == "plan-small" {
         plan_small(&mut sessions)?;
     }
+    // The reach card the thread's head holds is on the list as Fleet lists one (`ask_cards.rs`), so the card stands open over the box.
+    if scenario == "trust-this-job" {
+        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-04") {
+            let item = br#"{"id":"perm:call-2","text":"Bash cp docs/INDEX.md ~/Desktop/index-audit.md","since":"2026-12-10T14:03:00Z","source":"permission","act":{"kind":"answer","target":"call-2"},"options":[{"label":"Allow once"},{"label":"Refuse"},{"label":"Trust this job"},{"label":"Always allow"},{"label":"Always allow for this job"},{"label":"Allow calls like this for this job"},{"label":"Always block"}]}"#;
+            one.waiting_for.push(ipc::decode::<WaitingItem>("trust ask item", item).map_err(|why| why.to_string())?);
+        }
+    }
     card_items(scenario, &mut sessions);
     fleet_places(&mut sessions);
     if scenario == "asks-answered" {
