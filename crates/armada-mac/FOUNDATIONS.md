@@ -75,6 +75,12 @@ Route contributions through the same operation registry, component contracts, pe
 Keep plugin IDs stable and qualified so contributions from different plugins can coexist.
 When a plugin is unavailable, preserve its saved block data and let the user see what is missing.
 
+Enable a plugin per project. During setup the owner chooses the position of its place in the project rail. Authors can provide a fully custom view. A plugin resource can appear on a Voyage page as a movable live block, a summary card, or a named link. Context-click inside the custom view opens Armada’s inspector with the plugin’s actions for that resource. Crew discover enabled project tools through search when needed.
+
+Plugins may create Inbox items directly. For the Stitch design handoff, successive revisions of one review request update one Inbox item with revision history. The owner can inspect the exact revision and reply in the originating Voyage. A plugin-created handoff page lives alongside the owner's pages in the Voyage tree. Register the import operation once and make it discoverable through both ⌘K and the Voyage Add menu.
+
+A Sitting receipt retains the evidence saved at approval so the owner can inspect it with the plugin disabled. If an updated plugin cannot read a saved block, keep the block in its original layout position, preserve its settings, and offer repair.
+
 ## Project search for people and agents
 
 Keep project pages and artifacts discoverable across Voyages and after their originating work ends.

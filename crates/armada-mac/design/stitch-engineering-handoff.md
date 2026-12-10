@@ -30,6 +30,8 @@ These are candidate families to check against the library. Record an existing co
 | Catch-up summaries | Last-read boundary, summary, links to decisions, work and evidence | Open current state first and ask what changed since leaving. Trace each material change to its source. A quiet week can have no changes. |
 | Human tasks and dependencies | Task row, owner, urgency, snooze, dependency link and ready state | Show one task on Home, My tasks and its Voyage. Completing it updates the dependent step according to its start authority. |
 
+**Plugin coverage exercise.** In the New Armada redesign Voyage, receive two revisions of a rail design through the same Stitch review request. Verify one Inbox item with both revisions, inspect either revision, and reply in the Voyage. Import from ⌘K or Add into the same Voyage page tree. Exercise a custom resource view, its Armada inspector actions and the live block, card and link presentations. Verify a receipt still opens its evidence after disabling the plugin and an unreadable block offers repair in place after an update. These are shared component states to cover in the audit. [Plugin decisions](../FOUNDATIONS.md#plugins)
+
 ### Representative compositions and acceptance
 
 Use one workspace shell and the same registered families in all three exercises. **Organizing work:** arrange a block, add a human task and return to it with zero agents running. **Active execution:** keep the task and evidence in context as results and an inline image arrive. **Returning after a quiet week:** recover the saved arrangement, find the open task and inspect a previous decision or its evidence. A fresh migration screen for each exercise would leave reuse untested.
