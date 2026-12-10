@@ -214,8 +214,9 @@ pub struct StartedCommand {
     /// For `answer`: an index into the item's options, as `answer_waiting`'s.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choice: Option<u32>,
-    /// For `answer`: the answer in words, as `answer_waiting`'s.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// For `answer`: the answer in words, as `answer_waiting`'s `text`. Read under `words` too, the name the refusal
+    /// and the kept answer use, so a caller who sends either is heard.
+    #[serde(default, skip_serializing_if = "Option::is_none", alias = "words")]
     pub text: Option<String>,
     /// For `set`: the model the Job's next turn runs on. An empty string clears the pick.
     #[serde(default, skip_serializing_if = "Option::is_none")]
