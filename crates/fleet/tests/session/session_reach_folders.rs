@@ -279,6 +279,12 @@ fn env_and_its_options_come_before_the_program_it_runs() {
     );
 }
 
+#[test]
+fn a_heredoc_after_a_quoted_marker_is_still_a_heredoc() {
+    let line = r#"grep -c '<<<<<<<' a.rs; git commit -q -F - <<'EOF'\nMerge main\n\nCo-Authored-By: A <a@b.com>\nEOF"#;
+    assert_eq!(listed(&bash(line), &[], &[]), None);
+}
+
 /// The guard with these kinds allowed for the session, and the owner's blocked folders.
 fn allowing(line: &str, kinds: &[KindAllowed], block: &[&str]) -> Option<Guarded> {
     let block: Vec<String> = block.iter().map(|one| one.to_string()).collect();
