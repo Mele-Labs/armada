@@ -1,5 +1,7 @@
 # Component interchange
 
+The [runtime theme architecture](runtime-themes.md) defines how renderers resolve portable appearance and semantic media references while retaining component identity.
+
 The interchange document is UTF-8 JSON. Version 1 exchanges spec-backed components between HTML and gpui. A renderer resolves semantic tokens and binds registered operations locally.
 
 | Field | Version 1 meaning |
@@ -25,6 +27,31 @@ On export, write current values from the rendered component model.
 Compare parsed JSON values across the round trip.
 Object order and whitespace are immaterial.
 Part identity, child order, fields, token bindings, operations, focus, roles, labels and extension data remain significant.
+
+## Media, plugin views and shared states
+
+These rules extend version 1 without changing its fields, so a version 1 document stays valid and `spec_version` stays 1.
+Design's [v3 reply](../../crates/armada-mac/design/engineering-handoff-v3/design-reply-2026-12-09.md) decided the plugin rules on 9 Dec 2026 and asked for this contract to be extended rather than replaced.
+
+**Media is a typed semantic reference.**
+A kind can declare a field, or an asset-bearing part, whose type is a semantic media reference, such as a crew role and state or an illustration slot.
+The value names the semantic slot, never a file path, URL or theme pack.
+Each renderer resolves the reference through its theme registry, with the fallback order the [runtime theme architecture](runtime-themes.md) sets.
+Export writes the reference back unchanged after a theme switch.
+The kind owns the alternative text; the theme supplies only the media.
+
+**A plugin is preferably a registered kind the host renders.**
+A plugin that needs a specialized view declares a bounded custom-view part on a registered kind.
+The content inside that part's region owns its gestures.
+The host owns block selection, placement, resizing, the drag-handle gutter outside the custom content, inspection, focus entry and exit, and accessibility integration.
+
+**A disabled or failed plugin keeps its block.**
+Block identity, placement, size, configuration, resource references and saved evidence survive when a plugin is disabled or fails.
+The host draws the kind's shared unavailable state in the same place, and export writes the instance unchanged.
+
+**Use shared states where applicable.**
+Unavailable, offline, repair, loading and error are fixture outcomes a kind can expose, drawn by shared components in the native library rather than by each kind.
+A kind's `fixtures` can name them without declaring them again.
 
 The [Voyage row fixture](../../crates/armada-mac/design/fixtures/voyage-row/) changes the label, background token, action and action slot in HTML.
 The gpui proof draws the resulting row, checks its action, and passes its export back to the HTML adapter for comparison.

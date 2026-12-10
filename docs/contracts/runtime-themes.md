@@ -4,7 +4,11 @@
 Midnight and the illustrated animal crew are the flagship built-in composition.
 Other packs can change how a role or state looks.
 Fleet retains authority over what that role can do.
-This document proposes the implementation boundary for design and engineering review.
+The [9 December design reply](../../crates/armada-mac/design/engineering-handoff-v3/design-reply-2026-12-09.md) records the following design decisions. Implementation and proof remain pending.
+
+Personal application-wide selection is the initial scope. Mix appearance, crew and illustration packs independently. Preview in isolation with optional full-window preview. Switching preserves focus, selection, drafts, scroll anchors, block identities and running work. Preserve captured evidence in its original appearance. Typography, geometry and motion remain subject to accessibility and layout bounds. Operations, permissions, roles and project state remain host-owned.
+
+For Midnight, First mate is a fox, Navigator an owl, Lookout a rabbit, Quartermaster an otter and Carpenter a beaver. Bosun and Surveyor await artwork assignments. Design supplies neutral, thinking and working stills with transparent edges, crop-safe framing and posters. Runtime event mapping and animation encoding await the native playback and resource-budget proof.
 Runtime support and the acceptance checks below are pending.
 
 ## What exists
@@ -63,7 +67,7 @@ Export the manifest and permitted dependencies by value so a fresh offline insta
 The package contains no executable code, scripts, arbitrary CSS, GPUI objects, provider keys or remote loaders.
 
 Resolve per family: explicit user selection overrides preset selection, then use the corresponding built-in pack.
-Within crew art, prefer the requested state, an explicitly compatible neutral pose from that pack, then the built-in role/state.
+Within crew art, prefer the requested state, the selected pack’s neutral pose, then the built-in role asset, then the generic host avatar.
 Always retain the actual state in text or a status indicator.
 For optional decoration, omission can be the specified fallback.
 Fonts fall back to a registered built-in or system family.

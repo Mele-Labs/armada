@@ -85,6 +85,8 @@ Each ends with the questions it found and did not answer.
 
 ## Contracts
 
+- New Armada contracts govern [Fleet execution and events](contracts/new-armada/fleet.md), [the app workspace](contracts/new-armada/app.md) and [agent work](contracts/new-armada/agents.md).
+
 Binding rules, carried out of the design workspace. Read the one covering what
 you are about to build, before you build it. **Contract** is a rule others may
 not override, **spec** is a designed artifact, **reference** is lookup material.
