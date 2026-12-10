@@ -69,20 +69,29 @@ pub async fn tell_ripe(rig: &Rig, id: &SessionId) {
 }
 
 pub fn spent() -> store::KeptOpenTurn {
-    store::KeptOpenTurn { session_id: "a".into(), since: ENDED.into(), ended_at: Some(LATER.into()), started_again: 1 }
+    store::KeptOpenTurn {
+        session_id: "a".into(),
+        since: ENDED.into(),
+        ended_at: Some(LATER.into()),
+        started_again: 3,
+        restarts: vec![TOLD.into(), TOLD.into(), TOLD.into()],
+        stopped_at: Some(LATER.into()),
+    }
 }
 
-/// A Job dead with its restart spent: two processes, each gone in the open turn.
+/// A Job dead with its chain of restarts spent: four processes, each gone in the open turn.
 pub async fn dead_job(rig: &Rig) -> SessionId {
     let id = rig.start().await;
     rig.send(&id, "go").await;
     eventually(|| async { rig.stand_in.starts().len() == 1 }).await;
     rig.stand_in.init(0);
     eventually(|| async { rig.fleet.store().lock().await.open_turn(id.as_str()).unwrap().is_some() }).await;
-    rig.stand_in.hears(0, Heard::Gone);
-    eventually(|| async { rig.stand_in.starts().len() == 2 }).await;
-    rig.stand_in.init(1);
-    rig.stand_in.hears(1, Heard::Gone);
+    for process in 0..3 {
+        rig.stand_in.hears(process, Heard::Gone);
+        eventually(|| async { rig.stand_in.starts().len() == process + 2 }).await;
+        rig.stand_in.init(process + 1);
+    }
+    rig.stand_in.hears(3, Heard::Gone);
     eventually(|| async { record(rig, &id).await.stopped.is_some() }).await;
     id
 }

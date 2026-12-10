@@ -590,7 +590,7 @@ impl Fleet {
         self.hosts().stops_silent().noted(&session.id, silent, reads.red_pulls.first().copied());
         if dead {
             record.standing = Some(ipc::SessionStanding::Stopped);
-            record.stopped = reads.open_turn.as_ref().map(|turn| crate::session_host::stopping::dead(turn, &reads.stop, reads.repair_over, &reads.away, died_saying));
+            record.stopped = reads.open_turn.as_ref().map(|turn| crate::session_host::stopping::dead(turn, &reads.away, died_saying));
         }
         // Any state: a repair runs for a stuck Job, a Job whose pull request failed and an ended Job as well.
         record.repairing = self.repairs().under_way(&session.id).map(|(said, since)| ipc::SessionRepairing { said, since: wire_instant(&since) });

@@ -436,6 +436,7 @@ impl SessionRow {
             | SessionRow::Reasoning { at, .. }
             | SessionRow::Lease { at, .. }
             | SessionRow::Release { at, .. }
+            | SessionRow::Restart { at, .. }
             | SessionRow::Window { at, .. }
             | SessionRow::Started { at, .. }
             | SessionRow::Linked { at, .. }

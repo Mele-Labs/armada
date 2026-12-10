@@ -927,6 +927,14 @@ pub enum SessionRow {
         slot: u32,
         branch: String,
     },
+    /// Fleet started the Job's process again after it ended in a turn. With `stopped_after`, Fleet
+    /// stopped there instead, that many restarts having come inside five minutes. Since 10 Dec 2026.
+    Restart {
+        id: String,
+        at: Instant,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stopped_after: Option<u32>,
+    },
     /// The session showed the person a page in a window.
     Window {
         id: String,
@@ -1253,6 +1261,7 @@ impl SessionRow {
             | SessionRow::Reasoning { id, .. }
             | SessionRow::Lease { id, .. }
             | SessionRow::Release { id, .. }
+            | SessionRow::Restart { id, .. }
             | SessionRow::Window { id, .. }
             | SessionRow::Started { id, .. }
             | SessionRow::Linked { id, .. }

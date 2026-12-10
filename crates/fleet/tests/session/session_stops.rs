@@ -258,89 +258,55 @@ async fn a_job_that_has_not_ended_a_turn_has_no_stop() {
 }
 
 #[test]
-fn a_turn_is_dead_only_once_its_one_restart_is_spent() {
+fn a_turn_is_dead_only_once_fleet_stopped_restarting_it() {
     assert!(stopping::restart_spent(&spent()));
-    assert!(!stopping::restart_spent(&store::KeptOpenTurn { started_again: 0, ..spent() }), "Fleet is on it");
+    assert!(!stopping::restart_spent(&store::KeptOpenTurn { stopped_at: None, ..spent() }), "Fleet is on it");
     assert!(!stopping::restart_spent(&store::KeptOpenTurn { ended_at: None, ..spent() }), "its process spoke again");
 }
 
 #[test]
-fn a_dead_job_says_where_fleet_stands_and_amber_only_once_it_has_run_out() {
-    let dead = |kept: &KeptStop, over| stopping::dead(&spent(), kept, over, &[], None);
-    let waiting = dead(&KeptStop::default(), false);
-    assert_eq!((waiting.reason, waiting.restart, waiting.repair, waiting.gave_up), (StopReason::ProcessGone, StopRestart::Failed, None, false));
-    let running = dead(&KeptStop { repair_job: Some("r".into()), ..KeptStop::default() }, false);
-    assert_eq!((running.repair, running.gave_up), (Some(StopRepair::Running), false));
-    let failed = dead(&KeptStop { repair_job: Some("r".into()), ..KeptStop::default() }, true);
-    assert_eq!((failed.repair, failed.gave_up), (Some(StopRepair::Failed), true));
-    let held = dead(&KeptStop { repair_held: true, ..KeptStop::default() }, false);
-    assert_eq!((held.repair, held.gave_up), (Some(StopRepair::Held), true));
+fn a_dead_job_reads_amber_at_once_with_no_repair() {
+    let dead = stopping::dead(&spent(), &[], None);
+    assert_eq!((dead.reason, dead.restart, dead.repair, dead.gave_up), (StopReason::ProcessGone, StopRestart::Failed, None, true));
 }
 
 #[test]
 fn a_process_lost_while_fleet_was_away_says_so() {
     let away = [(ENDED.to_string(), LATER.to_string())];
-    let dead = stopping::dead(&spent(), &KeptStop::default(), false, &away, Some("gone".into()));
+    let dead = stopping::dead(&spent(), &away, Some("gone".into()));
     assert_eq!(dead.reason, StopReason::FleetDown);
     assert_eq!(dead.said.as_deref(), Some("gone"));
     assert!(dead.down.is_some());
 }
 
 #[tokio::test]
-async fn a_dead_job_gets_one_hidden_repair_that_is_no_job_and_no_nudge() {
+async fn a_dead_job_gets_no_repair_and_no_nudge() {
     let rig = rig_placing(None);
-    holding(&rig);
     let id = dead_job(&rig).await;
     let row = record(&rig, &id).await;
     assert_eq!(row.standing, Some(SessionStanding::Stopped));
-    assert_eq!(row.stopped.as_ref().map(|one| one.restart), Some(StopRestart::Failed));
+    let stopped = row.stopped.as_ref().expect("stopped");
+    assert_eq!((stopped.restart, stopped.repair, stopped.gave_up), (StopRestart::Failed, None, true));
     assert!(row.waiting_for.is_empty(), "no item");
-    let live = rig.fleet.store().lock().await.live_session_ids().unwrap();
-
-    rig.fleet.stops_told().await;
-    let row = record(&rig, &id).await;
-    let stopped = row.stopped.as_ref().expect("still stopped");
-    assert_eq!((stopped.repair, stopped.gave_up), (Some(StopRepair::Running), false));
-    assert_eq!(nudges(&rig.rows(&id).await), 0, "a dead Job hears no nudge");
-
-    let store = rig.fleet.store().lock().await;
-    let repair = store.session_stop(id.as_str()).unwrap().repair_job.expect("a repair");
-    assert_eq!(store.live_session_ids().unwrap(), live, "no Job was started for it");
-    assert!(store.session(&repair).unwrap().is_none(), "it has no session row");
-    let kept = store.repair(&repair).unwrap().expect("kept");
-    assert_eq!((kept.session_id.as_str(), kept.broke.as_str(), kept.ended_at), (id.as_str(), "died", None));
-    drop(store);
-    assert!(fleet_notes(&rig.rows(&id).await).contains(&"Repair: its process died twice".to_string()));
-    assert!(rig.fleet.repairs().running_for(id.as_str()), "listed as running");
-    eventually(|| async { fleet_support::repairing::turns(&rig.repair_state).len() == 1 }).await;
-    assert!(fleet_support::repairing::turns(&rig.repair_state)[0].contains(id.as_str()), "told which Job");
-    assert_eq!(rig.stand_in.starts().len(), 2, "no process of the Jobs host");
 
     rig.fleet.stops_told().await;
     rig.fleet.stops_told().await;
-    assert_eq!(rig.fleet.store().lock().await.session_stop(id.as_str()).unwrap().repair_job.as_deref(), Some(repair.as_str()), "one");
-    assert_eq!(fleet_support::repairing::turns(&rig.repair_state).len(), 1, "and no second");
-
-    // It put things right: Fleet says so in the thread and wakes the Job once.
-    released(&rig);
-    eventually(|| async { rig.stand_in.starts().len() == 3 }).await;
-    let notes = fleet_notes(&rig.rows(&id).await);
-    assert!(notes.contains(&"Repaired: it carries on".to_string()), "{notes:?}");
-    eventually(|| async { rig.stand_in.process(2).sent.lock().unwrap().iter().any(|line| line.contains("Fleet: a repair fixed what stopped its process. Carry on.")) }).await;
-    let kept = rig.fleet.store().lock().await.repair(&repair).unwrap().expect("kept");
-    assert_eq!((kept.outcome.as_deref(), kept.said.as_deref()), (Some("repaired"), Some("it carries on")));
+    assert_eq!(rig.fleet.store().lock().await.session_stop(id.as_str()).unwrap().repair_job, None, "no repair");
     assert!(!rig.fleet.repairs().running_for(id.as_str()));
+    assert!(record(&rig, &id).await.repairing.is_none());
+    assert_eq!(nudges(&rig.rows(&id).await), 0, "a dead Job hears no nudge");
+    assert_eq!(rig.stand_in.starts().len(), 4, "and is not started again");
 }
 
 #[tokio::test]
 async fn a_running_repair_is_on_the_record_in_fleets_words_and_gone_when_it_ends() {
     let rig = rig_placing(None);
     holding(&rig);
-    let id = dead_job(&rig).await;
+    let id = stopped_again(&rig).await;
     assert!(record(&rig, &id).await.repairing.is_none(), "none runs yet");
     rig.fleet.stops_told().await;
     let repairing = record(&rig, &id).await.repairing.expect("the repair is on the record");
-    assert_eq!(repairing.said, "its process died twice");
+    assert_eq!(repairing.said, "it stopped twice with nothing asked");
     assert!(!repairing.since.as_str().is_empty());
 
     released(&rig);
@@ -349,37 +315,21 @@ async fn a_running_repair_is_on_the_record_in_fleets_words_and_gone_when_it_ends
 }
 
 #[tokio::test]
-async fn a_repair_that_did_not_repair_leaves_the_row_amber_and_wakes_nobody() {
-    let rig = rig_placing(None);
-    std::fs::write(rig.repair_state.join("answer"), "NOT REPAIRED: its binary is gone").expect("an answer");
-    let id = dead_job(&rig).await;
-    rig.fleet.stops_told().await;
-    eventually(|| async { fleet_notes(&rig.rows(&id).await).contains(&"Not repaired: its binary is gone".to_string()) }).await;
-    let stopped = record(&rig, &id).await.stopped.expect("still stopped");
-    assert_eq!((stopped.repair, stopped.gave_up), (Some(StopRepair::Failed), true));
-    assert_eq!(rig.stand_in.starts().len(), 2, "the Job was not woken");
-    let repair = rig.fleet.store().lock().await.session_stop(id.as_str()).unwrap().repair_job.expect("a repair");
-    assert_eq!(rig.fleet.store().lock().await.repair(&repair).unwrap().unwrap().outcome.as_deref(), Some("not_repaired"));
-    rig.fleet.stops_told().await;
-    assert_eq!(fleet_support::repairing::turns(&rig.repair_state).len(), 1, "Fleet has run out: no second repair");
-}
-
-#[tokio::test]
 async fn a_repair_that_ends_with_neither_marker_is_not_repaired() {
     let rig = rig_placing(None);
     std::fs::write(rig.repair_state.join("answer"), "I looked at it and it is fine.").expect("an answer");
-    let id = dead_job(&rig).await;
+    let id = stopped_again(&rig).await;
     rig.fleet.stops_told().await;
     eventually(|| async { fleet_notes(&rig.rows(&id).await).iter().any(|note| note.starts_with("Not repaired: ")) }).await;
     assert_eq!(record(&rig, &id).await.stopped.expect("stopped").repair, Some(StopRepair::Failed));
-    assert_eq!(rig.stand_in.starts().len(), 2);
+    assert_eq!(rig.stand_in.starts().len(), 1);
 }
 
 #[tokio::test]
 async fn a_jobs_next_turn_or_its_end_stops_a_repair_still_running() {
     let rig = rig_placing(None);
     holding(&rig);
-    let id = dead_job(&rig).await;
+    let id = stopped_again(&rig).await;
     rig.fleet.stops_told().await;
     let repair = rig.fleet.store().lock().await.session_stop(id.as_str()).unwrap().repair_job.expect("a repair");
     eventually(|| async { fleet_support::repairing::turns(&rig.repair_state).len() == 1 }).await;
@@ -389,14 +339,14 @@ async fn a_jobs_next_turn_or_its_end_stops_a_repair_still_running() {
     let kept = rig.fleet.store().lock().await.repair(&repair).unwrap().unwrap();
     assert_eq!((kept.outcome.as_deref(), kept.said.as_deref()), (Some("stopped"), Some("the job moved on first")));
     assert!(fleet_notes(&rig.rows(&id).await).contains(&"Not repaired: the job moved on first".to_string()));
-    assert_eq!(rig.fleet.store().lock().await.session_stop(id.as_str()).unwrap().repair_job, None, "its next death gets a repair of its own");
+    assert_eq!(rig.fleet.store().lock().await.session_stop(id.as_str()).unwrap().repair_job, None, "its next stop gets a repair of its own");
 }
 
 #[tokio::test]
 async fn closing_a_job_stops_the_repair_running_for_it() {
     let rig = rig_placing(None);
     holding(&rig);
-    let id = dead_job(&rig).await;
+    let id = stopped_again(&rig).await;
     rig.fleet.stops_told().await;
     let repair = rig.fleet.store().lock().await.session_stop(id.as_str()).unwrap().repair_job.expect("a repair");
     eventually(|| async { fleet_support::repairing::turns(&rig.repair_state).len() == 1 }).await;
@@ -657,13 +607,13 @@ async fn a_stop_waits_a_full_minute_after_the_work_it_stood_on_ends() {
     assert_eq!(nudges(&rig.rows(&id).await), 0, "not told in the instant the work ended");
 }
 
-/// **A repair never runs in the repository's own checkout.** A dead Job that holds no slot has one
+/// **A repair never runs in the repository's own checkout.** A stopped Job that holds no slot has one
 /// leased for its repair, held under the repair's id while it runs and given back when it ends.
 #[tokio::test]
-async fn a_dead_job_holding_no_slot_has_its_repair_in_a_leased_slot_and_the_slot_is_given_back() {
+async fn a_stopped_job_holding_no_slot_has_its_repair_in_a_leased_slot_and_the_slot_is_given_back() {
     let rig = rig_placing(None);
     holding(&rig);
-    let id = dead_job(&rig).await;
+    let id = stopped_again(&rig).await;
     rig.fleet.stops_told().await;
     eventually(|| async { fleet_support::repairing::turns(&rig.repair_state).len() == 1 }).await;
     let repair = rig.fleet.store().lock().await.session_stop(id.as_str()).unwrap().repair_job.expect("a repair");
@@ -692,7 +642,7 @@ async fn a_slot_a_repair_held_when_fleet_stopped_is_given_back_at_boot() {
     let id = rig.start().await;
     {
         let mut store = rig.fleet.store().lock().await;
-        store.keep_repair_started(id.as_str(), "a-repair", "died", ENDED).unwrap();
+        store.keep_repair_started(id.as_str(), "a-repair", "quiet", ENDED).unwrap();
         store.keep_repair_slot("a-repair", 1, false).unwrap();
     }
     rig.fleet.fake_vcs().hold_slot(&rig.root, 1, "a-repair");

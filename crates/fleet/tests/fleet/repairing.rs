@@ -17,7 +17,6 @@ fn what_broke_is_said_in_plain_words_and_kept_under_a_key() {
     let words: Vec<(&str, String)> = [
         RepairBreak::Quiet,
         RepairBreak::Hung,
-        RepairBreak::Died,
         RepairBreak::Checkout,
         RepairBreak::RedPull { number: 3417 },
         RepairBreak::Stranded { slot: 15 },
@@ -30,7 +29,6 @@ fn what_broke_is_said_in_plain_words_and_kept_under_a_key() {
         [
             ("quiet", "it stopped twice with nothing asked".to_string()),
             ("hung", "a command hung".to_string()),
-            ("died", "its process died twice".to_string()),
             ("checkout", "its checkout is broken".to_string()),
             ("red_pull", "checks failed on #3417".to_string()),
             ("stranded", "slot-15 was left with changes".to_string()),
@@ -46,7 +44,6 @@ fn only_a_break_with_an_agent_to_carry_on_wakes_its_job() {
         [
             Some("worked out why it stopped"),
             Some("stopped the command that hung"),
-            Some("fixed what stopped its process"),
             Some("put its checkout right"),
             None,
             None

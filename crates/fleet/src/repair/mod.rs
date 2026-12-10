@@ -26,8 +26,6 @@ pub enum RepairBreak {
     Quiet,
     /// A turn running with nothing heard for `timeouts.turnStuckMinutes`.
     Hung,
-    /// Its process died and Fleet's one restart is spent.
-    Died,
     /// Conflict markers, a half finished merge, or missing dependencies or a binary.
     Checkout,
     /// A pull request's checks failed or it conflicts, and its Job ended or stopped.
@@ -38,10 +36,9 @@ pub enum RepairBreak {
 
 impl RepairBreak {
     /// One of each kind, for what must hold for every brief.
-    pub const ALL: [RepairBreak; 6] = [
+    pub const ALL: [RepairBreak; 5] = [
         RepairBreak::Quiet,
         RepairBreak::Hung,
-        RepairBreak::Died,
         RepairBreak::Checkout,
         RepairBreak::RedPull { number: 0 },
         RepairBreak::Stranded { slot: 0 },
@@ -52,7 +49,6 @@ impl RepairBreak {
         match self {
             RepairBreak::Quiet => "quiet",
             RepairBreak::Hung => "hung",
-            RepairBreak::Died => "died",
             RepairBreak::Checkout => "checkout",
             RepairBreak::RedPull { .. } => "red_pull",
             RepairBreak::Stranded { .. } => "stranded",
@@ -64,7 +60,6 @@ impl RepairBreak {
         match self {
             RepairBreak::Quiet => "it stopped twice with nothing asked".to_string(),
             RepairBreak::Hung => "a command hung".to_string(),
-            RepairBreak::Died => "its process died twice".to_string(),
             RepairBreak::Checkout => "its checkout is broken".to_string(),
             RepairBreak::RedPull { number } => format!("checks failed on #{number}"),
             RepairBreak::Stranded { slot } => format!("slot-{slot} was left with changes"),
@@ -77,7 +72,6 @@ impl RepairBreak {
         let did = match self {
             RepairBreak::Quiet => "worked out why it stopped",
             RepairBreak::Hung => "stopped the command that hung",
-            RepairBreak::Died => "fixed what stopped its process",
             RepairBreak::Checkout => "put its checkout right",
             RepairBreak::RedPull { .. } | RepairBreak::Stranded { .. } => return None,
         };

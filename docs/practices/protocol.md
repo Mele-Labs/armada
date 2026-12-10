@@ -2883,3 +2883,21 @@ A parent asked to approve a child's plan had nothing to read it from: `get_artif
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 An older reader ignores `plan`.
+
+## A restart in a Job's thread: `SessionRow::Restart`
+
+Since 10 Dec 2026.
+`crates/ipc/src/hosted_sessions.rs`.
+**Additive only**: a variant on an existing tagged enum; no operation, route, event kind or error code.
+The protocol ID moves with `crates/ipc/src`, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `SessionRow::Restart` (`kind: "restart"`, `session.row`, `get_session`) | Fleet writes, Bridge reads | `{ id, at, stopped_after? }`. Without `stopped_after`, Fleet started the Job's process again after it ended in a turn. With it, Fleet stopped after that many restarts inside five minutes |
+
+**Why.**
+A death in a turn wrote a Fleet note, a Fleet message and a repair's notes, four rows for one event, and the message's words were meant for the agent alone.
+The continue Fleet sends is kept by this row in its place, as `told_news_by_fleet_as` keeps any row, so the agent reads the words and the thread shows one quiet line ([What a restart does to a job](../concepts/session/a-job-fleet-hosts.md)).
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
