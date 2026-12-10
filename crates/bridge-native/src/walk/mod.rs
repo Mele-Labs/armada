@@ -34,6 +34,7 @@ pub mod new_project;
 pub mod notes;
 pub mod other_mac_quiet;
 pub mod send_now;
+pub mod trust_this_job;
 pub mod project_filter;
 pub mod project_switch;
 pub mod blocks_document;
@@ -502,6 +503,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::JobsInApp,
         scenario: "send-now",
         steps: &send_now::STEPS,
+    },
+    Walk {
+        name: "trust-this-job",
+        title: "Trust this job: the Permission card's answer that lets one Job past its slots until it closes",
+        screen: Screen::JobsInApp,
+        scenario: "trust-this-job",
+        steps: &trust_this_job::STEPS,
     },
     Walk {
         name: "leads",

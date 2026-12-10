@@ -195,7 +195,7 @@ pub fn jobs(scenario: &str) -> Result<Vec<SessionRecord>, String> {
 pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     let bytes: &[u8] = match scenario {
         // `jobs-snoozed` is the same Jobs with the first snoozed, on a clock of its own (`fixed_now`).
-        "jobs-many" | "queue-stuck" | "jobs-snoozed" | "usage-pacing" | "job-view" | "kit-mcp-loadout" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
+        "jobs-many" | "queue-stuck" | "jobs-snoozed" | "usage-pacing" | "job-view" | "trust-this-job" | "kit-mcp-loadout" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with what Fleet asks him itself in the Cockpit's Needs you (`fleet_asks`).
         "fleet-asks" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, the first Job's two questions answered from the review sheet (`asks_answered`).
@@ -1360,7 +1360,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     }
     let bytes: &[u8] = match scenario {
         "jobs-screens" | "jobs-pairing" | "jobs-other-mac" => return screens_threads(),
-        "job-view" | "kit-mcp-loadout" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "file-viewer" | "first-mate" | "leads" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
+        "job-view" | "trust-this-job" | "kit-mcp-loadout" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "file-viewer" | "first-mate" | "leads" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
         "review-grouped" => include_bytes!("../fixtures/review-grouped-threads.json"),
         "review-asks" => include_bytes!("../fixtures/review-asks-threads.json"),
         "one-ask" => include_bytes!("../fixtures/one-ask-threads.json"),
@@ -1508,6 +1508,13 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         if let Some(thread) = all.get_mut("mock-04") {
             let row = ipc::decode::<ipc::ThreadItem>("queued row", br#"{"kind":"row","row":{"kind":"message","id":"m-344","at":"2026-11-09T18:57:00Z","from":{"kind":"you"},"text":"Check the sidebar links too.","queued":true}}"#).map_err(|why| why.to_string())?;
             thread.items.push(row);
+        }
+    }
+    // Audit the docs index, in auto, asks to write past its slots, and the card offers Trust this job beside Reject once.
+    if scenario == "trust-this-job" {
+        if let Some(thread) = all.get_mut("mock-04") {
+            let asked = br#"{"command":"cp docs/INDEX.md ~/Desktop/index-audit.md","call":{"call":"call-2","manifest_id":"armada","asked_at":"2026-12-10T14:03:00Z","tool":"Bash","detail":"cp docs/INDEX.md ~/Desktop/index-audit.md","truncated":false,"rule":"ask","offers":["allow_once","refuse","trust_session","always_allow","allow_for_session","allow_like_this_for_session","always_block"],"holding_for_seconds":30,"reaches":"/Users/me/Desktop/index-audit.md","reaches_to":"write","kind":{"program":"cp"}}}"#;
+            thread.head.asked = Some(ipc::decode::<ipc::ThreadAsk>("trust ask", asked).map_err(|why| why.to_string())?);
         }
     }
     // As Fleet folds two open sketches: the newest is the head's pin and its card no item, the other keeps its card asked.
