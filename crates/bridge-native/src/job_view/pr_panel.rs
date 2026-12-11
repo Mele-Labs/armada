@@ -860,7 +860,7 @@ impl JobView {
         };
         let number = pull.number;
         if self.fleet.is_none() {
-            let page = crate::mock::pull_page(&format!("{manifest}#{number}")).ok_or_else(|| "The forge did not answer for this pull request".to_string());
+            let page = crate::data_source::get().pull_page(&format!("{manifest}#{number}")).ok_or_else(|| "The forge did not answer for this pull request".to_string());
             if let Some(panel) = self.pull_panel_mut() {
                 panel.page = Some(page);
             }
@@ -1421,7 +1421,7 @@ impl JobView {
 
     /// The merge lines the open pull request is read against: the mock's in a walk, else Fleet's.
     fn place_of_open(&self, pull: &Pull, cx: &gpui::App) -> Option<Vec<PlaceRow>> {
-        if let Some(lines) = crate::mock::merge_lines() {
+        if let Some(lines) = crate::data_source::get().merge_lines() {
             return place_of(&lines, pull);
         }
         place_of(self.fleet.as_ref()?.read(cx).held().merge_lines.as_deref()?, pull)
@@ -1430,7 +1430,7 @@ impl JobView {
     /// Who the merge line says the pull request was registered to, where its page names nobody.
     fn owner_in_lines(&self, pull: &Pull, cx: &gpui::App) -> Option<ipc::PullRequestOwner> {
         let find = |lines: &[ipc::MergeLineView]| lines.iter().flat_map(|line| &line.pulls).find(|view| view.pull.url == pull.address || (view.pull.number == pull.number && view.pull.branch == pull.branch)).and_then(|view| view.pull.owner.clone());
-        if let Some(lines) = crate::mock::merge_lines() {
+        if let Some(lines) = crate::data_source::get().merge_lines() {
             return find(&lines);
         }
         find(self.fleet.as_ref()?.read(cx).held().merge_lines.as_deref()?)

@@ -165,7 +165,7 @@ impl JobView {
                 let bytes = answer.ok().filter(|(status, _)| (200..300).contains(status)).map(|(_, bytes)| bytes);
                 this.keep_still(&job, key, bytes, cx);
             },
-            |name| crate::mock::still(name).map(<[u8]>::to_vec),
+            |name| crate::data_source::get().still(name).map(<[u8]>::to_vec),
         );
     }
 

@@ -379,7 +379,7 @@ impl JobView {
         }
         let key = source.key();
         if self.fleet.is_none() {
-            if let Some(patches) = crate::mock::patches(&key) {
+            if let Some(patches) = crate::data_source::get().patches(&key) {
                 self.panes.patches.insert(key, Ok(patches));
             }
             return;
@@ -404,7 +404,7 @@ impl JobView {
     /// The Job's branch against where it met the base, read each time Changes is shown on it, as the Job keeps writing.
     fn want_branch(&mut self, job: String, window: &mut Window, cx: &mut Context<Self>) {
         if self.fleet.is_none() {
-            if let Some(patch) = crate::mock::branch_patch(&job) {
+            if let Some(patch) = crate::data_source::get().branch_patch(&job) {
                 self.panes.branch_patches.insert(job, Ok(patch));
             }
             return;
@@ -1053,7 +1053,7 @@ impl JobView {
 
     pub(super) fn open_file(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
         if self.fleet.is_none() {
-            let read = crate::mock::repository_file(&path)
+            let read = crate::data_source::get().repository_file(&path)
                 .map(|read| read.map_or_else(|why| FileRead::Refused(Refusal::from_wire(&why)), FileRead::Text));
             self.open_panel(Of::File { path, read }, window, cx);
             return;
@@ -1087,7 +1087,7 @@ impl JobView {
     /// Job's ledger holds, which may lie outside its tree.
     pub(super) fn open_shown_file(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
         if self.fleet.is_none() {
-            let read = crate::mock::shown_text(&path).map_or(FileRead::Refused(Refusal::Unreadable), FileRead::Text);
+            let read = crate::data_source::get().shown_text(&path).map_or(FileRead::Refused(Refusal::Unreadable), FileRead::Text);
             self.open_panel(Of::File { path, read: Some(read) }, window, cx);
             return;
         }
@@ -1117,7 +1117,7 @@ impl JobView {
         let Some(job) = self.shown.clone() else { return };
         let running = self.check_rows(&job, cx).iter().any(|row| matches!(row, SessionRow::Check { run: one, state: SessionCheckState::Running, .. } if *one == run));
         let (output, poll) = match self.port(cx) {
-            None => (crate::mock::check_output(run).map(Ok), None),
+            None => (crate::data_source::get().check_output(run).map(Ok), None),
             Some(port) => {
                 let path = format!("/sessions/checks/{run}/output");
                 let poll = cx.spawn(async move |this, cx| loop {

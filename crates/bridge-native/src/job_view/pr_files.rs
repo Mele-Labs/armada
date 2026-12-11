@@ -273,7 +273,7 @@ impl JobView {
             return;
         }
         if self.fleet.is_none() {
-            if let Some(answer) = crate::mock::tests_reaching(&key) {
+            if let Some(answer) = crate::data_source::get().tests_reaching(&key) {
                 self.panes.reach.insert(key, reach_of(&answer));
             }
             return;
@@ -396,7 +396,7 @@ impl JobView {
         }
         let (Some(manifest), number) = (panel.pull.manifest.clone(), panel.pull.number) else { return };
         if self.fleet.is_none() {
-            if let Some(patches) = crate::mock::patches(&key) {
+            if let Some(patches) = crate::data_source::get().patches(&key) {
                 self.colour_pull_patches(&key, &patches, cx);
                 self.panes.patches.insert(key, Ok(patches));
                 self.want_pull_wholes(window, cx);
@@ -429,7 +429,7 @@ impl JobView {
             return;
         }
         if self.fleet.is_none() {
-            let read = crate::mock::commit_patches(&key).ok_or_else(|| "The forge did not answer for this commit".to_string());
+            let read = crate::data_source::get().commit_patches(&key).ok_or_else(|| "The forge did not answer for this commit".to_string());
             if let Ok(patches) = &read {
                 self.colour_pull_patches(&key, patches, cx);
             }

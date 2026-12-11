@@ -166,7 +166,7 @@ pub fn shoot_mounted(dir: &Path) -> Result<(), String> {
     let keep = held.clone();
     let handle = cx
         .open_window(size(px(1400.), px(820.)), move |window, cx| {
-            let records = crate::mock::jobs("jobs-many").expect("the fixture decodes");
+            let records = crate::data_source::get().jobs("jobs-many").expect("the fixture decodes");
             let list = cx.new(|cx| JobsList::mock(&records, cx));
             let jobs = cx.new(|cx| JobsScreen::new(list, None, window, cx));
             let screen = cx.new(|cx| CockpitScreen::mock_reviews(jobs, window, cx));

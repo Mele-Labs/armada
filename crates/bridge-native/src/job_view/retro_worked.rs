@@ -119,7 +119,7 @@ impl JobView {
                     cx.notify();
                 }
             },
-            move |_| crate::mock::worked_with(&mocked),
+            move |_| crate::data_source::get().worked_with(&mocked),
         );
     }
 

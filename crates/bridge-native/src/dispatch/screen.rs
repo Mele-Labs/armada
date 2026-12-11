@@ -667,7 +667,7 @@ impl DispatchScreen {
         cx.spawn(async move |this, cx| {
             let artifacts = match live {
                 Some(asked) => asked.await.unwrap_or_default(),
-                None => crate::mock::project_artifacts(&project),
+                None => crate::data_source::get().project_artifacts(&project),
             };
             let _ = this.update(cx, |this, cx| this.sheet.update(cx, |sheet, cx| sheet.set_artifacts(project, artifacts, cx)));
         })
@@ -832,7 +832,7 @@ impl DispatchScreen {
             let repositories = self.jobs.read(cx).list.read(cx).fleet().and_then(|fleet| fleet.read(cx).held().repositories.clone()).unwrap_or_default();
             live::served(&repositories)
         } else {
-            live::served(&crate::mock::repositories())
+            live::served(&crate::data_source::get().repositories())
         }
     }
 

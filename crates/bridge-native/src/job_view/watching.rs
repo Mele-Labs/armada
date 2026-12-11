@@ -208,7 +208,7 @@ impl JobView {
     pub(super) fn watches_of(&self, id: &str, cx: &gpui::App) -> Vec<WatchSummary> {
         let mut list = match &self.fleet {
             Some(fleet) => fleet.read(cx).held().watches.get(id).cloned().unwrap_or_default(),
-            None => crate::mock::watches(id).unwrap_or_default(),
+            None => crate::data_source::get().watches(id).unwrap_or_default(),
         };
         if let Some(page) = self.pages.get(id) {
             list.retain(|watch| page.side.watch_acted.get(&watch.id) != Some(&Acted::Deleted));
@@ -452,7 +452,7 @@ impl JobView {
         let watch_id = panel.watch.clone();
         let read = match self.port(cx) {
             None => {
-                let answer = crate::mock::watch_log(&watch_id, &log).map(|one| one.text).ok_or_else(|| "Fleet kept no such log".to_string());
+                let answer = crate::data_source::get().watch_log(&watch_id, &log).map(|one| one.text).ok_or_else(|| "Fleet kept no such log".to_string());
                 if let Some(panel) = self.watch_panel_mut() {
                     panel.log = Some((log, answer));
                 }

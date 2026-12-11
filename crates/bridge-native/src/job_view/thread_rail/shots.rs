@@ -35,8 +35,8 @@ pub fn shoot(dir: &Path) -> Result<(), String> {
     for (name, wide, open) in [("rail-rest-1400", 1400., false), ("rail-list-1400", 1400., true), ("rail-rest-820", 820., false), ("rail-list-820", 820., true)] {
         let held: Rc<RefCell<Option<(Entity<JobView>, Entity<crate::jobs::JobsList>)>>> = Rc::default();
         let keep = held.clone();
-        let jobs = crate::mock::jobs("job-view")?;
-        let threads = crate::mock::threads("job-view")?;
+        let jobs = crate::data_source::get().jobs("job-view")?;
+        let threads = crate::data_source::get().threads("job-view")?;
         let handle = cx
             .open_window(size(px(wide), px(900.)), move |window, cx| {
                 let list = cx.new(|cx| crate::jobs::JobsList::mock(&jobs, cx));

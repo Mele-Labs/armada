@@ -490,7 +490,7 @@ impl JobView {
         let Some((repository, project)) = self.judge_place(&job, cx) else { return };
         let key = crate::judge_types::key(&repository, project.as_deref());
         let Some(fleet) = self.fleet.clone() else {
-            self.judge_types.read.insert(key, Ok(crate::mock::judge_types(project.as_deref())));
+            self.judge_types.read.insert(key, Ok(crate::data_source::get().judge_types(project.as_deref())));
             return;
         };
         let Some(port) = fleet.read(cx).held().port() else {

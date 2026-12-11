@@ -155,7 +155,7 @@ impl JobView {
     fn mod_list(&self, cx: &gpui::App) -> Vec<ModSummary> {
         match self.fleet.as_ref() {
             Some(fleet) => fleet.read(cx).held().mods.clone().unwrap_or_default(),
-            None => crate::mock::mods(),
+            None => crate::data_source::get().mods(),
         }
     }
 

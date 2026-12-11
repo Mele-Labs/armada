@@ -131,7 +131,7 @@ impl JobView {
         let whole = (side == PullRequestSide::Head && unpatched).then_some(added);
         self.panes.contents.insert(held.clone(), Content::Reading);
         if self.fleet.is_none() {
-            let read = crate::mock::pull_file_content(key, path, side).unwrap_or_else(|| Err("The forge did not answer for this file".to_string()));
+            let read = crate::data_source::get().pull_file_content(key, path, side).unwrap_or_else(|| Err("The forge did not answer for this file".to_string()));
             self.land_content(held, (key.to_string(), path.to_string()), read, whole, cx);
             return;
         }

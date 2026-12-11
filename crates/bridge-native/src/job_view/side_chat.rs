@@ -208,7 +208,7 @@ impl SideChat {
     pub(super) fn reread(&mut self, cx: &mut Context<Self>) {
         if self.mock {
             if self.read != Read::Read {
-                self.asides = crate::mock::asides(&self.job);
+                self.asides = crate::data_source::get().asides(&self.job);
                 self.read = Read::Read;
                 cx.notify();
             }
@@ -262,7 +262,7 @@ impl SideChat {
         self.refused = None;
         if self.mock {
             self.follow = true;
-            let one = crate::mock::asked(&ask, self.asides.len());
+            let one = crate::data_source::get().asked(&ask, self.asides.len());
             self.mock_asked.push(ask);
             replaced(&mut self.asides, one);
             self.sent(window, cx);
@@ -326,8 +326,8 @@ impl SideChat {
         }
         self.refused = None;
         if self.mock {
-            let told = crate::mock::told(&aside);
-            let words = crate::mock::told_words(&aside);
+            let told = crate::data_source::get().told(&aside);
+            let words = crate::data_source::get().told_words(&aside);
             replaced(&mut self.asides, told);
             let job = self.job.clone();
             if let Some(view) = self.view.upgrade() {

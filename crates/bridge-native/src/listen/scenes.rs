@@ -45,7 +45,7 @@ pub fn fixture() -> Result<Fixture, String> {
 /// A Jobs screen on mock data starts here: the walk that listens holds preferences that listen, every other
 /// mock holds Fleet's defaults, and either way the speaker is the stand-in.
 pub fn begin() -> Mock {
-    if crate::mock::scenario_is("ways-listen") {
+    if crate::data_source::get().scenario_is("ways-listen") {
         match fixture() {
             Ok(fixture) => {
                 super::hold(&fixture.preferences);

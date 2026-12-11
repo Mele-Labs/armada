@@ -1871,7 +1871,7 @@ impl JobsList {
     /// The list on mock Jobs, which never change, with the View as a first start has it, so a walk shows what he will.
     pub fn mock(jobs: &[SessionRecord], cx: &mut Context<Self>) -> Self {
         crate::queued::begin(false, cx);
-        let names = Names::of(&crate::mock::repositories(), Some(&crate::mock::projects())).with_flows(Some(crate::mock::workflows().as_slice()));
+        let names = Names::of(&crate::data_source::get().repositories(), Some(&crate::data_source::get().projects())).with_flows(Some(crate::data_source::get().workflows().as_slice()));
         let group = cx.try_global::<WalkGroup>().map_or(Group::default(), |held| held.0);
         Self::with(jobs.to_vec(), names, Scope::Active, group, Vec::new(), View::DEFAULT, false, None, None, cx)
     }
@@ -2466,7 +2466,7 @@ impl JobsList {
         // The switcher marks each project with a Job that needs him, as Home's Needs you reads them.
         let mut needing = match &self.fleet {
             Some(fleet) => crate::home::projects_needing(&self.jobs, fleet.read(cx).held().projects.as_ref()),
-            None => crate::home::projects_needing(&self.jobs, Some(&crate::mock::projects())),
+            None => crate::home::projects_needing(&self.jobs, Some(&crate::data_source::get().projects())),
         };
         // So does a project whose first mate brings him something, which is never a Job in the list.
         for project in self.mates.iter().filter(|mate| mate.state == SessionState::Live && !mate.waiting_for.is_empty()).filter_map(|mate| mate.hosted.as_ref()?.project.clone()) {

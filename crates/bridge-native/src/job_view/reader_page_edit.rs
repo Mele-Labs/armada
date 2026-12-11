@@ -197,7 +197,7 @@ impl JobView {
         }
         if self.fleet.is_none() {
             let his = self.row_tabs.get(id).and_then(|tabs| tabs.mock_kept.get(artifact)).map(|kept| kept.his.clone()).unwrap_or_default();
-            match crate::mock::page_source(artifact, revision, &his) {
+            match crate::data_source::get().page_source(artifact, revision, &his) {
                 Ok(source) => self.page_edit_send(id, name, artifact, revision, source, texts, window, cx),
                 Err(why) => self.page_edit_refused(id, name, why.into(), cx),
             }

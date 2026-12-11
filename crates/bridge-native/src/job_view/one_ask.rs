@@ -184,7 +184,7 @@ impl JobView {
         let held: Vec<Item> = queue.iter().map(|(_, one)| one.item.clone()).collect();
         queue.extend(self.row_asks(job, &held, cx).into_iter().map(|one| (self.fleet_place(one.job(), &one.item, cx).0, one)));
         let hidden = self.dock_of(job).map(|dock| &dock.hidden);
-        for (started, place) in crate::mock::asks_from_started(job) {
+        for (started, place) in crate::data_source::get().asks_from_started(job) {
             let title = self.record(started, cx).and_then(|record| record.title.clone()).unwrap_or_else(|| "New Job".into());
             let asks = self.job_asks(started, None, cx).into_iter().filter(|item| !hidden.is_some_and(|hidden| hidden.contains(&item.id)));
             let asks: Vec<Item> = asks.filter(|item| !queue.iter().any(|(_, one)| one.item.job == item.job && one.item.id == item.id)).collect();

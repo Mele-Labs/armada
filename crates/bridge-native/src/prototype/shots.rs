@@ -17,7 +17,7 @@ use crate::job_parts::start::Offered;
 
 /// The sample scene as the mock Job saved it.
 fn sample() -> Result<Source, String> {
-    let artifact = crate::mock_parts::prototype();
+    let artifact = crate::data_source::get().parts_prototype();
     artifact
         .parts
         .iter()

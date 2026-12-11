@@ -193,8 +193,8 @@ pub(super) fn walked(lines: Option<Vec<MergeLineView>>, picked: Option<Vec<Strin
     let mut held = Held::new();
     let mut said = vec![
         Signal::State(LinkState::Connected),
-        Signal::Repositories(ipc::RepositoryList { repositories: crate::mock::repositories() }),
-        Signal::Jobs(crate::mock::jobs("jobs-many").unwrap_or_default()),
+        Signal::Repositories(ipc::RepositoryList { repositories: crate::data_source::get().repositories() }),
+        Signal::Jobs(crate::data_source::get().jobs("jobs-many").unwrap_or_default()),
     ];
     said.extend(lines.map(|lines| Signal::MergeLines(ipc::MergeLineViews { lines })));
     if down {

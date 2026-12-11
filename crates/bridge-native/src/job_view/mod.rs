@@ -702,11 +702,11 @@ impl JobView {
             column_bands::keeping(me, cx);
         }
         let (mut composer, mut subscriptions) = composer::build(remember, window, cx);
-        if let Some(models) = crate::mock::models() {
+        if let Some(models) = crate::data_source::get().models() {
             composer.catalog.models = Some(models);
             composer.catalog.models_asked = true;
         }
-        if let Some(catalogue) = crate::mock::catalogue() {
+        if let Some(catalogue) = crate::data_source::get().catalogue() {
             composer.catalog.mock_files = catalogue.files;
             composer.catalog.issues.insert(catalogue.issues.manifest_id.as_str().to_string(), catalogue.issues.issues);
             composer.quick = quick::Quick::mock(catalogue.look, catalogue.quick);
@@ -795,7 +795,7 @@ impl JobView {
         Self::offer_open_mod(cx);
         cx.set_global(view_tabs::LiveJobView(cx.weak_entity()));
         let mock_changes = match &mock {
-            Some(_) => crate::mock::workflow_changes().unwrap_or_else(|why| {
+            Some(_) => crate::data_source::get().workflow_changes().unwrap_or_else(|why| {
                 crate::log::Note::warn("the mock's workflow changes did not decode").field("why", why).emit();
                 Default::default()
             }),
@@ -816,13 +816,13 @@ impl JobView {
             mate,
             mock_needs: HashMap::new(),
             lists: Default::default(),
-            mock_queued: if mock_on { crate::mock::queued() } else { Default::default() },
+            mock_queued: if mock_on { crate::data_source::get().queued() } else { Default::default() },
             mock_ready: Vec::new(),
             #[cfg(test)]
             mock_posted: Vec::new(),
             #[cfg(test)]
             mock_refusing: Vec::new(),
-            mock_refusals: crate::mock::refusals(),
+            mock_refusals: crate::data_source::get().refusals(),
             owner_acts: Vec::new(),
             owner_wait: None,
             mock_changes,
@@ -834,8 +834,8 @@ impl JobView {
             composer,
             aged: false,
             artifacts: artifacts_tab::Artifacts::default(),
-            for_you: for_you_tab::ForYouTab::mock(if mock_on { crate::mock::for_you() } else { None }),
-            questions: questions::Questions::mock(if mock_on { crate::mock::questions() } else { None }),
+            for_you: for_you_tab::ForYouTab::mock(if mock_on { crate::data_source::get().for_you() } else { None }),
+            questions: questions::Questions::mock(if mock_on { crate::data_source::get().questions() } else { None }),
             ledger_view: if remember { done::read_ledger_view() } else { done::LedgerView::default() },
             bands: if remember { column_bands::read_hidden() } else { column_bands::Hidden::default() },
             mod_switch: HashMap::new(),
@@ -953,7 +953,7 @@ impl JobView {
     fn repository_word(&self, manifest: &str, cx: &App) -> String {
         let served = match &self.fleet {
             Some(fleet) => fleet.read(cx).held().repositories.clone().unwrap_or_default(),
-            None => crate::mock::repositories(),
+            None => crate::data_source::get().repositories(),
         };
         served
             .iter()
@@ -1078,15 +1078,15 @@ impl JobView {
                 fleet.update(cx, |fleet, cx| fleet.read_thread(&id, true, cx));
             } else if let Some(started) = self.list.read(cx).record(id).filter(|_| self.list.read(cx).made_here(id) && !self.mock.contains_key(id.as_ref())).map(|job| job.started_at.as_str().to_string()) {
                 // A Job a walk started has nothing in its thread yet, as Fleet answers for a Job just begun.
-                match crate::mock::empty_thread(id, &started) {
+                match crate::data_source::get().empty_thread(id, &started) {
                     Ok(read) => {
                         self.mock.insert(id.to_string(), HeldThread::from_read(read, 1));
                     }
                     Err(why) => cx.defer(move |cx| crate::toasts::tell(why, cx)),
                 }
-            } else if let Some(why) = crate::mock::thread_refused(id) {
+            } else if let Some(why) = crate::data_source::get().thread_refused(id) {
                 cx.defer(move |cx| crate::toasts::tell(why, cx));
-            } else if crate::mock::reads_slowly() {
+            } else if crate::data_source::get().reads_slowly() {
                 self.read_slowly(id, cx);
             }
             self.sync(id, cx);
@@ -1552,7 +1552,7 @@ impl Render for JobView {
         let refused = !loaded
             && match &self.fleet {
                 Some(fleet) => fleet.read(cx).thread_refused(&id),
-                None => crate::mock::thread_refused(&id).is_some(),
+                None => crate::data_source::get().thread_refused(&id).is_some(),
             };
         // A Mac that cannot be reached gives no thread: one quiet line says so, never an error.
         let unreachable = refused.then(|| crate::pairing::unreachable_line_of(self.list.read(cx).record(&id).and_then(|job| job.mac.as_deref()), cx)).flatten();

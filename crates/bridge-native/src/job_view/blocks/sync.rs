@@ -180,7 +180,7 @@ impl JobView {
                 cx.notify();
             };
             if self.fleet.is_none() {
-                let bytes = crate::mock::page_source(&page, revision, &[]).map(String::into_bytes);
+                let bytes = crate::data_source::get().page_source(&page, revision, &[]).map(String::into_bytes);
                 let parsed = cx.background_executor().spawn(async move { read(bytes) });
                 cx.spawn(async move |this, cx| {
                     let parsed = parsed.await;
@@ -237,7 +237,7 @@ impl JobView {
         };
         let read = move |bytes: Result<Vec<u8>, String>| bytes.and_then(|bytes| ipc::decode::<BlockDocument>("BlockDocument", &bytes).map_err(|why| why.to_string()));
         if self.fleet.is_none() {
-            let bytes = crate::mock::page_source(&path, revision, &[]).map(String::into_bytes);
+            let bytes = crate::data_source::get().page_source(&path, revision, &[]).map(String::into_bytes);
             let parsed = cx.background_executor().spawn(async move { read(bytes) });
             cx.spawn(async move |_, cx| {
                 let parsed = parsed.await;
@@ -270,7 +270,7 @@ impl JobView {
         let project = record.and_then(|record| record.hosted.as_ref()).and_then(|hosted| hosted.project.clone()).map(|id| {
             let projects = match &self.fleet {
                 Some(fleet) => fleet.read(cx).held().projects.clone(),
-                None => Some(crate::mock::projects()),
+                None => Some(crate::data_source::get().projects()),
             };
             projects.and_then(|all| all.projects.into_iter().find(|one| one.id == id)).map_or(id, |one| one.name)
         });

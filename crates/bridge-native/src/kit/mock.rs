@@ -126,7 +126,7 @@ impl MockKit {
             (LONG_NOTES_ID.to_string(), long_notes()),
             (RELEASE_NOTES_ID.to_string(), RELEASE_NOTES_HERE.to_string()),
         ]);
-        let link = [(KIT_UNLINKED, Linked::Unlinked), (KIT_IN_STEP, Linked::InStep)].into_iter().find(|(name, _)| crate::mock::scenario_is(name)).map_or(Linked::Apart, |(_, linked)| linked);
+        let link = [(KIT_UNLINKED, Linked::Unlinked), (KIT_IN_STEP, Linked::InStep)].into_iter().find(|(name, _)| crate::data_source::get().scenario_is(name)).map_or(Linked::Apart, |(_, linked)| linked);
         MockKit { inventory: inventory(), servers: servers(), skills_off, files, trash: Vec::new(), link: link_of(linked_now(link)), stash: Vec::new(), sent: Vec::new(), refuse: None }
     }
 

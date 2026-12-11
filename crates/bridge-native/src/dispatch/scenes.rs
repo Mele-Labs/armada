@@ -13,9 +13,9 @@ const PAST_NINE: [&str; 8] = ["sample-ops", "sample-ml", "sample-mobile", "sampl
 /// The picker's rows on the mock Mac, as a live Fleet's are made: his projects from the mock's, each with
 /// its repositories, then every repository the mock serves in no project.
 fn rows() -> Vec<super::live::Row> {
-    let served = crate::mock::repositories();
+    let served = crate::data_source::get().repositories();
     let repositories = crate::titlebar::repositories_of(&served, &[]);
-    let projects = super::live::projects_of(&crate::titlebar::projects_of(&served, &crate::mock::projects()), &repositories);
+    let projects = super::live::projects_of(&crate::titlebar::projects_of(&served, &crate::data_source::get().projects()), &repositories);
     let listed: Vec<super::live::Listed> = projects.into_iter().map(|one| (one, None)).collect();
     super::live::rows_of(&super::live::served(&served), &listed)
 }
@@ -42,7 +42,7 @@ pub fn rest(records: &[SessionRecord]) -> Face {
         more: Vec::new(),
         reading: Reading::Idle,
         tuning: Tuning {
-            choices: crate::mock::models(),
+            choices: crate::data_source::get().models(),
             default_model: Some("Opus".into()),
             models: vec!["Sonnet".into(), "Haiku".into()],
             efforts: ["low", "medium", "high", "xhigh", "max"].iter().map(|one| one.to_string().into()).collect(),

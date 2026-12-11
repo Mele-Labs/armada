@@ -415,7 +415,7 @@ impl JobView {
     fn read_tickets(&mut self, manifest: String, window: &mut Window, cx: &mut Context<Self>) {
         if self.fleet.is_none() {
             if !self.panes.tickets.contains_key(&manifest) {
-                let states = crate::mock::lifecycles(&manifest).map(|read| running_ticket(&read.lifecycles)).unwrap_or_default();
+                let states = crate::data_source::get().lifecycles(&manifest).map(|read| running_ticket(&read.lifecycles)).unwrap_or_default();
                 self.panes.tickets.insert(manifest, states);
             }
             return;
@@ -587,7 +587,7 @@ impl JobView {
             return;
         };
         if self.fleet.is_none() {
-            let read = crate::mock::issue(&reading.key()).ok_or_else(|| "The tracker did not answer for this issue".to_string());
+            let read = crate::data_source::get().issue(&reading.key()).ok_or_else(|| "The tracker did not answer for this issue".to_string());
             self.issue_read(&reading, read, cx);
             return;
         }

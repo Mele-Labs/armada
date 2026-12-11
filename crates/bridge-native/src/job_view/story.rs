@@ -765,7 +765,7 @@ impl JobView {
         let Some(manifest) = self.pulls_of(job, cx).into_iter().find(|one| one.number == number).and_then(|one| one.manifest) else { return };
         let Some(tab) = cx.default_global::<Stories>().0.get(job).cloned() else { return };
         if self.fleet.is_none() {
-            if let Some(page) = crate::mock::pull_page(&format!("{manifest}#{number}")) {
+            if let Some(page) = crate::data_source::get().pull_page(&format!("{manifest}#{number}")) {
                 tab.update(cx, |tab, cx| tab.set_commits(number, page.commits, cx));
             }
             return;

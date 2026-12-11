@@ -231,7 +231,7 @@ impl JobView {
                 let held = fleet.read(cx).held();
                 (held.workflows_off, held.workflows.clone())
             }
-            None => (false, Some(crate::mock::workflows())),
+            None => (false, Some(crate::data_source::get().workflows())),
         };
         let side = self.pages.get(job.id.as_str()).map(|page| &page.side);
         // The workflow he picked stands until the record names another.

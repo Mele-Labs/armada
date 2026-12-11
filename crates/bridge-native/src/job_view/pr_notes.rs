@@ -91,7 +91,7 @@ impl JobView {
         let (Some(key), Some(manifest), number) = (panel.patches_key(), panel.pull.manifest.clone(), panel.pull.number) else { return };
         if self.fleet.is_none() {
             if !self.panes.notes.contains_key(&key) {
-                self.panes.notes.insert(key, crate::mock::pull_notes(&format!("{manifest}#{number}")).unwrap_or_default());
+                self.panes.notes.insert(key, crate::data_source::get().pull_notes(&format!("{manifest}#{number}")).unwrap_or_default());
             }
             return;
         }
