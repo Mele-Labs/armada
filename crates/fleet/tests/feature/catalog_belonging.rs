@@ -106,6 +106,49 @@ async fn a_feature_that_is_another_repositorys_code_is_refused_and_nothing_is_ke
     assert_eq!(slugs(&rig, &armada).await, ["dispatch", "later"]);
 }
 
+/// The cause: the library read each repository whole, so a project that picks two folders of a monorepo listed, paged
+/// and filed features from all of it.
+#[tokio::test]
+async fn a_project_that_picks_a_folder_lists_reads_and_keeps_only_features_with_code_in_it() {
+    let rig = rig();
+    for folder in ["crates/fleet/src", "apps/bridge"] {
+        std::fs::create_dir_all(std::path::Path::new(&rig.root).join(folder)).expect("made");
+    }
+    let member = ProjectMember { manifest_id: rig.manifest.clone(), folder: Some("crates/fleet".to_string()) };
+    let added = rig.fleet.add_project(NewProject { name: "Fleet part".into(), members: Some(vec![member]), place: None, values: None }).await.expect("added");
+    let project = added.projects.iter().find(|one| one.name == "Fleet part").expect("the project").id.clone();
+    planted(&rig, &project, "core", "dispatch", &["crates/fleet/src"]).await;
+    planted(&rig, &project, "core", "crates", &["crates"]).await;
+    planted(&rig, &project, "core", "bridge", &["apps/bridge"]).await;
+
+    let listed = rig.fleet.list_features(None, Some(project.clone())).await.expect("listed");
+    let mut slugs: Vec<String> = listed.areas.iter().flat_map(|area| area.features.iter().map(|one| one.slug.clone())).collect();
+    slugs.sort();
+    assert_eq!(slugs, ["crates", "dispatch"], "a feature that holds the folder stays, one outside it is not listed");
+    rig.fleet.get_feature_page(None, Some(project.clone()), "dispatch".into(), None, false).await.expect("inside the folder");
+    rig.fleet.get_feature_page(None, Some(project.clone()), "bridge".into(), None, false).await.expect_err("outside the folder");
+    rig.fleet.get_feature_brief(None, Some(project.clone()), "bridge".into()).await.expect_err("outside the folder");
+    let of_path = rig.fleet.get_features_of_path(None, Some(project.clone()), None, "apps/bridge/main.ts".into()).await.expect("read");
+    assert!(of_path.features.is_empty(), "no feature outside the folder owns a path: {:?}", of_path.features);
+
+    let upsert = UpsertFeatures {
+        project: project.clone(),
+        areas: vec![AreaSeed { slug: "core".into(), title: "Core".into() }],
+        features: vec![FeatureSeed {
+            slug: "pocket".into(),
+            area: "core".into(),
+            title: "Pocket".into(),
+            summary: "One line.".into(),
+            state: None,
+            paths: vec!["apps/bridge".into()],
+            entry_points: Vec::new(),
+            manifest_id: None,
+        }],
+    };
+    let refused = rig.fleet.upsert_features(None, upsert).await.expect_err("code outside the folder");
+    assert_eq!(code(refused), (422, "fleet.feature_not_a_member".to_string()));
+}
+
 #[tokio::test]
 async fn a_merge_carries_the_gone_projects_catalog_to_the_kept_one() {
     let rig = rig();

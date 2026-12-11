@@ -487,6 +487,7 @@ A project's features are code in the repositories it holds.
 Fleet refuses to keep a feature that names a repository the project does not hold, or whose paths are held only by another repository on this Mac, with 422 `fleet.feature_not_a_member`.
 A feature carries no repository unless the call names one, so Fleet reads it from the paths: the checkout that holds one of them.
 A path no checkout holds yet decides nothing, and nor does a project with a repository this Mac does not have.
+A project that picks folders of a repository keeps to them: Fleet lists, pages and files only a feature with a path inside a picked folder, or one that holds it, and refuses to keep one outside them with the same 422.
 
 > **Rule.** A merge carries the gone project's catalog to the kept one, where the kept one holds no feature.
 > Why: the catalog is keyed by project id, so a catalog left behind sits under an id no project has, and the kept project reads empty.

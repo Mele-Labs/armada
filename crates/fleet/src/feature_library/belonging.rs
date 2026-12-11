@@ -6,7 +6,7 @@
 //! on this Mac whose checkout holds one of them. A path no checkout holds yet decides nothing, and nor does a project
 //! with a repository this Mac does not have, since its checkout cannot be looked in.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use api::Refusal;
@@ -62,6 +62,21 @@ pub fn held_elsewhere(paths: &[String], members: &BTreeSet<String>, holders: &[H
     holders.iter().filter(|one| !members.contains(&one.manifest)).find(|one| holds(one)).map(|one| one.manifest.clone())
 }
 
+/// The folders a project picks in each repository it holds, by Manifest id: none for a repository it holds whole.
+pub type Picked = BTreeMap<String, Vec<String>>;
+
+/// Whether a feature's code lies outside the folders its project picks: none of its paths is inside a picked folder or
+/// holds one. A feature with no paths, or in a repository held whole, is inside. One that names no repository is judged
+/// by the folders of every repository, and is inside while any of them is held whole.
+pub fn outside_picked(manifest: &str, paths: &[String], picked: &Picked) -> bool {
+    let folders: Vec<String> = match picked.get(manifest.trim()) {
+        Some(folders) => folders.clone(),
+        None if manifest.trim().is_empty() && !picked.values().any(Vec::is_empty) => picked.values().flatten().cloned().collect(),
+        None => return false,
+    };
+    !folders.is_empty() && !paths.is_empty() && fleet_system_map::model::within(&folders, paths).is_empty()
+}
+
 /// What he calls a repository: its checkout's folder on this Mac, or its id where it has none here.
 fn called(repository: &str, holders: &[Holder]) -> String {
     holders
@@ -92,6 +107,28 @@ impl Fleet {
             .iter()
             .map(|one| Holder { manifest: one.manifest().id().as_str().to_string(), root: PathBuf::from(one.root()) })
             .collect()
+    }
+
+    /// The folders `project` picks in each of its repositories, none for one it holds whole. Empty for a project this Mac
+    /// does not hold, so a copy of another Mac's is read whole.
+    pub fn picked_folders(&self, project: &str) -> Picked {
+        let held = self.projects_held();
+        let Some(one) = held.running().find(|one| one.id().as_str() == project) else { return Picked::new() };
+        one.repositories()
+            .into_iter()
+            .map(|id| {
+                let picked: Vec<Option<&core_model::Folder>> = one.members().iter().filter(|member| member.repository() == id).map(core_model::Member::folder_of).collect();
+                let mut folders: Vec<String> = if picked.contains(&None) { Vec::new() } else { picked.into_iter().flatten().map(|folder| folder.as_str().to_string()).collect() };
+                folders.sort();
+                folders.dedup();
+                (id.as_str().to_string(), folders)
+            })
+            .collect()
+    }
+
+    /// Whether `feature` is code outside the folders its project picks, so the library neither lists nor reads it.
+    pub fn outside_its_folders(&self, feature: &store::KeptFeature) -> bool {
+        outside_picked(&feature.manifest_id, &looked_for(&feature.paths, &feature.entry_points), &self.picked_folders(&feature.project))
     }
 
     /// Every project he sees: this Mac's own whose files read, then the copies his other Macs hold.
@@ -127,6 +164,13 @@ impl Fleet {
             if let Some(named) = feature.manifest_id.as_deref().map(str::trim).filter(foreign) {
                 return Err(self.not_a_member(&feature.slug, &called(named, &self.catalog_holders()), &listed.name));
             }
+        }
+        let picked = self.picked_folders(project);
+        if let Some(feature) = upsert.features.iter().find(|one| outside_picked(one.manifest_id.as_deref().unwrap_or(""), &looked_for(&one.paths, &one.entry_points), &picked)) {
+            return Err(self.hosted_refusal(
+                NOT_A_MEMBER,
+                &format!("`{}` is code outside the folders {} picks. Add its folder to {}, or keep the feature in the project that holds it.", feature.slug, listed.name, listed.name),
+            ));
         }
         let holders = self.catalog_holders();
         let by_name = holders.clone();
