@@ -64,6 +64,12 @@ fn a_job_on_another_mac_pauses_and_snoozes_from_its_row() {
     plays("other-mac-quiet");
 }
 
+/// A sketch he dismissed, drawn again by the Job under the same title, asks again with Approve and Ask for changes.
+#[test]
+fn a_sketch_drawn_again_after_his_dismiss_asks_again() {
+    plays("sketch-review-actions");
+}
+
 /// Two questions in Needs you, each one line that opens the review sheet on it, where a press or a number chooses and
 /// Next holds an answer and Submit sends them.
 #[test]

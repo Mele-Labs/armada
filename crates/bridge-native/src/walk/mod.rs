@@ -33,6 +33,7 @@ pub mod move_to_project;
 pub mod new_project;
 pub mod notes;
 pub mod other_mac_quiet;
+pub mod sketch_review_actions;
 pub mod send_now;
 pub mod quiet_restart;
 pub mod trust_this_job;
@@ -497,6 +498,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::App,
         scenario: "jobs-pairing",
         steps: &other_mac_quiet::STEPS,
+    },
+    Walk {
+        name: "sketch-review-actions",
+        title: "A sketch he dismissed asks again once the Job draws it again, with Approve and Ask for changes",
+        screen: Screen::Jobs,
+        scenario: "artifact-folds",
+        steps: &sketch_review_actions::STEPS,
     },
     Walk {
         name: "send-now",

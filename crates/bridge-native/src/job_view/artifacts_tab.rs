@@ -432,6 +432,24 @@ impl JobView {
         }
     }
 
+    /// Mock data: Fleet lists artifact `artifact` of Job `job` drawn again under the same title, a new revision whose parts
+    /// ask afresh.
+    pub(super) fn mock_redrawn(&mut self, job: &str, artifact: &str) {
+        let rows = self.artifacts.read.get_mut(job).and_then(|read| read.rows.as_mut());
+        for one in rows.into_iter().flatten().filter(|one| one.id == artifact) {
+            if let Some(mut next) = one.revisions.last().cloned() {
+                next.number += 1;
+                one.revisions.push(next);
+            }
+            one.state = ArtifactState::Asking;
+            for part in &mut one.parts {
+                part.revision += 1;
+                part.state = ipc::PartState::Open;
+                part.drawn = format!("{}-{}", part.id, part.revision);
+            }
+        }
+    }
+
     /// Every `answer_part` the mock Fleet was sent, oldest first.
     #[cfg(test)]
     pub(super) fn mock_part_posts(&self) -> &[ipc::AnswerPart] {
