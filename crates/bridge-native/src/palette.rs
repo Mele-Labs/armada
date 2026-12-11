@@ -27,6 +27,7 @@ use crate::log::Note;
 use crate::look::{token, ActiveLook, Look, Token};
 use crate::refusal::Failed;
 use crate::settings::catalogue::{self, Applied, Item, Kind as SettingKind};
+use crate::toasts::Tell as _;
 
 // ---- what the palette holds ------------------------------------------------------------------
 

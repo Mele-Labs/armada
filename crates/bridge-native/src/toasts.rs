@@ -6,7 +6,7 @@ mod view;
 
 #[cfg(test)]
 pub use view::told_so_far;
-pub use view::{at_rest, bind, fleet, job_started, kept_for_later, reading, ready_asked, refused_too_large, tell, tell_refused, BellSlot, Toasts, READY_TAG};
+pub use view::{at_rest, bind, fleet, job_started, kept_for_later, reading, ready_asked, refused_too_large, tell, tell_refused, BellSlot, Tell, Toasts, READY_TAG};
 
 /// A state of Fleet the app reads for itself, raised as a toast for as long as it lasts: Fleet alive
 /// and not answering. Bridge raises it, since Fleet is not there to send it; the

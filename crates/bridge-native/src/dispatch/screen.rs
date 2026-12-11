@@ -24,6 +24,7 @@ use crate::jobs::JobsScreen;
 use crate::keymap::Act;
 use crate::terminal::shells::{Place, Start};
 use crate::titlebar::{self, Asked as BarAsked, AskedSink};
+use crate::toasts::Tell as _;
 
 pub struct DispatchScreen {
     jobs: Entity<JobsScreen>,

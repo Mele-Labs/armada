@@ -20,7 +20,7 @@ use crate::cockpit::{CockpitScreen, Front};
 use crate::keymap::Act;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
-use crate::refusal::{Refusal, Report};
+use crate::refusal::{Failed, Refusal, Report};
 use crate::reviews::model::{ReviewAsk, ReviewTool};
 use crate::titlebar::parts::{glyph, icon_button, sans, tip};
 
@@ -486,6 +486,32 @@ pub fn tell(sentence: impl Into<SharedString>, cx: &mut App) {
     told(sentence.into(), None, None, cx);
 }
 
+
+/// How a person is told a call came back without what it asked for.
+pub trait Tell {
+    /// Raise what a person sees for it: the failure toast for a refusal, a told sentence for the rest.
+    fn tell(&self, headline: impl Into<String>, cx: &mut App);
+
+    /// Raise the failure toast where Fleet refused it, and nothing else: for a press whose own line already
+    /// says why, so a call that never reached Fleet stays on that line as before.
+    fn tell_refusal(&self, headline: impl Into<String>, cx: &mut App);
+}
+
+impl Tell for Failed {
+    fn tell(&self, headline: impl Into<String>, cx: &mut App) {
+        let headline = headline.into();
+        match self {
+            Failed::Refused(refusal) => tell_refused(headline, refusal.clone(), cx),
+            Failed::Unanswered(why) => tell(format!("{headline}: {why}"), cx),
+        }
+    }
+
+    fn tell_refusal(&self, headline: impl Into<String>, cx: &mut App) {
+        if let Failed::Refused(refusal) = self {
+            tell_refused(headline, refusal.clone(), cx);
+        }
+    }
+}
 
 /// A call Fleet refused, as Classic's failure toast says it: `what` failed and why, Fleet's own sentence, the facts of
 /// the call and of the build, then Dismiss, Copy debug info and Dispatch job. Fleet's debug report is read now, for

@@ -12,6 +12,7 @@ use crate::job_parts::mods::list_of;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook};
 use crate::refusal::Failed;
+use crate::toasts::Tell as _;
 
 // What the panel asks of its host, and the Job view's way to open a Job, are the screens' doors' (`crate::screens`).
 pub use crate::screens::{ModPanelAsked, OpenJobFrom};

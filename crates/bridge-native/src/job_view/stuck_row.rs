@@ -10,6 +10,7 @@ use crate::labels::labelled;
 use crate::look::{token, Look};
 use crate::merge_strip::stuck::{self, Ask};
 use crate::titlebar::parts::{tip, Btn, Weight};
+use crate::toasts::Tell as _;
 
 impl JobView {
     /// The merge line for `root` and the repositories Fleet serves: what the live Fleet holds, or on mock data what

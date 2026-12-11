@@ -22,6 +22,7 @@ use crate::fleet::FleetConnection;
 use crate::labels::labelled;
 use crate::log::Note;
 use crate::look::{token, Look};
+use crate::toasts::Tell as _;
 
 /// What the panel shows: the crash, what he had typed that was kept, and the files the Job would get.
 #[derive(Clone)]
