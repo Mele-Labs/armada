@@ -84,7 +84,7 @@ A merge group filters too, since its changed set is known.
 A push to `main` and `workflow_dispatch` always run it: their changed set is the whole tree, and the build it leaves is what `main`'s native cache holds for a later run that needs it.
 
 **The native build's timings.** Each of `native`'s builds passes `--timings`, which `cargo nextest run` hands to cargo, so cargo's report of what compiled when comes out of the build the job runs anyway, with no second build.
-`native` uploads `crates/bridge-native/target/cargo-timings/`, an HTML report per build, as the artifact `cargo-timings-<job>-<attempt>`, kept 7 days, and does so when a step failed too.
+`native` uploads the `cargo-timings` folder of the crate's own target, an HTML report per build, as the artifact `cargo-timings-<job>-<attempt>`, kept 7 days, and does so when a step failed too.
 rust-cache deletes the reports before it saves, so a run uploads only its own.
 
 **A pull request compiles the test code it leaves to the queue.** `cargo build` compiles no test target, so a change that broke a test's code passed its pull request and first failed in the queue, taking the entries behind it with it: 4 of 16 failed queue runs on 30 and 31 Oct 2026, each a compile error in a test.
