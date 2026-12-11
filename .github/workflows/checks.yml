@@ -988,17 +988,26 @@ jobs:
       # runs this before a pull request opens.
       - name: Test the native Bridge
         if: needs.plan.outputs.native_tests != 'false'
-        run: cargo nextest run --locked --manifest-path crates/bridge-native/Cargo.toml --lib
+        run: cargo nextest run --locked --timings --manifest-path crates/bridge-native/Cargo.toml --lib
       # A push the queue already passed builds the tests for the cache and runs none.
       - name: Build the native Bridge's tests
         if: needs.plan.outputs.native_tests == 'false'
-        run: cargo nextest run --no-run --locked --manifest-path crates/bridge-native/Cargo.toml --lib
+        run: cargo nextest run --no-run --locked --timings --manifest-path crates/bridge-native/Cargo.toml --lib
       - name: Check the native Bridge builds with hot reload
         if: needs.plan.outputs.native_hot != 'false'
-        run: cargo check --locked --manifest-path crates/bridge-native/Cargo.toml --features hot
+        run: cargo check --locked --timings --manifest-path crates/bridge-native/Cargo.toml --features hot
       - name: Memory budget
         if: success() || failure()
         run: python3 .github/ci/memory_budget.py "$RUSTC_PEAK_LOG" .github/ci/memory-budgets.toml macos
+      # Each build above passed `--timings` (nextest hands it to cargo), so the reports come out of
+      # the builds the job runs anyway. docs/practices/ci.md, *The native build's timings*.
+      - name: Upload the native build's timings
+        if: success() || failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cargo-timings-${{ github.job }}-${{ github.run_attempt }}
+          path: crates/bridge-native/target/cargo-timings/
+          retention-days: 7
       # Recorded only when every step passed, so a later run never dates back a source the cache
       # holds no finished build of. rust-cache saves this directory after the job.
       - name: Record what this build compiled
