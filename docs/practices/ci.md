@@ -77,6 +77,12 @@ A later run dates back to 2020 each file whose blob is unchanged, so `crates/bri
 A file's commit time is not used: a branch's commit can be older than the build `main` cached since, and a changed file would then look older than that build and pass it as fresh.
 The record is written only when every step passed on `main`, and `main` deletes the one it restored before it builds, so a failed run, which rust-cache still saves, carries no record vouching for its build.
 
+**The hot-reload check.** `native` also runs `cargo check --features hot`, which compiles the crate a second time with gpui's hot-reload hook and `dioxus-devtools`.
+The feature changes nothing else, so a change compiles differently under it only when it touches what cargo resolves, a `Cargo.toml`, a `Cargo.lock`, `.cargo/config.toml` or the toolchain file, or a file under `crates/bridge-native` that names `feature = "hot"`.
+`.github/ci/native_hot.py` reads the change `native` itself is decided on, the branch's own on a pull request and the group's in the queue, into the plan's `native_hot` output, and the step runs only when it is `true`.
+A merge group filters too, since its changed set is known.
+A push to `main` and `workflow_dispatch` always run it: their changed set is the whole tree, and the build it leaves is what `main`'s native cache holds for a later run that needs it.
+
 **A pull request compiles the test code it leaves to the queue.** `cargo build` compiles no test target, so a change that broke a test's code passed its pull request and first failed in the queue, taking the entries behind it with it: 4 of 16 failed queue runs on 30 and 31 Oct 2026, each a compile error in a test.
 The job `test_compile` runs `armada check test --changed` and `armada check acceptance` with a `cargo` ahead on `PATH` that adds `--no-run` to `nextest run`, so it compiles the crates the queue's run narrows to and runs no test.
 `plan.py` names the keys in `compile`, the Rust Checks in `COMPILE` that the plan left to the queue; a Check the pull request runs itself, because the queue last failed it, is not compiled twice.

@@ -50,6 +50,7 @@ jobs:
       compile: ${{ steps.covers.outputs.compile }}
       native: ${{ steps.covers.outputs.native }}
       native_tests: ${{ steps.covers.outputs.native_tests }}
+      native_hot: ${{ steps.covers.outputs.native_hot }}
       whole: ${{ steps.paths.outputs.whole }}
       queued_pr: ${{ steps.queued_pr.outputs.pr }}
     steps:
@@ -289,9 +290,13 @@ jobs:
               native_tests=false
             fi
           fi
-          echo "native=$native" >> "$GITHUB_OUTPUT"
-          echo "native_tests=$native_tests" >> "$GITHUB_OUTPUT"
-          echo "NATIVE run=$native tests=$native_tests"
+          # The hot-reload check, only for a change to what cargo resolves or to code gated on the
+          # feature. A push to main, whose changed set is the whole tree, always runs it, which
+          # also keeps its build in main's cache. docs/practices/ci.md, *The hot-reload check*.
+          native_hot=true
+          if [ "$WHOLE" != true ]; then native_hot=$(python3 .github/ci/native_hot.py < "$own"); fi
+          { echo "native=$native"; echo "native_tests=$native_tests"; echo "native_hot=$native_hot"; } >> "$GITHUB_OUTPUT"
+          echo "NATIVE run=$native tests=$native_tests hot=$native_hot"
           echo "CHECKS $checks"
           echo "### plan: $checks" >> "$GITHUB_STEP_SUMMARY"
           jq -r '.excluded[] | "excluded: \(.)"' plan/plan.json >> "$GITHUB_STEP_SUMMARY"
@@ -989,6 +994,7 @@ jobs:
         if: needs.plan.outputs.native_tests == 'false'
         run: cargo nextest run --no-run --locked --manifest-path crates/bridge-native/Cargo.toml --lib
       - name: Check the native Bridge builds with hot reload
+        if: needs.plan.outputs.native_hot != 'false'
         run: cargo check --locked --manifest-path crates/bridge-native/Cargo.toml --features hot
       - name: Memory budget
         if: success() || failure()
