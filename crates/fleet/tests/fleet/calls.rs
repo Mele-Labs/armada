@@ -228,10 +228,10 @@ async fn stopped_call_text(repair: Option<ipc::StopRepair>, repairing: Option<Se
 
 #[tokio::test]
 async fn a_repair_under_way_is_one_clause_on_the_line_and_replaces_the_repair_job_words() {
-    let running = Some(SessionRepairing { said: "its process died twice".into(), since: at(13) });
+    let running = Some(SessionRepairing { said: "checks failed on #7".into(), since: at(13) });
     assert_eq!(
         stopped_call_text(Some(ipc::StopRepair::Running), running).await,
-        "Stopped: process ended · Repairing: its process died twice"
+        "Stopped: process ended · Repairing: checks failed on #7"
     );
     assert_eq!(stopped_call_text(Some(ipc::StopRepair::Failed), None).await, "Stopped: process ended · Not repaired");
     assert_eq!(stopped_call_text(Some(ipc::StopRepair::Held), None).await, "Stopped: process ended · No repair: Fleet is unhealthy");

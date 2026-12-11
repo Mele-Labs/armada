@@ -11,7 +11,7 @@ use adapter_traits::Backlog;
 use api::{HostedSessions, Refusal, Sessions};
 use ipc::{
     AllDone, AnswerHow, AnswerWaiting, ChangePlaces, CloseSession, FinishUp, SessionHeld, SessionId, SessionRecord, SessionRow, SessionState,
-    SessionTurn, SetWaitingFor, StartAnotherSession, StartAfter, StartBase, StartCondition, StartedAct, StartedCommand, StartedJob, StartedSessions, WaiterEvent,
+    SessionTurn, SetWaitingFor, StartAnotherSession, StartAfter, StartBase, StartCondition, StartedAct, StartedCommand, StartedCommands, StartedJob, StartedSessions, WaiterEvent,
     WaitingInput, WaitingOption,
 };
 use testkit::{FakeBeads, FakeBeadsRemote, FakeTrackers};
@@ -1069,6 +1069,29 @@ async fn a_job_answers_a_question_a_job_below_it_asks_and_the_answer_is_marked_a
     let record = rig.record(&grandchild).await;
     let his = record.answers.iter().find(|one| one.item == "other").expect("kept");
     assert_eq!(his.by_job, None, "his answers carry no Job");
+}
+
+#[tokio::test]
+async fn a_job_answers_in_words_under_either_name_and_the_refusal_names_what_it_reads() {
+    let (rig, _top, _children, grandchild, _great) = a_tree().await;
+    raised(&rig, &grandchild, &[("first", false, &["Yes", "No"]), ("second", false, &["Yes", "No"]), ("third", false, &["Yes", "No"])]).await;
+    let body = |item: &str, field: &str| {
+        format!(r#"{{"commands":[{{"session_id":"{}","act":"answer","item_id":"{item}","{field}":"No, keep it."}}]}}"#, grandchild.as_str())
+    };
+
+    for (item, field) in [("first", "words"), ("second", "text")] {
+        let sent = ipc::decode::<StartedCommands>("commands", body(item, field).as_bytes()).expect("decodes");
+        let answers = rig.commanded(sent.commands).await;
+        let done = answers[0].as_ref().unwrap_or_else(|_| panic!("`{field}` answers: {}", code(&answers[0])));
+        assert!(!done.waiting_for.iter().chain(&done.with_parent).any(|one| one.id == item), "`{field}` settled {item}");
+        let record = rig.record(&grandchild).await;
+        let kept = record.answers.iter().find(|one| one.item == item).expect("kept");
+        assert_eq!(kept.words.as_deref(), Some("No, keep it."), "the words are kept under `{field}`");
+    }
+
+    let refused = rig.commanded(vec![StartedCommand { item_id: Some("third".into()), ..command(&grandchild, StartedAct::Answer) }]).await;
+    let said = code(&refused[0]);
+    assert!(said.contains("`choice`") && said.contains("`words`"), "the refusal names the fields it reads: {said}");
 }
 
 #[tokio::test]

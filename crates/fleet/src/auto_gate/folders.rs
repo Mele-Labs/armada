@@ -413,7 +413,9 @@ pub(super) fn flattened(line: &str) -> String {
             continue;
         }
         kept.push(each);
-        if let Some((_, after)) = each.split_once("<<") {
+        // **A `<<` inside quotes is text** (armada-jed0): `grep '<<<<<<<' x; git commit -F - <<'EOF'`
+        // took the pattern for the heredoc, so the message's `<a@b.c>` was read as a redirect.
+        if let Some(after) = super::shell::unquoted(each).find("<<").map(|at| &each[at + 2..]) {
             let tag: String = after
                 .trim_start_matches('-')
                 .trim()

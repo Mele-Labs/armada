@@ -69,20 +69,29 @@ pub async fn tell_ripe(rig: &Rig, id: &SessionId) {
 }
 
 pub fn spent() -> store::KeptOpenTurn {
-    store::KeptOpenTurn { session_id: "a".into(), since: ENDED.into(), ended_at: Some(LATER.into()), started_again: 1 }
+    store::KeptOpenTurn {
+        session_id: "a".into(),
+        since: ENDED.into(),
+        ended_at: Some(LATER.into()),
+        started_again: 3,
+        restarts: vec![TOLD.into(), TOLD.into(), TOLD.into()],
+        stopped_at: Some(LATER.into()),
+    }
 }
 
-/// A Job dead with its restart spent: two processes, each gone in the open turn.
+/// A Job dead with its chain of restarts spent: four processes, each gone in the open turn.
 pub async fn dead_job(rig: &Rig) -> SessionId {
     let id = rig.start().await;
     rig.send(&id, "go").await;
     eventually(|| async { rig.stand_in.starts().len() == 1 }).await;
     rig.stand_in.init(0);
     eventually(|| async { rig.fleet.store().lock().await.open_turn(id.as_str()).unwrap().is_some() }).await;
-    rig.stand_in.hears(0, Heard::Gone);
-    eventually(|| async { rig.stand_in.starts().len() == 2 }).await;
-    rig.stand_in.init(1);
-    rig.stand_in.hears(1, Heard::Gone);
+    for process in 0..3 {
+        rig.stand_in.hears(process, Heard::Gone);
+        eventually(|| async { rig.stand_in.starts().len() == process + 2 }).await;
+        rig.stand_in.init(process + 1);
+    }
+    rig.stand_in.hears(3, Heard::Gone);
     eventually(|| async { record(rig, &id).await.stopped.is_some() }).await;
     id
 }
@@ -114,7 +123,18 @@ pub async fn stopped_again(rig: &Rig) -> SessionId {
     id
 }
 
-pub async fn quiet_repair_of(rig: &Rig, id: &SessionId) -> Option<store::KeptRepair> {
+/// A Job stopped again with its agent alive and a pull request Fleet told it failed, #7, pushed to since by nothing.
+pub async fn red_stopped_again(rig: &Rig) -> SessionId {
+    let id = stopped_a_while_ago(rig).await;
+    red_pull(rig, &id, Some("checks_failed"), "aaa", "aaa").await;
+    tell_ripe(rig, &id).await;
+    rig.stand_in.finishes(0, "Still red.");
+    eventually(|| async { record(rig, &id).await.standing == Some(SessionStanding::Stopped) }).await;
+    id
+}
+
+/// The repair a Job's stop record names, of any kind.
+pub async fn stop_repair_of(rig: &Rig, id: &SessionId) -> Option<store::KeptRepair> {
     let store = rig.fleet.store().lock().await;
     let repair = store.session_stop(id.as_str()).unwrap().repair_job?;
     store.repair(&repair).unwrap()

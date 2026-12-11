@@ -589,10 +589,10 @@ fn a_repair_whose_end_note_follows_is_over_and_a_later_one_is_under_way() {
         (FleetActState::Over, "Repair: its checkout is broken".to_string()),
         (FleetActState::Over, "Repaired: it put the merge right".to_string()),
     ]);
-    assert_eq!(said(vec![fleet("r1", 1, "Repair: a command hung", None), fleet("r2", 2, "Not repaired: it ran past 20 minutes", None), fleet("r3", 3, "Repair: its process died twice", None)]), [
+    assert_eq!(said(vec![fleet("r1", 1, "Repair: a command hung", None), fleet("r2", 2, "Not repaired: it ran past 20 minutes", None), fleet("r3", 3, "Repair: checks failed on #7", None)]), [
         (FleetActState::Over, "Repair: a command hung".to_string()),
         (FleetActState::Over, "Not repaired: it ran past 20 minutes".to_string()),
-        (FleetActState::UnderWay, "Repairing: its process died twice".to_string()),
+        (FleetActState::UnderWay, "Repairing: checks failed on #7".to_string()),
     ]);
 }
 

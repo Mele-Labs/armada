@@ -22,12 +22,8 @@ pub use hosting::REPAIR_LIMIT;
 /// What broke, as Fleet saw it. Each kind has its own brief.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RepairBreak {
-    /// It stopped twice with nothing asked, its agent alive.
-    Quiet,
     /// A turn running with nothing heard for `timeouts.turnStuckMinutes`.
     Hung,
-    /// Its process died and Fleet's one restart is spent.
-    Died,
     /// Conflict markers, a half finished merge, or missing dependencies or a binary.
     Checkout,
     /// A pull request's checks failed or it conflicts, and its Job ended or stopped.
@@ -38,10 +34,8 @@ pub enum RepairBreak {
 
 impl RepairBreak {
     /// One of each kind, for what must hold for every brief.
-    pub const ALL: [RepairBreak; 6] = [
-        RepairBreak::Quiet,
+    pub const ALL: [RepairBreak; 4] = [
         RepairBreak::Hung,
-        RepairBreak::Died,
         RepairBreak::Checkout,
         RepairBreak::RedPull { number: 0 },
         RepairBreak::Stranded { slot: 0 },
@@ -50,9 +44,7 @@ impl RepairBreak {
     /// How the store keeps the kind.
     pub fn key(self) -> &'static str {
         match self {
-            RepairBreak::Quiet => "quiet",
             RepairBreak::Hung => "hung",
-            RepairBreak::Died => "died",
             RepairBreak::Checkout => "checkout",
             RepairBreak::RedPull { .. } => "red_pull",
             RepairBreak::Stranded { .. } => "stranded",
@@ -62,9 +54,7 @@ impl RepairBreak {
     /// What broke, in the words the note and the Now panel use.
     pub fn words(self) -> String {
         match self {
-            RepairBreak::Quiet => "it stopped twice with nothing asked".to_string(),
             RepairBreak::Hung => "a command hung".to_string(),
-            RepairBreak::Died => "its process died twice".to_string(),
             RepairBreak::Checkout => "its checkout is broken".to_string(),
             RepairBreak::RedPull { number } => format!("checks failed on #{number}"),
             RepairBreak::Stranded { slot } => format!("slot-{slot} was left with changes"),
@@ -75,9 +65,7 @@ impl RepairBreak {
     /// a pull request's branch and a stranded slot have no agent to carry on.
     pub fn woke_with(self) -> Option<&'static str> {
         let did = match self {
-            RepairBreak::Quiet => "worked out why it stopped",
             RepairBreak::Hung => "stopped the command that hung",
-            RepairBreak::Died => "fixed what stopped its process",
             RepairBreak::Checkout => "put its checkout right",
             RepairBreak::RedPull { .. } | RepairBreak::Stranded { .. } => return None,
         };

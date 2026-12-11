@@ -257,6 +257,16 @@ fn setting_a_variable_through_home_writes_nothing_and_runs() {
 }
 
 #[test]
+fn printing_a_path_reads_it_and_runs() {
+    let line = "R=$(echo ~/.cargo/registry/src/*/gpui-0.3.11); grep -rn 'font_family' $R/src/style.rs | head; ls $R/examples | head -30";
+    assert_eq!(listed(&bash(line), &[], &[]), None);
+    assert_eq!(listed(&bash("printf '%s' ~/.cargo/x"), &[], &[]), None);
+    // A guarded folder is still asked, and a redirect still writes.
+    assert_eq!(listed(&bash("echo ~/Documents/x.md"), &[], &[]), asks(Because::ReachesOutside, "/Users/user/Documents/x.md"));
+    assert!(listed(&bash("echo x > ~/.cargo/y"), &[], &[]).is_some());
+}
+
+#[test]
 fn env_and_its_options_come_before_the_program_it_runs() {
     let capture = "env -i HOME=$HOME PATH=$PATH node design/capture.cjs | tail -2";
     assert_eq!(listed(&bash(capture), &[], &[]), None);
@@ -267,6 +277,12 @@ fn env_and_its_options_come_before_the_program_it_runs() {
         listed(&bash("env -i HOME=$HOME cat ~/Documents/x.md"), &[], &[]),
         asks(Because::ReachesOutside, "/Users/user/Documents/x.md")
     );
+}
+
+#[test]
+fn a_heredoc_after_a_quoted_marker_is_still_a_heredoc() {
+    let line = r#"grep -c '<<<<<<<' a.rs; git commit -q -F - <<'EOF'\nMerge main\n\nCo-Authored-By: A <a@b.com>\nEOF"#;
+    assert_eq!(listed(&bash(line), &[], &[]), None);
 }
 
 /// The guard with these kinds allowed for the session, and the owner's blocked folders.
