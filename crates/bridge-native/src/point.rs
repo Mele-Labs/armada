@@ -4,7 +4,7 @@
 
 use gpui::{App, Pixels, Point};
 
-use crate::dropdown::Entry;
+use crate::dropdown::{Entry, PointActs};
 use crate::labels::Drawn;
 
 pub const MOD: &str = "point-mod";
@@ -17,6 +17,11 @@ pub fn entries() -> Vec<Entry> {
         Entry::Act { id: MOD, label: "Mod".into(), icon: Some("puzzle"), danger: false },
         Entry::Act { id: REPORT, label: "Report".into(), icon: Some("flag"), danger: false },
     ]
+}
+
+/// Hand the two acts to every menu opened at a point.
+pub fn hand_in(cx: &mut App) {
+    cx.set_global(PointActs { entries, run });
 }
 
 /// Run a point act on what was pressed at `at`.

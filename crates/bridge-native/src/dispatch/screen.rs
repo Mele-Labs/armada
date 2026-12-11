@@ -225,6 +225,7 @@ pub fn hand_in(cx: &mut App) {
     doors.open_project_members = Some(open_project_members);
     doors.open_build_notes = Some(open_build_notes);
     doors.hold_build_notes = Some(hold_build_notes);
+    crate::point::hand_in(cx);
 }
 
 /// The screen the sheet is made from, over `jobs` and, where given, over `under`, and the focus its keys sit within.

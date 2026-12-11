@@ -150,6 +150,16 @@ pub enum Picked {
     Entry { id: &'static str, keep: bool },
 }
 
+/// The acts every menu opened at a point adds after its own entries, as `point` hands them in: they reach the
+/// screens above, which a menu does not. A menu opened before they are handed in has only its own.
+#[derive(Clone, Copy)]
+pub struct PointActs {
+    pub entries: fn() -> Vec<Entry>,
+    pub run: fn(&str, Point<Pixels>, Option<crate::labels::Drawn>, &mut App),
+}
+
+impl gpui::Global for PointActs {}
+
 pub struct Dropdown {
     pub entries: Vec<Entry>,
     /// Where the menu's corner sits, in the window.
@@ -218,8 +228,10 @@ impl Dropdown {
     pub fn at_point(mut self, window: &Window, cx: &App) -> Self {
         let drawn = cx.try_global::<crate::labels::LabelBook>().map(|book| book.drawn(window.window_handle().window_id()).to_vec()).unwrap_or_default();
         let whole = gpui::Bounds::new(gpui::point(px(0.), px(0.)), window.viewport_size());
-        self.pointed = Some(crate::capture::element_at(&drawn, self.at, whole));
-        self.entries.extend(crate::point::entries());
+        self.pointed = Some(crate::labels::element_at(&drawn, self.at, whole));
+        if let Some(acts) = cx.try_global::<PointActs>() {
+            self.entries.extend((acts.entries)());
+        }
         self
     }
 
@@ -317,7 +329,11 @@ impl Dropdown {
             Entry::Act { id, .. } if id.starts_with("point-") => {
                 let (id, at, pressed) = (*id, self.at, self.pointed.clone().flatten());
                 cx.emit(DismissEvent);
-                cx.defer(move |cx| crate::point::run(id, at, pressed, cx));
+                cx.defer(move |cx| {
+                    if let Some(acts) = cx.try_global::<PointActs>().copied() {
+                        (acts.run)(id, at, pressed, cx);
+                    }
+                });
             }
             Entry::Act { id, .. } | Entry::Choice { id, .. } => {
                 let id = *id;
