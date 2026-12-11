@@ -1,0 +1,18 @@
+[operations.dismiss_check_finding]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Take one finding a Job's review tools left off the owner's card, telling the Job nothing"
+notes = """
+`POST /review_checks/dismiss`, body `DismissCheckFinding`: `repository`, `number` and `finding`, as `waive_check_finding` names them, a tool's id for its failure to run. Answered with the same `DismissCheckFinding`.
+
+**The finding leaves the card and stays off it**, across a re-read and a restart, while the set it stands in stands: Fleet keeps the dismissal with that set. A re-run of its tool is a new set, and a finding it leaves is on the card again. The card goes once nothing on it is left undismissed, and comes back for a finding he has not dismissed.
+
+**The Job is told nothing, and the merge is held as it was.** A dismissed blocking finding still holds it; only a waive or a clean re-run clears it.
+
+Dismissing the card's Needs you item with `dismiss_waiting` dismisses each finding on it the same way.
+
+A 422 `fleet.check_act_refused` as `waive_check_finding` refuses. Nothing is kept.
+
+`agent_access` is Bridge only: the card is the owner's.
+"""

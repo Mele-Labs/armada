@@ -6,7 +6,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use api::{HostedSessions, PullRequestPanel, Sessions};
-use ipc::{CheckLeftovers, FindingMark, MarkCheckFinding, RuleOnDispute, SendBackCheckFinding, SessionId, WaitingSource, WaiveCheckFinding};
+use ipc::{
+    CheckLeftovers, DismissCheckFinding, DismissWaiting, FindingMark, MarkCheckFinding, RuleOnDispute, SendBackCheckFinding, SessionId, WaitingSource,
+    WaiveCheckFinding,
+};
 use testkit::FakeJudge;
 
 use crate::check_sets::{ended, mark, rig_reading, through_a_rule, told_of, until_told, FINDINGS, NONE};
@@ -224,4 +227,33 @@ async fn an_owner_act_on_a_finding_no_set_has_is_refused() {
     assert_eq!(refused.error().code.to_string(), "fleet.check_act_refused");
     let not_disputed = Arc::clone(&rig.fleet).rule_on_dispute(RuleOnDispute { repository: card.repository, number: 12, finding: "alpha-1".into(), agree: true }).await.expect_err("refused");
     assert_eq!(not_disputed.error().code.to_string(), "fleet.check_act_refused");
+}
+
+#[tokio::test]
+async fn a_dismissed_finding_and_a_dismissed_card_stay_off_needs_you_and_the_job_is_told_nothing() {
+    let (rig, job) = told_round(FakeJudge::answering(&[("alpha problems", FINDINGS), ("beta problems", FINDINGS)]), SCOPED).await;
+    for finding in ["alpha-1", "beta-1"] {
+        Arc::clone(&rig.fleet).mark_check_finding(None, mark(&job, finding, None, true, None)).await.expect("marked");
+    }
+    let card = until_card(&rig, &job).await;
+    assert_eq!(left(&card), [("alpha-1", FindingMark::ForOwner), ("beta-1", FindingMark::ForOwner)]);
+    let told = told_of(&rig, &job).await;
+
+    // One finding: off the card, and still off once Fleet works the card out again from the store.
+    let one = DismissCheckFinding { repository: card.repository.clone(), number: 12, finding: "alpha-1".into() };
+    assert_eq!(rig.fleet.dismiss_check_finding(one.clone()).await.expect("dismissed"), one);
+    assert_eq!(left(&until_card(&rig, &job).await), [("beta-1", FindingMark::ForOwner)]);
+    rig.fleet.check_card_kept(job.as_str(), rig.manifest.as_str(), 12).await;
+    assert_eq!(left(&until_card(&rig, &job).await), [("beta-1", FindingMark::ForOwner)], "the dismissal is kept");
+
+    // The whole card: gone from Needs you and from the store, and still gone on the next read.
+    let item = format!("check_leftovers:{}#12", card.repository);
+    let dismiss = DismissWaiting { session_id: job.clone(), item_id: item, reason: None, misread: false };
+    Arc::clone(&rig.fleet).dismiss_waiting(dismiss).await.expect("dismissed");
+    assert!(cards(&rig, &job).await.is_empty(), "the card is off Needs you");
+    rig.fleet.check_card_kept(job.as_str(), rig.manifest.as_str(), 12).await;
+    assert!(cards(&rig, &job).await.is_empty(), "and stays off");
+    assert!(rig.fleet.store().lock().await.check_cards_of(job.as_str()).expect("reads").is_empty(), "nothing undismissed is left on it");
+
+    assert_eq!(told_of(&rig, &job).await, told, "the Job is told nothing");
 }

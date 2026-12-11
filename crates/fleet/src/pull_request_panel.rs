@@ -588,6 +588,10 @@ impl PullRequestPanel for Fleet {
         self.check_finding_sent_back(back).await
     }
 
+    async fn dismiss_check_finding(&self, dismiss: ipc::DismissCheckFinding) -> Result<ipc::DismissCheckFinding, Refusal> {
+        self.check_finding_dismissed(dismiss).await
+    }
+
     async fn rule_on_dispute(self: std::sync::Arc<Self>, ruling: ipc::RuleOnDispute) -> Result<ipc::CheckFindingMarked, Refusal> {
         self.check_dispute_ruled(ruling).await
     }

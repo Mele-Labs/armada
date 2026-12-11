@@ -161,6 +161,17 @@ pub struct SendBackCheckFinding {
     pub finding: String,
 }
 
+/// `dismiss_check_finding`'s body, and its answer: the owner takes one finding off his card. The Job is told
+/// nothing, and the merge is held as it was.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DismissCheckFinding {
+    /// `owner/name`, as the forge names the repository.
+    pub repository: String,
+    pub number: u64,
+    /// The finding's id, `risks-1`, or a tool's id for its failure to run.
+    pub finding: String,
+}
+
 /// `rule_on_dispute`'s body: the owner rules on the Job's dispute. `agree` waives the finding with the
 /// Job's reason, and not agreeing sends it back.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

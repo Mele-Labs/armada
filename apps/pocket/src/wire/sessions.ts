@@ -475,9 +475,10 @@ export type WaitingSource =
    * Fleet: the Job's fix round on what its review tools found left something on one of its pull requests.
    * Kept in the store and replaced as it changes, never the agent's: id `check_leftovers:<repository>#<number>`,
    * text `#<number> <title>: <n> left after the Job's fix round`, a `message` act that opens the Job, and
-   * `check_leftovers` the card. Answered on the card with `waive_check_finding`, `send_back_check_finding` and
-   * `rule_on_dispute`, never with `answer_waiting`, and gone once nothing is left. Dismissing it is refused.
-   * Listed only while the Job is live. Since 2 Dec 2026.
+   * `check_leftovers` the card. Answered on the card with `waive_check_finding`, `send_back_check_finding`,
+   * `rule_on_dispute` and `dismiss_check_finding`, never with `answer_waiting`, and gone once nothing is left.
+   * Dismissing it dismisses each finding on it and tells the Job nothing; a finding a later run leaves raises it
+   * again. Listed only while the Job is live. Since 2 Dec 2026.
    */
   | "check_leftovers"
   /**

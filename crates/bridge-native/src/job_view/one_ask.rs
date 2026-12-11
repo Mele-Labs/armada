@@ -543,6 +543,14 @@ impl JobView {
         )
     }
 
+    /// Remove on what the review tools left: the whole card off Needs you, as Remove puts a question away. Fleet dismisses each
+    /// finding on it and tells the Job nothing. The sheet has its own Dismiss, so this stands on the Needs you card alone.
+    fn leftovers_away(&self, item: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let button = glyph_button(look, format!("ask-away:{item}"), "Remove", "x", Press::Ghost, true).tooltip(tip("Takes this review off Needs you. The Job is not told."));
+        let item = item.to_string();
+        labelled(pressed(button, cx, move |this, window, cx| this.dismiss_row(&item, None, false, window, cx)), Role::Button, "Remove").into_any_element()
+    }
+
     /// Answer in words: the caret goes in the Job's box, which then answers the question.
     fn answer_in_words(&self, item: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
         let item = item.to_string();
@@ -826,7 +834,10 @@ impl JobView {
             Kind::Quiz => self.quiz_in_card(id, &item.id, look, cx),
             Kind::Row => self.row_in_card(id, now, look, cx),
             Kind::Question => Some(self.option_buttons(now, look, cx)),
-            Kind::Leftovers => self.leftovers_answers(now.job(), &item.id, look, cx),
+            Kind::Leftovers => self.leftovers_answers(now.job(), &item.id, look, cx).map(|body| {
+                let away = self.leftovers_away(&item.id, look, cx);
+                div().flex().flex_col().gap(look.length(token::SPACE_3)).child(body).child(labelled(div().id("leftovers-answers").flex().child(away), Role::Toolbar, "Answers")).into_any_element()
+            }),
             Kind::CheckAsk => self.check_ask_answers(now.job(), &item.id, look, cx),
             Kind::Artifact if now.from.is_none() => self.parts_inside(SHEET, artifact_in(item)?, Some(&item.name), page, look, cx),
             Kind::Build => self.build_answers(item, look, cx),

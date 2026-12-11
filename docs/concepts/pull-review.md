@@ -247,6 +247,11 @@ The pull request's tools pane shows each finding's mark, whether its tool is blo
 | Sends it back to the Job | `send_back_check_finding` | Is `sent_back`; the Job has one more round for it alone |
 | Rules on the Job's dispute | `rule_on_dispute` | Is waived if he agrees, and sent back if he does not |
 
+**He can also dismiss a finding, or the whole card, to take it off Needs you.**
+Dismiss on a finding is `dismiss_check_finding`, and the card's own Dismiss dismisses each finding on it.
+A dismissed finding stays off the card across a restart, until a re-run of its tool finds it again, and the card asks again only for a finding he has not dismissed.
+The Job is not told, and a dismissed blocking finding still holds the merge: only a waive or a clean re-run clears it.
+
 **A blocking finding holds the merge.** Armada does not land a pull request while a finding of a blocking tool is open, and the Job cannot call `all_done` past one.
 A finding is open until a clean re-run clears it or the owner waives it, and a finding of an advisory tool holds nothing.
 A blocking tool that failed to run holds the merge too, until it runs again or the owner waives it (owner, 2 Dec 2026).

@@ -206,6 +206,28 @@ impl Store {
             .map_err(failed("keeping that a sent-back finding's round began"))
     }
 
+    /// The owner dismissed a finding from his card, in the set it stands in. Dismissing it twice keeps the first.
+    pub fn dismiss_check_finding(&mut self, set: i64, finding: &str, at: &str) -> Result<(), WriteError> {
+        self.conn
+            .execute(
+                "INSERT INTO check_finding_dismissals (set_id, finding, dismissed_at) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING",
+                params![set, finding, at],
+            )
+            .map(drop)
+            .map_err(failed("keeping that the owner dismissed a finding"))
+    }
+
+    /// The findings of a set the owner dismissed from his card.
+    pub fn check_findings_dismissed(&self, set: i64) -> Result<Vec<String>, WriteError> {
+        let doing = "reading the findings the owner dismissed";
+        let mut statement = self
+            .conn
+            .prepare("SELECT finding FROM check_finding_dismissals WHERE set_id = ?1 ORDER BY finding")
+            .map_err(failed(doing))?;
+        let rows = statement.query_map([set], |row| row.get(0)).map_err(failed(doing))?;
+        rows.collect::<Result<_, _>>().map_err(failed(doing))
+    }
+
     /// The set re-ran the tools of a fix round, so it ends the round and is told to nobody.
     pub fn mark_check_set_rerun(&mut self, id: i64) -> Result<(), WriteError> {
         self.conn

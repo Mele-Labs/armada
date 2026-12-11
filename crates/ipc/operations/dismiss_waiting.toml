@@ -13,4 +13,6 @@ A `held_child` item is not dismissed: it stands while the child is held, and a d
 A `rule_act` item (id `rule_act:<row id>`) is Skip: the act is recorded skipped and the agent is told nothing.
 
 A `preview_offer` item (id `preview:<branch>@<tip>`) is Skip: it is dropped and the agent is told nothing. That tip is not offered again; a newer one is.
+
+A `check_leftovers` item (id `check_leftovers:<repository>#<number>`) dismisses each finding on its card, as `dismiss_check_finding` dismisses one, and the Job is told nothing. The card comes back for a finding a later run leaves that he has not dismissed, and the merge is held as it was.
 """

@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use api::Refusal;
 use ipc::{
-    CheckFindingMarked, CheckLeftover, CheckLeftovers, FindingMark, Notice, PrCheckTool, PrCheckToolState, RuleOnDispute,
+    CheckFindingMarked, CheckLeftover, CheckLeftovers, DismissCheckFinding, FindingMark, Notice, PrCheckTool, PrCheckToolState, RuleOnDispute,
     SendBackCheckFinding, WaitingAct, WaitingActKind, WaitingItem, WaitingSource, WaiveCheckFinding,
 };
 use store::{KeptCheckCard, KeptCheckSet};
@@ -46,6 +46,8 @@ pub struct Standing {
     pub details: BTreeMap<String, String>,
     /// The owner's reason, where he waived the tool's failure to run.
     pub waived: Option<String>,
+    /// The findings of this set he dismissed from his card, a failure to run by its tool's id.
+    pub dismissed: Vec<String>,
 }
 
 /// A blocking tool that failed to run holds the merge until it runs again or the owner waives it. The owner's
@@ -70,12 +72,12 @@ pub fn held_by(standing: &Standing) -> Option<String> {
 }
 
 /// What is left on a pull request: each finding not waived, and each tool that failed to run and was not waived,
-/// blocking first.
+/// blocking first. What he dismissed is not on it, though it holds the merge as it did.
 pub fn leftovers_of(standing: &[Standing]) -> Vec<CheckLeftover> {
     let mut left = Vec::new();
     for one in standing {
         let tool = &one.tool;
-        if tool.state == PrCheckToolState::Failed && one.waived.is_none() {
+        if tool.state == PrCheckToolState::Failed && one.waived.is_none() && !one.dismissed.contains(&tool.id) {
             left.push(CheckLeftover {
                 id: tool.id.clone(),
                 tool: tool.name.clone(),
@@ -88,7 +90,8 @@ pub fn leftovers_of(standing: &[Standing]) -> Vec<CheckLeftover> {
                 lines: None,
             });
         }
-        for finding in tool.findings.iter().filter(|finding| !matches!(finding.mark, FindingMark::Waived { .. })) {
+        let open = |finding: &&ipc::PrCheckFinding| !matches!(finding.mark, FindingMark::Waived { .. }) && !one.dismissed.contains(&finding.id);
+        for finding in tool.findings.iter().filter(open) {
             left.push(CheckLeftover {
                 id: finding.id.clone(),
                 tool: tool.name.clone(),
@@ -128,7 +131,13 @@ fn tool_of(finding: &str, tools: &[String]) -> Option<String> {
     place.parse::<u32>().ok().map(|_| tool.to_string())
 }
 
-/// The Needs you item of each card a Job holds. **Answered on the card**: by a waive, a send back or a ruling.
+/// The id of the Needs you item of a pull request's card.
+fn card_item_id(repository: &str, number: u64) -> String {
+    format!("{CARD_PREFIX}{repository}#{number}")
+}
+
+/// The Needs you item of each card a Job holds. **Answered on the card**: by a waive, a send back, a ruling or a
+/// dismissal, of one finding or of the card.
 pub fn check_card_items(cards: &[KeptCheckCard], job: &str) -> Vec<WaitingItem> {
     cards
         .iter()
@@ -143,7 +152,7 @@ pub fn check_card_items(cards: &[KeptCheckCard], job: &str) -> Vec<WaitingItem> 
                 order: 0,
                 why: String::new(),
                 approves: false,
-                id: format!("{CARD_PREFIX}{}#{}", card.repository, card.number),
+                id: card_item_id(&card.repository, card.number),
                 text,
                 since: ipc::Instant::carried(&kept.raised_at),
                 source: WaitingSource::CheckLeftovers,
@@ -177,14 +186,17 @@ impl Fleet {
         let mut out: Vec<Standing> = Vec::new();
         for set in sets.iter().rev() {
             let (view, details) = self.check_set_view(set).await;
-            let marks = self.store().lock().await.check_marks(set.id).unwrap_or_default();
+            let (marks, dismissed) = {
+                let store = self.store().lock().await;
+                (store.check_marks(set.id).unwrap_or_default(), store.check_findings_dismissed(set.id).unwrap_or_default())
+            };
             for tool in view.tools {
                 if tool.state == PrCheckToolState::Running || out.iter().any(|one| one.tool.id == tool.id) {
                     continue;
                 }
                 let waived = marks.iter().find(|kept| kept.finding == tool.id && kept.mark == "waived").map(|kept| kept.reason.clone().unwrap_or_default());
                 let details = details.iter().filter(|(id, _)| tool.findings.iter().any(|one| &one.id == *id)).map(|(id, said)| (id.clone(), said.clone())).collect();
-                out.push(Standing { set: set.clone(), tool, details, waived });
+                out.push(Standing { set: set.clone(), tool, details, waived, dismissed: dismissed.clone() });
             }
         }
         // In the order the tools were first kept, so a re-run does not move its tool to the end.
@@ -365,7 +377,14 @@ impl Fleet {
         };
         let Ok(body) = ipc::encode(&card) else { return };
         let at = self.now().as_str().to_string();
-        let _ = self.store().lock().await.keep_check_card(job, manifest, number, &body, &at);
+        {
+            let mut store = self.store().lock().await;
+            let _ = store.keep_check_card(job, manifest, number, &body, &at);
+            // A finding he has not dismissed asks again, though he dismissed the card it was on.
+            if !card.findings.is_empty() {
+                let _ = store.restore_waiting(job, &card_item_id(&card.repository, number));
+            }
+        }
         let _ = self.published_hosted(job).await;
     }
 
@@ -517,6 +536,25 @@ impl Fleet {
         let text = sent_back_said(set.number, finding, &title);
         let _ = self.told_by_fleet(&set.session_id, &text, Notice::ReviewChecks).await;
         Ok(())
+    }
+
+    /// `dismiss_check_finding`: the owner takes one finding off his card. **The Job is told nothing, and the merge
+    /// is held as it was.** The finding stays off while the set it stands in stands; a re-run finds it afresh.
+    pub async fn check_finding_dismissed(&self, dismiss: DismissCheckFinding) -> Result<DismissCheckFinding, Refusal> {
+        let (set, _) = self.owner_finding(&dismiss.repository, dismiss.number, &dismiss.finding).await?;
+        let at = self.now().as_str().to_string();
+        self.store().lock().await.dismiss_check_finding(set.id, &dismiss.finding, &at).map_err(|why| self.ledger_fault(why))?;
+        self.check_card_kept(&set.session_id, &set.manifest_id, set.number).await;
+        Ok(dismiss)
+    }
+
+    /// His Dismiss on a whole card: each finding on it is dismissed as [`Fleet::check_finding_dismissed`] dismisses
+    /// one, so a finding a later run leaves asks again. One whose tool is going again is left to ask.
+    pub async fn check_card_dismissed(&self, card: &CheckLeftovers) {
+        for left in &card.findings {
+            let one = DismissCheckFinding { repository: card.repository.clone(), number: card.number, finding: left.id.clone() };
+            let _ = self.check_finding_dismissed(one).await;
+        }
     }
 
     /// `rule_on_dispute`: the owner agrees with the Job's dispute, which waives the finding with the Job's reason,

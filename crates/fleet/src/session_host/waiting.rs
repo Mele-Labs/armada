@@ -887,8 +887,8 @@ impl Fleet {
                 items.extend(super::clash_order::clash_items(&clashes, &session.id));
                 // Whether the goal of the sub project it orchestrates is met, once it said done or its Jobs are.
                 items.extend(goal.as_ref().and_then(|ask| crate::feature_library::sub_projects::goal_met_item(ask, done.as_deref())));
-                // What its review tools left on a pull request after its fix round, until nothing is left.
-                items.extend(crate::check_rounds::check_card_items(&check_cards, &session.id));
+                // What its review tools left on a pull request after its fix round, until nothing is left or he dismisses it.
+                items.extend(crate::check_rounds::check_card_items(&check_cards, &session.id).into_iter().filter(|one| !dismissed.contains(&one.id)));
                 // What its review checks set to Ask me wait on, until he runs or skips them.
                 items.extend(crate::check_asks::check_ask_items(&check_asks, &session.id));
                 // A component it proposed for the design library, until he answers it on its page.
@@ -1973,6 +1973,11 @@ impl Fleet {
         if item.source == WaitingSource::Sketch {
             self.sketch_withdrawn_mark(&id, &item.id, false).await;
             self.parts_dismissed(&id, &item.id).await?;
+        }
+        // Dismissing the card of what the review tools left dismisses each finding on it, so a new one asks again.
+        // The Job is told nothing.
+        if let Some(card) = item.check_leftovers.as_ref().filter(|_| item.source == WaitingSource::CheckLeftovers) {
+            self.check_card_dismissed(card).await;
         }
         self.drop_answered(&id, &item.id, Some(&closed)).await
     }
