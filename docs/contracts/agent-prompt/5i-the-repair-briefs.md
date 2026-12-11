@@ -31,6 +31,9 @@ brief may carry a fence.
 
 **Quiet**, `prompts.repairQuiet`.
 
+Fleet starts a Quiet repair after the first stop the Job's row reads `stopped`, since the stop nudge is a row that wakes nothing (owner, 10 Dec 2026).
+The wording below says twice and stays as `crates/fleet/src/repair/brief.rs` pins it, until that changes with this page.
+
 ~~~
 You are a repair, in Armada. A Job's agent is alive and has stopped twice
 with nothing running and nothing asked. You find out why it stops, so that

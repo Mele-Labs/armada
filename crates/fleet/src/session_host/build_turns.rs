@@ -9,9 +9,6 @@ use adapters::leasing::Holder;
 use crate::build_turns::{send, Contender, FLEETS_OWN_ENV, LISTING, TURN};
 use crate::daemon::Fleet;
 
-/// What a Job whose builds run again is told.
-const RESUMED: &str = "Your builds run again, from where they stopped.";
-
 /// What a Job whose builds were just held is told: why, for how long, and what not to do.
 fn held_said(leader: Option<&str>, why: &str) -> String {
     let leader = leader.map_or_else(String::new, |job| format!(" while job {job}'s builds run"));
@@ -81,13 +78,12 @@ impl Fleet {
         let Ok(Some((before, after, leader, why))) = looked else {
             return;
         };
-        // Told so its agent waits on a build that went quiet, rather than starting it again.
+        // Told so its agent waits on a build that went quiet, rather than starting it again: kept for the head of
+        // its next turn, waking nothing. A Job whose builds run again is told nothing: the build carries on
+        // (owner, 10 Dec 2026).
         for job in after.difference(&before) {
             let text = held_said(leader.as_deref(), &why);
-            let _ = self.told_by_fleet(job, &text, ipc::Notice::BuildsHeld).await;
-        }
-        for job in before.difference(&after) {
-            let _ = self.told_by_fleet(job, RESUMED, ipc::Notice::BuildsHeld).await;
+            let _ = self.told_informing_by_fleet(job, &text, ipc::Notice::BuildsHeld).await;
         }
     }
 

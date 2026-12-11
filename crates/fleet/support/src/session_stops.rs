@@ -1,6 +1,6 @@
-//! The claim: **a Job that ends its turn with nothing running and nothing asked is told once to carry on or name
-//! what it waits on, and if it stops again its row says Stopped.** Read from what Fleet saw, one nudge per stop,
-//! so a Job can never loop with Fleet. `docs/concepts/session/what-a-job-is-doing.md`.
+//! The claim: **a Job that ends its turn with nothing running and nothing asked gets one nudge row, which wakes
+//! nothing, and its row says Stopped.** Read from what Fleet saw, one nudge per stop, so a Job can never loop
+//! with Fleet. `docs/concepts/session/what-a-job-is-doing.md`.
 
 use std::sync::Arc;
 
@@ -105,11 +105,10 @@ pub fn fleet_notes(rows: &[SessionRow]) -> Vec<String> {
         .collect()
 }
 
-/// A Job stopped again with its agent alive, as far as the row reads it, its nudge heard and its turn ended.
+/// A Job stopped with its agent alive, as far as the row reads it: its nudge is a row, which starts no turn.
 pub async fn stopped_again(rig: &Rig) -> SessionId {
     let id = stopped_a_while_ago(rig).await;
     tell_ripe(rig, &id).await;
-    rig.stand_in.finishes(0, "Still written.");
     eventually(|| async { record(rig, &id).await.standing == Some(SessionStanding::Stopped) }).await;
     id
 }

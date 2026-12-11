@@ -97,12 +97,13 @@ impl Fleet {
         }
     }
 
-    /// An act that failed past its retries: the agent is told where the rule says so, and the owner
-    /// is asked where it says that or the agent could not be told.
+    /// An act that failed past its retries: a row on the Job's thread where the rule says tell the agent, waking
+    /// nothing, since the failure is the owner's to read (owner, 10 Dec 2026); the owner is asked where the rule says
+    /// that or the row could not be written.
     async fn rule_act_failed(self: &Arc<Self>, row: &KeptRuleAct, then: Then, why: &str) {
         let line = failed(&row.text, why);
         let told = match then {
-            Then::TellAgent => self.told_by_fleet(&row.session_id, &line, Notice::LifecycleRule).await.unwrap_or(false),
+            Then::TellAgent => self.noted_by_fleet(&row.session_id, &line, Notice::LifecycleRule).await.unwrap_or(false),
             Then::AskOwner => false,
         };
         let to = if told { standing::TOLD } else { standing::STUCK };

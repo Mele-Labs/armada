@@ -1,5 +1,6 @@
 //! Telling sessions which build Fleet and Bridge now run, so the one that restarted them is not
 //! the only one who knows. `docs/concepts/fleet.md`, *Telling sessions the build they now run*.
+//! **Told is a row on its thread, waking nothing**: a build moving informs only (owner, 10 Dec 2026).
 //!
 //! **Read on the sweep, never at boot**: `scripts/restart` writes `restart-commit` after the new
 //! Fleet answers, so a boot would read the build before it. A round runs when the commit on file
@@ -250,7 +251,7 @@ impl Fleet {
             if moved.is_empty() {
                 continue;
             }
-            let told = matches!(self.told_informing_by_fleet(&session, &said(build, commit, &moved, why), ipc::Notice::BuildMoved).await, Ok(true));
+            let told = matches!(self.noted_by_fleet(&session, &said(build, commit, &moved, why), ipc::Notice::BuildMoved).await, Ok(true));
             if !told {
                 everyone = false;
                 continue;

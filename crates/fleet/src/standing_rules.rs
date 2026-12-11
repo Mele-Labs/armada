@@ -90,7 +90,7 @@ impl Fleet {
             }
         }
         for (id, rules) in owed {
-            if matches!(self.told_news_by_fleet(&id, &said(&rules), ipc::Notice::StandingRule).await, Ok(true)) {
+            if matches!(self.told_informing_by_fleet(&id, &said(&rules), ipc::Notice::StandingRule).await, Ok(true)) {
                 let now = self.now();
                 let mut store = self.store().lock().await;
                 for rule in &rules {

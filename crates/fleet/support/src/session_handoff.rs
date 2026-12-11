@@ -1,9 +1,9 @@
 //! The claim, written before the code: **a Job never starts its successor on its own; the owner
 //! presses Carry on on Fleet's handoff card, and then a fresh Job, not a copy of the conversation,
-//! takes the old one's place.** The Job sends its brief with `handoff_brief` when the Context rule
-//! asks, and that raises one card with its context, the limit and three figures to be reminded at.
-//! One press answers it, and the Job is told nothing. The new Job is started first and told the
-//! handoff and the brief; the old Job's ledger is handed to it with `release_session_holds` and its
+//! takes the old one's place.** The Context rule raises one card with the Job's context, the limit and
+//! three figures to be reminded at, and tells the Job nothing. One press answers it, and only Carry on
+//! reaches the Job, asking it for its brief. The new Job is started first and told the handoff and the
+//! brief; the old Job's ledger is handed to it with `release_session_holds` and its
 //! target, and only then is the old Job ended. A hand that fails at any step leaves the old Job live
 //! as it was and exactly one Job live, records `handoff_failed` with the reason, and the owner's Retry
 //! runs it again. `docs/concepts/session/a-handed-off-job.md`.
@@ -265,10 +265,22 @@ pub async fn asked_card(rig: &Rig, id: &SessionId, question: &str) -> ipc::CallI
     found.into_inner().unwrap().unwrap()
 }
 
-/// The Context rule tells `id`, over the line at 312k, and its turn ends.
+/// The Context rule raises the card on `id`, over the line at 312k.
 pub async fn told_at_312k(rig: &Rig, id: &SessionId) {
     turn_heard(rig, id, 0, 312_000).await;
-    rig.stand_in.finishes(0, "Sent.");
+}
+
+/// `id` at 312k, asked for a brief with `handoff_asked`, which the Context rule no longer calls, so a
+/// `handoff_brief` raises the card. The setting is never, so the rule raises none of its own.
+pub async fn asked_at_312k(rig: &Rig, id: &SessionId) {
+    handoff_set(rig, "never").await;
+    turn_heard(rig, id, 0, 312_000).await;
+    rig.fleet.handoff_asked(id.as_str()).await;
+}
+
+/// The handoff cards on `id`'s thread, answered or not.
+pub async fn cards(rig: &Rig, id: &SessionId) -> Vec<ipc::SessionRow> {
+    rig.rows(id).await.into_iter().filter(|row| matches!(row, ipc::SessionRow::Handoff { .. })).collect()
 }
 
 pub const KEPT_ASK: &str = r#"{"tool_name":"AskUserQuestion","tool_use_id":"toolu_k","input":{"questions":[

@@ -62,7 +62,8 @@ impl Fleet {
 
     /// Tell every session with a running process how he works now, as Fleet's word: a Job `job_note`,
     /// the Operator `operator_note`. **Only one running**: one that is not reads its note as it starts.
-    /// News that asks nothing, so a Job's `all_done` stands. A note that did not change is `None`.
+    /// News that asks nothing, so a Job's `all_done` stands, kept for the head of its next turn and waking nothing.
+    /// A note that did not change is `None`.
     pub async fn ways_told(self: &Arc<Self>, job_note: Option<&str>, operator_note: Option<&str>) {
         let live = self.store().lock().await.live_session_ids().unwrap_or_default();
         for id in live {
@@ -73,7 +74,7 @@ impl Fleet {
             };
             let note = if operator { operator_note } else { job_note };
             if let (true, Some(note)) = (running, note) {
-                let _ = self.told_news_by_fleet(&id, note, ipc::Notice::Taught).await;
+                let _ = self.told_informing_by_fleet(&id, note, ipc::Notice::Taught).await;
             }
         }
     }

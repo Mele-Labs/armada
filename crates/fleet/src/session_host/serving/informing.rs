@@ -1,21 +1,22 @@
 //! A notice that only informs starts no turn for an idle Job. **A turn re-reads the whole context**, which
-//! for a long-lived Job is the dearest thing Fleet does, and "a walk is building" asks nothing of it.
+//! for a long-lived Job is the dearest thing Fleet does, and "a standing rule was set" asks nothing of it now.
 //! The words go on the thread now and are read at the head of the Job's next turn, whatever starts it.
 
+use super::telling::Reach;
 use super::*;
 
 impl Fleet {
-    /// [`Self::told_news_by_fleet`] for a word that only informs: the Check bay passed a commit, a walk is
-    /// building, the build moved. **While the Job is idle the thread keeps it and no turn starts**; while a
-    /// turn runs it is written ahead of it as any news is, which costs nothing more. A person's `call` rule
-    /// still sends it, since that rule says the Job is to act on it.
+    /// [`Self::told_news_by_fleet`] for a word the Job needs but that asks nothing of it now: a standing rule, a
+    /// hold, how he works, its builds held, how its work is delivered, a wire change in the queue, a write clash,
+    /// a claim. **While the Job is idle the thread keeps it and no turn starts**; while a turn runs it is written
+    /// ahead of it as any news is, which costs nothing more. A person's `call` rule raises it on Needs you as well.
     pub async fn told_informing_by_fleet(
         self: &Arc<Self>,
         session: &str,
         text: &str,
         notice: ipc::Notice,
     ) -> Result<bool, Refusal> {
-        self.noticed_as(session, text, true, true, notice).await.map(Told::settled)
+        self.noticed_as(session, text, true, Reach::Informs, notice).await.map(Told::settled)
     }
 
     /// Keep `text` for the Job's next turn where the Job is idle and Fleet hosts it. `Ok(false)` where a turn

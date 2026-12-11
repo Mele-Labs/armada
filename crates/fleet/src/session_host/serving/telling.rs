@@ -13,6 +13,22 @@ pub enum Told {
     Withheld,
     /// Nobody to tell, or the person muted the notice. A caller asks again at its next reading.
     Unheard,
+    /// A word for Bridge alone: its row is on the thread, and a `call` rule raised it on Needs you, but the
+    /// agent was sent nothing and no turn started.
+    Noted,
+}
+
+/// How far a notice reaches into the Job. **Only [`Reach::Wakes`] starts a turn** for an idle Job, which wakes for
+/// the person's words, for its own work, and once after a crash (owner, 10 Dec 2026).
+/// `docs/concepts/session/what-fleet-tells-a-job.md`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Reach {
+    /// Sent as a turn, as it always was.
+    Wakes,
+    /// Held for an idle Job and read at the head of its next turn: see [`Fleet::told_informing_by_fleet`].
+    Informs,
+    /// A row on the thread for the person, and nothing for the agent: see [`Fleet::noted_by_fleet`].
+    Bridge,
 }
 
 impl Told {
@@ -174,11 +190,24 @@ impl Fleet {
     /// pattern finds words in this notice) with the first of its conditions that holds, then the
     /// notice as it has always been sent, or held while the Job is out of usage or the week is ahead of its pace.
     pub(super) async fn noticed(self: &Arc<Self>, session: &str, text: &str, news: bool, notice: ipc::Notice) -> Result<Told, Refusal> {
-        self.noticed_as(session, text, news, false, notice).await
+        self.noticed_as(session, text, news, Reach::Wakes, notice).await
     }
 
-    /// [`Self::noticed`], where `informs` says the word asks nothing of the Job, so an idle one is not woken for it: see [`Self::told_informing_by_fleet`].
-    pub(super) async fn noticed_as(self: &Arc<Self>, session: &str, text: &str, news: bool, informs: bool, notice: ipc::Notice) -> Result<Told, Refusal> {
+    /// Fleet's word for Bridge alone, past the same check as every word: its row goes on the thread with the notice it
+    /// is, and the agent is sent nothing. `Ok(true)` once the row is written or a rule kept it quiet; `Ok(false)` where
+    /// the person muted it, or nobody can be told.
+    pub async fn noted_by_fleet(self: &Arc<Self>, session: &str, text: &str, notice: ipc::Notice) -> Result<bool, Refusal> {
+        self.noted_as_told(session, text, notice).await.map(Told::settled)
+    }
+
+    /// [`Self::noted_by_fleet`] answering what happened, for a caller that keeps whether the agent was sent it.
+    pub async fn noted_as_told(self: &Arc<Self>, session: &str, text: &str, notice: ipc::Notice) -> Result<Told, Refusal> {
+        self.noticed_as(session, text, false, Reach::Bridge, notice).await
+    }
+
+    /// [`Self::noticed`] as far as `reach` goes. **A word that wakes nothing is never held** for the limit or the
+    /// week's pace, since it spends no turn, and a batch rule has no turn to gather it into.
+    pub(super) async fn noticed_as(self: &Arc<Self>, session: &str, text: &str, news: bool, reach: Reach, notice: ipc::Notice) -> Result<Told, Refusal> {
         let sent = |told: bool| if told { Told::Sent } else { Told::Unheard };
         // A project's first mate waits on its own events, so a word for a Job is settled unsent and never asked again.
         if !notice.heard_by_a_first_mate() && self.is_a_first_mate(session).await {
@@ -200,6 +229,22 @@ impl Fleet {
         match self.verdict_on(session, text, notice).await {
             Verdict::Muted => Ok(Told::Unheard),
             Verdict::Does(ipc::Does::Quiet) => Ok(Told::Withheld),
+            // A `call` rule raises the item on Needs you, and still wakes nothing.
+            verdict if reach == Reach::Bridge => {
+                self.fleet_note_as(session, text.trim().to_string(), Some(notice)).await;
+                if matches!(verdict, Verdict::Does(ipc::Does::Call)) {
+                    self.call_raised(session, notice, text).await;
+                }
+                Ok(Told::Noted)
+            }
+            verdict if reach == Reach::Informs => {
+                let told = self.informing_held(session, text, notice).await?
+                    || self.fleet_word(session, text, news, Some(Written::Noticed(notice))).await?;
+                if told && matches!(verdict, Verdict::Does(ipc::Does::Call)) {
+                    self.call_raised(session, notice, text).await;
+                }
+                Ok(sent(told))
+            }
             Verdict::Does(ipc::Does::Batch) => {
                 self.batch_held(session, text, news, notice);
                 Ok(Told::Withheld)
@@ -223,7 +268,6 @@ impl Fleet {
                 }
                 Ok(sent(told))
             }
-            Verdict::Does(ipc::Does::Tell) | Verdict::Tell if informs && self.informing_held(session, text, notice).await? => Ok(Told::Sent),
             Verdict::Does(ipc::Does::Tell) | Verdict::Tell => {
                 self.fleet_word(session, text, news, Some(Written::Noticed(notice))).await.map(sent)
             }
@@ -289,6 +333,17 @@ impl Fleet {
     /// since it answers his own press and the Job can only act on it by being told.
     pub async fn told_of_his_act(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
         self.fleet_word(session, text, false, None).await
+    }
+
+    /// Fleet's word to a Job that work it started failed: its wait can no longer be met, or its message to another
+    /// Job was refused. **It wakes the Job**, as its own work failing does (owner, 10 Dec 2026), kept from no mute or
+    /// rule. **A paused Job's is kept for its Resume**, since only his Resume lifts a pause; an ended one keeps it as a row.
+    pub async fn told_of_its_failure(self: &Arc<Self>, session: &str, text: String) {
+        let told = self.fleet_word_kept_for_resume(session, &text).await;
+        let kept = || async { self.store().lock().await.hosting(session).ok().flatten().is_some_and(|one| one.paused_at.is_some()) };
+        if !matches!(told, Ok(true)) && !kept().await {
+            self.fleet_note(session, text).await;
+        }
     }
 
     /// Fleet's word to a Job that a Job it started has an item open for the person, which its agent may answer

@@ -1,4 +1,5 @@
-//! A slot seen stranded: its last holder told once, and a rescue Scout started when none could be.
+//! A slot seen stranded: a row on its last holder's thread once, waking nothing, and a rescue Scout started when
+//! none could be written.
 //! `docs/concepts/fleet.md`, *Rescuing a stranded slot*.
 //!
 //! **Once a stranding, kept in `slot_strandings`**, so a restarted Fleet repeats neither. Both are
@@ -126,7 +127,7 @@ impl Fleet {
                     if done.told_at.is_some() || done.scouted {
                         false
                     } else if let Ok(told) =
-                        self.noticed_by_fleet(&holder.id, &asked_of(slot, work), ipc::Notice::SlotStranded).await
+                        self.noted_as_told(&holder.id, &asked_of(slot, work), ipc::Notice::SlotStranded).await
                     {
                         if told.settled() {
                             done.told_at = Some(self.now().as_str().to_string());

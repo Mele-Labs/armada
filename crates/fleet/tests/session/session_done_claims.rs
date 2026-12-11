@@ -10,7 +10,8 @@ use ipc::{AllDone, AnswerWaiting, AttachmentReport, ClaimRetro, OpenFactKind, Se
 use fleet::done_claims::{NO, YES};
 use fleet_support::session_host::{eventually, rig_fitted, rig_placing, Rig};
 
-/// The start of what the agent is asked before its retro is written.
+/// The start of what the agent was asked, in a turn of its own, before its retro was written. Its claim's answer asks
+/// now (owner, 10 Dec 2026), so no line holds it.
 const RETRO_ASKED: &str = "What got in your way since";
 
 async fn read(rig: &Rig, id: &SessionId) -> SessionRecord {
@@ -76,25 +77,45 @@ async fn the_done_item_asks_yes_or_no_about_the_jobs_goal() {
     assert!(record.waiting_for.iter().filter(|one| one.source != WaitingSource::Done).all(|one| one.done.is_none()));
 }
 
+/// The question rides `all_done`'s answer, so the retro is written with no turn of its own and no line to the agent.
 #[tokio::test]
-async fn a_done_claim_asks_for_a_retro_and_the_agent_asked_for_it_leaves_the_claim_standing() {
+async fn a_done_claims_retro_is_written_with_no_turn_of_its_own_and_leaves_the_claim_standing() {
     let rig = rig_placing(None);
     let id = rig.start().await;
     worked(&rig, &id).await;
+    let before = rig.stand_in.process(0).sent.lock().unwrap().len();
     claimed(&rig, &id).await;
     assert_eq!(retro(&rig, &id).await, Some(ClaimRetro::Pending), "the claim asks for its retro");
 
-    let writing = {
-        let (fleet, id) = (Arc::clone(&rig.fleet), id.as_str().to_string());
-        tokio::spawn(async move { fleet.claim_retro_written(&id).await })
-    };
-    eventually(|| async { sent(&rig, &id, RETRO_ASKED) }).await;
-    rig.stand_in.finishes(0, "nothing");
-    writing.await.expect("written");
+    let written = tokio::time::timeout(std::time::Duration::from_secs(10), rig.fleet.claim_retro_written(id.as_str())).await;
+    written.expect("written with no turn waited on");
 
     let settled = retro(&rig, &id).await;
     assert!(matches!(settled, Some(ClaimRetro::Written | ClaimRetro::Failed)), "{settled:?}");
-    assert!(read(&rig, &id).await.done_since.is_some(), "asking the agent took nothing back");
+    assert_eq!(rig.stand_in.process(0).sent.lock().unwrap().len(), before, "no turn asked it");
+    assert!(!sent(&rig, &id, RETRO_ASKED));
+    assert!(read(&rig, &id).await.done_since.is_some(), "the claim stands");
+}
+
+/// What the agent says after its claim, in the turn that claimed, is the retro's note.
+#[tokio::test]
+async fn the_agents_reply_after_its_claim_is_the_retros_note() {
+    let judge = Arc::new(testkit::FakeJudge::answering(&[("Write the retro:", r#"{"items":[]}"#)]));
+    let asked = Arc::clone(&judge);
+    let rig = rig_fitted(move |fittings| fittings.judge = judge);
+    let id = rig.start().await;
+    rig.send(&id, "do the thing").await;
+    rig.stand_in.init(0);
+    eventually(|| async { rig.turn(&id).await != ipc::SessionTurn::Idle }).await;
+    claimed(&rig, &id).await;
+    rig.stand_in.finishes(0, "The build was slow.");
+    eventually(|| async { rig.turn(&id).await == ipc::SessionTurn::Idle }).await;
+
+    let written = tokio::time::timeout(std::time::Duration::from_secs(10), rig.fleet.claim_retro_written(id.as_str())).await;
+    written.expect("written from what it said");
+
+    assert_eq!(retro(&rig, &id).await, Some(ClaimRetro::Written));
+    assert!(asked.asked().iter().any(|prompt| prompt.contains("The build was slow.")), "{:?}", asked.asked());
 }
 
 /// A retro that is not kept says why on the claim, so his card can: here an answer cut off before its object closes.
@@ -106,13 +127,7 @@ async fn a_claims_retro_that_fails_keeps_fleets_words_for_why() {
     let id = rig.start().await;
     worked(&rig, &id).await;
     claimed(&rig, &id).await;
-    let writing = {
-        let (fleet, id) = (Arc::clone(&rig.fleet), id.as_str().to_string());
-        tokio::spawn(async move { fleet.claim_retro_written(&id).await })
-    };
-    eventually(|| async { sent(&rig, &id, RETRO_ASKED) }).await;
-    rig.stand_in.finishes(0, "nothing");
-    writing.await.expect("settled");
+    rig.fleet.claim_retro_written(id.as_str()).await;
 
     let claim = fleet_support::done_claims::claim(&rig.fleet, &id).await.expect("the claim stands");
     assert_eq!(claim.retro, Some(ClaimRetro::Failed));
@@ -129,13 +144,9 @@ async fn each_claim_starts_a_retro_of_its_own_unasked() {
     let rig = rig_fitted(move |fittings| fittings.judge = judge);
     let id = rig.start().await;
     let _tap = fleet::done_claims::keep_the_done_claims(Arc::clone(&rig.fleet));
-    let asked = || async { rig.stand_in.process(0).sent.lock().unwrap().iter().filter(|line| line.contains(RETRO_ASKED)).count() };
-    for claim in 1..=2 {
+    for _ in 1..=2 {
         worked(&rig, &id).await;
         claimed(&rig, &id).await;
-        eventually(|| async { asked().await == claim }).await;
-        rig.stand_in.finishes(0, "nothing");
-        // A turn that ends between two reads of the ask is waited on for five seconds, which is all `eventually` gives.
         let settled = async {
             while !matches!(retro(&rig, &id).await, Some(ClaimRetro::Written | ClaimRetro::Failed)) {
                 tokio::time::sleep(std::time::Duration::from_millis(50)).await;

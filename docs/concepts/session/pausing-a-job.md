@@ -57,7 +57,8 @@ The pause is the one above, and the wait keeps its marker as a snooze does (`liv
 A Job the person paused, before or during the wait, stays paused for his Resume.
 **His Resume drops the wait**, since his act outranks it, and Clear resumes a Job the wait paused.
 A Job snoozed while the wait held it hands the pause to the snooze, which resumes it when it wakes.
-Where the Job waited on ends with the condition unmet, the wait is dropped, the Job stays as it is, and its thread says so.
+Where the Job waited on ends with the condition unmet, the wait is dropped and the Job stays as it is.
+Its thread says so in words that wake it, as its own work failing; a paused Job stays paused and keeps them for his Resume (owner, 10 Dec 2026).
 
 **Refused with nothing changed:** a wait that closes a loop, where the Job waited on already waits on this one through any chain of live or start-after waits (409 `fleet.wait_loop`); one set while a walk of the Job is open (409 `fleet.wait_walked`); one whose condition holds already or whose Job has ended (409 `fleet.wait_over`); and a Job waiting on itself (422 `fleet.wait_on_itself`).
 **A walk opened after the wait was set holds the pause**: a turn that ends with the walk open leaves the Job running (`standing` `held_for_walk`), and the first turn to end after the walk ends pauses it.

@@ -11,10 +11,10 @@ use crate::daemon::Fleet;
 use super::row_label;
 
 impl Fleet {
-    /// `starter` drops the wait of `waiting`. **Held whatever the person approved**, since what he
+    /// The Job that started `waiting` drops its wait. **Held whatever the person approved**, since what he
     /// approved was a start when the wait ended: the brief alone is the first message, with no handoff
-    /// from a Job it no longer waits on. The Job waited on is told, as a change tells it.
-    pub async fn wait_dropped(self: &Arc<Self>, starter: &str, waiting: &str) -> Result<(), Refusal> {
+    /// from a Job it no longer waits on. The Job waited on is shown it as a row, waking nothing.
+    pub async fn wait_dropped(self: &Arc<Self>, waiting: &str) -> Result<(), Refusal> {
         let waits = self.open_waits_of(waiting).await?;
         let wait = waits[0].clone();
         let at = self.now().as_str().to_string();
@@ -31,15 +31,7 @@ impl Fleet {
             let said = (row_label(wait, &parts), String::from("No wait"));
             let on_title = self.session_title(&on).await;
             let for_waited_on = self.changed_row(&on, waiting, &waiting_title, WaiterSide::Waited, &said, Some(WaitBy::Agent));
-            if starter == on {
-                self.row_put(&on, for_waited_on).await;
-            } else {
-                let starter_title = self.session_title(starter).await;
-                let text = format!(
-                    "Job \"{starter_title}\" ({starter}) dropped the wait of job \"{waiting_title}\" ({waiting}), which is below it: it no longer waits on this job."
-                );
-                self.told_or_kept(&on, &text, for_waited_on).await;
-            }
+            self.row_put(&on, for_waited_on).await;
             self.row_put(waiting, self.changed_row(waiting, &on, &on_title, WaiterSide::Waiting, &said, Some(WaitBy::Agent))).await;
             let _ = self.published_hosted(&on).await;
         }

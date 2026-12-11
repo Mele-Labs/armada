@@ -202,7 +202,7 @@ impl Fleet {
                      Show the walk again for a new approval.",
                     taking.url
                 );
-                let _ = self.told_by_fleet(&taking.session, &text, ipc::Notice::WalkFailed).await;
+                let _ = self.noted_by_fleet(&taking.session, &text, ipc::Notice::WalkFailed).await;
             }
         }
     }
