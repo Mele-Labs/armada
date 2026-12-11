@@ -88,14 +88,16 @@ impl Fleet {
                     )
                     .await;
                 }
-                // A death that said something is shown even between turns.
-                if working || !complaint.is_empty() {
+                // A death that said something is shown even between turns. One in a turn Fleet continues
+                // is the `restart` row alone.
+                let continued = working && lost.is_empty();
+                if !continued && (working || !complaint.is_empty()) {
                     self.fleet_note(id, format!("The job's process ended{complaint}"))
                         .await;
                 }
                 self.calls_let_go(id).await;
                 // Lines it never took are sent again by the branch below; a turn that took them is not lost.
-                if working && lost.is_empty() {
+                if continued {
                     self.died_with_a_turn_open(id).await;
                 }
                 if !lost.is_empty() {

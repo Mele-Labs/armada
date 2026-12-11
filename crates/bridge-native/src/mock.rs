@@ -195,7 +195,7 @@ pub fn jobs(scenario: &str) -> Result<Vec<SessionRecord>, String> {
 pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     let bytes: &[u8] = match scenario {
         // `jobs-snoozed` is the same Jobs with the first snoozed, on a clock of its own (`fixed_now`).
-        "jobs-many" | "queue-stuck" | "jobs-snoozed" | "usage-pacing" | "job-view" | "kit-mcp-loadout" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
+        "jobs-many" | "queue-stuck" | "jobs-snoozed" | "usage-pacing" | "job-view" | "quiet-restart" | "kit-mcp-loadout" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with what Fleet asks him itself in the Cockpit's Needs you (`fleet_asks`).
         "fleet-asks" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, the first Job's two questions answered from the review sheet (`asks_answered`).
@@ -1360,7 +1360,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     }
     let bytes: &[u8] = match scenario {
         "jobs-screens" | "jobs-pairing" | "jobs-other-mac" => return screens_threads(),
-        "job-view" | "kit-mcp-loadout" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "file-viewer" | "first-mate" | "leads" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
+        "job-view" | "quiet-restart" | "kit-mcp-loadout" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "file-viewer" | "first-mate" | "leads" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
         "review-grouped" => include_bytes!("../fixtures/review-grouped-threads.json"),
         "review-asks" => include_bytes!("../fixtures/review-asks-threads.json"),
         "one-ask" => include_bytes!("../fixtures/one-ask-threads.json"),
@@ -1508,6 +1508,19 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         if let Some(thread) = all.get_mut("mock-04") {
             let row = ipc::decode::<ipc::ThreadItem>("queued row", br#"{"kind":"row","row":{"kind":"message","id":"m-344","at":"2026-11-09T18:57:00Z","from":{"kind":"you"},"text":"Check the sidebar links too.","queued":true}}"#).map_err(|why| why.to_string())?;
             thread.items.push(row);
+        }
+    }
+    // Audit the docs index's process ended in a turn four times inside five minutes: three restarts, then Fleet stopped.
+    if scenario == "quiet-restart" {
+        if let Some(thread) = all.get_mut("mock-04") {
+            for json in [
+                br#"{"kind":"row","row":{"kind":"restart","id":"restart-1","at":"2026-11-09T18:57:00Z"}}"#.as_slice(),
+                br#"{"kind":"row","row":{"kind":"restart","id":"restart-2","at":"2026-11-09T18:58:00Z"}}"#.as_slice(),
+                br#"{"kind":"row","row":{"kind":"restart","id":"restart-3","at":"2026-11-09T18:59:00Z"}}"#.as_slice(),
+                br#"{"kind":"row","row":{"kind":"restart","id":"restart-4","at":"2026-11-09T19:00:00Z","stopped_after":3}}"#.as_slice(),
+            ] {
+                thread.items.push(ipc::decode::<ipc::ThreadItem>("restart row", json).map_err(|why| why.to_string())?);
+            }
         }
     }
     // As Fleet folds two open sketches: the newest is the head's pin and its card no item, the other keeps its card asked.

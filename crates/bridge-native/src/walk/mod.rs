@@ -34,6 +34,7 @@ pub mod new_project;
 pub mod notes;
 pub mod other_mac_quiet;
 pub mod send_now;
+pub mod quiet_restart;
 pub mod project_filter;
 pub mod project_switch;
 pub mod blocks_document;
@@ -502,6 +503,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::JobsInApp,
         scenario: "send-now",
         steps: &send_now::STEPS,
+    },
+    Walk {
+        name: "quiet-restart",
+        title: "Quiet restart: a Job's process that ends in a turn is started again with one quiet row, and stops after three",
+        screen: Screen::JobsInApp,
+        scenario: "quiet-restart",
+        steps: &quiet_restart::STEPS,
     },
     Walk {
         name: "leads",

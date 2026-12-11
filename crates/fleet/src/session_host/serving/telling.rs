@@ -339,9 +339,10 @@ impl Fleet {
     }
 
     /// Fleet's word to a Job whose process it started again after the process ended in a turn.
-    /// News that asks nothing. `Ok(false)` for a paused or ended Job.
-    pub async fn told_of_a_death(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
-        self.fleet_word(session, text, true, None).await
+    /// News that asks nothing. **The thread keeps `row` in place of the words**, which only the
+    /// agent reads. `Ok(false)` for a paused or ended Job.
+    pub async fn told_of_a_death(self: &Arc<Self>, session: &str, text: &str, row: SessionRow) -> Result<bool, Refusal> {
+        self.fleet_word(session, text, true, Some(Written::Row(row))).await
     }
 
     /// [`Self::told_by_fleet`] for a run that ended. **A hosted thread keeps a `ran` row** in place

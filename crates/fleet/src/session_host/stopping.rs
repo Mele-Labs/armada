@@ -86,7 +86,7 @@ fn repair_of(kept: &KeptStop, repair_over: bool) -> Option<ipc::StopRepair> {
     }
 }
 
-/// Whether a repair for a stop, silent or on a red pull request, has run since the person last wrote.
+/// Whether a repair for a stop on a red pull request has run since the person last wrote.
 /// **One between two things he says**: a repair that put things right wakes the Job or pushes its branch,
 /// and a Job that then stops again would otherwise draw another, so Fleet and a Job could loop at the cost
 /// of a repair each time round.
@@ -96,8 +96,8 @@ pub fn stop_repair_spent(last: Option<&str>, spoke: Option<&str>) -> bool {
 }
 
 /// What the row says of a Job that stopped with its agent alive: why, and what Fleet is doing about it.
-/// `repair_due` is a repair for the stop still to come, which only a Job with its agent alive and no
-/// repair since he last wrote has: with none, only he moves it now.
+/// `repair_due` is a repair for the stop still to come, which only a Job with its agent alive, a red pull
+/// request and no repair since he last wrote has: with none, only he moves it now.
 pub fn stopped(stop: &str, record: &ipc::SessionRecord, kept: &KeptStop, repair_over: bool, repair_due: bool) -> ipc::SessionStopped {
     let tasks: Vec<String> = record
         .activity
@@ -126,21 +126,14 @@ pub fn stopped(stop: &str, record: &ipc::SessionRecord, kept: &KeptStop, repair_
 /// What Fleet's note in the thread begins with when a process ends.
 pub const PROCESS_ENDED: &str = "The job's process ended";
 
-/// Its process died with the turn open and Fleet's one restart did not bring it back.
+/// Its process died with the turn open and Fleet stopped starting it again, its chain of restarts spent.
 pub fn restart_spent(turn: &store::KeptOpenTurn) -> bool {
-    turn.ended_at.is_some() && turn.started_again >= 1
+    turn.ended_at.is_some() && turn.stopped_at.is_some()
 }
 
-/// What the row says of a Job dead with its restart spent: a repair is at it, or Fleet has run out.
-/// `away` is the outages its open turn overlapped.
-pub fn dead(
-    turn: &store::KeptOpenTurn,
-    kept: &KeptStop,
-    repair_over: bool,
-    away: &[(String, String)],
-    said: Option<String>,
-) -> ipc::SessionStopped {
-    let repair = repair_of(kept, repair_over);
+/// What the row says of a Job dead with its chain of restarts spent: Fleet has stopped, and only the
+/// person moves it now. No repair runs for a death. `away` is the outages its open turn overlapped.
+pub fn dead(turn: &store::KeptOpenTurn, away: &[(String, String)], said: Option<String>) -> ipc::SessionStopped {
     let down = away.last().map(|(from, to)| ipc::FleetAway { from: ipc::Instant::carried(from), to: ipc::Instant::carried(to) });
     ipc::SessionStopped {
         reason: if down.is_some() { ipc::StopReason::FleetDown } else { ipc::StopReason::ProcessGone },
@@ -148,8 +141,8 @@ pub fn dead(
         tasks: Vec::new(),
         said,
         restart: ipc::StopRestart::Failed,
-        repair,
-        gave_up: matches!(repair, Some(ipc::StopRepair::Failed | ipc::StopRepair::Held)),
+        repair: None,
+        gave_up: true,
         down,
     }
 }
@@ -187,14 +180,14 @@ impl Owed {
 /// The Jobs read Stopped with their agent alive and a repair still to come: the stop, and the pull
 /// request Fleet told them failed where one has not been pushed to since.
 #[derive(Default)]
-pub struct Silent(std::sync::Mutex<HashMap<String, (String, Option<u64>)>>);
+pub struct Silent(std::sync::Mutex<HashMap<String, (String, u64)>>);
 
 impl Silent {
-    /// What a read of the Job found. `None` is no stop to repair.
-    pub fn noted(&self, session: &str, stop: Option<&str>, red: Option<u64>) {
+    /// What a read of the Job found: its stop and its red pull request. `None` is no stop to repair.
+    pub fn noted(&self, session: &str, stop: Option<(&str, u64)>) {
         let mut held = self.0.lock().expect("held across no panic");
         match stop {
-            Some(stop) => {
+            Some((stop, red)) => {
                 held.insert(session.to_string(), (stop.to_string(), red));
             }
             None => {
@@ -209,7 +202,7 @@ impl Silent {
         ids
     }
 
-    pub fn stop_of(&self, session: &str) -> Option<(String, Option<u64>)> {
+    pub fn stop_of(&self, session: &str) -> Option<(String, u64)> {
         self.0.lock().expect("held across no panic").get(session).cloned()
     }
 }
@@ -250,39 +243,17 @@ impl Fleet {
         self.repairs_started().await;
     }
 
-    /// A Job dead with its restart spent, or stopped again with its agent alive, gets a hidden repair, one
-    /// at a time across Fleet, unless Fleet itself is unhealthy, when a new agent would fail the same way
-    /// and he is told instead. A dead Job's goes first.
+    /// A Job stopped again with its agent alive and a pull request Fleet told it failed gets a hidden
+    /// repair, one at a time across Fleet, unless Fleet itself is unhealthy, when a new agent would fail
+    /// the same way and he is told instead. A quiet stop gets none: its row says Stopped and only he moves
+    /// it. Nor does a Job whose process died: its restarts are the continues of `reviving`.
     async fn repairs_started(self: &Arc<Self>) {
         if self.repairs().running_any() {
             return;
         }
-        let dead: Vec<String> = {
-            let store = self.store().lock().await;
-            let turns = store.open_turns().unwrap_or_default();
-            turns
-                .iter()
-                .filter(|turn| restart_spent(turn))
-                .filter(|turn| self.hosts().of(&turn.session_id).state().process.is_none())
-                .filter(|turn| store.session_stop(&turn.session_id).is_ok_and(|kept| kept.repair_job.is_none()))
-                .filter(|turn| store.session(&turn.session_id).ok().flatten().is_some_and(|one| one.state == store::SessionState::Live))
-                .map(|turn| turn.session_id.clone())
-                .collect()
-        };
-        if let Some(id) = dead.into_iter().next() {
-            let saw = self.died_seen(&id).await;
-            self.repair_tried(&id, crate::repair::RepairBreak::Died, saw).await;
-            return;
-        }
-        if let Some((id, stop, red)) = self.silent_stop().await {
-            let mut saw = Vec::new();
-            let broke = match red {
-                Some(number) => {
-                    saw.push((String::from("Pull request"), format!("#{number}")));
-                    crate::repair::RepairBreak::RedPull { number }
-                }
-                None => crate::repair::RepairBreak::Quiet,
-            };
+        if let Some((id, stop, number)) = self.silent_stop().await {
+            let mut saw = vec![(String::from("Pull request"), format!("#{number}"))];
+            let broke = crate::repair::RepairBreak::RedPull { number };
             if let Some(log) = adapters::terminal_thread::find(&self.host().home, &id) {
                 saw.push((String::from("Its transcript"), log.display().to_string()));
             }
@@ -291,9 +262,9 @@ impl Fleet {
         }
     }
 
-    /// The first Job read Stopped with its agent alive that nothing waits on and no repair has run for,
-    /// read again so that an excuse that came since is seen, with the stop and its red pull request.
-    async fn silent_stop(self: &Arc<Self>) -> Option<(String, String, Option<u64>)> {
+    /// The first Job read Stopped with its agent alive and a red pull request that nothing waits on and no
+    /// repair has run for, read again so that an excuse that came since is seen, with the stop and its pull request.
+    async fn silent_stop(self: &Arc<Self>) -> Option<(String, String, u64)> {
         for id in self.hosts().stops_silent().ids() {
             let unrepaired = self.store().lock().await.session_stop(&id).is_ok_and(|kept| kept.repair_job.is_none());
             if !unrepaired || self.hosts().of(&id).state().process.is_none() || self.stop_read_again(&id).await.is_none() {
@@ -316,17 +287,5 @@ impl Fleet {
                 let _ = self.published_hosted(id).await;
             }
         }
-    }
-
-    /// What Fleet saw of a Job whose process died: where its log is, and what its process last said.
-    async fn died_seen(&self, id: &str) -> Vec<(String, String)> {
-        let mut saw = Vec::new();
-        if let Some(log) = adapters::terminal_thread::find(&self.host().home, id) {
-            saw.push((String::from("Its log"), log.display().to_string()));
-        }
-        if let Some(said) = self.stop_read_again(id).await.and_then(|record| record.stopped).and_then(|stopped| stopped.said) {
-            saw.push((String::from("What its process last said"), said));
-        }
-        saw
     }
 }

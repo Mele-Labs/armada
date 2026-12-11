@@ -637,6 +637,16 @@ export type SessionRow =
       slot: number;
       branch: string;
     }
+  /**
+   * Fleet started the Job's process again after it ended in a turn. With `stopped_after`, Fleet
+   * stopped there instead, that many restarts having come inside five minutes. Since 10 Dec 2026.
+   */
+  | {
+      kind: "restart";
+      id: string;
+      at: Instant;
+      stopped_after?: number;
+    }
   /** The session showed the person a page in a window. */
   | {
       kind: "window";

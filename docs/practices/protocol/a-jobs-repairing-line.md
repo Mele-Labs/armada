@@ -2,7 +2,7 @@
 
 **Part of:** [Protocol: the Fleet/Bridge seam](../protocol.md).
 
-Since 10 Nov 2026. A Job's card names the repair Fleet is running on it, in any state, as one more clause on the line it already says: `Stuck · Repairing: a command hung`, `Stopped: process ended · Repairing: its process died twice`.
+Since 10 Nov 2026. A Job's card names the repair Fleet is running on it, in any state, as one more clause on the line it already says: `Stuck · Repairing: a command hung`, `Stopped · Repairing: checks failed on #7`.
 **Additive only**: one field on an existing type and the type it carries; no operation, route, event kind or error.
 The protocol ID moves with `crates/ipc/src` and `classic-final:packages/protocol/src`, and there is no number to take.
 `armada need protocol-version.toml`, which an earlier brief named as a step, is not a verb of `armada` and no such file exists: the contributor workflow in [The protocol ID](the-protocol-id.md) has no such step.

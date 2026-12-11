@@ -89,11 +89,11 @@ pub struct LedgerReads {
     holding: Vec<crate::lifecycles::ending::Flying>,
     /// The stop it was told about and the stop passed over.
     stop: store::KeptStop,
-    /// The turn it has open, which says if its process died in it and Fleet's one restart is spent.
+    /// The turn it has open, which says if its process died in it and Fleet stopped starting it again.
     open_turn: Option<store::KeptOpenTurn>,
     /// Its repair Job ended or said it is done, so it is not coming back that way.
     repair_over: bool,
-    /// When a repair for a silent stop, or for a red pull request, last started for it.
+    /// When a repair for a red pull request last started for it.
     stop_repaired_at: Option<String>,
     /// The numbers of its open pull requests that Fleet told it failed, with nothing pushed since.
     red_pulls: Vec<u64>,

@@ -13,9 +13,7 @@ use super::{Applies, Entry, Kind, Section, Shipped, Words};
 pub const PROMPT_SCOUT_ASK: Words = Words("prompts.scoutAsk");
 pub const PROMPT_SCOUT_READ_IN: Words = Words("prompts.scoutReadIn");
 pub const PROMPT_SCOUT_RESCUE: Words = Words("prompts.scoutRescue");
-pub const PROMPT_REPAIR_QUIET: Words = Words("prompts.repairQuiet");
 pub const PROMPT_REPAIR_HUNG: Words = Words("prompts.repairHung");
-pub const PROMPT_REPAIR_DIED: Words = Words("prompts.repairDied");
 pub const PROMPT_REPAIR_CHECKOUT: Words = Words("prompts.repairCheckout");
 pub const PROMPT_REPAIR_RED_PULL: Words = Words("prompts.repairRedPull");
 pub const PROMPT_REPAIR_STRANDED: Words = Words("prompts.repairStranded");
@@ -162,23 +160,9 @@ pub(super) const PROMPTS: &[Entry] = &[
     ),
     prompt(
         PromptSection::Repairs,
-        PROMPT_REPAIR_QUIET,
-        "A quiet stop",
-        "What a repair is told when a Job's agent stopped twice with nothing running and nothing asked. The Job's id, title, branch, checkout and what Fleet saw follow it. Fleet reads the first line of its report, so keep REPAIRED and NOT REPAIRED.",
-        &[],
-    ),
-    prompt(
-        PromptSection::Repairs,
         PROMPT_REPAIR_HUNG,
         "A command that hung",
         "What a repair is told when a running turn has heard nothing for too long. The Job's id, title, branch, checkout and what Fleet saw follow it. Fleet reads the first line of its report, so keep REPAIRED and NOT REPAIRED.",
-        &[],
-    ),
-    prompt(
-        PromptSection::Repairs,
-        PROMPT_REPAIR_DIED,
-        "A process that died",
-        "What a repair is told when a Job's process died and Fleet's one restart did not bring it back. The Job's id, title, branch, checkout and what Fleet saw follow it. Fleet reads the first line of its report, so keep REPAIRED and NOT REPAIRED.",
         &[],
     ),
     prompt(

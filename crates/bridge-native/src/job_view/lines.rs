@@ -201,6 +201,40 @@ impl JobView {
                 )
                 .into_any_element()
             }
+            // Fleet started the process again after it ended in a turn, or stopped doing so: one quiet pill.
+            SessionRow::Restart { id, at, stopped_after } => {
+                let (icon, hue, said) = match stopped_after {
+                    None => ("rotate-cw", look.color(token::FG_MUTED), "Process restarted".to_string()),
+                    Some(times) => ("square", look.color(token::STATUS_ESCALATED), format!("Process stopped after {times} restarts")),
+                };
+                labelled(
+                    div()
+                        .id(SharedString::from(format!("restart:{id}")))
+                        .flex()
+                        .items_center()
+                        .gap(look.length(token::SPACE_3))
+                        .w_full()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(look.length(token::SPACE_2))
+                                .px(look.length(token::SPACE_3))
+                                .py(look.length(token::SPACE_1))
+                                .rounded(look.length(token::RADIUS_LG))
+                                .bg(hue.opacity(0.1))
+                                .text_size(look.length(token::TEXT_XS))
+                                .line_height(look.length(token::LEADING_SM))
+                                .text_color(look.color(token::FG_MUTED))
+                                .child(glyph(look, icon, Size::Large, hue))
+                                .child(div().flex_none().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(hue).child(said.clone())),
+                        )
+                        .child(self.stamp(at, look, now, false, cx)),
+                    Role::Region,
+                    said,
+                )
+                .into_any_element()
+            }
             SessionRow::Window { id, title, url, .. } => self.window_row(id, title, url, look, cx),
             SessionRow::Started { id, at, session, fork } => {
                 let ink = look.color(token::FG_INVERSE);
