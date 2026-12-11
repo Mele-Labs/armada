@@ -51,6 +51,16 @@ On 25 Nov 2026 three such runs held Mac runners while the live groups' `native` 
 `plan` reads `<n>` with `.github/ci/queued_pr.py` into its `queued_pr` output, and `native` keys a concurrency group on it with `cancel-in-progress`, so the newer run of a pull request cancels the older one.
 Any other run keys on its own run id and cancels nothing.
 
+**A native job GitHub never starts runs once more.**
+GitHub cancels a `macos-15` job it found no runner for about 15 minutes after queueing it, with no step run, no runner named and the annotation *The job was not acquired by Runner of type hosted even after multiple attempts*.
+It is neither the job's `timeout-minutes` nor its concurrency group: jobs 148462068661, 149501505511, 149513571465 and 149647038935 on 9 to 11 Dec 2026 each ended 15 minutes to the second after they were queued, with that annotation (armada-onav).
+`ci` then failed, and the pull request or the queue stalled until someone ran `gh run rerun --failed`.
+A rerun after the run fails comes too late for a merge group, since a failed `ci` drops the pull request from the queue, so the second try is inside the same run.
+`native_abandoned` runs when `native` ended cancelled, and `.github/ci/abandoned.py` reads the job and its annotations: only a job with no step, no runner and that annotation counts, so one its concurrency group cancelled does not.
+In a merge group it also counts only while no newer queue run of the same pull request exists, since `native_again` shares `native`'s concurrency group and would cancel that run's `native`.
+`native_again` then runs `native`'s steps, a YAML anchor of them, on a new Mac, once: nothing reruns it.
+`ci` reads the results with `.github/ci/read_checks.py`, which passes a cancelled `native` only when `native_again` passed.
+
 **A pull request compiles the test code it leaves to the queue.** `cargo build` compiles no test target, so a change that broke a test's code passed its pull request and first failed in the queue, taking the entries behind it with it: 4 of 16 failed queue runs on 30 and 31 Oct 2026, each a compile error in a test.
 The job `test_compile` runs `armada check test --changed` and `armada check acceptance` with a `cargo` ahead on `PATH` that adds `--no-run` to `nextest run`, so it compiles the crates the queue's run narrows to and runs no test.
 `plan.py` names the keys in `compile`, the Rust Checks in `COMPILE` that the plan left to the queue; a Check the pull request runs itself, because the queue last failed it, is not compiled twice.
@@ -198,7 +208,7 @@ A commit the cached entry names that is not in the checkout, or no entry at all,
 
 | Name | Passes when | Failed by |
 |---|---|---|
-| `ci` | The plan succeeded and no Check job, `native`, `test_compile`, `format` or `foundations` failed or was cancelled | A failed Check, a cancelled one, a failed plan, test code that does not compile, an unformatted file, a new failing foundations line |
+| `ci` | The plan succeeded and no Check job, `native`, `test_compile`, `format` or `foundations` failed or was cancelled, except a `native` GitHub never started whose `native_again` passed | A failed Check, a cancelled one, a failed plan, test code that does not compile, an unformatted file, a new failing foundations line |
 
 `ci` needs `workspace_check`, the matrix job, whose entries are the groups below.
 

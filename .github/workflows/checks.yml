@@ -924,12 +924,15 @@ jobs:
     runs-on: macos-15
     # The crate compiled in 21 to 39 minutes on 25 Nov 2026, and 60 timed out on a slow Mac.
     timeout-minutes: 90
-    steps:
+    # `native_again` runs these same steps.
+    steps: &native-steps
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # The crate has a `target` of its own, named so it is cached.
+      # The crate has a `target` of its own, named so it is cached. `shared` keeps one key for
+      # `native` and `native_again`, which rust-cache would otherwise tell apart by job id.
       - uses: ./.github/actions/rust-setup
         with:
           key: native
+          shared: native-native
           nextest: "true"
           workspaces: crates/bridge-native -> target
       # Each of Armada's own compiles runs under /usr/bin/time, and the step after the
@@ -950,9 +953,62 @@ jobs:
         if: success() || failure()
         run: python3 .github/ci/memory_budget.py "$RUSTC_PEAK_LOG" .github/ci/memory-budgets.toml macos
 
+  # GitHub cancels a `macos-15` job it found no runner for about 15 minutes after queueing it, with
+  # no step run, and `ci` then failed and stalled the pull request or the queue until someone reran
+  # it. Inside the same run, so a merge group is still in the queue when the second try answers.
+  # Once only: nothing reruns `native_again`. docs/practices/ci.md, *A native job GitHub never
+  # starts runs once more*.
+  native_abandoned:
+    name: native abandoned
+    needs: [plan, native]
+    if: ${{ !cancelled() && needs.native.result == 'cancelled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      again: ${{ steps.read.outputs.again }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .github/ci
+      - name: Why native was cancelled
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          QUEUED_PR: ${{ needs.plan.outputs.queued_pr }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq .jobs > "$RUNNER_TEMP/jobs.json"
+          id=$(jq -r '.[] | select(.name == "native") | .id' "$RUNNER_TEMP/jobs.json")
+          gh api "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations" > "$RUNNER_TEMP/annotations.json"
+          jq -r '.[] | "ANNOTATION \(.annotation_level) \(.message)"' "$RUNNER_TEMP/annotations.json"
+          echo '[]' > "$RUNNER_TEMP/runs.json"
+          if [ -n "$QUEUED_PR" ]; then
+            gh run list --repo "$GITHUB_REPOSITORY" --workflow checks --event merge_group --limit 100 \
+              --json databaseId,headBranch > "$RUNNER_TEMP/runs.json"
+          fi
+          python3 .github/ci/abandoned.py "$RUNNER_TEMP/jobs.json" "$RUNNER_TEMP/annotations.json" "$RUNNER_TEMP/runs.json" >> "$GITHUB_OUTPUT"
+
+  native_again:
+    name: native again
+    needs: [plan, native_abandoned]
+    if: ${{ !cancelled() && needs.native_abandoned.outputs.again == 'true' }}
+    concurrency:
+      group: native-queue-${{ needs.plan.outputs.queued_pr || github.run_id }}
+      cancel-in-progress: ${{ needs.plan.outputs.queued_pr != '' }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps: *native-steps
+
   # The one name the ruleset requires. A Check
   # the plan skipped passes; one that failed or was cancelled fails; a plan
   # that failed fails, so a change is never green because nothing was chosen.
+  # `.github/ci/read_checks.py` reads them, and passes a `native` GitHub never
+  # started when `native_again` passed in its place.
   ci:
     name: ci
     if: always()
@@ -972,17 +1028,20 @@ jobs:
       - xtask_test
       - test_compile
       - native
+      - native_abandoned
+      - native_again
       - format
       - foundations
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .github/ci
       - name: Read the Checks
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: |
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key) \(.value.result)"'
-          echo "$NEEDS" | jq -e '.plan.result == "success" and ([.[] | .result] | all(. == "success" or . == "skipped"))'
+        run: python3 .github/ci/read_checks.py
 
   # After a merge to main, or a dispatch on main, and only once `ci` passed:
   # publishes the commit as a GitHub Release a person installs with one line.
