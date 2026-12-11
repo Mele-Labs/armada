@@ -103,7 +103,7 @@ fn cases() -> Vec<Case> {
         case(item("account_sign_in:1", Source::AccountSignIn, Some((Act::Answer, "account_sign_in:1")), &["Signed in", "Skip"], &[]), Section::Questions, Dismiss::Skip, false),
         case(item("disk:armada", Source::FleetAsk, None, &["Drop them", "Leave them"], &[]), Section::Questions, Dismiss::None, false),
         case(item("quiz:1", Source::Quiz, Some((Act::Answer, "quiz:1")), &[], &[]), Section::Questions, Dismiss::Plain, false),
-        case(item("check_leftovers:acme/shop#12", Source::CheckLeftovers, Some(own), &[], &[]), Section::Questions, Dismiss::None, false),
+        case(item("check_leftovers:acme/shop#12", Source::CheckLeftovers, Some(own), &[], &[]), Section::Questions, Dismiss::Plain, false),
         case(item("check_ask:acme/shop#12", Source::CheckAsk, Some(own), &[], &[]), Section::Questions, Dismiss::None, false),
         case(item("component:armada/Chip", Source::Component, Some((Act::Component, "armada/Chip")), &[], &[]), Section::ToReview, Dismiss::Plain, false),
     ]
@@ -350,7 +350,7 @@ fn needs_you_offers_no_dismissal_where_fleet_refuses_it() {
             assert_eq!(row.dismiss, Dismiss::None, "{:?} is answered, not dismissed", item.source);
         }
     }
-    assert_eq!(refused, 10, "delivery, slot_choice, task_done, held_child, gate, job_conflict, clash_order, goal_met, check_leftovers and check_ask");
+    assert_eq!(refused, 9, "delivery, slot_choice, task_done, held_child, gate, job_conflict, clash_order, goal_met and check_ask");
 }
 
 #[test]

@@ -206,7 +206,7 @@ The rule per source, held to the code by a test (`crates/fleet/src/session_host/
 | `uat_write` | questions | skip: nothing is sent, the session is told, and the next send asks again |
 | `fleet_ask` | questions | none: a choice puts it away; only ever a row of To review's `fleet`, never a Job's |
 | `quiz` | questions | plain; the quiz ends with nothing answered, and the agent is told not to ask it again unless he asks |
-| `check_leftovers` | questions | none: Fleet refuses it; its card waives, sends back or rules on each finding |
+| `check_leftovers` | questions | plain; each finding on the card is dismissed, the Job is not told, and a finding a later run leaves asks again |
 | `check_ask` | questions | none: Fleet refuses it; its ask runs or skips each check |
 | `component` | to_review | plain; it stays off until the Job proposes that component again, and his answer is given on the component's page |
 

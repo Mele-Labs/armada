@@ -249,6 +249,18 @@ pub(crate) async fn send_back_check_finding(State(served): State<Served>, body: 
     }
 }
 
+/// Refused as `waive_check_finding` is. Answered with the body it was sent.
+pub(crate) async fn dismiss_check_finding(State(served): State<Served>, body: Bytes) -> Response {
+    let dismiss: ipc::DismissCheckFinding = match ipc::decode_body("a review finding to dismiss", &body) {
+        Ok(dismiss) => dismiss,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.pull_request_panel().dismiss_check_finding(dismiss).await {
+        Ok(dismissed) => answer(StatusCode::OK, &dismissed, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// Refused as `waive_check_finding` is, and for a finding the Job did not dispute.
 pub(crate) async fn rule_on_dispute(State(served): State<Served>, body: Bytes) -> Response {
     let ruling: ipc::RuleOnDispute = match ipc::decode_body("a ruling on a disputed review finding", &body) {

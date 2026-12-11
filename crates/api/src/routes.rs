@@ -274,6 +274,7 @@ fn surface(served: Served) -> Router {
         .route("/review_checks/waive", post(crate::pull_request_panel::waive_check_finding))
         .route("/review_checks/send_back", post(crate::pull_request_panel::send_back_check_finding))
         .route("/review_checks/dispute", post(crate::pull_request_panel::rule_on_dispute))
+        .route("/review_checks/dismiss", post(crate::pull_request_panel::dismiss_check_finding))
         .route("/review_checks/release_cap", post(crate::pull_request_panel::release_check_cap))
         .route("/review_checks/run_asked", post(crate::pull_request_panel::run_asked_checks))
         .route("/review_checks/skip_asked", post(crate::pull_request_panel::skip_asked_checks))

@@ -2,12 +2,13 @@
 //! `ipc::CheckLeftovers`, `docs/concepts/pull-review.md`): the card heads it with its kind and the PR, and this draws its
 //! answers, a line on what the Job fixed and whether the merge is held, and each finding left as one row that opens.
 //! Open, a finding shows its detail, its lines at the head, the Job's dispute, and his acts: Agree, waive and Disagree,
-//! send back on a dispute, Waive… and Send back to Job on any other, and Discuss on both, which quotes it into the box.
+//! send back on a dispute, Waive… and Send back to Job on any other, and Dismiss and Discuss on both: Dismiss takes it off
+//! the card and tells the Job nothing, and Discuss quotes it into the box.
 //! Its file opens the PR's Files. Checks held at the cap show Run them. A press settles the finding on the card at once;
 //! a refusal takes that back and says Fleet's reason under it.
 
 use gpui::{div, prelude::*, AnyElement, Context, Role, SharedString, Window};
-use ipc::{CheckLeftover, CheckLeftovers, FindingMark, ReleaseCheckCap, RuleOnDispute, SendBackCheckFinding, WaiveCheckFinding, WaitingSource};
+use ipc::{CheckLeftover, CheckLeftovers, DismissCheckFinding, FindingMark, ReleaseCheckCap, RuleOnDispute, SendBackCheckFinding, WaiveCheckFinding, WaitingSource};
 
 use super::acts::{button, refusal, Tone};
 use super::dock::RowBoxFor;
@@ -21,12 +22,14 @@ pub(super) const WAIVE: &str = "/review_checks/waive";
 pub(super) const SEND_BACK: &str = "/review_checks/send_back";
 pub(super) const DISPUTE: &str = "/review_checks/dispute";
 pub(super) const RELEASE_CAP: &str = "/review_checks/release_cap";
+pub(super) const DISMISS: &str = "/review_checks/dismiss";
 
 /// What became of a finding on the card, until Fleet raises the card again without it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Settled {
     Waived,
     SentBack,
+    Dismissed,
 }
 
 /// The key a finding is held under: its item, then the finding's id.
@@ -306,6 +309,12 @@ impl JobView {
                 let said = match done {
                     Settled::Waived => "Waived",
                     Settled::SentBack => "Sent back to the Job",
+                    Settled::Dismissed => "Dismissed",
+                };
+                let icon = match done {
+                    Settled::Waived => "circle-check",
+                    Settled::SentBack => "undo-2",
+                    Settled::Dismissed => "x",
                 };
                 labelled(
                     div()
@@ -315,7 +324,7 @@ impl JobView {
                         .gap(look.length(token::SPACE_2))
                         .text_size(look.length(token::TEXT_XS))
                         .text_color(look.color(token::FG_MUTED))
-                        .child(glyph(look, if done == Settled::Waived { "circle-check" } else { "undo-2" }, Size::Small, look.color(token::FG_MUTED)))
+                        .child(glyph(look, icon, Size::Small, look.color(token::FG_MUTED)))
                         .child(said),
                     Role::Status,
                     format!("{}, {said}", one.title),
@@ -373,7 +382,8 @@ impl JobView {
         div().relative().child(area).child(watch).into_any_element()
     }
 
-    /// A finding's two acts: on a dispute, Agree, waive and Disagree, send back; on any other, Waive… and Send back to Job.
+    /// A finding's acts: on a dispute, Agree, waive and Disagree, send back; on any other, Waive… and Send back to Job. Dismiss
+    /// and Discuss follow on both.
     #[allow(clippy::too_many_arguments)]
     fn leftover_acts(&self, id: &SharedString, item: &str, card: &CheckLeftovers, one: &CheckLeftover, disputed: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = key_of(item, &one.id);
@@ -389,6 +399,8 @@ impl JobView {
             )
         };
         let (job, repository, number, finding) = (id.clone(), card.repository.clone(), card.number, one.id.clone());
+        let (j3, r3, f3, i3) = (job.clone(), repository.clone(), finding.clone(), item.to_string());
+        let dismiss = act("leftover-dismiss", "Dismiss", "Takes it off this card. The Job is not told.", Tone::Secondary, Box::new(move |this, window, cx| this.dismiss_leftover(&j3, &i3, &r3, number, &f3, window, cx)));
         let (first, second) = if disputed {
             let (j1, r1, f1, i1) = (job.clone(), repository.clone(), finding.clone(), item.to_string());
             let (j2, r2, f2, i2) = (job, repository, finding, item.to_string());
@@ -424,7 +436,7 @@ impl JobView {
             Role::Button,
             format!("Explain, {}", one.title),
         );
-        div().flex().flex_wrap().gap(look.length(token::SPACE_2)).child(first).child(second).child(discuss).child(div().ml_auto().child(explain)).into_any_element()
+        div().flex().flex_wrap().gap(look.length(token::SPACE_2)).child(first).child(second).child(dismiss).child(discuss).child(div().ml_auto().child(explain)).into_any_element()
     }
 
     /// A finding's row pressed: it opens, or shuts where it was open.
@@ -480,6 +492,13 @@ impl JobView {
     fn send_back_leftover(&mut self, job: &SharedString, item: &str, repository: &str, number: u64, finding: &str, window: &mut Window, cx: &mut Context<Self>) {
         let body = ipc::encode(&SendBackCheckFinding { repository: repository.to_string(), number, finding: finding.to_string() }).map_err(|why| format!("{why:?}"));
         self.settle_leftover(job, item, finding, Settled::SentBack, SEND_BACK, body, window, cx);
+    }
+
+    /// Dismiss: the finding is off the card, and the Job is not told.
+    #[allow(clippy::too_many_arguments)]
+    fn dismiss_leftover(&mut self, job: &SharedString, item: &str, repository: &str, number: u64, finding: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let body = ipc::encode(&DismissCheckFinding { repository: repository.to_string(), number, finding: finding.to_string() }).map_err(|why| format!("{why:?}"));
+        self.settle_leftover(job, item, finding, Settled::Dismissed, DISMISS, body, window, cx);
     }
 
     /// Enter in the Waive box: the finding is waived with his line. A blank line sends nothing.
@@ -625,6 +644,25 @@ mod tests {
         press(cx, Role::Button, &format!("Discuss, {ROW}"));
         let words = view.read_with(cx, |view, cx| view.composer.input.read(cx).value().to_string());
         assert!(words.starts_with("> About PR #212, SQL safety, src/db/export.rs:48\u{2013}52: Date filter built by string concatenation"), "{words:?}");
+    }
+
+    #[gpui::test]
+    fn dismiss_takes_one_finding_off_the_card_and_leaves_the_other(cx: &mut gpui::TestAppContext) {
+        let (_view, cx) = on_screen(cx);
+        press(cx, Role::Button, &format!("Show {ROW}"));
+        press(cx, Role::Button, &format!("Dismiss, {ROW}"));
+        assert!(drawn(cx, Role::Status, &format!("{ROW}, Dismissed")), "the finding reads dismissed");
+        assert!(!drawn(cx, Role::Button, &format!("Agree, waive, {ROW}")), "its acts are gone");
+        assert!(drawn(cx, Role::Button, "Show Empty invoice list writes a header alone"), "the other finding stands");
+    }
+
+    #[gpui::test]
+    fn remove_takes_the_whole_review_off_needs_you(cx: &mut gpui::TestAppContext) {
+        let (_view, cx) = on_screen(cx);
+        assert!(drawn(cx, Role::Button, &format!("Show {ROW}")), "the card stands");
+        press(cx, Role::Button, "Remove");
+        assert!(!drawn(cx, Role::Button, &format!("Show {ROW}")), "the card is gone");
+        assert!(!drawn(cx, Role::Button, "Show Empty invoice list writes a header alone"), "with every finding on it");
     }
 
     #[test]

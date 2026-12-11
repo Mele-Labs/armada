@@ -268,6 +268,10 @@ impl PullRequestPanel for FakeDaemon {
         Ok(ipc::CheckFindingMarked { number: back.number, finding: back.finding, mark: ipc::FindingMark::SentBack })
     }
 
+    async fn dismiss_check_finding(&self, dismiss: ipc::DismissCheckFinding) -> Result<ipc::DismissCheckFinding, Refusal> {
+        Ok(dismiss)
+    }
+
     async fn rule_on_dispute(self: std::sync::Arc<Self>, ruling: ipc::RuleOnDispute) -> Result<ipc::CheckFindingMarked, Refusal> {
         let mark = match ruling.agree {
             true => ipc::FindingMark::Waived { reason: String::from("the Job's reason") },

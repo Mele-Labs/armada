@@ -817,7 +817,7 @@ pub use review_change_sets::{
     PracticeVerdict,
 };
 pub use pr_checks::{
-    AskedCheck, CheckAsk, CheckAskAnswered, CheckFindingMarked, CheckLeftover, CheckLeftovers, ChecksStarted, FindingMark,
+    AskedCheck, CheckAsk, CheckAskAnswered, CheckFindingMarked, CheckLeftover, CheckLeftovers, ChecksStarted, DismissCheckFinding, FindingMark,
     MarkCheckFinding, PrCheckFinding, PrCheckTool, PrCheckToolState, PrChecksState, ReadyForChecks, ReleaseCheckCap, RuleOnDispute,
     RunAskedChecks, SendBackCheckFinding, SkipAskedChecks, WaiveCheckFinding,
 };

@@ -1413,9 +1413,10 @@ impl JobView {
                 let body = ipc::encode(&ipc::DismissWaiting { session_id: SessionId::carried(item.job.clone()), item_id: waiting, reason: None, misread: false });
                 self.review_waiting(&item, Verdict::Dismissed, "/sessions/waiting/dismiss", body, window, cx);
             }
-            // What the review tools left is settled finding by finding, never dismissed whole.
-            Kind::Leftovers | Kind::CheckAsk => {}
-            Kind::Question => {
+            // The Ask me checks are run or skipped, never dismissed.
+            Kind::CheckAsk => {}
+            // What the review tools left is dismissed whole as a question is: Fleet dismisses each finding on it.
+            Kind::Question | Kind::Leftovers => {
                 if row.verdict.is_some() {
                     return;
                 }

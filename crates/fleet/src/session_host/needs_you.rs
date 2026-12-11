@@ -67,7 +67,7 @@ const fn rule(place: Place, dismiss: Dismiss) -> Rule {
 /// | `job_conflict`, `clash_order` | questions | none: Fleet refuses it |
 /// | `job_held` | questions | plain: the Job is told it was dismissed with no answer |
 /// | `fleet_ask` | questions | none: a choice puts it away; only ever To review's `fleet` |
-/// | `check_leftovers` | questions | none: Fleet refuses it; its card waives, sends back or rules |
+/// | `check_leftovers` | questions | plain: each finding on the card is dismissed, and the Job is not told |
 fn rule_of(source: WaitingSource) -> Rule {
     use Place::{ByAct, Done, Questions, Review, Walks};
     match source {
@@ -105,7 +105,7 @@ fn rule_of(source: WaitingSource) -> Rule {
         WaitingSource::SecretCommands | WaitingSource::UatCommand | WaitingSource::UatWrite => rule(Questions, Dismiss::Skip),
         WaitingSource::AccountSignIn => rule(Questions, Dismiss::Skip),
         WaitingSource::FleetAsk => rule(Questions, Dismiss::None),
-        WaitingSource::CheckLeftovers => rule(Questions, Dismiss::None),
+        WaitingSource::CheckLeftovers => rule(Questions, Dismiss::Plain),
         WaitingSource::CheckAsk => rule(Questions, Dismiss::None),
         WaitingSource::Component => rule(Review, Dismiss::Plain),
     }
@@ -123,7 +123,6 @@ pub fn refused_dismissal(source: WaitingSource) -> Option<&'static str> {
         WaitingSource::Gate => Some("a gate is approved or its group skipped, not dismissed"),
         WaitingSource::JobConflict => Some("a conflict is answered by telling a Job to change or holding both, not dismissed"),
         WaitingSource::ClashOrder => Some("which Job lands first is answered by choosing one, not dismissed"),
-        WaitingSource::CheckLeftovers => Some("what the review tools left is waived or sent back on its card, not dismissed"),
         WaitingSource::CheckAsk => Some("review checks waiting for the owner's OK are run or skipped on their ask, not dismissed"),
         _ => None,
     }

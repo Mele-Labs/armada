@@ -150,6 +150,13 @@ pub trait PullRequestPanel: Send + Sync + 'static {
         back: ipc::SendBackCheckFinding,
     ) -> impl Future<Output = Result<ipc::CheckFindingMarked, Refusal>> + Send;
 
+    /// `dismiss_check_finding` — the owner takes one finding off his card, and the Job is told nothing.
+    /// Answers the body it was sent. Refused as `waive_check_finding` is.
+    fn dismiss_check_finding(
+        &self,
+        dismiss: ipc::DismissCheckFinding,
+    ) -> impl Future<Output = Result<ipc::DismissCheckFinding, Refusal>> + Send;
+
     /// `rule_on_dispute` — agreeing waives the finding with the Job's reason, not agreeing sends it
     /// back. Refused as `waive_check_finding` is, and for a finding the Job did not dispute.
     fn rule_on_dispute(
