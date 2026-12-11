@@ -102,8 +102,9 @@ fn the_process_that_takes_over() {
     let Some(path) = std::env::var_os("LOG_FILE_TEST_PATH") else { return };
     fs::write(&path, vec![b'x'; 20]).unwrap();
     keep_capped(Capped::new(&path, 10, 3));
-    println!("printed after the takeover");
-    eprintln!("errored after the takeover");
+    use std::io::Write as _;
+    writeln!(std::io::stdout(), "printed after the takeover").unwrap();
+    writeln!(std::io::stderr(), "errored after the takeover").unwrap();
 }
 
 /// A folder for one test, made fresh because nextest reuses pids across processes.
