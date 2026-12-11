@@ -354,7 +354,7 @@ impl ReviewsScreen {
         if self.is_live() {
             self.live_judge_types(number, window, cx);
         } else if let Some((repository, project)) = self.judge_place(number, cx) {
-            self.judging.types.read.insert(crate::judge_types::key(&repository, project.as_deref()), Ok(crate::mock::judge_types(project.as_deref())));
+            self.judging.types.read.insert(crate::judge_types::key(&repository, project.as_deref()), Ok(crate::data_source::get().judge_types(project.as_deref())));
         }
     }
 

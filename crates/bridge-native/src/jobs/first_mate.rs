@@ -644,7 +644,7 @@ fn note(id: &str, title: &str, outcome: Option<ipc::NoteOutcome>, lapsed: bool) 
         project: Some("armada".into()),
         held_at: "2026-11-12T08:30:00Z".into(),
         lapsed_at: lapsed.then(|| "2026-11-12T08:45:00Z".into()),
-        settled: outcome.map(|outcome| ipc::NoteSettled { outcome, at: "2026-11-12T08:35:00Z".into(), by: crate::mock::FIRST_MATE.into(), mac: None }),
+        settled: outcome.map(|outcome| ipc::NoteSettled { outcome, at: "2026-11-12T08:35:00Z".into(), by: crate::data_source::get().first_mate().into(), mac: None }),
         mac: None,
         from_mac: None,
     }

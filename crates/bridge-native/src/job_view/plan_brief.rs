@@ -171,7 +171,7 @@ impl JobView {
         });
         let projects = match &self.fleet {
             Some(fleet) => fleet.read(cx).held().projects.clone(),
-            None => Some(crate::mock::projects()),
+            None => Some(crate::data_source::get().projects()),
         };
         let held = projects.map(|projects| tasks_held(&projects, id)).unwrap_or_default();
         let tasks = (!held.is_empty()).then(|| {

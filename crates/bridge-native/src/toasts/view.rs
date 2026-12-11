@@ -671,7 +671,7 @@ impl Toasts {
         let mut subs = Vec::new();
         // A mock scenario with no Fleet stands signed out, so the toast can be looked at.
         // Its state is a fixture, as Fleet would send it, so the account's name is not spelled here.
-        let mock = crate::mock::scenario_is("agent-signed-out")
+        let mock = crate::data_source::get().scenario_is("agent-signed-out")
             .then(|| ipc::decode::<AgentSignIn>("AgentSignIn", include_bytes!("../../fixtures/agent-signed-out.json")).ok())
             .flatten();
         cx.set_global(SignedOut(mock));

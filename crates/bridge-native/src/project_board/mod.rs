@@ -165,7 +165,7 @@ impl ProjectScreen {
     pub fn mock(reviews: Option<Entity<ReviewsScreen>>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let board = cx.new(|cx| Board::mock(reviews, window, cx));
         // The Design walk's components are used in features of their own, which its library holds.
-        let features = match crate::mock::scenario_is("design-place") {
+        let features = match crate::data_source::get().scenario_is("design-place") {
             true => cx.new(|cx| FeaturesScreen::mock_holding(crate::features::mock::library_with_design(), window, cx)),
             false => cx.new(|cx| FeaturesScreen::mock(window, cx)),
         };

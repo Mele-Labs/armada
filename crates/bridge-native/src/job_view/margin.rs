@@ -279,7 +279,7 @@ impl JobView {
     fn margin_fetch(&mut self, id: &SharedString, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.reader_of(id, name).map(|held| held.key.clone()) else { return };
         if self.fleet.is_none() {
-            let kept = self.row_tabs.entry(id.clone()).or_default().mock_margin.entry(page.clone()).or_insert_with(|| crate::mock_margin::threads(id, &page)).clone();
+            let kept = self.row_tabs.entry(id.clone()).or_default().mock_margin.entry(page.clone()).or_insert_with(|| crate::data_source::get().margin_threads(id, &page)).clone();
             self.margin_took(id, name, Ok(kept), window, cx);
             return;
         }
@@ -421,7 +421,7 @@ impl JobView {
     fn margin_comment(&mut self, id: &SharedString, name: &str, on: MarginOn, text: String, hold: bool, sent: Sent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.reader_of(id, name).map(|held| held.key.clone()) else { return };
         let body = ipc::encode(&CommentMargin { session_id: SessionId::carried(id.to_string()), document: page, on: on.clone(), text: text.clone(), hold });
-        let mock = move |kept: &mut MarginThreads| crate::mock_margin::comment(kept, &on, &text, hold).map(|()| None);
+        let mock = move |kept: &mut MarginThreads| crate::data_source::get().margin_comment(kept, &on, &text, hold).map(|()| None);
         self.margin_post(id, name, "/sessions/margin/comment", body, Box::new(mock), sent, window, cx);
     }
 
@@ -429,7 +429,7 @@ impl JobView {
     pub(super) fn margin_send_held(&mut self, id: &SharedString, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.reader_of(id, name).filter(|held| held.margin.holds()).map(|held| held.key.clone()) else { return };
         let body = ipc::encode(&SendHeldMargin { session_id: SessionId::carried(id.to_string()), document: page });
-        let mock = |kept: &mut MarginThreads| crate::mock_margin::send_held(kept).map(|()| None);
+        let mock = |kept: &mut MarginThreads| crate::data_source::get().margin_send_held(kept).map(|()| None);
         self.margin_post(id, name, "/sessions/margin/send_held", body, Box::new(mock), Sent::Nothing, window, cx);
     }
 
@@ -448,7 +448,7 @@ impl JobView {
         let newest = self.reader_page(id, name).map_or(1, |tab| tab.read(cx).shown());
         let body = ipc::encode(&ActOnMargin { session_id: SessionId::carried(id.to_string()), thread: thread.to_string(), act: act.clone() });
         let named = thread.to_string();
-        let mock = move |kept: &mut MarginThreads| crate::mock_margin::act(kept, &named, &act, newest);
+        let mock = move |kept: &mut MarginThreads| crate::data_source::get().margin_act(kept, &named, &act, newest);
         self.margin_post(id, name, "/sessions/margin/act", body, Box::new(mock), sent, window, cx);
     }
 
@@ -474,7 +474,7 @@ impl JobView {
         let page = held.key.clone();
         cx.notify();
         if self.fleet.is_none() {
-            let kept = self.row_tabs.entry(id.clone()).or_default().mock_margin.entry(page.clone()).or_insert_with(|| crate::mock_margin::threads(id, &page));
+            let kept = self.row_tabs.entry(id.clone()).or_default().mock_margin.entry(page.clone()).or_insert_with(|| crate::data_source::get().margin_threads(id, &page));
             let answer = mock(kept).map(|edit| (edit, kept.clone()));
             let read = match answer {
                 Ok((edit, read)) => {
@@ -545,7 +545,7 @@ impl JobView {
             (held.page().to_string(), held.shown())
         };
         let his = self.row_tabs.get(id).and_then(|tabs| tabs.mock_kept.get(&page)).map(|kept| kept.his.clone()).unwrap_or_default();
-        let Ok(html) = crate::mock::page_source(&page, shown, &his).or_else(|_| crate::mock::sealed_revision(&page, shown, &his, &[], &[])) else { return };
+        let Ok(html) = crate::data_source::get().page_source(&page, shown, &his).or_else(|_| crate::data_source::get().sealed_revision(&page, shown, &his, &[], &[])) else { return };
         self.row_tabs.entry(id.clone()).or_default().mock_kept.entry(page.clone()).or_default().his.push(html.replacen(&edit.0, &edit.1, 1));
         self.revised_here(id, &page, ipc::ArtifactBy::Agent);
         tab.update(cx, |tab, _| tab.keep_at(shown + 1));

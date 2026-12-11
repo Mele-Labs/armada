@@ -327,9 +327,9 @@ pub(super) fn rooted_job_with<'a>(
         gpui_component::init(cx);
         crate::look::init(cx);
     });
-    let mut jobs = crate::mock::jobs(scenario).expect("the fixture decodes");
+    let mut jobs = crate::data_source::get().jobs(scenario).expect("the fixture decodes");
     tune(&mut jobs);
-    let mut threads = crate::mock::threads(scenario).expect("the threads decode");
+    let mut threads = crate::data_source::get().threads(scenario).expect("the threads decode");
     tune_threads(&mut threads);
     let list = cx.new(|cx| crate::jobs::JobsList::mock(&jobs, cx));
     let (root, cx) = cx.add_window_view({

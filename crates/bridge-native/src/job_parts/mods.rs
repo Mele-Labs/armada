@@ -9,7 +9,7 @@ use crate::fleet::FleetConnection;
 pub(crate) fn list_of(fleet: Option<&Entity<FleetConnection>>, cx: &App) -> Vec<ModSummary> {
     match fleet {
         Some(fleet) => fleet.read(cx).held().mods.clone().unwrap_or_default(),
-        None => crate::mock::mods(),
+        None => crate::data_source::get().mods(),
     }
 }
 

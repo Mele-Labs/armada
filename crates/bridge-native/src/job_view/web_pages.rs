@@ -52,7 +52,7 @@ fn mock_answer(cx: &gpui::App) -> Result<String, PageOpen> {
     if crate::terminal::shells::walk_link_down(cx) {
         return Err(PageOpen::Refused(crate::terminal::shells::UNREACHED.into()));
     }
-    Ok(crate::mock::AIR_PAGE.to_string())
+    Ok(crate::data_source::get().air_page().to_string())
 }
 
 impl JobView {

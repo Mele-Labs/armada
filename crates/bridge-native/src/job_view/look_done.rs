@@ -49,7 +49,7 @@ impl JobView {
                 }
                 cx.notify();
             },
-            move |_| crate::mock::lead_picture(&mocked),
+            move |_| crate::data_source::get().lead_picture(&mocked),
         );
     }
 

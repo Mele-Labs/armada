@@ -82,7 +82,7 @@ impl JobView {
         if record.claim_waits.is_empty() {
             return None;
         }
-        let now = crate::mock::fixed_now().map_or_else(Utc::now, |now| now.with_timezone(&Utc));
+        let now = crate::data_source::get().fixed_now().map_or_else(Utc::now, |now| now.with_timezone(&Utc));
         let waiting = look.color(token::STATUS_AWAITING_REVIEW);
         // As the column narrows (under 400px) the chip and the figure go under the words, so the words keep the width.
         let narrow = self.pane.is_some_and(|pane| (pane - look.length(token::SPACE_4) * 2.).min(self.column(look)) < gpui::px(400.));

@@ -350,7 +350,7 @@ impl KeptCache {
             return Ok(had);
         }
         let read = match port {
-            None => crate::mock::kept_styles(hash),
+            None => crate::data_source::get().kept_styles(hash),
             Some(port) => {
                 let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
                 let route = format!("/sessions/kept_styles?hash={hash}");

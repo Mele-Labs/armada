@@ -808,7 +808,7 @@ impl JobView {
         };
         if self.fleet.is_none() {
             let kept = self.row_tabs.get(&job).and_then(|tabs| tabs.mock_kept.get(&page)).cloned().unwrap_or_default();
-            let answer = crate::mock::sealed_revision(&page, revision, &kept.his, &kept.presses, &kept.votes).map(|html| super::page_graphs::drawn(&super::page_sketches::drawn(&html, &page, window, cx), &job, cx));
+            let answer = crate::data_source::get().sealed_revision(&page, revision, &kept.his, &kept.presses, &kept.votes).map(|html| super::page_graphs::drawn(&super::page_sketches::drawn(&html, &page, window, cx), &job, cx));
             tab.update(cx, |tab, cx| tab.arrived(answer, cx));
             return;
         }
@@ -834,7 +834,7 @@ impl JobView {
             return;
         }
         if self.fleet.is_none() {
-            let answer = crate::mock::page_answer(&posted);
+            let answer = crate::data_source::get().page_answer(&posted);
             let reply = kit::reply(&posted, answer.as_deref().map_err(Clone::clone));
             let page = tab.read(cx).page().to_string();
             self.row_tabs.entry(job.clone()).or_default().mock_kept.entry(page).or_default().keep(&reply);

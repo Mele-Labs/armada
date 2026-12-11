@@ -231,7 +231,7 @@ fn plan_live(face: &mut Face, five: (u32, &str, i64), seven: (u32, &str, i64), s
 /// The bar at rest: Fleet running on an aligned main, the plan windows low.
 pub fn rest() -> Face {
     // The repositories and projects are what Fleet would serve, put through the reading the live bar uses.
-    let served = crate::mock::repositories();
+    let served = crate::data_source::get().repositories();
     let mut repositories = face::repositories_of(&served, &[]);
     let kept = [RunsPlaceKind::Repository, RunsPlaceKind::Mac, RunsPlaceKind::Synced];
     for (one, kind) in repositories.iter_mut().zip(kept) {
@@ -248,11 +248,11 @@ pub fn rest() -> Face {
         fleet: fleet(connected(), Power::Live),
         repositories,
         chosen: None,
-        projects: face::projects_of(&served, &crate::mock::projects()),
+        projects: face::projects_of(&served, &crate::data_source::get().projects()),
         scoped: Some(0),
         no_project: false,
-        copies: face::copies_of(&served, &crate::mock::projects()),
-        unread: face::unread_of(&crate::mock::projects()),
+        copies: face::copies_of(&served, &crate::data_source::get().projects()),
+        unread: face::unread_of(&crate::data_source::get().projects()),
         signed_in: true,
         downshift: None,
         places: vec![Place { id: "jobs", label: "Jobs", glyph: "box", shown: true, hideable: true }],
@@ -324,7 +324,7 @@ fn many_offers() -> ipc::PreviewOffers {
         "Rate limits per token",
         "Upgrade the router",
     ];
-    let mut offers = crate::mock::preview_offers(false);
+    let mut offers = crate::data_source::get().preview_offers(false);
     let first = offers.offers[0].clone();
     offers.offers = TITLES
         .iter()
@@ -636,12 +636,12 @@ pub fn apply(name: &str, cx: &mut App) -> Result<(), String> {
         // Fleet's offers for the preview on a main level with its own: the Refresh row, then Fleet's answer to a skip.
         "preview-offers" => |face| {
             face.build = build_live("build-live-main");
-            face.offers = Some(crate::mock::preview_offers(false));
+            face.offers = Some(crate::data_source::get().preview_offers(false));
         },
-        "preview-offers-skipped" => |face| face.offers = Some(crate::mock::preview_offers(true)),
+        "preview-offers-skipped" => |face| face.offers = Some(crate::data_source::get().preview_offers(true)),
         "scoped-preview-offers" => |face| {
             face.build = build_live("build-live-main");
-            let mut offers = crate::mock::preview_offers(false);
+            let mut offers = crate::data_source::get().preview_offers(false);
             for (app, offer) in ["classic", "fleet", "pocket"].into_iter().zip(&mut offers.offers) {
                 offer.state = ipc::PreviewState::Ready;
                 offer.why = None;

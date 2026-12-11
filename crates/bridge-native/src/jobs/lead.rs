@@ -445,7 +445,7 @@ pub(crate) fn begin_mock(scenario: &str, cx: &mut App) {
         reply: "Queue limits starts now, beside Replay on reconnect. I told the first mate.".into(),
         starts: Some("Queue limits".into()),
     };
-    cx.set_global(MockLeads(HashMap::from([(crate::mock::LEAD.to_string(), pocket)])));
+    cx.set_global(MockLeads(HashMap::from([(crate::data_source::get().lead().to_string(), pocket)])));
 }
 
 #[cfg(test)]

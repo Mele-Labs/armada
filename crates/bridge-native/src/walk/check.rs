@@ -40,7 +40,7 @@ pub fn play(walk: &'static Walk, takes: Vec<Take>, shots: Option<PathBuf>, hold:
         gpui_platform::current_headless_renderer()
     });
     cx.update(crate::init_app);
-    cx.update(crate::file_view::use_mock);
+    cx.update(|cx| crate::file_view::use_files(std::sync::Arc::new(crate::mock::files::MockFiles::default()), cx));
     // The check's clock does not move between draws, so a picture would hold a turn's first frame
     // forever; with motion reduced each one-shot animation draws where it ends.
     cx.update(|cx| cx.set_reduce_motion(true));

@@ -46,7 +46,7 @@ impl JobView {
         };
         if self.fleet.is_none() {
             let his = self.row_tabs.get(&job).and_then(|tabs| tabs.mock_kept.get(&page)).map(|kept| kept.his.clone()).unwrap_or_default();
-            match crate::mock::tick_source(&page, &his) {
+            match crate::data_source::get().tick_source(&page, &his) {
                 Ok(source) => self.page_ticks_send(tab, ticks, revision, source, window, cx),
                 Err(why) => self.page_ticks_refused(tab, &ticks, String::new(), why, window, cx),
             }

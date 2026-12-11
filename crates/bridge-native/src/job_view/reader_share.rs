@@ -138,7 +138,7 @@ impl JobView {
         let Some(subject) = self.subject_of(id, held.kind, &held.key, cx).filter(|subject| subject.form == ArtifactForm::Page) else { return };
         let shared = Shared { job: id.clone(), reader: name.to_string(), title: subject.title, artifact: subject.artifact, revision: held.viewing.unwrap_or(subject.newest) };
         if self.fleet.is_none() {
-            self.open_share(shared, &crate::mock::session_mcp().servers, window, cx);
+            self.open_share(shared, &crate::data_source::get().session_mcp().servers, window, cx);
             return;
         }
         let path = format!("/sessions/mcp?session_id={}", super::wire::encoded(id));

@@ -950,7 +950,7 @@ mod mock {
 
     /// The Kit walk uses two hosted jobs because the harnesses report different connection details.
     pub fn servers_for(job: &str) -> Vec<SessionMcpServer> {
-        if !crate::mock::scenario_is("kit-mcp-loadout") {
+        if !crate::data_source::get().scenario_is("kit-mcp-loadout") {
             return servers();
         }
         match job {

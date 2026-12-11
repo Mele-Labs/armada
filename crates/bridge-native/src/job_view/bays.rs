@@ -327,8 +327,8 @@ impl JobView {
     pub(super) fn read_pool(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.fleet.is_none() {
             if self.panes.bays.pool.is_none() {
-                self.panes.bays.pool = crate::mock::pool();
-                if let Some(clashes) = crate::mock::bay_clashes() {
+                self.panes.bays.pool = crate::data_source::get().pool();
+                if let Some(clashes) = crate::data_source::get().bay_clashes() {
                     crate::clash_mark::hold(clashes, cx);
                 }
             }
@@ -686,7 +686,7 @@ impl JobView {
             cx.notify();
         };
         if self.fleet.is_none() {
-            take(self, crate::mock::bay_history(manifest.as_str(), slot), cx);
+            take(self, crate::data_source::get().bay_history(manifest.as_str(), slot), cx);
             return;
         }
         let path = format!("/slot_history?manifest_id={}&slot={slot}", super::wire::encoded(manifest.as_str()));
@@ -774,7 +774,7 @@ impl JobView {
             })
         };
         if self.fleet.is_none() {
-            let answer = crate::mock::pool_act(self.panes.bays.pool.get_or_insert_with(Vec::new), manifest.as_str(), slot, act);
+            let answer = crate::data_source::get().pool_act(self.panes.bays.pool.get_or_insert_with(Vec::new), manifest.as_str(), slot, act);
             self.refused_code = answer.as_ref().err().and_then(|(_, code)| code.map(str::to_string));
             self.end_release(slot, working, answer.map(receipt).map_err(|(why, _)| format!("{lead}: {why}")), window, cx);
             return;
@@ -813,7 +813,7 @@ impl JobView {
             }
         };
         if self.fleet.is_none() {
-            let answer = crate::mock::rescue_act(self.panes.bays.pool.get_or_insert_with(Vec::new), manifest.as_str(), slot, act);
+            let answer = crate::data_source::get().rescue_act(self.panes.bays.pool.get_or_insert_with(Vec::new), manifest.as_str(), slot, act);
             self.end_act(slot, answer.map(receipt).map_err(|why| format!("{lead}: {why}")), window, cx);
             return;
         }
@@ -1145,7 +1145,7 @@ impl JobView {
     fn open_clash_file(&mut self, with: ClashHolder, path: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         if self.fleet.is_none() {
-            let read = crate::mock::clash_file(&with.id, &path).ok_or_else(|| "Fleet could not read this file".to_string());
+            let read = crate::data_source::get().clash_file(&with.id, &path).ok_or_else(|| "Fleet could not read this file".to_string());
             self.open_clash_panel(ClashFilePanel { with, path, read: Some(read) }, window, cx);
             return;
         }

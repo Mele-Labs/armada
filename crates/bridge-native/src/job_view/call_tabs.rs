@@ -40,7 +40,7 @@ struct FileTab {
 impl FileTab {
     fn new(job: &str, path: String, mock: bool, port: Option<u16>, cx: &mut Context<Self>) -> Self {
         if mock {
-            let read = crate::mock::repository_file(&path).map(|read| read.map_or_else(|why| FileRead::Refused(Refusal::from_wire(&why)), FileRead::Text));
+            let read = crate::data_source::get().repository_file(&path).map(|read| read.map_or_else(|why| FileRead::Refused(Refusal::from_wire(&why)), FileRead::Text));
             return FileTab { path, read, _read: None };
         }
         let Some(port) = port else { return FileTab { read: Some(FileRead::Refused(Refusal::Unreadable)), path, _read: None } };
@@ -124,7 +124,7 @@ impl CheckTabView {
     fn new(job: SharedString, name: String, run: u64, view: WeakEntity<JobView>, port: Option<u16>, cx: &mut Context<Self>) -> Self {
         let mut tab = CheckTabView { job, name, run, tab: CheckTab::Runs, output: None, view, _poll: None };
         let Some(port) = port else {
-            tab.output = crate::mock::check_output(run).map(Ok);
+            tab.output = crate::data_source::get().check_output(run).map(Ok);
             return tab;
         };
         let path = format!("/sessions/checks/{run}/output");

@@ -25,7 +25,7 @@ impl JobView {
         let id = self.list.read(cx).record(job)?.hosted.as_ref()?.project.clone()?;
         let projects = match &self.fleet {
             Some(fleet) => fleet.read(cx).held().projects.clone(),
-            None => Some(crate::mock::projects()),
+            None => Some(crate::data_source::get().projects()),
         };
         let name = projects.and_then(|all| all.projects.into_iter().find(|one| one.id == id)).map_or_else(|| id.clone(), |one| one.name);
         Some((id, name))

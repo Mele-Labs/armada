@@ -21,7 +21,7 @@ impl JobView {
                 let line = held.merge_lines.iter().flatten().find(|line| line.root == root)?.clone();
                 Some((line, held.repositories.clone().unwrap_or_default()))
             }
-            None => Some((crate::merge_strip::walked_line(root, cx)?, crate::mock::repositories())),
+            None => Some((crate::merge_strip::walked_line(root, cx)?, crate::data_source::get().repositories())),
         }
     }
 

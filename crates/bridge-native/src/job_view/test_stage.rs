@@ -32,8 +32,8 @@ pub(super) fn staged(cx: &mut TestAppContext) -> (Entity<JobView>, Entity<Stage>
         crate::look::init(cx);
         crate::features::chosen::forget_all(cx);
     });
-    let jobs = crate::mock::jobs("job-for-you").expect("the fixture decodes");
-    let threads = crate::mock::threads("job-for-you").expect("the threads decode");
+    let jobs = crate::data_source::get().jobs("job-for-you").expect("the fixture decodes");
+    let threads = crate::data_source::get().threads("job-for-you").expect("the threads decode");
     let fleet = cx.new(FleetConnection::idle);
     fleet.update(cx, |fleet, _| fleet.hold_threads(threads.into_values()));
     let list = cx.new(|cx| crate::jobs::JobsList::mock_over(&jobs, fleet, cx));

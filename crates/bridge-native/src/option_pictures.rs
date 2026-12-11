@@ -48,7 +48,7 @@ fn read(source: &StillAt) -> Result<Vec<u8>, String> {
         return std::fs::read(&source.image).map_err(|why| format!("{} could not be read: {why}", source.image));
     }
     let Some(port) = source.port else {
-        return crate::mock::shown_still(&source.image).map(<[u8]>::to_vec).ok_or_else(|| format!("no mock still at {}", source.image));
+        return crate::data_source::get().shown_still(&source.image).map(<[u8]>::to_vec).ok_or_else(|| format!("no mock still at {}", source.image));
     };
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
     let (status, bytes) = runtime.block_on(crate::transport::get(port, &source.image))?;

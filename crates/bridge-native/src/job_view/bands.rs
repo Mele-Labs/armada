@@ -309,7 +309,7 @@ impl JobView {
     /// Put one piece right: the agent restarts with Fleet's copy of the mod, or its door reconnects.
     fn mend(&mut self, piece: ToolMissing, restart: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
-        if self.fleet.is_none() && crate::mock::scenario_is("job-bands")
+        if self.fleet.is_none() && crate::data_source::get().scenario_is("job-bands")
             && restart && piece == ToolMissing::Door && self.record(&id, cx).is_some_and(|record| record.harness == "codex")
         {
             // The native walk receives the fixture's successful catalog result after restart.

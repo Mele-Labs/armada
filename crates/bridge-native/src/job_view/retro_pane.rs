@@ -289,7 +289,7 @@ fn fold_mock(item: &mut RetroItem, act: Act) {
     };
     item.state = LessonState::from_wire(state);
     match act {
-        Act::Resolve => item.session_proposed = Some(crate::mock::LESSON_JOB.into()),
+        Act::Resolve => item.session_proposed = Some(crate::data_source::get().lesson_job().into()),
         Act::File => item.issue_filed = Some("armada-x1k2".into()),
         _ => {}
     }
@@ -463,7 +463,7 @@ impl JobView {
                 }
                 cx.notify();
             },
-            move |_| crate::mock::retro(&mocked),
+            move |_| crate::data_source::get().retro(&mocked),
         );
     }
 
@@ -631,10 +631,10 @@ impl JobView {
                         for id in &ids {
                             if let Some(one) = held.item_mut(id) {
                                 fold_mock(one, Act::Resolve);
-                                one.session_proposed = Some(crate::mock::LESSONS_JOB.into());
+                                one.session_proposed = Some(crate::data_source::get().lessons_job().into());
                             }
                         }
-                        Some(crate::mock::LESSONS_JOB.to_string())
+                        Some(crate::data_source::get().lessons_job().to_string())
                     } else {
                         ipc::decode::<LessonsSessionStarted>("LessonsSessionStarted", &bytes).ok().map(|started| {
                             for lesson in started.lessons {
@@ -690,8 +690,8 @@ impl JobView {
     fn land_mock_filing(&mut self, job: &SharedString, ids: Vec<String>, cx: &mut Context<Self>) {
         let job = job.clone();
         cx.spawn(async move |this, cx| {
-            for filed in crate::mock::lessons_filed(&ids) {
-                cx.background_executor().timer(crate::mock::FILING_EACH).await;
+            for filed in crate::data_source::get().lessons_filed(&ids) {
+                cx.background_executor().timer(crate::data_source::get().filing_each()).await;
                 let landed = this.update(cx, |this, cx| {
                     let Some(held) = this.pages.get_mut(&job).map(|page| &mut page.bands.goal.retro) else { return false };
                     if let Some(one) = held.item_mut(&filed.lesson_id) {

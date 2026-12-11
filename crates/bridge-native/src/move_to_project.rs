@@ -96,9 +96,9 @@ pub fn projects(mock: bool, cx: &App) -> Vec<ProjectRepositories> {
     if !mock {
         return Vec::new();
     }
-    let served = crate::mock::repositories();
+    let served = crate::data_source::get().repositories();
     let repositories = crate::titlebar::repositories_of(&served, &[]);
-    projects_of(&crate::titlebar::projects_of(&served, &crate::mock::projects()), &repositories)
+    projects_of(&crate::titlebar::projects_of(&served, &crate::data_source::get().projects()), &repositories)
 }
 
 /// The copies of another Mac's projects the title bar holds, each with the name of the Mac that holds it. A Mac the

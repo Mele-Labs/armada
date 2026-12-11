@@ -116,7 +116,7 @@ impl JobView {
     fn subagent_poll(&mut self, job: &SharedString, subagent: &str, running: bool, cx: &mut Context<Self>) -> Option<Task<()>> {
         let key = Self::subagent_key(job, subagent);
         let Some(port) = self.port(cx) else {
-            if let Some(read) = crate::mock::subagent::<SubagentRead>(job, subagent) {
+            if let Some(read) = crate::data_source::get().subagent(job, subagent).map(|bytes| ipc::decode::<SubagentRead>("SessionSubagent", &bytes).unwrap_or_else(|why| panic!("the subagent reads fixture does not decode: {why}"))) {
                 self.keep_subagent(key, read);
             }
             return None;

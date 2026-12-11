@@ -42,7 +42,7 @@ pub struct MockFleet {
     pub preferences: ipc::Preferences,
     /// Words a save is refused for, as Fleet refuses one outside a set: the walk of a refused save names one.
     pub refuses: Vec<String>,
-    /// The mods on this machine, as the walk's scenario lists them (`crate::mock::mods`).
+    /// The mods on this machine, as the walk's scenario lists them (`DataSource::mods`).
     pub mods: Vec<ipc::ModSummary>,
     /// The checked sheet of each theme mod that is on and valid.
     pub sheets: BTreeMap<String, String>,
@@ -170,7 +170,7 @@ pub fn settings() -> SettingsList {
 
 impl MockFleet {
     pub fn new() -> MockFleet {
-        let mut projects = crate::mock::projects();
+        let mut projects = crate::data_source::get().projects();
         // The first project lands on its own, always merges, and reviews its plans; its pull requests' and walks'
         // reviews fall through, to Kit and to the default. The rest come from Kit and the defaults.
         if let Some(first) = projects.projects.first_mut() {
@@ -192,10 +192,10 @@ impl MockFleet {
         };
         let tool = |id: &str, name: &str| crate::reviews::model::ReviewTool { id: id.into(), name: name.into(), said: name.to_lowercase(), first: false };
         let mut fleet = MockFleet {
-            judge_types: crate::mock::judge_types_kept(),
+            judge_types: crate::data_source::get().judge_types_kept(),
             review_tools: vec![tool("bugs", "Possible bugs"), tool("risks", "Risks"), tool("user-impact", "User impact")],
             resolved_tools: resolved_tools(),
-            kit, list: with_models(settings()), models: kit_models(), workflows: settings_workflows(), definitions: super::mock_workflows::definitions(), changes: Vec::new(), drafts: Default::default(), versions: Default::default(), repositories: crate::mock::repositories(), projects, connected: true, opened: 0, saves: Vec::new(),
+            kit, list: with_models(settings()), models: kit_models(), workflows: settings_workflows(), definitions: super::mock_workflows::definitions(), changes: Vec::new(), drafts: Default::default(), versions: Default::default(), repositories: crate::data_source::get().repositories(), projects, connected: true, opened: 0, saves: Vec::new(),
             preferences: ipc::Preferences::default(),
             refuses: Vec::new(),
             gateway: super::gateway::MockGateway::new(),
@@ -207,8 +207,8 @@ impl MockFleet {
             brings_examples: BTreeMap::from([("armada".to_string(), brings_examples())]),
             sign_in_app: super::sign_in_app::MockSignInApp::new(),
             accounts: super::mock_account::MockAccounts::new(),
-            mods: crate::mock::mods(),
-            sheets: crate::mock::mods().iter().filter(|row| row.enabled && row.valid).filter_map(|row| crate::mock::mod_sheet(&row.name).map(|css| (row.name.clone(), css.to_string()))).collect(),
+            mods: crate::data_source::get().mods(),
+            sheets: crate::data_source::get().mods().iter().filter(|row| row.enabled && row.valid).filter_map(|row| crate::data_source::get().mod_sheet(&row.name).map(|css| (row.name.clone(), css.to_string()))).collect(),
         };
         fleet.seed_versions();
         fleet
@@ -349,7 +349,7 @@ impl MockFleet {
         row.enabled = enabled;
         if !enabled {
             self.sheets.remove(name);
-        } else if let Some(css) = crate::mock::mod_sheet(name) {
+        } else if let Some(css) = crate::data_source::get().mod_sheet(name) {
             self.sheets.insert(name.to_string(), css.to_string());
         }
         Ok(row.clone())
@@ -661,7 +661,7 @@ impl MockFleet {
         if !self.connected {
             return Err(Refused::said("Fleet is not connected"));
         }
-        Ok(crate::mock::judge_types_seen(&self.judge_types, project))
+        Ok(crate::data_source::get().judge_types_seen(&self.judge_types, project))
     }
 
     /// `GET /manifest/files` on the mock repository: its files, and the folders they stand in, whose paths hold the letters of
