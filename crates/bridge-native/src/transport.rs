@@ -248,10 +248,4 @@ mod tests {
 
         assert_eq!(failed, STOPPED);
     }
-
-    #[test]
-    fn only_a_connected_stream_with_slow_routes_raises_the_notice() {
-        assert_eq!(crate::titlebar::slow_notice(true).map(|notice| notice.headline.to_string()), Some("Fleet is slow".to_string()));
-        assert!(crate::titlebar::slow_notice(false).is_none());
-    }
 }

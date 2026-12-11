@@ -438,3 +438,14 @@ pub(crate) fn slow_notice(slow: bool) -> Option<FleetNotice> {
 
 /// The id the toasts read to stop raising a toast for each timed-out request.
 pub(crate) const SLOW_ID: &str = "fleet-slow";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_connected_stream_with_slow_routes_raises_the_notice() {
+        assert_eq!(slow_notice(true).map(|notice| notice.headline.to_string()), Some("Fleet is slow".to_string()));
+        assert!(slow_notice(false).is_none());
+    }
+}
