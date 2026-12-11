@@ -427,7 +427,7 @@ area = "documents-sketches-and-walks"
 title = "Votes and actions"
 summary = "Picks and buttons on a page"
 paths = ["crates/fleet/src/session_host/page_votes.rs", "crates/fleet/src/session_host/page_actions.rs", "crates/store/src/page_votes.rs", "crates/store/src/page_presses.rs"]
-entry_points = ["crates/fleet/src/session_host/page_votes.rs:180", "crates/fleet/src/session_host/page_actions.rs:105", "crates/fleet/src/session_host/page_kit.js", "crates/bridge-native/src/web/kit.rs", "docs/practices/protocol/a-pages-votes.md"]
+entry_points = ["crates/fleet/src/session_host/page_votes.rs:180", "crates/fleet/src/session_host/page_actions.rs:105", "crates/fleet/src/session_host/page_kit.js", "crates/bridge-native/crates/native-base/src/web/kit.rs", "docs/practices/protocol/a-pages-votes.md"]
 
 [[features]]
 slug = "sketches"
@@ -570,8 +570,8 @@ slug = "key-bindings"
 area = "mods-and-keys"
 title = "Key bindings"
 summary = "Every key, rebindable"
-paths = ["docs/concepts/key-bindings.md", "crates/bridge-native/src/keymap.rs", "crates/bridge-native/src/settings/keyboard.rs"]
-entry_points = ["docs/concepts/key-bindings.md", "crates/ipc/src/key_bindings.rs:20", "crates/bridge-native/src/keymap.rs:30"]
+paths = ["docs/concepts/key-bindings.md", "crates/bridge-native/crates/native-base/src/keymap.rs", "crates/bridge-native/src/settings/keyboard.rs"]
+entry_points = ["docs/concepts/key-bindings.md", "crates/ipc/src/key_bindings.rs:20", "crates/bridge-native/crates/native-base/src/keymap.rs:29"]
 
 [[features]]
 slug = "sign-in-and-profiles"

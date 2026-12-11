@@ -6,8 +6,6 @@ rust-version = "1.90"
 license = "MIT"
 description = "Bridge: the native desktop application, drawn with gpui."
 publish = false
-# Embeds the token, theme and font files from `packages/tokens` when it builds.
-build = "build.rs"
 
 # The app is the library and `src/main.rs` only starts it, so the test programs and the crates split
 # out of it link one build. Its doc comments are prose, not examples to compile.
@@ -16,8 +14,26 @@ doctest = false
 
 # Outside the root workspace on purpose (the root `exclude`): gpui pulls hundreds of
 # crates and Linux system libraries, and every Linux CI job and the whole-workspace
-# test map would build them. Its own lockfile is committed beside this file.
+# test map would build them. Its own lockfile is committed beside this file, and `crates/native-base`
+# shares it and the target directory.
 [workspace]
+members = ["crates/native-base"]
+
+# What the app and its base crate both link, named once so the two never drift apart.
+[workspace.dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.11", features = ["test-support"] }
+gpui-component = "=0.9.0"
+ipc = { path = "../ipc" }
+core-model = { path = "../core-model" }
+async-channel = "2"
+chrono = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = { version = "0.3", default-features = false }
 
 # **Deliberately not `[lints] workspace = true`.** The root's `forbid` cannot be lifted at a call
 # site, and macOS Dictation is `-[NSApplication sendAction:to:from:]` with `startDictation:`,
@@ -28,20 +44,20 @@ doctest = false
 unsafe_code = "deny"
 
 [dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.11", features = ["test-support"] }
+gpui.workspace = true
 # Picks the macOS platform for `application()`; gpui-pre itself carries none. `runtime_shaders`
 # compiles the Metal shaders when the app starts instead of at build time, because a Mac with only
 # the Command Line Tools has no `metal` compiler and the build stops at gpui-pre-apple without it.
 # `font-kit` is the macOS text system: without it gpui draws no text at all, and says so only in a
 # log line. `test-support` is the headless context the walk check plays in.
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", features = ["runtime_shaders", "font-kit", "test-support"] }
-gpui-component = "=0.9.0"
+gpui-component.workspace = true
+# The look, labels, the log, the keymap, assets and web pages, which reach nothing else in the app.
+native-base = { path = "crates/native-base" }
 # The `hot` feature's patch listener for a headless walk; gpui starts its own only in `Application::run`.
 dioxus-devtools = { version = "=0.7.10", optional = true }
 # The window's text selection, which gpui-component draws and reads through: the selected words and clearing them.
 gpui-base = "=0.9.0"
-# The lucide SVGs the icon registry names, all 1,830. gpui-component already links this exact version.
-gpui-kit-assets = "=0.9.0"
 # A mock's markup is parsed and cleaned as the browser parses it; gpui-component already links these exact versions.
 html5ever = "=0.27.0"
 markup5ever_rcdom = "=0.3.0"
@@ -55,9 +71,9 @@ syntect = { version = "=5.3.0", default-features = false, features = ["parsing",
 # every language syntect's own set has, as a prebuilt dump, so it replaces syntect's default grammars.
 two-face = { version = "=0.5.3", default-features = false, features = ["syntect-fancy"] }
 # The wire, linked and never copied: the protocol ID covers this crate.
-ipc = { path = "../ipc" }
+ipc.workspace = true
 # The log envelope's own type, so a line from here joins to a line from Fleet.
-core-model = { path = "../core-model" }
+core-model.workspace = true
 # Fleet's wire is HTTP/1 and one WebSocket on loopback. hyper's bare client adds no
 # header of its own, and Fleet refuses `Origin`; this is Pocket's approach, on a
 # runtime of its own that gpui never sees.
@@ -66,15 +82,15 @@ hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 # The channel from that runtime to a gpui task, which gpui itself already links.
-async-channel = "2"
+async-channel.workspace = true
 # `ps -o lstart=` is local time; Fleet's age is read from it.
-chrono = "0.4"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 # `open_window` answers anyhow's error, which gpui already links.
 anyhow = "1"
 # A walk check writes each step as a PNG; gpui already links this version.
-image = { version = "0.25", default-features = false, features = ["png"] }
+image.workspace = true
 # A note's picture goes to Fleet as base64; gpui already links this version.
 base64 = "0.22"
 # The sketch pad's picture is drawn as SVG and rasterised. 0.46.0 is the build gpui already links with text on, so nothing new downloads.
@@ -87,22 +103,16 @@ lyon = "=1.0.19"
 alacritty_terminal = "=0.26.0"
 # The phone pairing link as a QR code, in modules only: no image encoder, so a camera reads what gpui paints.
 qrcode = { version = "0.14", default-features = false }
-# The run id every log line carries: 80 random bits, minted by this process (the one id Bridge mints).
-getrandom = "0.3"
 
 # The Dock badge, the banner's sound and the click a press makes (`src/ui_sounds.rs`, an `NSSound`). gpui posts a system notification but carries no sound, and its
 # macOS platform already links these exact versions; the features are only what `banner.rs` calls.
 # Dictation, the third Talk voice (`src/dictation.rs`), is one `sendAction` on the shared application, so it
 # shares `objc2` and `objc2-app-kit` and needs only the classes that call names. `NSPasteboard` is Copy on
 # words (`src/pasteboard.rs`): gpui's clipboard item carries one string, and the HTML has to ride beside it.
-objc2 ="0.6"
-block2 = "0.6"
-objc2-foundation = "0.3"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSApplication", "NSDockTile", "NSResponder", "NSRunningApplication", "NSSound", "libc", "NSAppearance", "NSBezierPath", "NSBitmapImageRep", "NSColor", "NSEvent", "NSImage", "NSImageRep", "NSPasteboard", "NSView", "NSWindow"] }
-# Web pages: Apple's web view, WKWebView, placed over the gpui window's own NSView (`src/web/`). The owner chose it over
-# embedding Chrome on 13 Nov. Only the classes `src/web/wk.rs` calls. `raw-window-handle` is how gpui hands out that NSView.
-objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKHTTPCookieStore", "WKWebpagePreferences", "WKSnapshotConfiguration", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKPDFConfiguration", "WKContentWorld", "WKFrameInfo", "WKScriptMessage", "WKScriptMessageHandler", "WKUserContentController"] }
-raw-window-handle = "0.6"
+objc2.workspace = true
+block2.workspace = true
+objc2-foundation.workspace = true
+objc2-app-kit = { workspace = true, features = ["std", "block2", "NSApplication", "NSDockTile", "NSResponder", "NSRunningApplication", "NSSound", "libc", "NSAppearance", "NSBezierPath", "NSBitmapImageRep", "NSColor", "NSEvent", "NSImage", "NSImageRep", "NSPasteboard", "NSView", "NSWindow"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNNotificationContent", "UNNotificationRequest", "UNNotificationSound", "UNUserNotificationCenter"] }
 
 [features]
@@ -112,17 +122,14 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 hot = ["gpui/hot-reload", "dep:dioxus-devtools"]
 
 [dev-dependencies]
+# The helpers a test reads a log note and a page through.
+native-base = { path = "crates/native-base", features = ["test-support"] }
 # The Mac's own text system for a layout test in gpui's test context: a test runs off the main thread,
 # where the Mac platform will not start. gpui already links this exact version.
 gpui-apple = { package = "gpui-pre-apple", version = "=0.3.11" }
 # Runs the test binary as the app before libtest starts (`src/as_app.rs`), so the walk and shot check
 # tests need no second build of the crate. gpui already links this exact version.
 ctor = "=1.0.13"
-
-[build-dependencies]
-# The fonts in `packages/tokens/fonts` are WOFF2; gpui's text system takes TrueType, so the build
-# unpacks them. Pure Rust.
-wuff = { version = "0.2", default-features = false, features = ["brotli"] }
 
 # Backtraces, not variable inspection, as the root's `[profile.dev]` says. This crate is a workspace of its
 # own, so that line never reached it: a slot's debug build here carried full DWARF, 38 GB in one slot on
@@ -159,9 +166,3 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.base64]
 opt-level = 3
-
-# The Job browser's site asks, popups, downloads and dialogs (`src/job_view/job_browser/`, `src/web/wk.rs`). Cargo joins these
-# features to the ones `[dependencies]` names, so the long lines there stay as other work edits them.
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSAlert", "NSButton", "NSGraphics"] }
-objc2-web-kit = { version = "0.3", default-features = false, features = ["WKUIDelegate", "WKSecurityOrigin", "WKUserScript", "WKScriptMessageHandlerWithReply", "WKContentRuleList", "WKContentRuleListStore", "WKDownload", "WKDownloadDelegate", "WKNavigationResponse", "WKWindowFeatures", "WKPreferences"] }

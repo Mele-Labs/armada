@@ -333,7 +333,7 @@ mod tests {
 
     #[test]
     fn dusk_over_the_defaults_changes_what_it_wrote_and_what_follows_it() {
-        let dusk = include_str!("../../../../packages/tokens/themes/example-mod/dusk/theme.css");
+        let dusk = include_str!("../../../../../../packages/tokens/themes/example-mod/dusk/theme.css");
         let mods: ModSheets = [("dusk".to_string(), dusk.to_string())].into();
         let look = Look::pick(&Choice::Mod("dusk".into()), Tone::Light, &mods);
         let dark = Look::dark();

@@ -75,7 +75,7 @@ const UNSAFE_SITES: &[(&str, &str)] = &[
          CoreServices has no safe binding, and objc2 declares none",
     ),
     (
-        "crates/bridge-native/src/web/wk.rs",
+        "crates/bridge-native/crates/native-base/src/web/wk.rs",
         "Apple's web view, WKWebView, for the pages a Job's walk shows: its load, snapshot and script \
          calls, the NSView it is placed in over the gpui window, and the event monitor that gives it \
          the keys and hands Bridge's own back — objc2-web-kit and AppKit's first responder declare \

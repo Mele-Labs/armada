@@ -2,7 +2,7 @@
 //!
 //! `crates/core-model/domain/enum-verbs.toml` is the authority on how a variant reads,
 //! `check-outcomes.toml` on whether a Check outcome advances a step, and `actions.toml` on what
-//! every act is called and bound to. They are written into `crates/bridge-native/src/generated/`
+//! every act is called and bound to. They are written into `crates/bridge-native/crates/native-base/src/generated/`
 //! as checked-in Rust, because a verb list or a key map typed into a screen is the second
 //! vocabulary that drifted three times before it was deleted. `crates/bridge-native` is its own
 //! Cargo workspace, which is why this is a checked-in file and not a `build.rs` of its own.
@@ -28,8 +28,8 @@ const OUTCOMES: &str = "crates/core-model/domain/check-outcomes.toml";
 const ACTS: &str = "crates/core-model/domain/actions.toml";
 
 /// Where the two files are written, repo-relative.
-pub const OUT_VOCABULARY: &str = "crates/bridge-native/src/generated/vocabulary.rs";
-pub const OUT_ACTIONS: &str = "crates/bridge-native/src/generated/actions.rs";
+pub const OUT_VOCABULARY: &str = "crates/bridge-native/crates/native-base/src/generated/vocabulary.rs";
+pub const OUT_ACTIONS: &str = "crates/bridge-native/crates/native-base/src/generated/actions.rs";
 
 /// The command a person runs to fix what the gate reports.
 pub const WRITE: &str = "cargo xtask verify-vocabulary --write";

@@ -369,7 +369,7 @@ In a table column headed Keep the box alone is enough.
 `id` is unique on the page, and `checked` is present while the box is ticked.
 
 **Rule.** His press on a box saves the page as his next revision, its source as it was with `checked` added to that one tag or taken off it and every other byte unchanged.
-It is the Edit path (`save_artifact_edit`), without Edit mode: native reads the newest source, sets the one attribute (`crates/bridge-native/src/web/editing.rs`) and saves it.
+It is the Edit path (`save_artifact_edit`), without Edit mode: native reads the newest source, sets the one attribute (`crates/bridge-native/crates/native-base/src/web/editing.rs`) and saves it.
 The owner decided this on 5 Dec 2026: a tick is his answer on the page, read by the Job from the page, so it messages nobody.
 
 **Rule.** A save that changes ticks and no words sends the Job nothing: no message and no wake.

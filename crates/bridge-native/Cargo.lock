@@ -715,10 +715,8 @@ dependencies = [
  "core-model",
  "ctor",
  "dioxus-devtools",
- "getrandom 0.3.4",
  "gpui-base",
  "gpui-component",
- "gpui-kit-assets",
  "gpui-pre",
  "gpui-pre-apple",
  "gpui-pre-platform",
@@ -731,20 +729,18 @@ dependencies = [
  "lyon",
  "markdown",
  "markup5ever_rcdom",
+ "native-base",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "objc2-user-notifications",
- "objc2-web-kit",
  "qrcode",
- "raw-window-handle",
  "resvg 0.46.0",
  "serde",
  "serde_json",
  "syntect",
  "tokio",
  "two-face",
- "wuff",
 ]
 
 [[package]]
@@ -4119,6 +4115,30 @@ dependencies = [
  "indexmap",
  "rustc-hash 1.1.0",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "native-base"
+version = "0.0.0"
+dependencies = [
+ "async-channel",
+ "block2 0.6.2",
+ "chrono",
+ "core-model",
+ "getrandom 0.3.4",
+ "gpui-component",
+ "gpui-kit-assets",
+ "gpui-pre",
+ "image",
+ "ipc",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-web-kit",
+ "raw-window-handle",
+ "serde",
+ "serde_json",
+ "wuff",
 ]
 
 [[package]]

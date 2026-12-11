@@ -11,12 +11,12 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("cargo sets the manifest directory"));
-    let tokens = manifest.join("..").join("..").join("packages").join("tokens");
+    let tokens = manifest.join("../../../..").join("packages").join("tokens");
     let out = PathBuf::from(env::var("OUT_DIR").expect("cargo sets the output directory"));
 
     // Relative to the package, so a build cloned from another checkout stays warm here.
     for watched in ["tokens.json", "src/light.css", "themes/index.json", "themes/css", "fonts"] {
-        println!("cargo:rerun-if-changed=../../packages/tokens/{watched}");
+        println!("cargo:rerun-if-changed=../../../../packages/tokens/{watched}");
     }
     println!("cargo:rerun-if-changed=build.rs");
 
@@ -29,7 +29,7 @@ fn main() {
     ] {
         // Resolved where the crate compiles, so a build cloned from another checkout reads this one's files.
         table.push_str(&format!(
-            "pub const {name}: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../packages/tokens/{relative}\"));\n"
+            "pub const {name}: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../../../packages/tokens/{relative}\"));\n"
         ));
     }
 
@@ -37,7 +37,7 @@ fn main() {
     for file in sorted(&tokens.join("themes").join("css"), "css") {
         let name = file.file_name().and_then(|name| name.to_str()).expect("a theme file has a name");
         table.push_str(&format!(
-            "    include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../packages/tokens/themes/css/{name}\")),\n"
+            "    include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../../../packages/tokens/themes/css/{name}\")),\n"
         ));
     }
     table.push_str("];\n");
@@ -78,13 +78,13 @@ fn main() {
 
     // The marks lucide has none of, by file stem: the id the wire carries for a harness is the stem,
     // so no source file spells one.
-    println!("cargo:rerun-if-changed=../../packages/icons/marks");
+    println!("cargo:rerun-if-changed=../../../../packages/icons/marks");
     let mut marks = String::from("// Written by build.rs from packages/icons/marks. Not a file in the tree.\n\n");
     marks.push_str("/// One mark an id, as the SVG it is drawn from.\npub const MARKS: &[(&str, &[u8])] = &[\n");
-    for file in sorted(&manifest.join("..").join("..").join("packages").join("icons").join("marks"), "svg") {
+    for file in sorted(&manifest.join("../../../..").join("packages").join("icons").join("marks"), "svg") {
         let stem = file.file_stem().and_then(|stem| stem.to_str()).expect("a mark file has a name");
         marks.push_str(&format!(
-            "    ({stem:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../packages/icons/marks/{stem}.svg\"))),\n"
+            "    ({stem:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../../../packages/icons/marks/{stem}.svg\"))),\n"
         ));
     }
     marks.push_str("];\n");

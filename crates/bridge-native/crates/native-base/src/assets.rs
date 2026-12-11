@@ -37,7 +37,7 @@ pub struct Assets;
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         if path == MARK {
-            return Ok(Some(Cow::Borrowed(include_bytes!("../../../packages/brand/svg/armada-mark.svg"))));
+            return Ok(Some(Cow::Borrowed(include_bytes!("../../../../../packages/brand/svg/armada-mark.svg"))));
         }
         if let Some(mark) = path.strip_prefix("marks/").and_then(|rest| rest.strip_suffix(".svg")) {
             return Ok(MARKS.iter().find(|(name, _)| *name == mark).map(|(_, bytes)| Cow::Borrowed(*bytes)));

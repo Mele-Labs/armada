@@ -412,7 +412,7 @@ fn tick_at(source: &str, from: usize, end: usize) -> Tick {
 mod tests {
     use super::*;
 
-    const PAGE: &str = include_str!("../../fixtures/page-actions-source.html");
+    const PAGE: &str = include_str!("../../../../fixtures/page-actions-source.html");
 
     fn texts_of_page(source: &str) -> Vec<String> {
         stretches(source).into_iter().map(|range| unescaped(&source[range]).unwrap_or_default()).collect()
@@ -483,7 +483,7 @@ mod tests {
         assert!(!Texts { was: vec!["a b".into()], now: vec!["a  b".into()] }.changed(), "white space is not an edit");
     }
 
-    const TICKS: &str = include_str!("../../fixtures/page-ticks-source.html");
+    const TICKS: &str = include_str!("../../../../fixtures/page-ticks-source.html");
 
     #[test]
     fn ticking_a_box_adds_checked_to_that_tag_and_changes_no_other_byte() {
