@@ -272,6 +272,8 @@ fn acts_on(job: &str, manifest: &str, project: &str) -> Vec<JobAct> {
         format!(r#"{{"kind":"artifact_part_answer","body":{{"session_id":"{job}","artifact":"sketch:a","part":"p","drawn":"d","how":"approved"}}}}"#),
         format!(r#"{{"kind":"stop","body":{{"session_id":"{job}"}}}}"#),
         format!(r#"{{"kind":"merge","body":{{"session_id":"{job}","repository":"{manifest}","number":12}}}}"#),
+        format!(r#"{{"kind":"waiting_dismiss","body":{{"session_id":"{job}","item_id":"i1"}}}}"#),
+        format!(r#"{{"kind":"finding_dismiss","body":{{"session_id":"{job}","repository":"{manifest}","number":12,"finding":"alpha"}}}}"#),
         format!(r#"{{"kind":"start","body":{{"manifest_id":"{manifest}","project":"{project}"}}}}"#),
         format!(r#"{{"kind":"dispatch","body":{{"manifest_id":"{manifest}","project":"{project}"}}}}"#),
     ];

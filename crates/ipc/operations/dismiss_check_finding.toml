@@ -12,6 +12,8 @@ notes = """
 
 Dismissing the card's Needs you item with `dismiss_waiting` dismisses each finding on it the same way.
 
+**On a card of a Job his other Mac holds, the dismissal runs there**: where no Job of this Mac has a review round on the pull request and a held Job's card names it, Fleet sends it as a `finding_dismiss` act (`act_from_mac`), and the card changes on both Macs. A Mac asleep keeps it in the queue and it is answered 202 with `Queued`, as any act across Macs is.
+
 A 422 `fleet.check_act_refused` as `waive_check_finding` refuses. Nothing is kept.
 
 `agent_access` is Bridge only: the card is the owner's.

@@ -100,6 +100,10 @@ pub trait OtherMacs: Send + Sync + 'static {
     /// from another Mac does.
     fn mac_holding_pull(&self, repository: &str, number: u64) -> impl Future<Output = Option<(String, SessionId)>> + Send;
 
+    /// The Mac and Job whose review card names pull request `number` of `repository`, where no Job of this Mac has
+    /// a review round on it and a Job held from another Mac carries the card.
+    fn mac_holding_check_card(&self, repository: &str, number: u64) -> impl Future<Output = Option<(String, SessionId)>> + Send;
+
     /// Whether his answer on Ready to try card `asked`, of a Job held from Mac `mac`, may go there: **the build he
     /// runs here holds the card's branch at its tip**, so he answers what he tried. [`Refusal::IllegalMove`] where it does not.
     /// **A card that is tried in the Job's slot has no build to hold**, so any answer on it may go, which `mac` says by its card.

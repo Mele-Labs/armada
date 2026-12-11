@@ -255,6 +255,10 @@ pub(crate) async fn dismiss_check_finding(State(served): State<Served>, body: By
         Ok(dismiss) => dismiss,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
+    if let Some((mac, session_id)) = served.other_macs().mac_holding_check_card(&dismiss.repository, dismiss.number).await {
+        let ipc::DismissCheckFinding { repository, number, finding } = dismiss;
+        return crate::mac_acts::across(&served, mac, ipc::JobAct::FindingDismiss { session_id, repository, number, finding }).await;
+    }
     match served.pull_request_panel().dismiss_check_finding(dismiss).await {
         Ok(dismissed) => answer(StatusCode::OK, &dismissed, served.run_id()),
         Err(refusal) => refused(refusal),

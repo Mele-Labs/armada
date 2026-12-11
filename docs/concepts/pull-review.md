@@ -251,6 +251,7 @@ The pull request's tools pane shows each finding's mark, whether its tool is blo
 Dismiss on a finding is `dismiss_check_finding`, and the card's own Dismiss dismisses each finding on it.
 A dismissed finding stays off the card across a restart, until a re-run of its tool finds it again, and the card asks again only for a finding he has not dismissed.
 The Job is not told, and a dismissed blocking finding still holds the merge: only a waive or a clean re-run clears it.
+On a Job his other Mac holds, both run on that Mac, and the card changes on both.
 
 **A blocking finding holds the merge.** Armada does not land a pull request while a finding of a blocking tool is open, and the Job cannot call `all_done` past one.
 A finding is open until a clean re-run clears it or the owner waives it, and a finding of an advisory tool holds nothing.

@@ -88,6 +88,10 @@ impl OtherMacs for FakeDaemon {
         None
     }
 
+    async fn mac_holding_check_card(&self, _repository: &str, _number: u64) -> Option<(String, SessionId)> {
+        None
+    }
+
     async fn ready_in_this_build(&self, _mac: &str, _asked: &ipc::AnswerReadyToTry) -> Result<bool, Refusal> {
         Ok(false)
     }

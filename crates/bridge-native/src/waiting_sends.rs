@@ -66,6 +66,8 @@ pub fn said_of(act: &JobAct, waiting: &[WaitingItem]) -> Said {
         JobAct::Resume(_) => said("Resume", None),
         JobAct::Snooze(body) if body.until.is_some() => said("Snooze", None),
         JobAct::Snooze(_) => said("Wake now", None),
+        JobAct::WaitingDismiss(_) => said("Remove", None),
+        JobAct::FindingDismiss { finding, .. } => said("Dismiss", Some(finding.clone())),
         JobAct::Merge { number, .. } => said(&format!("Merge #{number}"), None),
         JobAct::Start(_) => said("Start", None),
         JobAct::Dispatch(_) => said("Start", None),
@@ -144,6 +146,7 @@ pub fn act_of(path: &str, body: &str) -> Option<JobAct> {
         "/sessions/pause" => JobAct::Pause(ipc::decode("PauseSession", bytes).ok()?),
         "/sessions/resume" => JobAct::Resume(ipc::decode("ResumeSession", bytes).ok()?),
         "/sessions/snooze" => JobAct::Snooze(ipc::decode("SnoozeSession", bytes).ok()?),
+        "/sessions/waiting/dismiss" => JobAct::WaitingDismiss(ipc::decode("DismissWaiting", bytes).ok()?),
         _ => return None,
     })
 }
@@ -180,6 +183,8 @@ mod tests {
         assert_eq!(words(r#"{"kind":"resume","body":{"session_id":"j"}}"#), "Resume");
         assert_eq!(words(r#"{"kind":"snooze","body":{"session_id":"j","until":"2026-12-05T16:00:00Z"}}"#), "Snooze");
         assert_eq!(words(r#"{"kind":"snooze","body":{"session_id":"j"}}"#), "Wake now");
+        assert_eq!(words(r#"{"kind":"waiting_dismiss","body":{"session_id":"j","item_id":"agent-2"}}"#), "Remove");
+        assert_eq!(words(r#"{"kind":"finding_dismiss","body":{"session_id":"j","repository":"armada","number":212,"finding":"alpha-1"}}"#), "Dismiss: alpha-1");
         assert_eq!(words(r#"{"kind":"merge","body":{"session_id":"j","repository":"armada","number":3548}}"#), "Merge #3548");
         assert_eq!(words(r#"{"kind":"sketch_answer","body":{"session_id":"j","sketch":"sketch:Tail layout","drawn":"d","how":"approved"}}"#), "Answer: Tail layout, approved");
         assert_eq!(words(r#"{"kind":"message","body":{"session_id":"j","text":"  "}}"#), "Message", "a message of pictures alone says its kind");

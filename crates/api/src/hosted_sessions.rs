@@ -332,6 +332,9 @@ pub(crate) async fn dismiss_waiting(
         Ok(dismiss) => dismiss,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
+    if let Some(mac) = served.other_macs().mac_holding_job(dismiss.session_id.as_str()).await {
+        return across(&served, mac, ipc::JobAct::WaitingDismiss(dismiss)).await;
+    }
     match served.hosted_sessions_shared().dismiss_waiting(dismiss).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
