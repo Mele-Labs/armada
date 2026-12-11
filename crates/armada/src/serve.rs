@@ -140,6 +140,8 @@ fn start_build_slots(machine: &std::path::Path, kept_back: u32) -> Option<checks
 /// for the launchers that name one. Without it Fleet serves what it remembers,
 /// which on a fresh install is nothing.
 pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
+    // First, so every line below lands in a file that rotates: launchd's own cannot.
+    log_file::keep_capped_from_env();
     let path = runtime::machine_path()?;
 
     let presence = runtime::read(&path)?;

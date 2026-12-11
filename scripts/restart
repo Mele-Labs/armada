@@ -226,7 +226,9 @@ start_native() {
 import plistlib, sys
 
 path, label, root, home, path_env, launch, binary, quit_mark = sys.argv[1:9]
-env = {"HOME": home, "PATH": path_env, "ARMADA_BRIDGE_QUIT_MARK": quit_mark}
+# `ARMADA_LOG_FILE` is the file launchd writes to, which the app keeps small itself (`crates/log-file`):
+# launchd cannot rotate what it opens.
+env = {"HOME": home, "PATH": path_env, "ARMADA_BRIDGE_QUIT_MARK": quit_mark, "ARMADA_LOG_FILE": f"{home}/Library/Logs/Armada/{label}.log"}
 plistlib.dump(
   {
       "Label": label,
@@ -1026,7 +1028,8 @@ plistlib.dump(
         "SoftResourceLimits": {"NumberOfFiles": 10240},
         "StandardOutPath": f"{home}/Library/Logs/Armada/{label}.log",
         "StandardErrorPath": f"{home}/Library/Logs/Armada/{label}.log",
-        "EnvironmentVariables": {"HOME": home, "PATH": path_env},
+        # The file above, named again for Fleet to keep small itself (`crates/log-file`): launchd cannot rotate it.
+        "EnvironmentVariables": {"HOME": home, "PATH": path_env, "ARMADA_LOG_FILE": f"{home}/Library/Logs/Armada/{label}.log"},
     },
     open(path, "wb"),
 )

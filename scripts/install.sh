@@ -121,6 +121,7 @@ cat > "$plist" <<EOF
   <dict>
     <key>HOME</key><string>$(xml "$home")</string>
     <key>PATH</key><string>$(xml "$PATH")</string>
+    <key>ARMADA_LOG_FILE</key><string>$(xml "$log")</string>
   </dict>
 </dict>
 </plist>

@@ -27,6 +27,10 @@ Doctor stays readable when Fleet dies through `armada doctor --json`, a short-li
 - **Startup.** Bridge bootstraps a **launchd job**, plist kept at `~/Library/Application Support/Armada/` — deliberately **outside** `~/Library/LaunchAgents`. launchd only auto-loads from the LaunchAgents directories, so a plist elsewhere is never seen at login: **"does not start at boot" becomes structural rather than configured off**.
   `KeepAlive={SuccessfulExit:false}`, `ThrottleInterval` 2, mode 644. launchd parents Fleet to PID 1 at spawn.
   `SoftResourceLimits` gives it 10240 open files, macOS's `OPEN_MAX`: launchd's own soft limit is 256, and every Check, build and sccache server Fleet starts inherits Fleet's.
+- **Logs.** launchd opens `StandardOutPath` itself and cannot rotate it: on 10 Dec 2026 the native Bridge's log was 4.3 GB, and the Classic Bridge's, which nothing writes now, 2 GB.
+  So each job's plist also names its log file in `ARMADA_LOG_FILE`, and the process caps it (`crates/log-file`): every 5 seconds it looks, and past 50 MB the file becomes `<name>.log.1`, an older one `.2`, the oldest is dropped and a fresh file is put under standard output and error.
+  Three files at most, 150 MB; the numbers are `MAX_BYTES` and `KEPT_FILES` there and nowhere else.
+  A process started with no `ARMADA_LOG_FILE`, by hand or by `scripts/dev`, writes where it was pointed.
 - **Quitting the app.** Does **not** kill Fleet. Jobs keep running, independent of Bridge, because Fleet is not Bridge's descendant.
 - **Bridge stops without a quit, by a crash or a kill.** launchd reopens it.
   `scripts/restart` runs it through `scripts/bridge-launch`, under `KeepAlive={SuccessfulExit:false}` and `ThrottleInterval` 10.
