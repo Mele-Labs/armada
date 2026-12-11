@@ -19,6 +19,15 @@ inputs:
       rust-cache's `workspaces`, one `<folder> -> <target>` per line, for a job that also builds a
       crate outside the root workspace. Empty is rust-cache's own default, the repository root.
     default: ""
+  save:
+    description: rust-cache's `save-if`. Off for a job only `main` should write the entry for.
+    default: "true"
+  workspace-crates:
+    description: rust-cache's `cache-workspace-crates`, which keeps the workspace's own crates' builds.
+    default: "false"
+  directories:
+    description: rust-cache's `cache-directories`, more paths kept in the same entry.
+    default: ""
 runs:
   using: composite
   steps:
@@ -37,6 +46,9 @@ runs:
         add-job-id-key: ${{ inputs.shared == '' }}
         workspaces: ${{ inputs.workspaces }}
         cache-on-failure: true
+        save-if: ${{ inputs.save }}
+        cache-workspace-crates: ${{ inputs.workspace-crates }}
+        cache-directories: ${{ inputs.directories }}
 
     - name: cargo-nextest
       if: inputs.nextest == 'true'

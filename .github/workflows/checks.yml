@@ -49,6 +49,7 @@ jobs:
       has_matrix: ${{ steps.covers.outputs.has_matrix }}
       compile: ${{ steps.covers.outputs.compile }}
       native: ${{ steps.covers.outputs.native }}
+      native_tests: ${{ steps.covers.outputs.native_tests }}
       whole: ${{ steps.paths.outputs.whole }}
       queued_pr: ${{ steps.queued_pr.outputs.pr }}
     steps:
@@ -241,6 +242,7 @@ jobs:
           WHOLE: ${{ steps.paths.outputs.whole }}
           QUICK: ${{ github.event_name == 'pull_request' && '--quick --rerun plan/queue-failed.txt' || '' }}
           REPEAT: ${{ steps.repeat.outputs.repeat }}
+          BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           chmod +x armada-bin/armada
@@ -274,7 +276,22 @@ jobs:
           if [ "$REPEAT" != true ] && grep -qE '^(crates/ipc|crates/core-model|packages/tokens)/' "$own"; then
             native=true
           fi
+          # Only a push to main writes the native cache the queue and pull requests restore. A push
+          # the queue already passed still builds the native tests when it reaches the crate, and runs
+          # none, so that cache keeps up with main. docs/practices/ci.md, *The native cache*.
+          native_tests=true
+          if [ "$REPEAT" = true ] && [ "$GITHUB_EVENT_NAME" = push ]; then
+            before=$BEFORE
+            git cat-file -e "$before^{commit}" 2>/dev/null || before=HEAD^1
+            git diff --name-only "$before" HEAD > plan/pushed.txt
+            if grep -qE '^(crates/bridge-native|crates/ipc|crates/core-model|packages/tokens)/' plan/pushed.txt; then
+              native=true
+              native_tests=false
+            fi
+          fi
           echo "native=$native" >> "$GITHUB_OUTPUT"
+          echo "native_tests=$native_tests" >> "$GITHUB_OUTPUT"
+          echo "NATIVE run=$native tests=$native_tests"
           echo "CHECKS $checks"
           echo "### plan: $checks" >> "$GITHUB_STEP_SUMMARY"
           jq -r '.excluded[] | "excluded: \(.)"' plan/plan.json >> "$GITHUB_STEP_SUMMARY"
@@ -909,6 +926,7 @@ jobs:
   # `crates/bridge-native`, as `plan` reads it from `armada covers`, and on a pull request only
   # for a change to what the crate reads, which no local Check builds it for. It is skipped
   # otherwise, which `ci` below reads as a pass. So only a change to the crate waits on it.
+  # A push the queue already passed builds the tests and runs none, for the cache.
   native:
     name: native
     needs: plan
@@ -927,14 +945,32 @@ jobs:
     # `native_again` runs these same steps.
     steps: &native-steps
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # rust-cache saves nothing when its key matched word for word, and the key hashes no commit.
+      # A comment naming the commit in a file it hashes gives each push to main a key of its own,
+      # while the prefix every run restores by still finds the newest entry.
+      # docs/practices/ci.md, *The native cache*.
+      - name: Key main's native cache on its commit
+        if: github.ref == 'refs/heads/main'
+        run: printf '\n# native cache of %s\n' "$GITHUB_SHA" >> .cargo/config.toml
       # The crate has a `target` of its own, named so it is cached. `shared` keeps one key for
-      # `native` and `native_again`, which rust-cache would otherwise tell apart by job id.
+      # `native` and `native_again`, which rust-cache would otherwise tell apart by job id. Only
+      # main saves, with the crate's own build kept, and the blobs it built from beside it.
       - uses: ./.github/actions/rust-setup
         with:
           key: native
           shared: native-native
           nextest: "true"
           workspaces: crates/bridge-native -> target
+          save: ${{ github.ref == 'refs/heads/main' }}
+          workspace-crates: "true"
+          directories: ~/.cache/armada-native-sources
+      # A checkout dates every file now, which would rebuild every path crate the cache holds. On
+      # main the old record goes once read: a run that fails still saves its build, and must save
+      # no record that would pass that build's sources off as another commit's.
+      - name: Date back what the cached build compiled
+        run: |
+          python3 .github/ci/source_times.py restore ~/.cache/armada-native-sources
+          if [ "$GITHUB_REF" = refs/heads/main ]; then rm -f ~/.cache/armada-native-sources/blobs; fi
       # Each of Armada's own compiles runs under /usr/bin/time, and the step after the
       # Check fails the job naming any unit over its budget in .github/ci/memory-budgets.toml.
       # Set after rust-setup, so rust-cache's key never hashes the wrapper.
@@ -946,12 +982,22 @@ jobs:
       # Its own lockfile, hence `--locked` on its own manifest. `armada check crates/bridge-native:test`
       # runs this before a pull request opens.
       - name: Test the native Bridge
+        if: needs.plan.outputs.native_tests != 'false'
         run: cargo nextest run --locked --manifest-path crates/bridge-native/Cargo.toml --lib
+      # A push the queue already passed builds the tests for the cache and runs none.
+      - name: Build the native Bridge's tests
+        if: needs.plan.outputs.native_tests == 'false'
+        run: cargo nextest run --no-run --locked --manifest-path crates/bridge-native/Cargo.toml --lib
       - name: Check the native Bridge builds with hot reload
         run: cargo check --locked --manifest-path crates/bridge-native/Cargo.toml --features hot
       - name: Memory budget
         if: success() || failure()
         run: python3 .github/ci/memory_budget.py "$RUSTC_PEAK_LOG" .github/ci/memory-budgets.toml macos
+      # Recorded only when every step passed, so a later run never dates back a source the cache
+      # holds no finished build of. rust-cache saves this directory after the job.
+      - name: Record what this build compiled
+        if: success() && github.ref == 'refs/heads/main'
+        run: python3 .github/ci/source_times.py record ~/.cache/armada-native-sources
 
   # GitHub cancels a `macos-15` job it found no runner for about 15 minutes after queueing it, with
   # no step run, and `ci` then failed and stalled the pull request or the queue until someone reran

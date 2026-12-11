@@ -61,6 +61,22 @@ In a merge group it also counts only while no newer queue run of the same pull r
 `native_again` then runs `native`'s steps, a YAML anchor of them, on a new Mac, once: nothing reruns it.
 `ci` reads the results with `.github/ci/read_checks.py`, which passes a cancelled `native` only when `native_again` passed.
 
+**The native cache.** Only a push to `main` saves it; a pull request and a merge group restore `main`'s newest entry and save none.
+Before, every run saved one of its own: on 10 Dec 2026 `main`'s entry was 1.56 GB and PR 4580's another 1.69 GB, in a repository holding 10.69 GB of caches against GitHub's 10 GB.
+The entry keeps the crate's own build (`cache-workspace-crates`), which rust-cache otherwise drops, so a run that restores it compiles only what changed.
+That adds the test harness, 457 MB on a developer Mac, and the hot-reload check's metadata: about 1.8 to 2.0 GB an entry, estimated and not yet measured.
+rust-cache saves nothing when its key matched exactly, and the key hashes `.cargo/config.toml` and the lockfiles but no commit.
+So on `main`, `native` appends a comment naming the commit to `.cargo/config.toml` before rust-setup: each push gets a key of its own, and the prefix every run restores by, which stops before that hash, still finds the newest.
+Nothing restores an older entry, so GitHub's least-recently-used eviction takes those first; deleting them would need `actions: write` on a job that runs third-party build scripts.
+A push the queue already passed runs no Check (*A push the queue already passed*), so `main` would seldom save one.
+Such a push whose change reaches the crate or the three it reads still runs `native`: it builds the tests with `--no-run`, runs the hot-reload check, and runs no test.
+
+**A checkout dates every file now, and cargo rebuilds a path crate with a source newer than its build.**
+`.github/ci/source_times.py` records the blob of every tracked file in `~/.cache/armada-native-sources`, which rust-setup's `directories` saves in the same entry.
+A later run dates back to 2020 each file whose blob is unchanged, so `crates/bridge-native`, `crates/ipc` and `crates/core-model` rebuild only where they changed.
+A file's commit time is not used: a branch's commit can be older than the build `main` cached since, and a changed file would then look older than that build and pass it as fresh.
+The record is written only when every step passed on `main`, and `main` deletes the one it restored before it builds, so a failed run, which rust-cache still saves, carries no record vouching for its build.
+
 **A pull request compiles the test code it leaves to the queue.** `cargo build` compiles no test target, so a change that broke a test's code passed its pull request and first failed in the queue, taking the entries behind it with it: 4 of 16 failed queue runs on 30 and 31 Oct 2026, each a compile error in a test.
 The job `test_compile` runs `armada check test --changed` and `armada check acceptance` with a `cargo` ahead on `PATH` that adds `--no-run` to `nextest run`, so it compiles the crates the queue's run narrows to and runs no test.
 `plan.py` names the keys in `compile`, the Rust Checks in `COMPILE` that the plan left to the queue; a Check the pull request runs itself, because the queue last failed it, is not compiled twice.
@@ -117,6 +133,7 @@ One missing, after a change to `Cargo.lock`, `pnpm-lock.yaml` or a new stable `r
 | `plan` | Decides, and saves `main`'s `armada` when the push changed a crate |
 | `foundations` | Saves `main`'s reading for the next pull request (*Foundations*). Not a Check |
 | `format` | Not a Check, and about a minute |
+| `native` | Only when the push reaches the crate or the three it reads: builds and runs no test, so `main`'s native cache keeps up (*The native cache*) |
 | `test_map` | Turned off (*The test map's laps*) |
 | `ci`, then `release` | `ci` passes on the queue's result, so the release follows sooner |
 
