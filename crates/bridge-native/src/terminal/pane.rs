@@ -33,8 +33,7 @@ use crate::titlebar::parts::{glyph, tip};
 /// It is the registry's `terminal` scope, so an act scoped there, such as Enter for New shell, is heard here.
 pub const KEYS: &str = "terminal";
 
-/// Beside `KEYS` while the shell runs: a running shell keeps every key but a ⌘ chord.
-pub const SHELL: &str = "shell";
+use crate::keymap::SHELL;
 
 /// The rows a run under a block keeps, as a program that addresses the screen expects; it shows only those it used.
 const RUN_ROWS: u16 = 24;

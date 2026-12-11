@@ -519,8 +519,10 @@ pub fn run() -> ExitCode {
                     hiding::hold_live(&fleet, cx);
                     titlebar::offer_crash(&fleet, cx);
                     scene::mock_view::hold_live(&fleet, cx);
-                    let look = cx.new(|cx| LookController::new(&fleet, window, cx));
-                    let keys = cx.new(|cx| KeymapController::new(&fleet, cx));
+                    let look = cx.new(|cx| {
+                        LookController::new(&fleet, |fleet: &FleetConnection| (fleet.held().theme.clone(), fleet.held().theme_sheets()), window, cx)
+                    });
+                    let keys = cx.new(|cx| KeymapController::new(&fleet, |fleet: &FleetConnection| fleet.held().key_bindings.clone(), cx));
                     let menu = cx.new(|cx| MenuController::new(&fleet, cx));
                     MenuController::handle_revert(&menu, cx);
                     let jobs = cx.new(|cx| JobsList::live(&fleet, cx));

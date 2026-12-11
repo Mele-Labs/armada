@@ -20,7 +20,6 @@ use std::collections::BTreeMap;
 use gpui::{App, Context, Entity, KeyBinding, KeyBindingContextPredicate, Subscription};
 use serde::Deserialize;
 
-use crate::fleet::FleetConnection;
 use crate::generated::actions::{ActionKind, ACTIONS, Act as Row};
 use crate::log::Note;
 
@@ -286,6 +285,9 @@ pub struct Bound {
 /// The key context every text box sits under, so a typed key goes to the box and not to a shortcut.
 pub const TEXT_BOX: &str = "Input";
 
+/// Beside the terminal's key context while the shell runs: a running shell keeps every key but a ⌘ chord.
+pub const SHELL: &str = "shell";
+
 fn typed(mods: Mods, key: &str) -> bool {
     !mods.ctrl && !mods.alt && !mods.meta && !key.eq_ignore_ascii_case("escape") && !key.eq_ignore_ascii_case("esc")
 }
@@ -339,8 +341,8 @@ pub fn install(rebinding: &Rebinding, cx: &mut App) {
         // A running shell keeps every key but a ⌘ chord, as xterm.js does: ⌥, ⌃ and Esc are the shell's.
         let spelled = match (spelled, key.keystroke.contains("cmd-")) {
             (spelled, true) => spelled,
-            (Some(spelled), false) => Some(format!("({spelled}) && !{}", crate::terminal::pane::SHELL)),
-            (None, false) => Some(format!("!{}", crate::terminal::pane::SHELL)),
+            (Some(spelled), false) => Some(format!("({spelled}) && !{}", SHELL)),
+            (None, false) => Some(format!("!{}", SHELL)),
         };
         let context = match spelled.as_deref().map(KeyBindingContextPredicate::parse) {
             Some(Ok(predicate)) => Some(std::rc::Rc::new(predicate)),
@@ -373,10 +375,11 @@ pub struct KeymapController {
 }
 
 impl KeymapController {
-    pub fn new(fleet: &Entity<FleetConnection>, cx: &mut Context<Self>) -> Self {
+    /// `read` gives the person's saved changes as Fleet holds them.
+    pub fn new<F: 'static>(fleet: &Entity<F>, read: impl Fn(&F) -> Option<String> + 'static, cx: &mut Context<Self>) -> Self {
         install(&Rebinding::default(), cx);
-        let watch = cx.observe(fleet, |this, fleet, cx| {
-            let Some(text) = fleet.read(cx).held().key_bindings.clone() else { return };
+        let watch = cx.observe(fleet, move |this, fleet, cx| {
+            let Some(text) = read(fleet.read(cx)) else { return };
             if this.applied.as_ref() != Some(&text) {
                 install(&Rebinding::read(&text), cx);
                 this.applied = Some(text);

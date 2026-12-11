@@ -7,7 +7,6 @@
 
 use gpui::{Context, Entity, Subscription, Window, WindowAppearance};
 
-use crate::fleet::FleetConnection;
 use crate::log::Note;
 
 use super::{install, ActiveLook as _, Choice, Look, ModSheets, Tone};
@@ -34,17 +33,23 @@ pub struct LookController {
 
 impl LookController {
     /// Watch `fleet` and `window`. The theme is put in force once now, from the Dark a window has
-    /// before Fleet has spoken, and again when anything it depends on arrives.
-    pub fn new(fleet: &Entity<FleetConnection>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let observe_fleet = cx.observe(fleet, |this, fleet, cx| {
-            let held = fleet.read(cx).held();
-            if held.theme != this.fleet_word {
-                this.fleet_word = held.theme.clone();
-                if let Some(word) = &held.theme {
+    /// before Fleet has spoken, and again when anything it depends on arrives. `read` gives the
+    /// theme word Fleet holds and the sheets of the mods it has checked.
+    pub fn new<F: 'static>(
+        fleet: &Entity<F>,
+        read: impl Fn(&F) -> (Option<String>, ModSheets) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let observe_fleet = cx.observe(fleet, move |this, fleet, cx| {
+            let (theme, sheets) = read(fleet.read(cx));
+            if theme != this.fleet_word {
+                if let Some(word) = &theme {
                     this.word = word.clone();
                 }
+                this.fleet_word = theme;
             }
-            this.sheets = held.theme_sheets();
+            this.sheets = sheets;
             this.refresh(cx);
         });
         let observe_appearance = cx.observe_window_appearance(window, |this, window, cx| {
