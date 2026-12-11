@@ -1,4 +1,4 @@
-//! A Session whose slot has fallen far behind its base, told once how far behind it is.
+//! A Session whose slot has fallen far behind its base: a row on its thread, once, says how far behind it is.
 //! `docs/concepts/session.md`, *What Fleet tells a Session*.
 //!
 //! Read off the list `GET /worktrees` serves, so the keeper that keeps it warm is what notices a
@@ -81,9 +81,9 @@ fn said_of(slots: &[(&WorktreeSlot, u32)]) -> String {
 
 impl Fleet {
     /// Every Session in `held` whose slot is `limits.slotBehindCommits` or more commits behind, with commits of
-    /// its own, and has not been told since it last caught up. Marked told once the message was queued or taken, so a
-    /// Session that was not listening is asked again at the next reading. **A mute is not a told
-    /// mark**: `told_by_fleet` answers a muted notice as untold, so lifting the mute resumes it.
+    /// its own, and has not been told since it last caught up. **A row on its thread, waking nothing**: main moving
+    /// is not its work (owner, 10 Dec 2026). Marked told once the row is written. **A mute is not a told
+    /// mark**: `noted_by_fleet` answers a muted notice as unwritten, so lifting the mute resumes it.
     pub async fn behind_bays_told(self: &Arc<Self>, held: &WorktreesHeld) {
         let leaving = self.branches_leaving().await;
         let from = u32::try_from(self.machine_settings().now().get(config::settings::SLOT_BEHIND_COMMITS)).unwrap_or(u32::MAX);
@@ -109,7 +109,7 @@ impl Fleet {
         }
         for (session, slots) in by_session {
             if matches!(
-                self.told_by_fleet(session, &said_of(&slots), Notice::BehindBase).await,
+                self.noted_by_fleet(session, &said_of(&slots), Notice::BehindBase).await,
                 Ok(true)
             ) {
                 for (slot, _) in slots {

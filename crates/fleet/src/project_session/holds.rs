@@ -102,7 +102,7 @@ impl Fleet {
             if !running || operator || self.project_of_job(&id).await.as_deref() != Some(project) {
                 continue;
             }
-            let _ = self.told_news_by_fleet(&id, &said, ipc::Notice::Taught).await;
+            let _ = self.told_informing_by_fleet(&id, &said, ipc::Notice::Taught).await;
         }
     }
 }

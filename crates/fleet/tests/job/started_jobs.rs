@@ -1,7 +1,7 @@
 //! What the pure core of the claim cannot reach: **a Job reads the Jobs it started, and commands them,
 //! against a store.** The ruling on values is `acceptance`'s; here the effects are watched: a withdraw
-//! runs no agent and clears the Press Start item, an end tells the child and hands its issue back, a
-//! wait is changed or dropped and the Job waited on hears of it, and a Job that did not start the other
+//! runs no agent and clears the Press Start item, an end writes why on the child's thread and hands its issue back, a
+//! wait is changed or dropped and the Job waited on has a row of it, and a Job that did not start the other
 //! is refused. `docs/concepts/session/a-job-that-started-jobs.md`.
 
 use std::sync::Arc;
@@ -109,6 +109,16 @@ impl RigStartedJobs for Rig {
     }
 }
 
+/// The ending's words on the child's thread: a row only, since the child is closed on the next line.
+async fn ended_row(rig: &Rig, id: &SessionId) -> String {
+    let rows = rig.rows(id).await;
+    let ended = rows.iter().find_map(|row| match row {
+        SessionRow::Message { notice: Some(word), text, .. } if word == "started_job_ended" => Some(text.clone()),
+        _ => None,
+    });
+    ended.unwrap_or_default()
+}
+
 pub(crate) fn placing_rig() -> Rig {
     let peers = Placing::nothing();
     first_agent(&peers);
@@ -200,7 +210,7 @@ async fn a_child_that_has_begun_is_not_withdrawn_and_stays_live() {
 }
 
 #[tokio::test]
-async fn ending_a_child_tells_it_why_closes_it_and_hands_back_the_issue_it_claimed() {
+async fn ending_a_child_writes_why_on_its_thread_closes_it_and_hands_back_the_issue_it_claimed() {
     let remote = FakeBeadsRemote::new();
     let copy = Arc::new(FakeBeads::on(&remote));
     let peers = Placing::nothing();
@@ -224,9 +234,11 @@ async fn ending_a_child_tells_it_why_closes_it_and_hands_back_the_issue_it_claim
     let answers = rig.commanded(vec![ending(&child, "the reader is out of scope")]).await;
 
     assert_eq!(answers[0].as_ref().expect("ended").summary.state, SessionState::Ended);
-    let told = rig.sent_to(process).join("\n");
+    let told = ended_row(&rig, &child).await;
     assert!(told.contains("ended it: the reader is out of scope"), "{told}");
     assert!(told.contains("stays on your branch"), "{told}");
+    let sent = rig.sent_to(process).join("\n");
+    assert!(!sent.contains("ended it"), "no line reached its agent: {sent}");
     assert_eq!(remote.holder(&reference), Some(String::new()), "handed back");
     let bead = remote.bead(&reference).expect("still filed");
     assert_eq!(bead.status, "open");
@@ -278,34 +290,33 @@ async fn a_wait_on_a_job_that_is_ending_is_changed_and_the_job_waited_on_is_told
     assert!(said, "the Job waited on has the change in its thread");
 }
 
+/// Another Job's wait is news about another Job: the change is a row on the thread of the Job waited on, and wakes
+/// nothing (owner, 10 Dec 2026).
 #[tokio::test]
-async fn a_change_tells_a_live_job_waited_on_which_job_changed_the_wait() {
+async fn a_change_is_a_row_on_a_live_job_waited_on_and_wakes_nothing() {
     let rig = placing_rig();
     rig.an_agent().await;
     let other = a_sibling(&rig).await;
     let process = rig.begun(&other).await;
     let waiting = rig.waiting_on(&other, "Waiting").await;
+    let before = rig.sent_to(process).len();
 
     let change = StartedCommand { condition: Some(StartCondition::Ends), ..command(&waiting, StartedAct::Change) };
     rig.commanded(vec![change]).await[0].as_ref().expect("changed");
 
-    for _ in 0..500 {
-        if !rig.sent_to(process).iter().all(|line| !line.contains("which is below it")) {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    let told = rig.sent_to(process).join("\n");
-    assert!(told.contains("changed when job") && told.contains("Waiting") && told.contains("which is below it"), "{told}");
+    let said = rig.thread_has_row(&other, |row| matches!(row, SessionRow::Waiter { event: WaiterEvent::Changed, .. })).await;
+    assert!(said, "the Job waited on has the change in its thread");
+    assert_eq!(rig.sent_to(process).len(), before, "and no line reached its agent: {:?}", rig.sent_to(process));
 }
 
 #[tokio::test]
-async fn a_dropped_wait_leaves_the_card_held_on_nothing_and_the_job_waited_on_is_told() {
+async fn a_dropped_wait_leaves_the_card_held_on_nothing_and_the_job_waited_on_has_a_row() {
     let rig = placing_rig();
     rig.an_agent().await;
     let other = a_sibling(&rig).await;
     let process = rig.begun(&other).await;
     let waiting = rig.waiting_on(&other, "Waiting").await;
+    let before = rig.sent_to(process).len();
 
     let dropped = rig.commanded(vec![command(&waiting, StartedAct::Drop)]).await;
 
@@ -313,14 +324,9 @@ async fn a_dropped_wait_leaves_the_card_held_on_nothing_and_the_job_waited_on_is
     assert!(job.waits.is_none() && job.held, "held for the person, waiting on nothing: {job:?}");
     let message = rig.card_message(&waiting).await.expect("the brief is the card's");
     assert_eq!(message.trim_end(), "Read crates/reader.", "no handoff from a Job it no longer waits on");
-    for _ in 0..500 {
-        if rig.sent_to(process).iter().any(|line| line.contains("dropped the wait")) {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    let told = rig.sent_to(process).join("\n");
-    assert!(told.contains("dropped the wait of job") && told.contains("Waiting"), "{told}");
+    let said = rig.thread_has_row(&other, |row| matches!(row, SessionRow::Waiter { event: WaiterEvent::Changed, to: Some(to), .. } if to == "No wait")).await;
+    assert!(said, "the Job waited on has the drop in its thread");
+    assert_eq!(rig.sent_to(process).len(), before, "and no line reached its agent: {:?}", rig.sent_to(process));
     let again = rig.commanded(vec![command(&waiting, StartedAct::Drop)]).await;
     assert!(again[0].is_err(), "a wait that is gone is not dropped twice");
 }
@@ -459,7 +465,7 @@ async fn a_job_commands_a_grandchild_and_a_great_grandchild_as_it_commands_a_chi
 
     let ended = rig.commanded(vec![ending(&grandchild, "no longer needed")]).await;
     assert_eq!(ended[0].as_ref().expect("ended").summary.state, SessionState::Ended);
-    let told = rig.sent_to(rig.stand_in.starts().len() - 1).join("\n");
+    let told = ended_row(&rig, &grandchild).await;
     assert!(told.contains("ended it: no longer needed") && !told.contains("which started this job"), "{told}");
 
     let withdrawn = rig.commanded(vec![command(&great, StartedAct::Withdraw)]).await;

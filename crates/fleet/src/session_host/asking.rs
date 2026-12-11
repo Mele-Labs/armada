@@ -42,7 +42,9 @@ fn answered_as(answer: CallAnswer) -> SessionAskState {
         CallAnswer::Refuse => SessionAskState::Refused,
         CallAnswer::AlwaysBlock => SessionAskState::AlwaysBlocked,
         CallAnswer::AlwaysAllow => SessionAskState::AlwaysAllowed,
-        CallAnswer::AllowForSession | CallAnswer::AllowLikeThisForSession => SessionAskState::AllowedForSession,
+        CallAnswer::AllowForSession | CallAnswer::AllowLikeThisForSession | CallAnswer::TrustSession => {
+            SessionAskState::AllowedForSession
+        }
         CallAnswer::AllowAndRemember => SessionAskState::AllowedAndRemembered,
     }
 }
@@ -205,10 +207,10 @@ impl Fleet {
                     let own = Own { started: Some(&started), merged_branches: &merged };
                     let listed = self.reach_folders();
                     let home = std::env::var("HOME").unwrap_or_default();
-                    let (session, kinds) = {
+                    let (session, kinds, trusted) = {
                         let host = self.hosts().of(id);
                         let state = host.state();
-                        (state.allowed_folders.clone(), state.allowed_kinds.clone())
+                        (state.allowed_folders.clone(), state.allowed_kinds.clone(), state.trusted)
                     };
                     let folders =
                         Folders { allow: &listed.allow, block: &listed.block, session: &session, kinds: &kinds, home: &home };
@@ -216,6 +218,8 @@ impl Fleet {
                         Some(Guarded::Blocked { folder }) => {
                             return Ok(RunOrNot::Deny { message: blocked_folder(&folder) });
                         }
+                        // Trusted, a reach runs. A block is read before it, and a removal is no reach, so both stay refused.
+                        Some(Guarded::Because { because: Because::ReachesOutside, .. }) if trusted => false,
                         Some(Guarded::Because { because: Because::ReachesOutside, reaching: at, to, kind })
                         | Some(Guarded::Because { because: Because::Destructive, reaching: at @ Some(_), to, kind }) => {
                             reaching = Some(Reach { path: at, to: to.unwrap_or(ReachesTo::Write), kind });
@@ -283,6 +287,8 @@ impl Fleet {
                             self.hosts().of(id).state().allowed_folders.push(folder.clone());
                         }
                     }
+                    // In memory only, as the folders are.
+                    CallAnswer::TrustSession => self.hosts().of(id).state().trusted = true,
                     CallAnswer::AllowLikeThisForSession => {
                         if let Some(kind) = &said.kind {
                             let allowed = KindAllowed { kind: kind.clone(), folder: said.folder.clone() };

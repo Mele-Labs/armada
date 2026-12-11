@@ -1,6 +1,6 @@
-//! How a Session is named in its retro and in its items, and what its agent is
-//! asked. Writing the retro is Fleet's (`retro::session_writing` in `fleet`):
-//! it reads the Session's thread and asks its live agent.
+//! How a Session is named in its retro and in its items. Writing the retro is
+//! Fleet's (`retro::session_writing` in `fleet`): it reads the Session's thread,
+//! where the agent answered what `all_done`'s answer asked (`api::receipts`).
 
 use api::Refusal;
 use ipc::{RetroSession, WireError};
@@ -10,14 +10,6 @@ use crate::RetroBook;
 
 /// A Session with nothing since its last retro, or nothing yet.
 pub const NOTHING_NEW: &str = "fleet.session_retro_nothing_new";
-
-/// What the agent is asked. **One fixed message**, so no model writes to it.
-pub fn note_asked(since: Option<&str>) -> String {
-    format!(
-        "What got in your way since {}? One line per thing, or 'nothing'.",
-        since.unwrap_or("this job began")
-    )
-}
 
 /// The Session a retro or an item names.
 pub fn session_of(session: &KeptSession) -> RetroSession {

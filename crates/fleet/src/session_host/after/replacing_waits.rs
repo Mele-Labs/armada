@@ -15,9 +15,9 @@ use super::{base_kept, by_kept, condition_kept, row_label, WAIT_TWICE};
 use crate::daemon::Fleet;
 
 impl Fleet {
-    /// `starter` names the Jobs `waiting` waits on: `afters`, each its own wait. **Every one is checked before
+    /// The Job that started `waiting` names the Jobs it waits on: `afters`, each its own wait. **Every one is checked before
     /// any is kept**, so a refusal leaves the waits as they were.
-    pub async fn waits_replaced(self: &Arc<Self>, starter: &str, waiting: &str, afters: Vec<StartAfter>) -> Result<(), Refusal> {
+    pub async fn waits_replaced(self: &Arc<Self>, waiting: &str, afters: Vec<StartAfter>) -> Result<(), Refusal> {
         let was = self.open_waits_of(waiting).await?;
         let mut on: Vec<String> = Vec::with_capacity(afters.len());
         for after in &afters {
@@ -61,8 +61,8 @@ impl Fleet {
             store.keep_wait(&now[0]).map_err(|why| self.ledger_fault(why))?;
             store.keep_also_waits(waiting, &now[1..]).map_err(|why| self.ledger_fault(why))?;
         }
-        let (waiting_title, starter_title) = (self.waiting_title(&first).await, self.session_title(starter).await);
-        // Each Job that was waited on or now is waited on hears what its wait is now.
+        let waiting_title = self.waiting_title(&first).await;
+        // Each Job that was waited on or now is waited on is shown what its wait is now, as a row waking nothing.
         let mut told: Vec<&str> = Vec::new();
         for wait in was.iter().chain(now.iter()) {
             let on = wait.on_session.as_str();
@@ -80,15 +80,7 @@ impl Fleet {
                 continue;
             }
             let row = self.changed_row(on, waiting, &waiting_title, WaiterSide::Waited, &said, Some(WaitBy::Agent));
-            if on == starter {
-                self.row_put(on, row).await;
-            } else {
-                let text = format!(
-                    "Job \"{starter_title}\" ({starter}), which started job \"{waiting_title}\" ({waiting}), changed what it waits on: {} -> {}.",
-                    said.0, said.1
-                );
-                self.told_or_kept(on, &text, row).await;
-            }
+            self.row_put(on, row).await;
             let on_title = self.session_title(on).await;
             self.row_put(waiting, self.changed_row(waiting, on, &on_title, WaiterSide::Waiting, &said, Some(WaitBy::Agent))).await;
             let _ = self.published_hosted(on).await;

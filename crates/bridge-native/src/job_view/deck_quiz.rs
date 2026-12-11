@@ -1319,6 +1319,127 @@ mod tests {
         assert!(!drawn(cx, Role::Region, "To review"), "and no list with it");
     }
 
+    const OWN_ASK: &str = "Should Fleet make, lease and clean up worktrees for Voyages, Skiffs and crew?";
+    const BELOW_ASK: &str = "Which Engine Room view opens first?";
+    const ENGINE_SKETCH: &str = "sketch:Engine Room: one state, two views";
+
+    /// A question with three picks waiting on a Job, naming `artifact` where given.
+    fn question(id: &str, text: &str, artifact: Option<&str>) -> ipc::WaitingItem {
+        let artifact = artifact.map_or(String::new(), |artifact| format!(r#","artifact":"{artifact}""#));
+        let wire = format!(r#"{{"id":"{id}","text":"{text}","since":"2026-12-09T09:00:00Z","source":"agent","options":[{{"label":"Yes"}},{{"label":"No"}},{{"label":"Later"}}]{artifact}}}"#);
+        ipc::decode("WaitingItem", wire.as_bytes()).expect("the item decodes")
+    }
+
+    /// The same question as a row of Fleet's Needs you, a started Job's where `from` names it.
+    fn question_row(id: &str, text: &str, from: Option<&str>) -> String {
+        let from = from.map_or(String::new(), |job| format!(r#","from":{{"session_id":"{job}","title":"Lead Engineer"}}"#));
+        format!(
+            r#"{{"id":"{id}","source":"agent","text":"{text}","since":"2026-12-09T09:00:00Z","glyph":{{"kind":"question","said":"Question"}},"act":{{"kind":"answer","options":[{{"label":"Yes"}},{{"label":"No"}},{{"label":"Later"}}],"other":false}},"dismiss":"plain"{from}}}"#
+        )
+    }
+
+    /// The first Job on screen over a Fleet, its own list `own` and the second Job's `below`, its card drawn before any Needs you is held.
+    fn asking_over_fleet<'a>(
+        cx: &'a mut TestAppContext,
+        own: Vec<ipc::WaitingItem>,
+        below: Vec<ipc::WaitingItem>,
+    ) -> (Entity<JobView>, Entity<crate::jobs::JobsList>, Entity<crate::fleet::FleetConnection>, &'a mut VisualTestContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+        });
+        let mut jobs = crate::mock::jobs("needs-quiz").expect("the fixture decodes");
+        let threads = crate::mock::threads("needs-quiz").expect("the threads decode");
+        jobs.iter_mut().find(|one| one.id.as_str() == "mock-01").expect("the first Job").waiting_for = own;
+        jobs.iter_mut().find(|one| one.id.as_str() == "mock-02").expect("the second Job").waiting_for = below;
+        let fleet = cx.new(crate::fleet::FleetConnection::idle);
+        let list = cx.new(|cx| crate::jobs::JobsList::mock_over(&jobs, fleet.clone(), cx));
+        let (root, cx) = cx.add_window_view({
+            let (list, threads) = (list.clone(), threads.clone());
+            move |window, cx| super::super::parts_fold::Rooted::of(cx.new(|cx| JobView::new(list, Some(threads), window, cx)))
+        });
+        let view = root.read_with(cx, |root, _| root.view());
+        cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(900.)));
+        list.update(cx, |list, cx| list.open("mock-01".to_string().into(), cx));
+        redraw(cx);
+        (view, list, fleet, cx)
+    }
+
+    /// The key a Needs you of the first Job is read for, as its list and the second Job's stand now.
+    fn read_now(view: &Entity<JobView>, list: &Entity<crate::jobs::JobsList>, cx: &mut VisualTestContext) -> crate::fleet::NeedsKey {
+        let own = view.read_with(cx, |view, cx| {
+            let record = view.record("mock-01", cx).expect("the first Job's record").clone();
+            view.needs_read_key("mock-01", &record, cx).own
+        });
+        let below = list.read_with(cx, |list, _| list.record("mock-02").expect("the second Job").waiting_for.clone());
+        crate::fleet::NeedsKey { own, below: vec![("mock-02".to_string(), below)] }
+    }
+
+    /// The ids the card steps through for the first Job.
+    fn queued(view: &Entity<JobView>, cx: &mut VisualTestContext) -> Vec<String> {
+        view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).into_iter().map(|one| one.item.id).collect())
+    }
+
+    /// The Job's own question names a sketch, and its started Job's list moves after Fleet read the Needs you, so that read is
+    /// behind for good where the next one fails. Every question the rail lists is a dot of the band all the same, and a press on
+    /// the folded band opens the card on one.
+    #[gpui::test]
+    fn a_started_jobs_moved_list_never_hides_an_ask_the_rail_lists(cx: &mut TestAppContext) {
+        let (view, list, fleet, cx) = asking_over_fleet(cx, vec![question("q-own", OWN_ASK, Some(ENGINE_SKETCH))], vec![question("q-below", BELOW_ASK, Some(ENGINE_SKETCH))]);
+        let read_for = read_now(&view, &list, cx);
+        let wire = format!(
+            r#"{{"session_id":"mock-01","sections":[{{"kind":"questions","label":"Questions","rows":[{},{}]}}],"fold":true,"review_in_band":true,"glyphs":[]}}"#,
+            question_row("q-own", OWN_ASK, None),
+            question_row("q-below", BELOW_ASK, Some("mock-02"))
+        );
+        let held: ipc::NeedsYou = ipc::decode("NeedsYou", wire.as_bytes()).expect("the view decodes");
+        // The started Job asks one more thing after the read; Fleet's next read of the view fails.
+        let mut records = list.read_with(cx, |list, _| list.records().to_vec());
+        records.iter_mut().find(|one| one.id.as_str() == "mock-02").expect("the second Job").waiting_for.push(question("q-later", "Keep the old dock?", None));
+        let (port, _) = recording_fleet("fleet.some_other_refusal");
+        fleet.update(cx, |fleet, _| fleet.hold_needs("mock-01", held, read_for));
+        list.update(cx, |list, cx| list.replace_records(records, cx));
+        fleet.update(cx, |fleet, cx| fleet.connect_at(port, cx));
+        settle(cx);
+        redraw(cx);
+        let queue = queued(&view, cx);
+        assert!(queue.iter().any(|id| id == "q-own"), "the Job's own question is a dot: {queue:?}");
+        assert!(queue.iter().any(|id| id == "q-below"), "so is the started Job's: {queue:?}");
+        view.update_in(cx, |view, window, cx| view.fold_ask(true, window, cx));
+        redraw(cx);
+        pressed(cx, Role::Button, "Needs you");
+        let cards = super::super::parts_fold::drawn_like(cx, Role::Article, "");
+        assert!(cards.iter().any(|name| name.ends_with(OWN_ASK) || name.ends_with(BELOW_ASK)), "the press opens the card on a question: {cards:?}");
+    }
+
+    /// While Fleet reads the Needs you again, the card holds still: the ask in front stays in front, and one the Job asks meanwhile
+    /// stands behind it, never hidden until the read lands.
+    #[gpui::test]
+    fn an_ask_coming_while_the_needs_you_is_read_stands_behind_the_one_in_front(cx: &mut TestAppContext) {
+        let (view, list, fleet, cx) = asking_over_fleet(cx, vec![question("q-own", OWN_ASK, None)], Vec::new());
+        // No row of the view is a started Job's, so it is read for the Job's own list alone.
+        let read_for = crate::fleet::NeedsKey { below: Vec::new(), ..read_now(&view, &list, cx) };
+        let wire = format!(r#"{{"session_id":"mock-01","sections":[{{"kind":"questions","label":"Questions","rows":[{}]}}],"fold":true,"review_in_band":true,"glyphs":[]}}"#, question_row("q-own", OWN_ASK, None));
+        let held: ipc::NeedsYou = ipc::decode("NeedsYou", wire.as_bytes()).expect("the view decodes");
+        let (port, _) = recording_fleet("fleet.some_other_refusal");
+        let thread = crate::mock::threads("needs-quiz").expect("the threads decode").get("mock-01").expect("the first Job's thread").clone();
+        fleet.update(cx, |fleet, cx| {
+            fleet.hold_needs("mock-01", held, read_for);
+            fleet.hold_threads([thread]);
+            fleet.connect_at(port, cx);
+        });
+        settle(cx);
+        redraw(cx);
+        assert_eq!(queued(&view, cx), vec!["q-own".to_string()], "the one question is the card's");
+        // The Job asks a second question: its list moves, and the read for it is under way, not landed.
+        let mut records = list.read_with(cx, |list, _| list.records().to_vec());
+        records.iter_mut().find(|one| one.id.as_str() == "mock-01").expect("the first Job").waiting_for.push(question("q-next", BELOW_ASK, None));
+        list.update(cx, |list, cx| list.replace_records(records, cx));
+        let key = crate::fleet::NeedsKey { below: Vec::new(), ..read_now(&view, &list, cx) };
+        assert!(fleet.read_with(cx, |fleet, _| fleet.needs_coming("mock-01", &key)), "the read for the new list is under way");
+        assert_eq!(queued(&view, cx), vec!["q-own".to_string(), "q-next".to_string()], "the one in front stays, the new one stands behind it");
+    }
+
     /// A row that asks him to do something with steps, as the card draws it: the words, the steps, the command and its keys.
     const STEPS: &str = "Save your Shortcut API token in the Keychain so eDSCR's Issues can read Shortcut";
 

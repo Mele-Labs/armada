@@ -558,6 +558,27 @@ async fn all_done_answers_that_it_is_done() {
     );
 }
 
+/// The retro's question rides the claim's answer, so no turn of its own asks it.
+#[tokio::test]
+async fn all_done_asks_what_got_in_its_way_when_the_claims_retro_is_still_to_be_written() {
+    let claim = ipc::DoneClaim {
+        goal: "Rotate the keys".to_string(),
+        open: Vec::new(),
+        retro: Some(ipc::ClaimRetro::Pending),
+        retro_why: None,
+    };
+    let item = WaitingItem { done: Some(claim), ..waiting("done", "Was the goal met?", WaitingSource::Done, None) };
+    let daemon = FakeDaemon::new(Broadcaster::new());
+    *daemon.session_row.lock().expect("session row") = Some(SessionRecord { waiting_for: vec![item], ..long_lived() });
+    let app = router(Served::by(daemon, run_id(), Broadcaster::new()));
+    let said = through_the_door(&app, "all_done", "{}").await;
+    assert!(said.len() < MOST_A_RECEIPT_MAY_WEIGH, "{} bytes: {said}", said.len());
+    assert_eq!(
+        said,
+        r#"{"session_id":"session-1","done":true,"done_since":"2026-10-13T09:00:00.000Z","retro_asks":"What got in your way in this job? Say it in your reply, one line per thing, or 'nothing'."}"#
+    );
+}
+
 #[tokio::test]
 async fn all_done_says_which_gate_held_it() {
     let mut plan = pending_plan();

@@ -12,7 +12,7 @@ use fleet::process::StartedAt;
 use fleet::runtime::{Presence, RuntimeFile, Staleness};
 use ipc::{ManifestId, ManifestSummary, ProtocolId};
 
-use crate::mcp::{door_for, found_in, listed_once_placed, posted_patiently, reached_patiently, said_at_handshake, served_at, Door, listening, noting, publish, refused, standing_in, stands_in};
+use crate::mcp::{door_for, door_served, found_in, listed_once_placed, posted_patiently, reached_patiently, said_at_handshake, served_at, Door, listening, noting, publish, refused, standing_in, stands_in};
 use crate::tests::{repository, TempDir};
 
 fn file(id: ProtocolId) -> RuntimeFile {
@@ -171,6 +171,48 @@ fn a_hosted_session_in_a_root_with_no_manifest_is_still_relayed() {
         door_for(standing_in(root.path()), Some("f7e84798")),
         Ok(Door::WithoutAManifest)
     );
+}
+
+/// A repository whose `armada.yml` names `id`, and where the walk from it lands.
+fn standing_at(id: &str, session: Option<&str>) -> (TempDir, Door) {
+    let root = TempDir::new();
+    root.write("armada.yml", &format!("version: 1\nid: {id}\n"));
+    let door = door_for(standing_in(root.path()), session).expect("a Manifest");
+    (root, door)
+}
+
+/// **A session Fleet hosts is relayed in a Manifest that Fleet does not serve**, as in one with
+/// none: a Job in another project's repository was muted, so every call it made failed on its
+/// `--permission-prompt-tool` (armada-fi4i).
+#[test]
+fn a_hosted_session_in_a_manifest_fleet_does_not_serve_is_still_relayed() {
+    let (_root, found) = standing_at("other", Some("b1c12b0e"));
+
+    let door = door_served(found, Some("b1c12b0e"), |id| stands_in(id, &[manifest("armada")]));
+
+    assert_eq!(door, Ok(Door::WithoutAManifest));
+}
+
+/// **Anything else in a Manifest Fleet does not serve is still told why**, and offered nothing.
+#[test]
+fn a_session_fleet_does_not_host_in_an_unserved_manifest_is_refused_as_before() {
+    let (_root, found) = standing_at("other", None);
+
+    let said = door_served(found, None, |id| stands_in(id, &[manifest("armada")])).expect_err("not served");
+
+    assert!(said.contains("you are standing in Manifest `other`"), "{said}");
+}
+
+/// A served Manifest is the door within it, for a hosted session as for any other.
+#[test]
+fn a_served_manifest_is_the_door_within_it() {
+    for session in [None, Some("b1c12b0e")] {
+        let (_root, found) = standing_at("armada", session);
+
+        let door = door_served(found, session, |id| stands_in(id, &[manifest("armada")])).expect("served");
+
+        assert!(matches!(door, Door::Within(standing) if standing.id() == "armada"));
+    }
 }
 
 /// **Anything else with no Manifest is still told why and offered nothing**:

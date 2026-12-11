@@ -2,8 +2,9 @@
 //! handoff card, presses Retry on the band of a hand that failed, or set Large context to carry on
 //! automatically. `docs/concepts/session/a-handed-off-job.md`.
 //!
-//! **Fleet never starts the successor unasked.** The ways in are [`Fleet::handed_on_apart`], called
-//! with his press of [`ipc::HANDOFF_YES`] on the card (`handoff_answered`),
+//! **Fleet never starts the successor unasked.** The ways in are [`Fleet::handed_on_asking_apart`], called
+//! with his press of [`ipc::HANDOFF_YES`] on the card (`handoff_answered`), or
+//! [`Fleet::handed_on_apart`] where the card carries a brief,
 //! [`Fleet::handoff_retried`], the person's press on a standing `handoff_failed` row, and
 //! [`Fleet::handed_on_by_setting`], the Large context setting at carry on automatically. **The hand runs
 //! on a task of its own, never on the Job's call.** Ending the old Job ends the process the call came
@@ -12,7 +13,7 @@
 //!
 //! **The successor is a fresh Job, not a fork.** A fork would carry the whole thread and start as
 //! heavy as the Job it replaces. What it starts from is [`Fleet::handoff_of`] (ids, where the work
-//! is, the last of the thread) and the brief the Job sent with `handoff_brief`, both kept on its `replaces`
+//! is, the last of the thread) and the brief the Job replied with, both kept on its `replaces`
 //! row and told to every process of it in the system prompt.
 //!
 //! **The order is the point.** The new Job is started first, then the two are linked and published,
@@ -203,9 +204,20 @@ impl Fleet {
         tokio::spawn(hand);
     }
 
+    /// [`Self::handed_on_by_setting`] for his Carry on on a card with no brief, boxed as
+    /// [`Self::handed_on_apart`] is and for the same reason.
+    pub fn handed_on_asking_apart(self: &Arc<Self>, old: &str) {
+        let (fleet, old) = (Arc::clone(self), old.to_string());
+        let hand: std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> = Box::pin(async move {
+            fleet.handed_on_by_setting(&old).await;
+        });
+        tokio::spawn(hand);
+    }
+
     /// The Context rule tripped with the Large context setting at carry on automatically, the owner's
-    /// standing consent: the same hand as his yes, on a task of its own, with the brief the Job
-    /// replies to [`BRIEF_ASKED`]. Nothing else starts a successor unasked.
+    /// standing consent, or he pressed Carry on on a card with no brief: the same hand as his yes, on a
+    /// task of its own, with the brief the Job replies to [`BRIEF_ASKED`]. Nothing else starts a
+    /// successor unasked.
     pub async fn handed_on_by_setting(self: &Arc<Self>, old: &str) {
         self.handoff_mark(old, STARTING, old, AttachmentState::Standing, BTreeMap::new()).await;
         let (fleet, old) = (Arc::clone(self), old.to_string());

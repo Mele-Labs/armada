@@ -18,7 +18,10 @@ pub struct MockNode {
     pub has_css: bool,
 }
 
-fn mocks_of(scene: &Value) -> Vec<MockNode> {
+/// The bytes `with_kept` adds to one node: `,"kept":"` and a 32 character hash and its closing quote.
+pub(super) const KEPT_WEIGHT: usize = r#","kept":""#.len() + 32 + 1;
+
+pub(super) fn mocks_of(scene: &Value) -> Vec<MockNode> {
     let nodes = scene.get("nodes").and_then(Value::as_array).into_iter().flatten();
     nodes
         .filter(|node| node.get("kind").and_then(Value::as_str) == Some("mock"))

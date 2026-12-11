@@ -92,36 +92,36 @@ pub(crate) fn reached() -> Result<Reached, String> {
         .map_err(|why| format!("the working directory could not be read: {why}"))?;
     let session = std::env::var(adapters::leasing::Holder::SESSION_ENV).ok();
     let found = standing_in(&cwd).or_else(|why| served_here(&cwd).ok_or(why));
-    let standing = match door_for(found, session.as_deref())? {
-        Door::Within(standing) => standing,
-        Door::WithoutAManifest => {
-            let at = runtime::machine_path().map_err(|why| why.to_string())?;
-            let fleet = Loopback::at(listening(runtime::read(&at), &at)?);
-            answering(&fleet)?;
-            return Ok(Reached {
-                fleet,
-                door: api::door_without_a_manifest(),
-                adopted: None,
-                standing: None,
-            });
-        }
+    let door = door_for(found, session.as_deref())?;
+    let adopted = match &door {
+        Door::Within(standing) => standing.adopted(),
+        Door::WithoutAManifest => None,
     };
-    let adopted = standing.adopted();
     let at = runtime::machine_path().map_err(|why| why.to_string())?;
     let fleet = Loopback::at(listening(runtime::read(&at), &at)?);
     // **The one refusal the walk changes the meaning of.** Being told the
     // Manifest is the wrong one is confusing to a session that does not know it
     // resolved upward, so where it did, that is said first.
-    serving(standing.id(), &fleet).map_err(|why| match &adopted {
-        Some(said) => format!("{said} {why}"),
-        None => why,
+    let door = door_served(door, session.as_deref(), |id| {
+        serving(id, &fleet).map_err(|why| match &adopted {
+            Some(said) => format!("{said} {why}"),
+            None => why,
+        })
     })?;
     answering(&fleet)?;
-    Ok(Reached {
-        fleet,
-        door: api::door_within(standing.id()),
-        adopted,
-        standing: Some(standing),
+    Ok(match door {
+        Door::Within(standing) => Reached {
+            fleet,
+            door: api::door_within(standing.id()),
+            adopted,
+            standing: Some(standing),
+        },
+        Door::WithoutAManifest => Reached {
+            fleet,
+            door: api::door_without_a_manifest(),
+            adopted: None,
+            standing: None,
+        },
     })
 }
 
@@ -129,7 +129,7 @@ pub(crate) fn reached() -> Result<Reached, String> {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Door {
     Within(Standing),
-    /// A session Fleet hosts, in a root with no `armada.yml`: Setup's.
+    /// A session Fleet hosts, in a root with no `armada.yml` (Setup's) or one this Fleet does not serve.
     WithoutAManifest,
 }
 
@@ -145,6 +145,21 @@ pub(crate) fn door_for(
         (Ok(standing), _) => Ok(Door::Within(standing)),
         (Err(_), Some(_)) => Ok(Door::WithoutAManifest),
         (Err(why), None) => Err(why),
+    }
+}
+
+/// [`door_for`] again, once Fleet has said whether it serves the Manifest found.
+/// **A session Fleet started, standing in a Manifest this Fleet does not serve,
+/// is relayed as one standing in none**, for the same reason: its permission tool
+/// is on this door (armada-fi4i).
+pub(crate) fn door_served(
+    door: Door,
+    session: Option<&str>,
+    serves: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<Door, String> {
+    match door {
+        Door::Within(standing) => door_for(serves(standing.id()).map(|()| standing), session),
+        without => Ok(without),
     }
 }
 

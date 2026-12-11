@@ -324,6 +324,9 @@ pub fn open_over(window: &mut Window, cx: &mut gpui::App, item: ItemRef) {
 /// A walk's scene of the review sheet, as a person cannot drive it from the keys alone: `sheet-paste-picture` pastes a
 /// picture into the sheet's open box, as ⌘V with one on the clipboard does, without touching his clipboard;
 /// `sheet-settled-artifact` opens the mock's settled artifact of parts in the sheet.
+/// The `artifact-folds` sketch the `sketch-review-actions` walk dismisses and the Job draws again.
+const REDRAWN: &str = "sketch:Step flow";
+
 pub fn walk_scene(name: &str, window: &mut Window, cx: &mut gpui::App) -> Result<(), String> {
     let view = JobView::live(cx).ok_or_else(|| "no Job view is drawn yet".to_string())?;
     match name {
@@ -335,6 +338,14 @@ pub fn walk_scene(name: &str, window: &mut Window, cx: &mut gpui::App) -> Result
         }
         "sheet-settled-artifact" => {
             view.update(cx, |view, cx| view.open_artifact_review(crate::mock_parts::ID, window, cx));
+            Ok(())
+        }
+        // The Job draws the sketch he dismissed again under the same title, and he opens it.
+        "sheet-redrawn" => {
+            view.update(cx, |view, cx| {
+                view.mock_redrawn(crate::mock_parts::JOB, REDRAWN);
+                view.open_artifact_review(REDRAWN, window, cx);
+            });
             Ok(())
         }
         other => Err(format!("no review sheet scene named {other}")),

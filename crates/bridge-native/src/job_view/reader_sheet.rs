@@ -111,7 +111,7 @@ impl JobView {
         let artifact = self.artifact_of(&item.job, artifact_in(item)?)?;
         let page = self.pages.get(item.job.as_str())?;
         let parts: Vec<_> = artifact.parts.iter().map(|part| effective_part(part, &part_key(&artifact.id, &part.id), page)).collect();
-        let dismissed = page.cards.answers.get(artifact.id.as_str()) == Some(&super::acts::Answer::Withdrawn);
+        let dismissed = page.cards.dismissed(artifact);
         let stand = if dismissed { Stand::Dismissed } else { stand_of(&parts, artifact.state) };
         Some(match stand {
             Stand::Asking => None,
@@ -523,6 +523,27 @@ mod tests {
         assert!(approve.right() <= ask.left() && ask.right() < dismiss.left(), "Approve then Ask for changes, and Dismiss after them");
         assert!(approve.left() < bar.left() + bar.size.width * 0.5, "the answer leads the bar");
         assert!(bar.right() - dismiss.right() < bar.size.width * 0.1, "and Dismiss stands at its far end");
+    }
+
+    #[gpui::test]
+    fn a_sketch_he_dismissed_and_the_job_drew_again_takes_approve_and_ask_for_changes(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "artifact-folds", JOB, size(px(1400.), px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| assert!(view.open_named("sketch:Step flow", window, cx)));
+        redraw(cx);
+        let dismiss = bounds_of(cx, Role::Button, "Dismiss").center();
+        cx.simulate_click(dismiss, Modifiers::none());
+        redraw(cx);
+        let stands = |view: &JobView| view.artifact_item(JOB, "sketch:Step flow").and_then(|item| view.artifact_verdict(&item));
+        assert_eq!(view.read_with(cx, |view, _| stands(view)), Some(Some(Verdict::Dismissed)), "the drawing he dismissed asks nothing");
+        view.update_in(cx, |view, window, cx| {
+            view.close_review(window, cx);
+            view.mock_redrawn(JOB, "sketch:Step flow");
+        });
+        view.update_in(cx, |view, window, cx| assert!(view.open_named("sketch:Step flow", window, cx)));
+        redraw(cx);
+        assert!(drawn(cx, Role::Toolbar, "Answer"), "the new drawing asks");
+        assert!(drawn(cx, Role::Button, "Approve"), "the new drawing takes Approve");
+        assert!(drawn(cx, Role::Button, "Ask for changes"), "and Ask for changes");
     }
 
     #[gpui::test]

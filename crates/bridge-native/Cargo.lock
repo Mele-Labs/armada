@@ -728,6 +728,7 @@ dependencies = [
  "hyper-util",
  "image",
  "ipc",
+ "log-file",
  "lyon",
  "markdown",
  "markup5ever_rcdom",
@@ -3770,6 +3771,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "log-file"
+version = "0.0.0"
+dependencies = [
+ "rustix",
 ]
 
 [[package]]

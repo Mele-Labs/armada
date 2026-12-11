@@ -58,6 +58,8 @@ two-face = { version = "=0.5.3", default-features = false, features = ["syntect-
 ipc = { path = "../ipc" }
 # The log envelope's own type, so a line from here joins to a line from Fleet.
 core-model = { path = "../core-model" }
+# launchd's log file cannot rotate, so the app caps the one it is pointed at.
+log-file = { path = "../log-file" }
 # Fleet's wire is HTTP/1 and one WebSocket on loopback. hyper's bare client adds no
 # header of its own, and Fleet refuses `Origin`; this is Pocket's approach, on a
 # runtime of its own that gpui never sees.

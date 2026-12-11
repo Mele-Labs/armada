@@ -406,6 +406,7 @@ pub(super) fn offer_label(offer: &CallAnswer) -> &'static str {
         CallAnswer::AlwaysBlock => "Always block",
         CallAnswer::AllowForSession => "Always allow for this job",
         CallAnswer::AllowLikeThisForSession => "Allow calls like this for this job",
+        CallAnswer::TrustSession => "Trust this job",
     }
 }
 

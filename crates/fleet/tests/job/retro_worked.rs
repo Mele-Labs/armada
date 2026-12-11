@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use adapter_traits::{Ask, Heard, JudgeCall, ModelClient};
-use api::{Refusal, Retros};
-use ipc::{HandWorked, SessionId, WorkedChange, WorkedKind, WorkedLands, WorkedLine, WorkedMark, WorkedOffer, WorkedTouched, WorkedWith};
+use api::{Refusal, Retros, Sessions};
+use ipc::{AllDone, HandWorked, SessionId, WorkedChange, WorkedKind, WorkedLands, WorkedLine, WorkedMark, WorkedOffer, WorkedTouched, WorkedWith};
 use store::{feature_link_kind, KeptFeature, KeptFeatureLink, KeptSection};
 use testkit::FakeJudge;
 
@@ -14,8 +14,6 @@ use fleet_support::session_host::{eventually, rig_fitted, Rig};
 
 const AT: &str = "2026-12-05T10:00:00.000Z";
 
-/// The start of what the agent is asked before its retro is written.
-const RETRO_ASKED: &str = "What got in your way since";
 const RETRO_WRITER_PROMPT: &str = "Write the retro:";
 
 /// A retro naming no item, and one update for each of the two features and one for an entry it was not handed.
@@ -109,19 +107,13 @@ fn sent(rig: &Rig, id: &SessionId, containing: &str) -> bool {
     rig.stand_in.process_of(id.as_str()).is_some_and(|process| process.sent.lock().unwrap().iter().any(|line| line.contains(containing)))
 }
 
-/// A turn that ran and ended, then the retro written, the agent's own answer being "nothing".
+/// A turn that ran and ended, then the retro written with no note from the agent, as on a person's press.
 async fn retro_written(rig: &Rig, id: &SessionId) {
     rig.send(id, "do the thing").await;
     rig.stand_in.init(0);
     rig.stand_in.finishes(0, "done");
     eventually(|| async { rig.turn(id).await == ipc::SessionTurn::Idle }).await;
-    let writing = {
-        let (fleet, id) = (Arc::clone(&rig.fleet), id.as_str().to_string());
-        tokio::spawn(async move { fleet.write_session_retro(id).await })
-    };
-    eventually(|| async { sent(rig, id, RETRO_ASKED) }).await;
-    rig.stand_in.finishes(0, "nothing");
-    writing.await.expect("ran").expect("written");
+    Arc::clone(&rig.fleet).write_session_retro(id.as_str().to_string()).await.expect("written");
 }
 
 struct RetryWriter {
@@ -158,18 +150,14 @@ async fn a_failed_retro_reuses_the_agent_note_on_retry() {
     let id = rig.start().await;
     rig.send(&id, "do the thing").await;
     rig.stand_in.init(0);
-    rig.stand_in.finishes(0, "done");
-    eventually(|| async { rig.turn(&id).await == ipc::SessionTurn::Idle }).await;
-
-    let first = {
-        let fleet = Arc::clone(&rig.fleet);
-        let id = id.as_str().to_string();
-        tokio::spawn(async move { fleet.write_session_retro(id).await })
-    };
-    eventually(|| async { sent(&rig, &id, RETRO_ASKED) }).await;
+    eventually(|| async { rig.turn(&id).await != ipc::SessionTurn::Idle }).await;
+    let claim = AllDone { session_id: Some(id.clone()), summary: Some("It shipped.".into()), sign_off: None };
+    rig.fleet.all_done(None, claim).await.expect("taken");
     let note = "The build timed out twice.";
     rig.stand_in.finishes(0, note);
-    assert!(first.await.expect("ran").is_err());
+    eventually(|| async { rig.turn(&id).await == ipc::SessionTurn::Idle }).await;
+
+    assert!(Arc::clone(&rig.fleet).write_session_retro(id.as_str().to_string()).await.is_err());
     let pending = rig.fleet.store().lock().await
         .pending_session_retro_note(id.as_str(), None).expect("read pending note");
     assert_eq!(pending.as_ref().map(|(_, text)| text.as_str()), Some(note));
@@ -178,8 +166,6 @@ async fn a_failed_retro_reuses_the_agent_note_on_retry() {
     let writes = judge.retro.asked();
     assert_eq!(writes.len(), 2);
     assert!(writes.iter().all(|prompt| prompt.contains(note)));
-    let process = rig.stand_in.process_of(id.as_str()).expect("hosted process");
-    assert_eq!(process.sent.lock().unwrap().iter().filter(|line| line.contains(RETRO_ASKED)).count(), 1);
     assert!(rig.fleet.store().lock().await
         .pending_session_retro_note(id.as_str(), None).expect("read pending note").is_none());
 }

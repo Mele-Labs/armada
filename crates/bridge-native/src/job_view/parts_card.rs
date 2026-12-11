@@ -503,7 +503,7 @@ impl JobView {
         let Some(job) = self.shown.clone() else { return false };
         let (Some(page), Some(held)) = (self.pages.get(&job), self.artifact_of(&job, artifact)) else { return false };
         let parts: Vec<ArtifactPart> = held.parts.iter().map(|part| effective(part, &part_key(artifact, &part.id), &page.cards.parts)).collect();
-        let asking = page.cards.answers.get(artifact) != Some(&Answer::Withdrawn) && stand_of(&parts, held.state) == Stand::Asking;
+        let asking = !page.cards.dismissed(held) && stand_of(&parts, held.state) == Stand::Asking;
         asking && self.asking_item(&job, artifact, cx).and_then(|item| self.held_item(&job, &item, cx)).is_some()
     }
 
@@ -670,7 +670,7 @@ impl JobView {
         let Some(held) = self.artifact_of(&job, artifact).cloned() else { return };
         let asking = self.pages.get(&job).is_some_and(|page| {
             let parts: Vec<ArtifactPart> = held.parts.iter().map(|part| effective(part, &part_key(artifact, &part.id), &page.cards.parts)).collect();
-            page.cards.answers.get(artifact) != Some(&Answer::Withdrawn) && stand_of(&parts, held.state) == Stand::Asking
+            !page.cards.dismissed(&held) && stand_of(&parts, held.state) == Stand::Asking
         });
         if asking {
             self.dismiss_parts(super::acts::SHEET, artifact, window, cx);
@@ -953,7 +953,7 @@ impl JobView {
             return self.past_card(ix, artifact, revision, page, look, cx);
         }
         let parts: Vec<ArtifactPart> = artifact.parts.iter().map(|part| effective(part, &part_key(id, &part.id), &page.cards.parts)).collect();
-        let dismissed = page.cards.answers.get(id) == Some(&Answer::Withdrawn);
+        let dismissed = page.cards.dismissed(artifact);
         let stand = if dismissed { Stand::Dismissed } else { stand_of(&parts, artifact.state) };
         let asking = stand == Stand::Asking;
         // An answer folds the card at once, on the answer itself; a refusal takes the answer back and the card stands whole again.
@@ -1065,7 +1065,7 @@ impl JobView {
         let job = self.shown.clone()?;
         let artifact = self.artifact_of(&job, id)?;
         let parts: Vec<ArtifactPart> = artifact.parts.iter().map(|part| effective(part, &part_key(id, &part.id), &page.cards.parts)).collect();
-        let dismissed = page.cards.answers.get(id) == Some(&Answer::Withdrawn);
+        let dismissed = page.cards.dismissed(artifact);
         if dismissed || stand_of(&parts, artifact.state) != Stand::Asking {
             return None;
         }
@@ -1106,7 +1106,7 @@ impl JobView {
         let job = self.shown.clone()?;
         let artifact = self.artifact_of(&job, id)?;
         let parts: Vec<ArtifactPart> = artifact.parts.iter().map(|part| effective(part, &part_key(id, &part.id), &page.cards.parts)).collect();
-        if page.cards.answers.get(id) == Some(&Answer::Withdrawn) || stand_of(&parts, artifact.state) != Stand::Asking || several_picks(&parts) {
+        if page.cards.dismissed(artifact) || stand_of(&parts, artifact.state) != Stand::Asking || several_picks(&parts) {
             return None;
         }
         let part = parts.iter().find(|part| is_pick(part) || is_score(part))?;
@@ -1138,7 +1138,7 @@ impl JobView {
     pub(super) fn parts_pinned_footer(&self, ix: usize, id: &str, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let artifact = self.artifact_of(self.shown.as_ref()?, id)?;
         let parts: Vec<ArtifactPart> = artifact.parts.iter().map(|part| effective(part, &part_key(id, &part.id), &page.cards.parts)).collect();
-        let dismissed = page.cards.answers.get(id) == Some(&Answer::Withdrawn);
+        let dismissed = page.cards.dismissed(artifact);
         let asking = !dismissed && stand_of(&parts, artifact.state) == Stand::Asking;
         // A takes part's pick row stands over the footer. For an artifact of one drawing (drawn whole in the focus view, so its
         // own bar is not drawn), that drawing's Approve and Ask for changes stand in the footer's row beside Dismiss, and only

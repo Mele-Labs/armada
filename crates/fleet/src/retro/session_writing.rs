@@ -3,18 +3,18 @@
 //!
 //! **Written on a person's press, and when a Job claims done** (off the turn,
 //! once the claim's turn ends: `crate::done_claims`). Each covers from where the
-//! one before ended, so a Session that is pressed twice gets two.
+//! one before ended, so a Session that is pressed twice gets two. What got in the
+//! agent's way is its reply to the question `all_done`'s answer carries.
 
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::{Duration, Instant as Clock};
 
 use adapter_traits::{Ask, Model};
 use adapters::HostedHarness;
 use api::Refusal;
 use ipc::{
     ManifestId, PlanLandsInState, RecordLanded, Retro, RetroRecord, RetroStage, RetroState, SessionRow,
-    SessionTurn, SessionVoice, WireError,
+    SessionVoice, WireError,
 };
 use store::{KeptSession, KeptSessionRetro, RetroLine};
 
@@ -24,7 +24,7 @@ use fleet_retro::serving::{item_of, session_lesson_id};
 use fleet_retro::session_missed::{add, later_lines, Missed};
 use fleet_retro::session_question::{question_with, Resolved};
 use fleet_retro::session_record::{assembled, has_news, SessionSources};
-use fleet_retro::session_writing::{note_asked, session_of};
+use fleet_retro::session_writing::session_of;
 use super::session_files::transcripts_of;
 use crate::clashing::{base_of, Who};
 use crate::daemon::Fleet;
@@ -41,10 +41,6 @@ const RETRO_FAILED: &str = "fleet.session_retro_failed";
 
 /// The most earlier items the model is shown to match friction that came back.
 const MOST_RESOLVED: u32 = 40;
-
-/// How long Fleet waits for a live agent to answer what got in its way. A
-/// turn that has not ended by then is left, and the retro is written without.
-const NOTE_WAIT: Duration = Duration::from_secs(90);
 
 impl Fleet {
     /// Keep that a Session's process came back. **A restart that will not
@@ -89,17 +85,14 @@ impl Fleet {
         let pending = self.store().lock().await
             .pending_session_retro_note(session_id, since.as_deref())
             .map_err(|why| self.refusal(crate::adrift::Adrift::Reading(store::ReadError::Unreadable(why))))?;
-        let asking = if pending.is_none() { self.askable(session_id).await } else { None };
-        let first = if asking.is_some() {
-            RetroStage::AskingAgent
-        } else {
-            RetroStage::ReadingRecord
-        };
-        let mut live = self.retro_opened(session_id, first).await;
+        // **The agent is not asked here**: the question rides the answer its `all_done` gets, so asking wakes
+        // nothing (owner, 10 Dec 2026), and its reply is read off the thread.
+        let mut live = self.retro_opened(session_id, RetroStage::ReadingRecord).await;
         let wrote = async {
-            let note = match asking {
-                Some(runtime) => {
-                    let note = self.agent_note(session_id, since.as_deref(), runtime).await;
+            let note = match pending {
+                Some(pending) => Some(pending),
+                None => {
+                    let note = self.claim_reply(session_id).await;
                     if let Some((at, said)) = &note {
                         self.store().lock().await
                             .keep_pending_session_retro_note(session_id, since.as_deref(), at, said)
@@ -107,10 +100,7 @@ impl Fleet {
                     }
                     note
                 }
-                None => pending,
             };
-            self.retro_staged(&mut live, RetroStage::ReadingRecord)
-                .await;
             let until = self.now().as_str().to_string();
             let note = note.filter(|(_, text)| {
                 let plain = text.trim_matches(|c: char| !c.is_alphanumeric());
@@ -409,61 +399,10 @@ impl Fleet {
         Ok(kept.into_iter().map(shown).collect())
     }
 
-    /// The runtime of a Session whose live, idle agent can be asked what got in its way.
-    /// **Never mid-turn, and never to wake a process that is asleep**: those are written without.
-    async fn askable(&self, id: &str) -> Option<Arc<crate::session_host::Runtime>> {
-        let kept = {
-            let store = self.store().lock().await;
-            (store.session(id).ok()??, store.hosting(id).ok()??)
-        };
-        if kept.0.state == store::SessionState::Ended {
-            return None;
-        }
-        let runtime = self.hosts().of(id);
-        {
-            let state = runtime.state();
-            if state.process.is_none()
-                || !matches!(state.turn, SessionTurn::Idle)
-                || state.asked.is_some()
-            {
-                return None;
-            }
-        }
-        Some(runtime)
-    }
-
-    /// Ask the agent and wait for the answer.
-    async fn agent_note(
-        self: &Arc<Self>,
-        id: &str,
-        since: Option<&str>,
-        runtime: Arc<crate::session_host::Runtime>,
-    ) -> Option<(String, String)> {
-        let asked_at = self.instant();
-        // The note is waited for, so only a Session that has the ask is waited on. It asks nothing of the work, so
-        // a done claim the retro was written for still stands.
-        if !matches!(self.noticed_news_by_fleet(id, &note_asked(since), ipc::Notice::RetroNote).await, Ok(told) if told.sent()) {
-            return None;
-        }
-        let began = Clock::now();
-        let mut saw_working = false;
-        loop {
-            tokio::time::sleep(Duration::from_millis(250)).await;
-            let (idle, working) = {
-                let state = runtime.state();
-                (
-                    matches!(state.turn, SessionTurn::Idle),
-                    matches!(state.turn, SessionTurn::Working { .. }),
-                )
-            };
-            saw_working |= working;
-            if idle && (saw_working || began.elapsed() > Duration::from_secs(5)) {
-                break;
-            }
-            if began.elapsed() > NOTE_WAIT {
-                return None;
-            }
-        }
+    /// The agent's reply to what got in its way, which the answer to its `all_done` asked: its last message since
+    /// the claim that stands. `None` with no claim standing, or no message after it.
+    async fn claim_reply(&self, id: &str) -> Option<(String, String)> {
+        let since = self.store().lock().await.done_claim(id).ok().flatten()?.since;
         let rows = self.rows_of(id).await.ok()?;
         rows.iter().rev().find_map(|row| match row {
             SessionRow::Message {
@@ -471,7 +410,7 @@ impl Fleet {
                 from: SessionVoice::Agent,
                 text,
                 ..
-            } if at.as_str() >= asked_at.as_str() => {
+            } if at.as_str() >= since.as_str() => {
                 Some((at.as_str().to_string(), text.trim().to_string()))
             }
             _ => None,

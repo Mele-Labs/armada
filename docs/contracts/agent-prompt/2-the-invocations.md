@@ -64,6 +64,12 @@ evidence tool and its description alone: the prompt says nothing more about
 it. It is optional and never evidence, and it feeds the Job's
 [retro](../../concepts/retro.md).
 
+**Asked once more when it claims done, in the answer to `all_done`.** The answer
+carries `retro_asks`: "What got in your way in this job? Say it in your reply,
+one line per thing, or 'nothing'." No turn is started for it, and the retro
+reads the agent's last message since the claim as its note (owner, 10 Dec
+2026).
+
 **Never told:** secrets, other Jobs' context or evidence, anything from a
 Manifest outside its own Job's set, the operator's own MCP servers.
 

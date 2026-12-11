@@ -2,9 +2,9 @@
 //! what the Context rule does with them and with the Large context setting.
 //! `docs/concepts/session/a-handed-off-job.md`.
 //!
-//! **One card, one press.** The Context rule tells the Job to send a brief with `handoff_brief`, and
-//! that brief raises a `handoff` row Fleet owns, waiting as `handoff:<row>`. His press settles it, and
-//! the Job is told nothing. **Read off the row Fleet holds, never off the agent's word.** The Context
+//! **One card, one press.** The Context rule raises a `handoff` row Fleet owns, waiting as
+//! `handoff:<row>`, and tells the Job nothing. His press settles it, and only his Carry on reaches the
+//! Job, asking it for its brief. **Read off the row Fleet holds, never off the agent's word.** The Context
 //! rule (`usage_following.rs`) reads the ledger back: a Job's own answer wins over the setting for
 //! that Job.
 
@@ -22,8 +22,8 @@ pub const QUIET: &str = "handoff_quiet";
 /// On the Job's ledger once the owner pressed a "Remind at" figure: `standing` until the Job's
 /// context passes it and it is told again. The target is the figure in tokens.
 pub const REMIND_AT: &str = "handoff_remind_at";
-/// On the Job's ledger once the Context rule told it to send a brief: `standing` until a brief raises
-/// the card, `spent` from then. `handoff_brief` is refused without a standing one.
+/// On the Job's ledger once Fleet asked it for a brief with [`Fleet::handoff_asked`]: `standing` until a
+/// brief raises the card, `spent` from then. `handoff_brief` is refused without a standing one.
 pub const ASKED: &str = "handoff_asked";
 
 /// The id a handoff card's waiting item goes by, from its row's.
@@ -86,7 +86,7 @@ pub fn lapsed_question(rows: &[SessionRow]) -> Option<Vec<AskedQuestion>> {
 /// What the Context rule does for one Job whose context is over the line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContextAct {
-    /// Tell the Job to send its brief for the card. `reminded` where it is the reminder the owner asked for, which
+    /// Raise the card, with no brief. `reminded` where it is the reminder the owner asked for, which
     /// is told even where the rule told it already and has not seen it fall under.
     Tell { reminded: bool },
     /// Carry on in a new Job with no card: the Large context setting's standing consent.
@@ -214,8 +214,31 @@ impl Fleet {
             let turns = store.turns_for_rules(&id, limits.main_turns_needed()).unwrap_or_default();
             crate::usage_rules::context_now(&turns).unwrap_or_default()
         };
+        self.handoff_card_put(&id, tokens, &limits, brief).await;
+        self.published_hosted(&id).await
+    }
+
+    /// The Context rule raises Job `session`'s card itself, with no brief: **the card asks him, and nothing
+    /// reaches the Job before his press**, whose Carry on asks it for the brief. False where the Job is
+    /// gone or ended.
+    pub async fn handoff_card_raised(&self, session: &str) -> bool {
+        let limits = crate::usage_rules::Limits::of(&self.machine_settings().now());
+        let tokens = {
+            let store = self.store().lock().await;
+            if !matches!(store.session(session), Ok(Some(row)) if row.state != store::SessionState::Ended) {
+                return false;
+            }
+            let turns = store.turns_for_rules(session, limits.main_turns_needed()).unwrap_or_default();
+            crate::usage_rules::context_now(&turns).unwrap_or_default()
+        };
+        self.handoff_card_put(session, tokens, &limits, String::new()).await;
+        let _ = self.published_hosted(session).await;
+        true
+    }
+
+    async fn handoff_card_put(&self, session: &str, tokens: u64, limits: &crate::usage_rules::Limits, brief: String) {
         let row = SessionRow::Handoff {
-            id: self.row_id(&id),
+            id: self.row_id(session),
             at: self.instant(),
             tokens,
             limit: limits.context_tokens.unwrap_or_default(),
@@ -223,8 +246,7 @@ impl Fleet {
             remind_at: ipc::handoff_remind_ladder(tokens).to_vec(),
             answer: None,
         };
-        self.row_put(&id, row).await;
-        self.published_hosted(&id).await
+        self.row_put(session, row).await;
     }
 
     /// The figures handoff card `row` of Job `session` offers, which its `choice` indexes past the first three.
@@ -250,7 +272,11 @@ impl Fleet {
         let Some((brief, answered)) = found else { return Err(self.settled_already()) };
         self.row_put(session, answered).await;
         match pick {
-            HandoffPick::CarryOn if !self.handing_on_already(session).await => self.handed_on_apart(session, Some(brief)),
+            // A card the Context rule raised has no brief, and his press is what asks the Job for one.
+            HandoffPick::CarryOn if !self.handing_on_already(session).await => match brief.is_empty() {
+                true => self.handed_on_asking_apart(session),
+                false => self.handed_on_apart(session, Some(brief)),
+            },
             HandoffPick::CarryOn | HandoffPick::Stay => {}
             HandoffPick::Quiet => self.handoff_quieted(session).await,
             HandoffPick::RemindAt { tokens } => self.handoff_remind_kept(session, tokens).await,

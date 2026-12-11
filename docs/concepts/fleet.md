@@ -27,6 +27,10 @@ Doctor stays readable when Fleet dies through `armada doctor --json`, a short-li
 - **Startup.** Bridge bootstraps a **launchd job**, plist kept at `~/Library/Application Support/Armada/` — deliberately **outside** `~/Library/LaunchAgents`. launchd only auto-loads from the LaunchAgents directories, so a plist elsewhere is never seen at login: **"does not start at boot" becomes structural rather than configured off**.
   `KeepAlive={SuccessfulExit:false}`, `ThrottleInterval` 2, mode 644. launchd parents Fleet to PID 1 at spawn.
   `SoftResourceLimits` gives it 10240 open files, macOS's `OPEN_MAX`: launchd's own soft limit is 256, and every Check, build and sccache server Fleet starts inherits Fleet's.
+- **Logs.** launchd opens `StandardOutPath` itself and cannot rotate it: on 10 Dec 2026 the native Bridge's log was 4.3 GB, and the Classic Bridge's, which nothing writes now, 2 GB.
+  So each job's plist also names its log file in `ARMADA_LOG_FILE`, and the process caps it (`crates/log-file`): every 5 seconds it looks, and past 50 MB the file becomes `<name>.log.1`, an older one `.2`, the oldest is dropped and a fresh file is put under standard output and error.
+  Three files at most, 150 MB; the numbers are `MAX_BYTES` and `KEPT_FILES` there and nowhere else.
+  A process started with no `ARMADA_LOG_FILE`, by hand or by `scripts/dev`, writes where it was pointed.
 - **Quitting the app.** Does **not** kill Fleet. Jobs keep running, independent of Bridge, because Fleet is not Bridge's descendant.
 - **Bridge stops without a quit, by a crash or a kill.** launchd reopens it.
   `scripts/restart` runs it through `scripts/bridge-launch`, under `KeepAlive={SuccessfulExit:false}` and `ThrottleInterval` 10.
@@ -206,7 +210,7 @@ Where git will not answer, the last reading stands.
 
 **What each side is told.** The fact git gave: the files whose lines both write, and the branch that holds the other's writes, the one checked out in the worktree that clashed.
 A Job holding several slots is named by the slot whose changes conflict, not by the branch it was cut on.
-A Job hears it as a message from Fleet (`docs/concepts/session.md`, *What Fleet tells a Job*), with no instruction and no one blamed.
+A Job hears it as a held line from Fleet (`docs/concepts/session.md`, *What Fleet tells a Job*), with no instruction and no one blamed: a row now, and the head of its next turn, waking nothing (owner, 10 Dec 2026).
 **Nothing is told about a paused Job, and nothing to one.** Decided by the owner, 3 Dec 2026: "Fleet shouldn't notify you about a paused job."
 A paused Job is no holder: its pause takes it out of the table with its clashes, and a check that finds it paused drops it again.
 Its Resume checks it again as if new: it is credited with what its worktrees changed since the base, so each pair on those files is due, and only then can a clash with it be told.
@@ -278,7 +282,7 @@ A claim another holds is asked for again at each renewal.
 |---|---|
 | Another Job, an item | Waits. Its record carries a `claim_waits` line naming the holder's person, Mac and Job title, and the Job is told. When Fleet wins the claim, the line goes and the Job is woken to carry on |
 | A person in beads, an item | Waits the same way, and no claim is made. The line ends when the item is unassigned. Autopilot never picks such an item |
-| Another Job, a file | Is told the file, the other Job and its address, once, and carries on. The holder is told the same at its next renewal. **Its own parent or child is no other side**: neither is told |
+| Another Job, a file | Is told the file, the other Job and its address, once, in a held line that wakes nothing, and carries on. The holder is told the same at its next renewal. **Its own parent or child is no other side**: neither is told |
 
 A beads assignee is a person where it is a bare name; a Job claims as `<Mac>/<job>`.
 Other trackers' assignees are not read.
@@ -624,13 +628,14 @@ The notice gives at most three `path:line` for each type.
 **The pull request's own Jobs are not told.**
 **Each notice is told once a pull request, cause and Job**, kept in the store beside the pull request notices.
 A Job told at the queue is told in one line at the merge; a Job the queue did not reach is told in full at the merge.
+The notice at the queue is a held line, which rides the Job's next turn, and the notice at the merge is a row that wakes nothing (owner, 10 Dec 2026).
 The notice kind is `wire_changed`, and a person mutes it as any other.
 
 ### Standing rules
 
 **A standing rule is a sentence the person or a Job wants every Job to follow, and Fleet keeps it in its own store.**
 `add_standing_rule` keeps one, `retire_standing_rule` ends it, and `list_standing_rules` reads the active ones.
-Fleet tells each live Job each rule once, on its next turn, as a notice of kind `standing_rule`.
+Fleet tells each live Job each rule once, as a held line that rides its next turn and wakes nothing, a notice of kind `standing_rule`.
 **A rule is told once for each (rule, Job)**, kept in the store beside the pull request notices.
 Every new Job is given the active list as it starts, and is not told again the rules that list held.
 A retired rule is never told.
@@ -727,7 +732,7 @@ It is `On your words` for agents: what is written decides what every review asks
 
 ### Telling jobs the build they now run
 
-**One person restarts Fleet and Bridge, from one job, and every other job that asked for the same restart still thinks it is waiting.** Fleet reads the build on file once an interval and, when it is a commit this process has not settled, tells the jobs that care.
+**One person restarts Fleet and Bridge, from one job, and every other job that asked for the same restart still thinks it is waiting.** Fleet reads the build on file once an interval and, when it is a commit this process has not settled, writes the jobs that care a row, which starts no turn (owner, 10 Dec 2026).
 The commit is `restart-commit`, which `scripts/restart` writes after the new Fleet answers, so it is read on the sweep and never at boot.
 Nothing is said while `restart-build.status` says `running`.
 
@@ -818,6 +823,7 @@ Every compile runs at utility priority.
 A merged tree already compiled is answered from what was kept, by its tree id and what was compiled (the `rustc` version too, for the cargo checks), without a checkout or a compile; a compile that was stopped at its time limit, or never started, is not kept.
 
 **The Job is told a result once a (branch, tip, state)**, in `told_news_by_fleet`'s voice and as `build_moved`: on the list at a tip, off it with why and the files, or that its tip moved so it is off it.
+A pass is a row that wakes nothing, and a result that puts the Job's own offer off the list wakes it (owner, 10 Dec 2026).
 Fleet drops an offer on the sweep when its branch moved (the Job is told), its tip is on main, or its Job has ended (nothing is said).
 
 **`Armada/preview-offered` is what `scripts/preview` reads.** Written whole and renamed into place each time the set of ready offers changes: a line `<branch>`, `<tip>`, `<session id>`, `<about>` separated by tabs for each ready offer, oldest first, and an empty file for none.
@@ -970,7 +976,7 @@ worktrees a repository leases* — until a person changes the pool on this machi
 |---|---|
 | Lease | Takes the first free slot and points it at the branch. **A branch that exists here, or on `origin`, is checked out at its own tip and never moved**; a name nothing has is cut from the freshly fetched base with no upstream. Removes everything untracked except `target`, `node_modules`, `.gitnexus` and whatever `setup.seed.paths` names. Each `setup.seed.paths` entry the slot lacks is cloned from Fleet's warm build of the base where one is ready, copy-on-write where the volume does it — [Manifest](manifest.md), *Seeding a worktree's build* |
 | Release | `armada worktree release` is refused while the tree has anything uncommitted, or HEAD has commits the lease's branch, the remote and the base all lack. A commit on the branch is enough and a push is optional: HEAD is detached where it stands and the branch keeps its commits. Where a warm build of the base is ready, the `setup.seed.paths` folders are moved out for the next lease to clone afresh; otherwise the build stays. Every build folder left is trimmed to the build output ceiling |
-| Merged | When the pull request from a branch a slot is leased on merges, Fleet tells the Job holding the slot one line, that the slot is free to lease for new work or give back. **When that Job's turn then ends with nothing queued, Fleet gives the slot back** if HEAD is still the merged branch, or detached on a commit the base has, the tree is clean and every commit is on a remote or the base. Another branch checked out is new work, and the slot stays. So does a branch the base does not hold whole, whose name was reused for the next pull request: that slot is not told it merged either. A dirty tree or commits on no remote or base keep it too, and the holder is told once for each, naming it. The branch is never deleted. Told once, and kept in the store, so a restart repeats nothing. Only a hosted Job's slot is given back; a terminal Job is told and gives its own back |
+| Merged | When the pull request from a branch a slot is leased on merges, Fleet marks the slot free and tells the holder nothing, since the merge word already woke it (owner, 10 Dec 2026). **When that Job's turn then ends with nothing queued, Fleet gives the slot back** if HEAD is still the merged branch, or detached on a commit the base has, the tree is clean and every commit is on a remote or the base. Another branch checked out is new work, and the slot stays. So does a branch the base does not hold whole, whose name was reused for the next pull request: that slot is not marked free either. A dirty tree or commits on no remote or base keep it too, and the holder gets one row for each, naming it, which wakes nothing. The branch is never deleted. Kept in the store, so a restart repeats nothing. Only a hosted Job's slot is given back |
 | Park | Commits everything uncommitted, untracked files included and ignored ones not, to the slot's branch under a `WIP:` message, then releases. Never pushes. A clean slot is only released. Never refused for where HEAD points: a checkout on another branch than the lease names is committed there, and one on no branch or on the base, holding files or commits no branch has, gets a `kept/slot-<n>-<holder>` branch cut at HEAD (a number after it where the name is taken); a clean one holding nothing is only released. Refused while a take or release is under way. It answers with the commit and the paths it took |
 | Lease an existing branch | Puts a slot on a branch that exists, at its tip, so work parked there continues. Waits while every slot is held, as Lease does. Refused for a branch that does not exist here or on `origin`, and for one another checkout already has, naming where. A slot whose holder is gone and which is clean is taken back for its own branch; one holding uncommitted files is not. `armada worktree lease --existing <branch>` |
 | Status | Every slot, the branch checked out in it, who holds it and for how long. **The branch is the one git has checked out, not the one the lease was cut for**: where a job moved off it, both are said (`follow-up (leased as feature)`), and `detached` stands for a checkout on no branch. Bridge's Cleanup draws the same reading as one tile per slot, with whether every `setup.seed.paths` entry is on disk in it (warm) and how many commits the base has that it does not |
@@ -1037,7 +1043,7 @@ It leaves a profile alone where any binary cannot be read, where it has no binar
 At start and every minute after, Fleet reads free space under each served root, and under `limits.diskReclaimFloorGib` (100 GiB) it drops, until free space is twenty gibibytes over the floor: incremental caches of folders not built in the last hour, oldest first; whole folders of checkouts whose HEAD the base already has; whole folders of free slots; whole folders of held slots unbuilt for six hours.
 The main checkout's and the preview's folders lose only their incremental caches, since the running Fleet and Bridge come from them, and a folder a build holds the lock of is never touched.
 The hold floor, `limits.diskFloorGib`, is thirty gibibytes: measured on 13 Nov 2026, free space fell 50 GB an hour at the peak, and ten was ten minutes of runway.
-When free space falls under it, Fleet tells the Job holding the most slots which of them are clean and pushed, once a shortage, so it gives back the ones it is done with; nothing is given back for it (armada-mo5v).
+When free space falls under it, Fleet writes a row on the thread of the Job holding the most slots, saying which of them are clean and pushed, once a shortage, for the person to give back; it wakes nothing and nothing is given back for it (armada-mo5v; owner, 10 Dec 2026).
 The owner's decision of 13 Nov 2026, `.armada/documents/disk-reclaim-policy.html`.
 
 > **Rule.** A slot whose holder is gone is taken back only when its tree is
@@ -1090,8 +1096,9 @@ that writes, so it never does any of them.
 > it has to survive a Bridge reload to be there when the person decides. The
 > owner decided on 13 Oct 2026 that a gone holder is not waited on for a press.
 
-> **Rule.** A stranded slot's last holder is told once, when it is a Job
-> that is still open, and no Scout reads the slot over it.
+> **Rule.** A stranded slot's last holder gets one row, when it is a Job
+> that is still open, and no Scout reads the slot over it. The row wakes
+> nothing, so the slot waits for his Rescue press (owner, 10 Dec 2026).
 > Why: that Job knows the work and can commit, push and release it, which
 > a Scout's reading cannot.
 

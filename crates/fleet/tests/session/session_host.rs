@@ -752,6 +752,7 @@ async fn a_guarded_read_in_auto_is_a_card_and_always_allow_lets_the_next_one_run
         vec![
             CallAnswer::AllowOnce,
             CallAnswer::Refuse,
+            CallAnswer::TrustSession,
             CallAnswer::AlwaysAllow,
             CallAnswer::AllowForSession,
             CallAnswer::AlwaysBlock,
@@ -806,6 +807,7 @@ async fn a_bash_reach_card_names_its_kind_and_offers_to_allow_calls_like_it() {
         vec![
             CallAnswer::AllowOnce,
             CallAnswer::Refuse,
+            CallAnswer::TrustSession,
             CallAnswer::AlwaysAllow,
             CallAnswer::AllowForSession,
             CallAnswer::AllowLikeThisForSession,
@@ -1008,6 +1010,94 @@ async fn allow_calls_like_this_lets_its_kind_run_and_is_gone_when_it_closes() {
     assert!(rig.fleet.hosts().of(id.as_str()).state().allowed_kinds.is_empty());
     let _again = bash_call(&rig, &id, "node drive.mjs --out ~/Desktop/shot.png");
     assert_eq!(asked_on(&rig, &id).await.kind, kind_named("node", Some("drive.mjs")));
+}
+
+/// "Trust this job" runs the call, and the job's later calls past its slots run with no card until
+/// it is closed: a write into his files, a guarded read and a command the guard cannot class. Nothing
+/// is written to the folder list.
+#[tokio::test]
+async fn trusting_the_job_lets_its_later_reaches_run_with_no_card() {
+    let rig = rig();
+    let id = rig.start().await;
+    let runs = |line: &str| {
+        let waiting = bash_call(&rig, &id, line);
+        async move {
+            let ran = tokio::time::timeout(Duration::from_secs(5), waiting).await.expect("no card is drawn");
+            matches!(ran.unwrap().unwrap(), ipc::RunOrNot::Allow { .. })
+        }
+    };
+
+    let waiting = bash_call(&rig, &id, "cp notes.md ~/Desktop/trust-4567/notes.md");
+    let ask = asked_on(&rig, &id).await;
+    assert!(ask.offers.contains(&CallAnswer::TrustSession), "{:?}", ask.offers);
+    rig.fleet.answer_session_ask(trusted(&id, &ask.call)).await.unwrap();
+    assert!(matches!(waiting.await.unwrap().unwrap(), ipc::RunOrNot::Allow { .. }));
+    assert!(rig.rows(&id).await.iter().any(|row| matches!(row, SessionRow::Ask { state: SessionAskState::AllowedForSession, .. })));
+    assert!(rig.fleet.reach_folders().allow.is_empty(), "nothing is written to the folder list");
+
+    assert!(runs("cp a.md ~/code/trust-4567/a.md").await, "a write elsewhere in his files");
+    assert!(runs("cat ~/Documents/trust-4567/x.md").await, "a read of a folder macOS guards");
+    assert!(runs("cat ~/.ssh/config").await, "a read of his credentials");
+    assert!(runs("mytool ~/Music/trust-4567").await, "a command the guard cannot class");
+}
+
+/// Trust leaves what the guard refuses outright refused, a folder he blocked blocked, and a question
+/// asked. Another job is still asked, and closing the job drops it.
+#[tokio::test]
+async fn trusting_the_job_keeps_removals_blocks_questions_and_other_jobs_asked() {
+    let rig = rig();
+    let id = rig.start().await;
+    let other = rig.start().await;
+    let home = std::env::var("HOME").unwrap_or_default();
+    rig.fleet.reach_folder_kept(&format!("{home}/Desktop/blocked-4567"), true).await.unwrap();
+    let answered = |id: &SessionId, line: &str| {
+        let waiting = bash_call(&rig, id, line);
+        async move { tokio::time::timeout(Duration::from_secs(5), waiting).await.expect("no card is drawn").unwrap().unwrap() }
+    };
+
+    let waiting = bash_call(&rig, &id, "cp notes.md ~/Desktop/trust-4567/notes.md");
+    let ask = asked_on(&rig, &id).await;
+    rig.fleet.answer_session_ask(trusted(&id, &ask.call)).await.unwrap();
+    assert!(matches!(waiting.await.unwrap().unwrap(), ipc::RunOrNot::Allow { .. }));
+
+    let removal = answered(&id, "rm -rf ~/Desktop/trust-4567").await;
+    assert!(matches!(&removal, ipc::RunOrNot::Deny { message } if message.starts_with("Refused")), "{removal:?}");
+    let blocked = answered(&id, "cat ~/Desktop/blocked-4567/a.md").await;
+    assert!(matches!(&blocked, ipc::RunOrNot::Deny { message } if message.contains("blocked")), "{blocked:?}");
+    let sudo = answered(&id, "sudo ls ~/Desktop/trust-4567").await;
+    assert!(matches!(sudo, ipc::RunOrNot::Deny { .. }), "{sudo:?}");
+
+    let question: ipc::AskingToRun = ipc::decode("an ask", QUESTION.as_bytes()).expect("an ask");
+    let (fleet, session) = (Arc::clone(&rig.fleet), id.as_str().to_string());
+    let _asked = tokio::spawn(async move { fleet.session_permission(&session, question).await });
+    let card = asked_on(&rig, &id).await;
+    assert_eq!(card.tool, ipc::ASKS_A_QUESTION, "a question is still put to him");
+
+    let theirs = bash_call(&rig, &other, "cp notes.md ~/Desktop/trust-4567/theirs.md");
+    let ask = asked_on(&rig, &other).await;
+    rig.fleet.answer_session_ask(AnswerSessionAsk { answer: CallAnswer::Refuse, ..trusted(&other, &ask.call) }).await.unwrap();
+    assert!(matches!(theirs.await.unwrap().unwrap(), ipc::RunOrNot::Deny { .. }));
+
+    Arc::clone(&rig.fleet).close_session(CloseSession { session_id: id.clone() }).await.unwrap();
+    assert!(!rig.fleet.hosts().of(id.as_str()).state().trusted);
+    let _again = bash_call(&rig, &id, "cp a.md ~/code/trust-4567/b.md");
+    assert_eq!(asked_on(&rig, &id).await.reaches, Some(format!("{home}/code/trust-4567/b.md")));
+}
+
+const QUESTION: &str = r#"{"tool_name":"AskUserQuestion","tool_use_id":"toolu_1","input":{"questions":[
+  {"question":"Which size?","header":"Size","multiSelect":false,
+   "options":[{"label":"S","description":"Small"},{"label":"L","description":"Large"}]}]}}"#;
+
+fn trusted(id: &SessionId, call: &str) -> AnswerSessionAsk {
+    AnswerSessionAsk {
+        session_id: id.clone(),
+        call: call.to_string(),
+        answer: CallAnswer::TrustSession,
+        note: None,
+        answers: Vec::new(),
+        folder: None,
+        kind: None,
+    }
 }
 
 /// A reach that names only the root offers no "always": no folder holds it that Fleet would take,

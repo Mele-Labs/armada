@@ -327,9 +327,9 @@ impl Fleet {
                         Some(time) => format!("held? #{pull}: merged at {time}."),
                         None => format!("held? #{pull}: merged."),
                     };
-                    return self.held_answered(&session, &manifest, pull, said).await;
+                    return Ok(held_answered(&manifest, pull, said));
                 }
-                Forge::Closed => return self.held_answered(&session, &manifest, pull, format!("held? #{pull}: closed.")).await,
+                Forge::Closed => return Ok(held_answered(&manifest, pull, format!("held? #{pull}: closed."))),
                 Forge::Open | Forge::Draft => {
                     shown = Some(facts.title);
                     // Its checks, where the forge says: a card without them is still a card.
@@ -418,12 +418,6 @@ impl Fleet {
         Ok(())
     }
 
-    /// Fleet's own answer to a landing question: the Job is sent it, and it is the call's answer too. Nothing is kept.
-    async fn held_answered(self: &Arc<Self>, session: &str, manifest: &str, pull: u64, said: String) -> Result<HeldAsked, Refusal> {
-        let _ = self.told_by_fleet(session, &said, Notice::Operator).await;
-        Ok(HeldAsked { id: format!("{HELD}{manifest}:{pull}"), answer: Some(said) })
-    }
-
     /// `at` as `HH:MM` on this machine's clock.
     async fn clock_of(&self, at: Option<&str>) -> Option<String> {
         let millis = core_model::Timestamp::from_rfc3339(at?).epoch_millis()?;
@@ -490,4 +484,10 @@ impl Fleet {
         let _ = self.published_hosted(&ask.session_id).await;
         Ok(())
     }
+}
+
+/// Fleet's own answer to a landing question, as the call's answer alone: the Job is sent nothing more, since the
+/// answer already reaches it (owner, 10 Dec 2026). Nothing is kept.
+fn held_answered(manifest: &str, pull: u64, said: String) -> HeldAsked {
+    HeldAsked { id: format!("{HELD}{manifest}:{pull}"), answer: Some(said) }
 }

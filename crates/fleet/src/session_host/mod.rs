@@ -626,6 +626,9 @@ pub struct State {
     /// Kinds of call the owner allowed for this session alone, held and cleared as
     /// `allowed_folders` are.
     pub allowed_kinds: Vec<crate::auto_gate::KindAllowed>,
+    /// The owner trusted this session: every call past its slots he would be asked about runs, held
+    /// and cleared as `allowed_folders` are. His block list and the guard's refusals still apply.
+    pub trusted: bool,
     pub last_active: Instant,
     /// A restart onto what the Job names is owed: end the process once its turn is over and nothing
     /// it left running works.
@@ -785,6 +788,7 @@ impl State {
             answered_via: None,
             allowed_folders: Vec::new(),
             allowed_kinds: Vec::new(),
+            trusted: false,
             last_active: Instant::now(),
             restart_after_turn: false,
             directory: String::new(),

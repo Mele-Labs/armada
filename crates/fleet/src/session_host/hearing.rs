@@ -740,7 +740,7 @@ impl Fleet {
         }
         // An ended or paused Job is not written to, for where the mod's hooks are skipped and nothing refused it before it was sent.
         if let Ok(Some(why)) = self.unmessageable(to).await {
-            self.fleet_note(from, refused_to(to, why)).await;
+            self.told_of_its_failure(from, refused_to(to, why)).await;
             return;
         }
         let voice = SessionVoice::Session { id: from.to_string(), title, mac: None };
@@ -758,7 +758,7 @@ impl Fleet {
             // As for a name no Job of this Mac has: the hook refused it before it was sent.
             Err(Unreachable::Unknown) => return,
             Err(why) => {
-                self.fleet_note(from, refused_to(to, why)).await;
+                self.told_of_its_failure(from, refused_to(to, why)).await;
                 return;
             }
         };
@@ -775,14 +775,14 @@ impl Fleet {
                 self.session_messaged(from, named, record.id.as_str(), message);
             }
             Ok(answered) if answered.status == 404 => {
-                self.fleet_note(from, refused_to(to, Unreachable::Unknown)).await;
+                self.told_of_its_failure(from, refused_to(to, Unreachable::Unknown)).await;
             }
             Ok(answered) => {
                 let why = self.refusal_passed_on(&mac, answered.status, &answered.body).error().message.clone();
-                self.fleet_note(from, why).await;
+                self.told_of_its_failure(from, why).await;
             }
             Err(_) => {
-                self.fleet_note(from, refused_to(to, Unreachable::Unknown)).await;
+                self.told_of_its_failure(from, refused_to(to, Unreachable::Unknown)).await;
             }
         }
     }

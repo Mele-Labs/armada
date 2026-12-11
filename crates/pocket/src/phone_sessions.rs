@@ -365,12 +365,13 @@ fn ask(held: &CallInFlight) -> PhoneAsk {
             .filter_map(|offer| match offer {
                 CallAnswer::AllowOnce => Some("allow_once"),
                 CallAnswer::Refuse => Some("refuse"),
-                // The phone has no folder picker.
+                // The phone has no folder picker, and offers the once answers alone.
                 CallAnswer::AllowAndRemember
                 | CallAnswer::AlwaysAllow
                 | CallAnswer::AlwaysBlock
                 | CallAnswer::AllowForSession
-                | CallAnswer::AllowLikeThisForSession => None,
+                | CallAnswer::AllowLikeThisForSession
+                | CallAnswer::TrustSession => None,
             })
             .collect(),
     }

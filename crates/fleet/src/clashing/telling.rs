@@ -179,7 +179,8 @@ impl Fleet {
                 if matches!(self.store().lock().await.clash_told_before(id, &said), Ok(true)) {
                     true
                 } else {
-                    let sent = matches!(self.told_by_fleet(id, &said, ipc::Notice::WriteClash).await, Ok(true));
+                    // Another Job's work: kept for the head of its next turn, waking nothing (owner, 10 Dec 2026).
+                    let sent = matches!(self.told_informing_by_fleet(id, &said, ipc::Notice::WriteClash).await, Ok(true));
                     if sent {
                         let mut store = self.store().lock().await;
                         let _ = store.keep_clash_told(id, &said, &self.now());

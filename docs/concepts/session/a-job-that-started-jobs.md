@@ -17,7 +17,7 @@ The case was 4 Nov 2026: a parent started eleven Jobs, could not see their state
 | Act | What it does |
 |---|---|
 | `withdraw` | Ends a Job that has not begun, held on its start card or waiting on another Job: no agent ever ran. Its `start:<id>` item leaves the caller's Needs you. Refused 409 `fleet.started_begun` for one that has begun |
-| `end` | Needs `why`, which the Job is told when it has begun (the `started_job_ended` notice), then closes it as Bridge's End closes it: the slot goes back and the work stays on its branch. A beads issue it claimed through Fleet is handed back, with a note naming the Job that ended it. Allowed for a Job that has pushed, since closing loses no work |
+| `end` | Needs `why`, which is written on the Job's thread when it has begun (the `started_job_ended` notice, a row that wakes nothing), then closes it as Bridge's End closes it: the slot goes back and the work stays on its branch. A beads issue it claimed through Fleet is handed back, with a note naming the Job that ended it. Allowed for a Job that has pushed, since closing loses no work |
 | `pause`, `resume` | The same Fleet acts the person's Pause and Resume run. Those two operations stay Bridge's |
 | `start` | Presses Start on a Job still held on its start card, as the person's press does (`begin_session`). `delivery` is read where the Job's workflow asks how the work lands. Refused as the press is: 409 `fleet.session_waiting_unheld` for a Job that is not held |
 | `stop` | Stops the Job's current turn, as Bridge's Stop does (`stop_session`). The Job stays live and its next message resumes it |

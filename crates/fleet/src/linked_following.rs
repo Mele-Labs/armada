@@ -107,15 +107,14 @@ impl Fleet {
         }
     }
 
-    /// A Job left its start card: its parent is told once, off the begin itself rather than the event
-    /// tap, and published so its `held_child` item goes.
+    /// A Job left its start card: a row on its parent's thread once, waking nothing (owner, 10 Dec 2026), off the
+    /// begin itself rather than the event tap, and published so its `held_child` item goes.
     pub async fn linked_started(self: &Arc<Self>, record: &SessionRecord) {
-        let Some((parent, group)) = followed_by(record) else { return };
+        let Some((parent, _)) = followed_by(record) else { return };
         let child = record.id.as_str().to_string();
         let title = record.title.clone().unwrap_or_else(|| child.clone());
         if self.linked_once(&child, "started", "").await {
-            let said = linked_said(&title, &child, group.as_deref(), "started");
-            self.linked_told(&parent, &child, &title, LinkedEvent::Started, said, None).await;
+            self.row_put(&parent, self.linked_row(&parent, &child, &title, LinkedEvent::Started, None)).await;
         }
         let _ = self.published_hosted(&parent).await;
     }
@@ -126,15 +125,19 @@ impl Fleet {
         self.store().lock().await.keep_linked_told(child, event, key, &now).unwrap_or(false)
     }
 
-    /// `replaces` is the Job `child` took the place of, on the row that tells of a hand.
     async fn linked_told(self: &Arc<Self>, parent: &str, child: &str, title: &str, event: LinkedEvent, text: String, replaces: Option<&str>) {
-        let row = SessionRow::Linked {
+        let row = self.linked_row(parent, child, title, event, replaces);
+        let _ = self.told_news_by_fleet_as(parent, &text, row).await;
+    }
+
+    /// `replaces` is the Job `child` took the place of, on the row that tells of a hand.
+    fn linked_row(&self, parent: &str, child: &str, title: &str, event: LinkedEvent, replaces: Option<&str>) -> SessionRow {
+        SessionRow::Linked {
             id: self.row_id(parent),
             at: self.instant(),
             session: SessionLink { id: ipc::SessionId::carried(child), title: title.to_string() },
             event,
             replaces: replaces.map(ipc::SessionId::carried),
-        };
-        let _ = self.told_news_by_fleet_as(parent, &text, row).await;
+        }
     }
 }
