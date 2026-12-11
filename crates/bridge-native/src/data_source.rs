@@ -101,8 +101,8 @@ pub trait DataSource: Send + Sync {
     fn asked(&self, ask: &ipc::AskAside, n: usize) -> ipc::Aside;
     fn told(&self, aside: &ipc::Aside) -> ipc::Aside;
     fn told_words(&self, aside: &ipc::Aside) -> String;
-    /// The subagent's read as JSON, which the caller decodes into its own type.
-    fn subagent(&self, job: &str, id: &str) -> Option<serde_json::Value>;
+    /// The subagent's read as `GET /sessions/subagent` sends it, which the caller decodes into its own type.
+    fn subagent(&self, job: &str, id: &str) -> Option<Vec<u8>>;
     fn watches(&self, job: &str) -> Option<Vec<ipc::WatchSummary>>;
     fn watch_log(&self, watch: &str, log: &str) -> Option<ipc::WatchLog>;
     fn retro(&self, job: &str) -> Option<Vec<u8>>;

@@ -219,8 +219,8 @@ impl DataSource for Fixtures {
         told_words(aside)
     }
 
-    fn subagent(&self, job: &str, id: &str) -> Option<serde_json::Value> {
-        subagent::<serde_json::Value>(job, id)
+    fn subagent(&self, job: &str, id: &str) -> Option<Vec<u8>> {
+        subagent::<serde_json::Value>(job, id).map(|read| read.to_string().into_bytes())
     }
 
     fn watches(&self, job: &str) -> Option<Vec<ipc::WatchSummary>> {
