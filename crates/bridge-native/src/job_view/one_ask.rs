@@ -139,9 +139,14 @@ impl JobView {
     /// come, the ones it drew last stand, less what he answered since (`Agreed`).
     pub(super) fn ask_queue(&self, job: &str, cx: &gpui::App) -> Vec<Queued> {
         if !self.asks_agree(job, cx) {
-            if let Some(held) = self.agreed.borrow().get(job) {
+            let held = self.agreed.borrow().get(job).map(|held| held.queue.clone());
+            if let Some(held) = held {
                 let hidden = self.dock_of(job).map(|dock| &dock.hidden);
-                return held.queue.iter().filter(|one| !hidden.is_some_and(|hidden| hidden.contains(&one.item.id))).cloned().collect();
+                let mut queue: Vec<Queued> = held.iter().filter(|one| !hidden.is_some_and(|hidden| hidden.contains(&one.item.id))).cloned().collect();
+                // An ask that came since stands behind them: the ones drawn keep their places, and none he can see is hidden.
+                let came: Vec<Queued> = self.ask_queue_now(job, cx).into_iter().filter(|one| !queue.iter().any(|kept| kept.job() == one.job() && super::ask_line::same_item(&kept.item.id, &one.item.id))).collect();
+                queue.extend(came);
+                return queue;
             }
         }
         let queue = self.ask_queue_now(job, cx);
@@ -166,10 +171,12 @@ impl JobView {
         });
         // The list holds a new question of a call the head does not ask yet: the head is behind the list.
         let list_ahead = record.waiting_for.iter().any(|one| one.id.starts_with("ask:") && call_of(&one.id) != asked && rows.is_some_and(|rows| !rows.contains(&one.id)));
-        // Fleet's Needs you, which holds the quiz rounds, was read for another list.
+        // Fleet's Needs you, which holds the quiz rounds, was read for another list, and the read for this one is under way. A
+        // read that failed or was never asked brings nothing, so the view held stands as it is.
         let needs_behind = self.fleet.as_ref().is_some_and(|fleet| {
-            let held = fleet.read(cx).held();
-            held.needs.contains_key(job) && !held.needs_current(job, &self.needs_read_key(job, record, cx))
+            let fleet = fleet.read(cx);
+            let key = self.needs_read_key(job, record, cx);
+            fleet.held().needs.contains_key(job) && !fleet.held().needs_current(job, &key) && fleet.needs_coming(job, &key)
         });
         !(head_behind || list_ahead || needs_behind)
     }
@@ -322,10 +329,15 @@ impl JobView {
             // A walk the thread draws a card for is that card's.
             .filter(|row| !matches!(&row.act, NeedsYouAct::Walk { url } if self.walk_card_stands(job, url)))
             .filter(|row| !held.iter().any(|item| super::ask_line::same_item(&item.id, &row.id)))
-            // An artifact's row, a pull request's checks and what its reviews left stand as the asks they are.
+            // A pull request's checks and what its reviews left stand as the asks they are, and so does an artifact of parts, or one
+            // an ask of the card stands for. A question naming any other artifact is a dot of its own.
             .filter(|row| {
+                let parts = |artifact: &str| self.artifact_of(job, artifact).is_some_and(|one| !one.parts.is_empty());
+                let stands = |artifact: &str| parts(artifact) || held.iter().any(|item| super::reader_sheet::artifact_in(item) == Some(artifact) || item.id == artifact);
                 row.from.is_some()
-                    || record.and_then(|record| record.waiting_for.iter().find(|one| one.id == row.id)).is_none_or(|one| one.artifact.is_none() && one.check_ask.is_none() && one.check_leftovers.is_none())
+                    || record
+                        .and_then(|record| record.waiting_for.iter().find(|one| one.id == row.id))
+                        .is_none_or(|one| one.check_ask.is_none() && one.check_leftovers.is_none() && one.artifact.as_deref().is_none_or(|artifact| !stands(artifact)))
             })
             .map(|row| {
                 let from = row.from.as_ref().map(|from| (from.session_id.as_str().to_string(), from.title.clone()));

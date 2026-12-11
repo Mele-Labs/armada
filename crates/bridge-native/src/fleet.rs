@@ -1085,6 +1085,11 @@ impl FleetConnection {
         &self.held
     }
 
+    /// Whether a read of Job `session`'s Needs you for `key` is under way now: the view for that key is still to come.
+    pub fn needs_coming(&self, session: &str, key: &NeedsKey) -> bool {
+        self.needs_reading.get(session) == Some(key)
+    }
+
     /// `POST /preferences/save` answered with every preference as it now stands. Preferences are read once a
     /// connection, so a save made here is folded in as that read would be, and what observes them applies it.
     pub fn preferences_saved(&mut self, answer: ipc::Preferences, cx: &mut Context<Self>) {
