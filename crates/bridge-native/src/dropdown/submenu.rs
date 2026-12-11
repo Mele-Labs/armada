@@ -245,10 +245,10 @@ impl Dropdown {
         let chevron = self.has_acts();
         let chip = row.beside.chip.clone().map(|(name, colour)| {
             let hue = match colour {
-                Some(colour) => crate::settings::macs::colour_of(look, colour),
+                Some(colour) => crate::parts::chip::colour_of(look, colour),
                 None => look.color(token::FG_MUTED),
             };
-            crate::pairing::pill_capped(look, SharedString::from(format!("chip-{}", row.id)), &name, hue)
+            crate::parts::chip::pill_capped(look, SharedString::from(format!("chip-{}", row.id)), &name, hue)
         });
         let tint = look.color(token::ACCENT_MUTED);
         line.when(self.has_acts(), |line| {

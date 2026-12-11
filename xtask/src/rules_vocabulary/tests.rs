@@ -42,7 +42,7 @@ const RENDERS_ITS_REASON: &str = "(\"escalated\"";
 /// holds the two in agreement.
 #[test]
 fn every_variant_a_surface_renders_has_a_word() {
-    let module = crate::repo_root().join("crates/bridge-native/src/generated/vocabulary.rs");
+    let module = crate::repo_root().join("crates/bridge-native/crates/native-base/src/generated/vocabulary.rs");
     let text = std::fs::read_to_string(&module).expect("the generated vocabulary");
 
     let wordless: Vec<&str> = text
@@ -63,7 +63,7 @@ fn every_variant_a_surface_renders_has_a_word() {
 /// `verb: None` on. This is the other half of the same claim.
 #[test]
 fn no_vocabulary_a_surface_renders_is_empty() {
-    let module = crate::repo_root().join("crates/bridge-native/src/generated/vocabulary.rs");
+    let module = crate::repo_root().join("crates/bridge-native/crates/native-base/src/generated/vocabulary.rs");
     let text = std::fs::read_to_string(&module).expect("the generated vocabulary");
 
     let lines: Vec<&str> = text.lines().collect();

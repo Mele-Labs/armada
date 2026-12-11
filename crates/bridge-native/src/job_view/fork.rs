@@ -15,6 +15,7 @@ use crate::dropdown::Entry;
 use crate::labels::labelled;
 use crate::refusal::Failed;
 use crate::look::{token, ActiveLook};
+use crate::toasts::Tell as _;
 
 /// Words selected in one block, and where the bar for them stands.
 pub(super) struct Picked {

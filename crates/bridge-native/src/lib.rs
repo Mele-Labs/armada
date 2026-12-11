@@ -22,7 +22,6 @@
 mod annotate;
 #[cfg(test)]
 mod as_app;
-mod assets;
 mod banner;
 mod build_notes;
 mod capture;
@@ -65,19 +64,13 @@ mod ideas;
 mod inspect;
 mod instance;
 mod jobs;
-mod keymap;
 mod kit;
-mod labels;
 mod launch_services;
 mod lanes_canvas;
 mod lanes_editor;
 mod link;
 mod listen;
 mod live_wait;
-mod log;
-// A screen reads only some of what `look` offers so far.
-#[allow(dead_code)]
-mod look;
 mod menu;
 mod merge_strip;
 mod option_pictures;
@@ -131,18 +124,13 @@ mod usage_page;
 mod vitals;
 mod voice;
 mod waiting_sends;
-mod web;
 mod walk;
 mod ways;
 mod whisper;
 mod window_place;
 
-/// Written by `cargo xtask verify-vocabulary --write` from `crates/core-model/domain/`. Not edited.
-#[allow(dead_code)]
-mod generated {
-    pub mod actions;
-    pub mod vocabulary;
-}
+// The base crate's modules, under the paths the screens have always named.
+pub use native_base::{assets, generated, keymap, labels, log, look, web};
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -521,8 +509,10 @@ pub fn run() -> ExitCode {
                     hiding::hold_live(&fleet, cx);
                     titlebar::offer_crash(&fleet, cx);
                     scene::mock_view::hold_live(&fleet, cx);
-                    let look = cx.new(|cx| LookController::new(&fleet, window, cx));
-                    let keys = cx.new(|cx| KeymapController::new(&fleet, cx));
+                    let look = cx.new(|cx| {
+                        LookController::new(&fleet, |fleet: &FleetConnection| (fleet.held().theme.clone(), fleet.held().theme_sheets()), window, cx)
+                    });
+                    let keys = cx.new(|cx| KeymapController::new(&fleet, |fleet: &FleetConnection| fleet.held().key_bindings.clone(), cx));
                     let menu = cx.new(|cx| MenuController::new(&fleet, cx));
                     MenuController::handle_revert(&menu, cx);
                     let jobs = cx.new(|cx| JobsList::live(&fleet, cx));

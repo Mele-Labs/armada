@@ -19,6 +19,7 @@ use crate::job_parts::start::Offered;
 use crate::fleet::FleetConnection;
 use crate::labels::label_root;
 use crate::look::{token, ActiveLook};
+use crate::toasts::Tell as _;
 
 pub struct PrototypeWindow {
     view: Entity<PrototypeView>,

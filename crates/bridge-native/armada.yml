@@ -15,10 +15,10 @@ checks:
   test:
     # Its own manifest and lockfile, hence `--locked` on it. The Check runs in this directory.
     # `--lib`: `src/main.rs` only starts the app and has no tests, and building it would compile the
-    # library a second time, without `cfg(test)`.
-    run: cargo nextest run --locked --manifest-path Cargo.toml --lib --test-threads ${width}
+    # library a second time, without `cfg(test)`. `--workspace` takes in `crates/native-base`'s tests.
+    run: cargo nextest run --locked --manifest-path Cargo.toml --workspace --lib --test-threads ${width}
     one_test:
-      run: cargo nextest run --locked --manifest-path Cargo.toml --lib --test-threads ${width} -E test(/(^|::){}(::|$)/)
+      run: cargo nextest run --locked --manifest-path Cargo.toml --workspace --lib --test-threads ${width} -E test(/(^|::){}(::|$)/)
     # **`pre_pr`: this Check is never a gate.** CI runs these tests in its `native` job on macOS,
     # whenever a change reaches this crate, because gpui builds on no Linux runner and the other
     # jobs are Linux. So the only run on this machine is the one an agent makes before opening a
@@ -29,7 +29,7 @@ checks:
     when:
       - "src/**"
       - "fixtures/**"
-      - "build.rs"
+      - "crates/**"
       - "Cargo.toml"
       - "Cargo.lock"
 
@@ -44,7 +44,7 @@ checks:
       run: cargo nextest run --manifest-path ../../Cargo.toml -p xtask --test-threads ${width} -E test(/(^|::){}(::|$)/)
     when:
       - "src/**"
-      - "build.rs"
+      - "crates/**"
 
   # The screen a Job built, shot on its walk's mock data and set against the prototype the owner
   # approved, state by state (`docs/concepts/scenes.md`, *Shot check before an offer*). An agent
@@ -65,6 +65,6 @@ checks:
     when:
       - "src/**"
       - "fixtures/**"
-      - "build.rs"
+      - "crates/**"
       - "Cargo.toml"
       - "Cargo.lock"

@@ -64,7 +64,7 @@ const KIT_HANDLER: &str = "armada";
 pub const KIT_WORLD: &str = "armada-kit";
 
 /// The kit's script, from the one file Fleet serves to Classic and Pocket inline.
-const KIT_SCRIPT: &str = include_str!("../../../fleet/src/session_host/page_kit.js");
+const KIT_SCRIPT: &str = include_str!("../../../../../fleet/src/session_host/page_kit.js");
 
 /// Run in the page's own world before any script of its: WebRTC reaches the network, and the page's policy does not govern it.
 const NO_PEERS: &str = r#"(() => {

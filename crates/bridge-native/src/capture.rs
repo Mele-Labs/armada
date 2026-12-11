@@ -22,7 +22,7 @@ use gpui::{
 use gpui_component::input::{Enter, InputEvent, Textarea, TextareaState};
 
 use crate::annotate::tools::{self, Tools};
-use crate::labels::{holds, labelled, Drawn, LabelBook};
+use crate::labels::{element_at, labelled, Drawn, LabelBook};
 use crate::look::{token, ActiveLook};
 use crate::page_note::{self, Aim, PageHeld};
 use crate::walk::bar::{button, Weight};
@@ -117,24 +117,6 @@ pub fn role_word(role: Role) -> Option<&'static str> {
         Role::Group => "Group",
         _ => return None,
     })
-}
-
-/// The labelled element of `drawn` under `at` and inside `within`: of those painted on top, the
-/// smallest that holds the point, so a row wins over its list and an overlay over the screen it covers.
-pub fn element_at(drawn: &[Drawn], at: Point<Pixels>, within: Bounds<Pixels>) -> Option<Drawn> {
-    let under: Vec<usize> = (0..drawn.len()).filter(|&one| drawn[one].shown.contains(&at)).collect();
-    // Painted later and not drawn in it: something over it, such as an overlay or a menu.
-    let covered = |one: usize| under.iter().any(|&over| drawn[over].painted > drawn[one].painted && !holds(drawn, one, over));
-    under
-        .iter()
-        .copied()
-        .filter(|&one| !drawn[one].name.is_empty() && within.contains(&drawn[one].bounds.center()) && !covered(one))
-        .min_by(|&a, &b| area(drawn[a].bounds).total_cmp(&area(drawn[b].bounds)))
-        .map(|one| drawn[one].clone())
-}
-
-fn area(bounds: Bounds<Pixels>) -> f32 {
-    f32::from(bounds.size.width) * f32::from(bounds.size.height)
 }
 
 /// The box from `from` to `to`, whichever way it was dragged, or `None` for a press that barely moved.

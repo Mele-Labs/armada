@@ -7,6 +7,7 @@ use ipc::{ConvertDraftToDocument, DraftDocument, SessionId, ThreadItem};
 
 use super::JobView;
 use crate::refusal::Failed;
+use crate::toasts::Tell as _;
 
 /// Where the page's card stands in the thread: Fleet asks for it as `document:<path>`, and the card
 /// carries the path as its page.

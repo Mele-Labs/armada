@@ -20,6 +20,7 @@ use crate::keymap::{self, Act, Slot};
 use crate::log::Note;
 use crate::look::{token, Token};
 use crate::refusal::Failed;
+use crate::toasts::Tell as _;
 
 /// What a note's box says while empty.
 const PLACEHOLDER: &str = "Feedback for this Job";

@@ -13,7 +13,7 @@ use std::panic;
 
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
-    LayoutId, Pixels, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, WindowId,
+    LayoutId, Pixels, Point, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, WindowId,
 };
 
 /// A role as a walk names it: `button`, `row`, `heading`. The walk's own words, which are
@@ -158,6 +158,24 @@ pub fn holds(drawn: &[Drawn], outer: usize, inner: usize) -> bool {
         at = drawn.get(one).and_then(|one| one.parent);
     }
     false
+}
+
+/// The labelled element of `drawn` under `at` and inside `within`: of those painted on top, the
+/// smallest that holds the point, so a row wins over its list and an overlay over the screen it covers.
+pub fn element_at(drawn: &[Drawn], at: Point<Pixels>, within: Bounds<Pixels>) -> Option<Drawn> {
+    let under: Vec<usize> = (0..drawn.len()).filter(|&one| drawn[one].shown.contains(&at)).collect();
+    // Painted later and not drawn in it: something over it, such as an overlay or a menu.
+    let covered = |one: usize| under.iter().any(|&over| drawn[over].painted > drawn[one].painted && !holds(drawn, one, over));
+    under
+        .iter()
+        .copied()
+        .filter(|&one| !drawn[one].name.is_empty() && within.contains(&drawn[one].bounds.center()) && !covered(one))
+        .min_by(|&a, &b| area(drawn[a].bounds).total_cmp(&area(drawn[b].bounds)))
+        .map(|one| drawn[one].clone())
+}
+
+fn area(bounds: Bounds<Pixels>) -> f32 {
+    f32::from(bounds.size.width) * f32::from(bounds.size.height)
 }
 
 /// Give `element` its role and name: what VoiceOver reads, and what a walk and a test aim at.

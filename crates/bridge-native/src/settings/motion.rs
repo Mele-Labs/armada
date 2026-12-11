@@ -1,9 +1,7 @@
 //! Settings › Motion (`MotionSettings`): how fast Bridge moves. One figure today, the seconds one turn of the busy ring
 //! takes, stepped by Slower and Faster, with the ring itself turning beside the stepper at the speed it names.
 //!
-//! The figure Fleet last said he set is held on the thread, so `parts/ring.rs` reads it without a `Look` or a context.
-
-use std::time::Duration;
+//! The figure Fleet last said he set is held on the thread by `parts/ring.rs`, which reads it without a `Look` or a context.
 
 use gpui::{div, prelude::*, svg, AnyElement, App, Context, FontWeight, KeyDownEvent, Role, SharedString, Window};
 use ipc::motion::{Motion, DEFAULT_RING_SECONDS, RING_SECONDS};
@@ -16,30 +14,7 @@ use crate::assets::icon_path;
 use crate::labels::labelled;
 use crate::look::{token, Look};
 
-thread_local! {
-    /// What Fleet last said he set (`motion`): read once a connection, and again after each save.
-    static HELD: std::cell::Cell<Motion> = std::cell::Cell::new(Motion::default());
-}
-
-/// What he has set, for anything drawn on this thread.
-pub fn held() -> Motion {
-    HELD.with(std::cell::Cell::get)
-}
-
-/// Take Fleet's `motion` text, on a read or after a save. Text that is not a motion is what ships.
-pub fn hold(text: &str) {
-    HELD.with(|held| held.set(ipc::motion::read(text)));
-}
-
-/// Seconds one turn of the busy ring takes.
-pub fn ring_seconds() -> u32 {
-    held().ring_seconds
-}
-
-/// One turn of the busy ring, as a duration.
-pub fn ring_turn() -> Duration {
-    Duration::from_secs(u64::from(ring_seconds()))
-}
+pub use crate::parts::ring::hold;
 
 /// `seconds` a step off, kept inside the range.
 pub fn stepped(seconds: u32, by: i32) -> u32 {
@@ -203,30 +178,7 @@ impl SettingsOverlay {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_held_motion_is_what_fleet_last_said_and_reads_six_where_none_is_set() {
-        assert_eq!(ring_seconds(), 6);
-        assert_eq!(ring_turn(), Duration::from_secs(6));
-        hold(r#"{"ringSeconds":12}"#);
-        assert_eq!(ring_seconds(), 12);
-        assert_eq!(ring_turn(), Duration::from_secs(12));
-        hold("");
-        assert_eq!(ring_seconds(), 6);
-    }
-
-    #[test]
-    fn a_value_outside_the_range_or_malformed_reads_as_six() {
-        for text in [r#"{"ringSeconds":1}"#, r#"{"ringSeconds":21}"#, r#"{"ringSeconds":0}"#, r#"{"ringSeconds":2.5}"#, r#"{"ringSeconds":"9"}"#, "{", "[]", r#"{"ringSeconds":9,"x":1}"#] {
-            hold(r#"{"ringSeconds":12}"#);
-            hold(text);
-            assert_eq!(ring_seconds(), 6, "{text}");
-        }
-        hold(r#"{"ringSeconds":2}"#);
-        assert_eq!(ring_seconds(), 2, "the slowest edge is inside");
-        hold(r#"{"ringSeconds":20}"#);
-        assert_eq!(ring_seconds(), 20, "the other edge is inside");
-    }
+    use crate::parts::ring::ring_seconds;
 
     #[test]
     fn a_step_stops_at_either_end_of_the_range() {

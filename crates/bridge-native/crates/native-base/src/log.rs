@@ -103,12 +103,12 @@ impl Note {
         self
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn msg(&self) -> &'static str {
         self.msg
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn get(&self, key: &str) -> Option<&FieldValue> {
         self.fields.get(key)
     }

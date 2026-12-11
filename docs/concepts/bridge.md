@@ -25,7 +25,7 @@ Chosen over a TUI for richer visualization: monitoring many Jobs, diffs, real-ti
 Closing Bridge does not stop Fleet; reopening it reconnects rather than respawning.
 **What Bridge shows while it cannot reach Fleet, and what it trusts on reconnect, is not yet designed** (see Open questions).
 
-**Bridge authors no vocabulary of its own.** Statuses, their reasons and verdicts all reach it as generated Rust in `crates/bridge-native/src/generated/`, written by `cargo xtask verify-vocabulary --write` — names from `core-model`'s enums joined to a checked-in file carrying each variant's verb, icon and status token.
+**Bridge authors no vocabulary of its own.** Statuses, their reasons and verdicts all reach it as generated Rust in `crates/bridge-native/crates/native-base/src/generated/`, written by `cargo xtask verify-vocabulary --write` — names from `core-model`'s enums joined to a checked-in file carrying each variant's verb, icon and status token.
 Bridge uses it, and never holds a status list for a filter, a reason list for a badge, or a copy of the enum→verb map.
 
 The gate fails where a variant lacks a verb, an icon or a token. `../contracts/system-architecture.md`, section 6 owns the mechanism.

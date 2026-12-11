@@ -1,0 +1,58 @@
+[package]
+name = "native-base"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+license = "MIT"
+description = "The pieces of Bridge that reach nothing else in it: the look, labels, the log, the keymap, assets and web pages."
+publish = false
+# Embeds the token, theme and font files from `packages/tokens` when it builds.
+build = "build.rs"
+
+# Its doc comments are prose, not examples to compile.
+[lib]
+doctest = false
+
+# The same `deny` as `bridge-native`, for the same reason: `src/web/wk.rs` calls WebKit, which
+# objc2-web-kit declares `unsafe`, and carries an explicit `#[allow]` with a `SAFETY:` note.
+[lints.rust]
+unsafe_code = "deny"
+
+[dependencies]
+gpui.workspace = true
+gpui-component.workspace = true
+ipc.workspace = true
+core-model.workspace = true
+async-channel.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+image.workspace = true
+objc2.workspace = true
+block2.workspace = true
+objc2-foundation.workspace = true
+objc2-app-kit = { workspace = true, features = ["std", "block2", "NSAppearance", "NSBezierPath", "NSBitmapImageRep", "NSColor", "NSEvent", "NSImage", "NSImageRep", "NSResponder", "NSView", "NSWindow"] }
+# The lucide SVGs the icon registry names, all 1,830. gpui-component already links this exact version.
+gpui-kit-assets = "=0.9.0"
+# The run id every log line carries: 80 random bits, minted by this process (the one id Bridge mints).
+getrandom = "0.3"
+# Web pages: Apple's web view, WKWebView, placed over the gpui window's own NSView (`src/web/`). The owner chose it over
+# embedding Chrome on 13 Nov. Only the classes `src/web/wk.rs` calls. `raw-window-handle` is how gpui hands out that NSView.
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKHTTPCookieStore", "WKWebpagePreferences", "WKSnapshotConfiguration", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKPDFConfiguration", "WKContentWorld", "WKFrameInfo", "WKScriptMessage", "WKScriptMessageHandler", "WKUserContentController"] }
+raw-window-handle = "0.6"
+
+[features]
+# The helpers `bridge-native`'s tests read a log note and a page through. A `cfg(test)` item is
+# compiled only into this crate's own tests, so the app's tests turn this on as a dev-dependency.
+test-support = []
+
+[build-dependencies]
+# The fonts in `packages/tokens/fonts` are WOFF2; gpui's text system takes TrueType, so the build
+# unpacks them. Pure Rust.
+wuff = { version = "0.2", default-features = false, features = ["brotli"] }
+
+# The Job browser's site asks, popups, downloads and dialogs (`src/web/wk.rs`). Cargo joins these
+# features to the ones `[dependencies]` names.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSAlert", "NSButton", "NSGraphics"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["WKUIDelegate", "WKSecurityOrigin", "WKUserScript", "WKScriptMessageHandlerWithReply", "WKContentRuleList", "WKContentRuleListStore", "WKDownload", "WKDownloadDelegate", "WKNavigationResponse", "WKWindowFeatures", "WKPreferences"] }

@@ -1,6 +1,6 @@
 //! A call Fleet refused, as one value: the route, the status, and Fleet's own sentence and code where it sent a
 //! `WireError`. Every caller reads an answer through `Refusal::read`, so a refusal is decoded once and a failure toast
-//! can show what was sent and what came back (`toasts::tell_refused`).
+//! can show what was sent and what came back (`toasts::tell_refused`, and `toasts::Tell` for a [`Failed`]).
 
 use std::fmt;
 
@@ -118,25 +118,6 @@ pub enum Report {
 pub enum Failed {
     Refused(Refusal),
     Unanswered(String),
-}
-
-impl Failed {
-    /// Raise what a person sees for it: the failure toast for a refusal, a told sentence for the rest.
-    pub fn tell(&self, headline: impl Into<String>, cx: &mut gpui::App) {
-        let headline = headline.into();
-        match self {
-            Failed::Refused(refusal) => crate::toasts::tell_refused(headline, refusal.clone(), cx),
-            Failed::Unanswered(why) => crate::toasts::tell(format!("{headline}: {why}"), cx),
-        }
-    }
-
-    /// Raise the failure toast where Fleet refused it, and nothing else: for a press whose own line already
-    /// says why, so a call that never reached Fleet stays on that line as before.
-    pub fn tell_refusal(&self, headline: impl Into<String>, cx: &mut gpui::App) {
-        if let Failed::Refused(refusal) = self {
-            crate::toasts::tell_refused(headline, refusal.clone(), cx);
-        }
-    }
 }
 
 impl fmt::Display for Failed {

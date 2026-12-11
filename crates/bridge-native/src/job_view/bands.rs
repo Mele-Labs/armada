@@ -15,6 +15,7 @@ use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
 use crate::refusal::Failed;
+use crate::toasts::Tell as _;
 
 pub(super) const DONE: &str = "done";
 

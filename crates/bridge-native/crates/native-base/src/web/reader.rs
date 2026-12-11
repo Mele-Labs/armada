@@ -247,7 +247,7 @@ pub fn posted_of(posted: &str) -> Option<Posted> {
         return Some(Posted::Over(over));
     }
     let selected = said.get("selected")?;
-    let Ok(Some(one)) = serde_json::from_value::<Option<Selected>>(selected.clone()) else { return Some(Posted::Selected(None)) };
+    let Ok(Some(one)) = ipc::decode::<Option<Selected>>("Selected", selected.to_string().as_bytes()) else { return Some(Posted::Selected(None)) };
     let fine = one.at.left.is_finite() && one.at.top.is_finite() && one.at.bottom.is_finite() && !one.picked.quote.trim().is_empty();
     Some(Posted::Selected(fine.then(|| Selected { picked: Picked { quote: one.picked.quote.chars().take(2000).collect(), ..one.picked }, ..one })))
 }

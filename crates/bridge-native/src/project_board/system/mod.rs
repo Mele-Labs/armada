@@ -32,6 +32,7 @@ use ipc::{AdditionAnswer, AnswerSystemAddition, SystemMap, SystemPartAnswers};
 use super::layout::View;
 use crate::fleet::FleetConnection;
 use crate::look::{token, ActiveLook as _, Look};
+use crate::toasts::Tell as _;
 use arrange::{Arranged, Dir, Hover, Rect};
 use trail::{Leave, Level, Trail};
 use tree::Listing;

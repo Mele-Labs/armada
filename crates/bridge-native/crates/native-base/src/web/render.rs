@@ -161,7 +161,7 @@ fn read_parts(text: &str) -> Vec<PagePart> {
         h: f32,
         d: u32,
     }
-    serde_json::from_str::<Vec<One>>(text).map_or_else(
+    ipc::decode::<Vec<One>>("PageParts", text.as_bytes()).map_or_else(
         |_| Vec::new(),
         |all| all.into_iter().map(|one| PagePart { key: one.k, label: one.l, x: one.x, y: one.y, w: one.w, h: one.h, depth: one.d }).collect(),
     )

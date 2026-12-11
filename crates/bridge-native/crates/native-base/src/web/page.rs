@@ -385,7 +385,7 @@ impl WebPage {
     }
 
     /// Whether something holds the page still as its picture.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn pinned(&self) -> bool {
         self.pins > 0
     }
@@ -407,7 +407,7 @@ impl WebPage {
         let sealed = matches!(source, Source::Sealed(_));
         let store = (!sealed).then(|| self.store.unwrap_or_else(|| super::frame::store_id(manifest.as_deref())));
         let options = Options { store, scripts: true, sealed, dark: None, clear: false, kit };
-        self.native = Native::with_site(&options, size, events, self.asks.take().map(|requests| wk::Site { requests, policy: self.policy.clone(), scripts: vec![include_str!("../job_view/job_browser/location.js"), include_str!("../job_view/job_browser/local_network.js"), include_str!("../job_view/job_browser/fullscreen.js")] }));
+        self.native = Native::with_site(&options, size, events, self.asks.take().map(|requests| wk::Site { requests, policy: self.policy.clone(), scripts: vec![include_str!("location.js"), include_str!("local_network.js"), include_str!("fullscreen.js")] }));
         if let (Some(native), Some(told)) = (&self.native, self.changes.take()) {
             native.watch(told);
         }
