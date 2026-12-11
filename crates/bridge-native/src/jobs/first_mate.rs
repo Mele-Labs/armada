@@ -494,7 +494,10 @@ impl JobsList {
         let Some(mate) = self.mate_session() else { return self.render_mate_off(cx) };
         let look = cx.look().clone();
         // Past its daily cap it runs and acts on nothing: the row is grey, and still opens it.
-        let capped = self.mate_capped.is_some();
+        let over_cap = self.mate_capped.is_some();
+        // Held on his other Mac and out of reach there: grey too, and its thread opens as far as the link last read it.
+        let away = mate.mac.as_deref().filter(|_| crate::pairing::is_unreachable(crate::pairing::macs(cx), mate.mac.as_deref())).map(|id| crate::pairing::macs(cx).iter().find(|one| one.id == id).map_or_else(|| id.to_string(), |one| one.name.clone()));
+        let capped = over_cap || away.is_some();
         let operator = look.color(token::OPERATOR);
         let open = self.mate_view().is_some();
         let waiting = !mate.waiting_for.is_empty();
@@ -520,7 +523,11 @@ impl JobsList {
             .on_click(cx.listener(|this, _, window, cx| this.open_mate(window, cx)))
             .child(glyph("bot", look.length(token::TEXT_SM), if capped { look.color(token::FG_SUBTLE) } else { operator }))
             .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(if capped { look.color(token::FG_SUBTLE) } else { operator }).child(name.clone()))
-            .when(capped, |row| {
+            .when_some(away, |row, mac| {
+                let said = format!("Kept on {mac}, out of reach");
+                row.child(labelled(div().id("first-mate-away").flex_none().child(glyph("unplug", look.length(token::SPACE_4), look.color(token::FG_SUBTLE))).tooltip(tip(said.clone())), Role::Image, said))
+            })
+            .when(over_cap, |row| {
                 row.child(
                     labelled(
                         div().id("first-mate-capped").flex_none().child(glyph("gauge", look.length(token::SPACE_4), look.color(token::FG_SUBTLE))).tooltip(tip("Past today's token cap. Jobs ask you directly until midnight")),
