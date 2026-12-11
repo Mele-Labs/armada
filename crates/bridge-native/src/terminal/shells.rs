@@ -574,8 +574,8 @@ impl Shells for Mock {
         let run = Self::shell(&mut state, &job, "t1".into(), &folder);
         drop(state);
         // The Job joins the walk's list in the project it was started for, as Fleet lists it.
-        if let (true, Place::Repository(repository)) = (job == crate::mock::SIDE_JOB, &start.place) {
-            if let Ok(record) = crate::mock::started_side_job(repository, start.project.as_deref()) {
+        if let (true, Place::Repository(repository)) = (job == crate::data_source::get().side_job(), &start.place) {
+            if let Ok(record) = crate::data_source::get().started_side_job(repository, start.project.as_deref()) {
                 crate::jobs::JobsList::mock_started(record, cx);
             }
         }
@@ -633,7 +633,7 @@ impl gpui::Global for WalkShells {}
 /// A walk's shells: one open on the first mock Job, and each terminal Job started is the scenario's fresh one.
 /// The Jobs the pairing walks put on Air go through its link.
 pub fn hold_walk(cx: &mut App) {
-    let mock = Rc::new(Mock::with(&[("mock-01", 1)]).starting_as(&["s-7c41e2a9"; 8]).elsewhere(&crate::mock::AIR_JOBS));
+    let mock = Rc::new(Mock::with(&[("mock-01", 1)]).starting_as(&["s-7c41e2a9"; 8]).elsewhere(&crate::data_source::get().air_jobs()));
     cx.set_global(Held(mock.clone()));
     cx.set_global(WalkShells(mock));
 }

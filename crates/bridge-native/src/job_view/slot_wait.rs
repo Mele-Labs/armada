@@ -35,7 +35,7 @@ impl JobView {
     /// The card, or `None` where the Job waits for no slot.
     pub(super) fn slot_wait_card(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let wait = self.record(id, cx)?.slot_wait.clone()?;
-        let now = crate::mock::fixed_now().map_or_else(Utc::now, |now| now.with_timezone(&Utc));
+        let now = crate::data_source::get().fixed_now().map_or_else(Utc::now, |now| now.with_timezone(&Utc));
         let adding = wait.creating_since.is_some();
         let head = div()
             .flex()

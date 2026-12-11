@@ -99,7 +99,7 @@ impl UsageScreen {
 
     /// On the mock reading of the scenario last named, the week's unless it names another.
     pub fn mock(cx: &mut Context<Self>) -> Self {
-        let scenario = [mock::LOADING, mock::EMPTY, mock::FAILED, mock::APPLY_FAILED].into_iter().find(|name| crate::mock::scenario_is(name)).unwrap_or(mock::WEEK);
+        let scenario = [mock::LOADING, mock::EMPTY, mock::FAILED, mock::APPLY_FAILED].into_iter().find(|name| crate::data_source::get().scenario_is(name)).unwrap_or(mock::WEEK);
         let mut this = Self::new(Source::Mock(scenario), cx);
         this.titles = mock::titles();
         this.roots = mock::roots();

@@ -336,7 +336,7 @@ impl JobView {
         if self.panes.systems.held.get(&job).is_some_and(|held| held.read.is_some() || held.refused) {
             return;
         }
-        let Some(seed) = crate::mock::system(&job) else { return };
+        let Some(seed) = crate::data_source::get().system(&job) else { return };
         let wait = Duration::from_millis(seed.first_read_ms);
         let reading = job.clone();
         let task = cx.spawn(async move |this, cx| {
@@ -362,7 +362,7 @@ impl JobView {
     /// `GET /sessions/time`: the Job's split, read once. None kept, nothing drawn.
     fn read_time(&mut self, job: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         if self.fleet.is_none() {
-            let split = crate::mock::job_time(&job).and_then(|time| time.time);
+            let split = crate::data_source::get().job_time(&job).and_then(|time| time.time);
             self.panes.systems.times.insert(job, split);
             return;
         }

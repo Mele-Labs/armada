@@ -443,7 +443,7 @@ impl JobView {
         if self.fleet.is_none() {
             #[cfg(test)]
             self.mock_posted.push(("/sessions/window/open".into(), url.to_string()));
-            let answer = crate::mock::walk_refused(url).map_or(Ok(Vec::new()), Err);
+            let answer = crate::data_source::get().walk_refused(url).map_or(Ok(Vec::new()), Err);
             done(self, answer, window, cx);
             return;
         }

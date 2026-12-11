@@ -322,7 +322,7 @@ impl super::JobView {
             return;
         }
         if self.fleet.is_none() {
-            let page = crate::mock::pull_page(&format!("{manifest}#{number}"));
+            let page = crate::data_source::get().pull_page(&format!("{manifest}#{number}"));
             self.card_held(key, page.as_ref().map(Read::of_page), cx);
             return;
         }
@@ -346,7 +346,7 @@ impl super::JobView {
             return;
         }
         if self.fleet.is_none() {
-            let read = crate::mock::issue(&item.key());
+            let read = crate::data_source::get().issue(&item.key());
             self.card_held(key, read.as_ref().map(Read::of_issue), cx);
             return;
         }

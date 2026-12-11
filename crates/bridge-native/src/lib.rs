@@ -35,6 +35,7 @@ mod chrome;
 mod clash_mark;
 mod context_ring;
 mod crash;
+mod data_source;
 mod deep_link;
 mod design;
 mod dictation;
@@ -353,6 +354,7 @@ impl Render for Shell {
 pub fn run() -> ExitCode {
     // launchd's own file cannot rotate, so the app caps the one `ARMADA_LOG_FILE` names (`log-file`).
     log_file::keep_capped_from_env();
+    data_source::install(Box::new(mock::source::Fixtures));
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mode = match mode_of(&args) {
         Ok(mode) => mode,
@@ -478,7 +480,7 @@ pub fn run() -> ExitCode {
         init_app(cx);
         // The finder and the viewer read the mock's files until Fleet answers them.
         if !matches!(mode, Mode::Live) {
-            file_view::use_mock(cx);
+            file_view::use_files(std::sync::Arc::new(mock::files::MockFiles::default()), cx);
         }
         // Only the live app keeps what he typed across a restart: a walk, a mock and a test never read or write his file.
         if matches!(mode, Mode::Live) {

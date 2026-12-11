@@ -370,7 +370,7 @@ impl CockpitScreen {
             let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else { return };
             let asked = match &me.read(cx).fleet {
                 Some(fleet) => crate::paste_link::asked_by(&text, fleet.read(cx).held().repositories.as_deref().unwrap_or_default()),
-                None => crate::paste_link::asked_by(&text, &crate::mock::repositories()),
+                None => crate::paste_link::asked_by(&text, &crate::data_source::get().repositories()),
             };
             if asked.is_some() {
                 open_asked(asked, cx);

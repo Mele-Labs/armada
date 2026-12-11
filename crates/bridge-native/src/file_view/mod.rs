@@ -44,9 +44,10 @@ struct InFront(Option<String>);
 
 impl Global for InFront {}
 
-/// The mock answers the finder and the viewer: every window but the live app's, which has no answerer until Fleet's lands.
-pub fn use_mock(cx: &mut App) {
-    cx.set_global(files::Source(Arc::new(crate::mock::files::MockFiles::default())));
+/// What answers the finder and the viewer: the mock's files in every window but the live app's, which has no answerer
+/// until Fleet's lands.
+pub fn use_files(files: Arc<dyn files::Files>, cx: &mut App) {
+    cx.set_global(files::Source(files));
 }
 
 /// ⌘P and ⌘O from any focus, a text box's included, as `history::bind` takes ⌘[.

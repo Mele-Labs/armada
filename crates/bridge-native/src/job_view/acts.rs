@@ -568,7 +568,7 @@ impl JobView {
                     return;
                 }
             }
-            match crate::mock::act_refused(route) {
+            match crate::data_source::get().act_refused(route) {
                 Some(why) => failed(self, why.into(), cx),
                 None if route == "/sessions/sketch/answer" => self.mock_sketch_answered(&job, body, cx),
                 None if route == super::parts_card::ANSWER_PART => {
@@ -619,7 +619,7 @@ impl JobView {
         let Ok(answer) = body.map_err(|_| ()).and_then(|body| ipc::decode::<ipc::AnswerSketch>("AnswerSketch", body.as_bytes()).map_err(|_| ())) else { return };
         let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
         let Some(held) = self.mock.get_mut(job.as_str()) else { return };
-        if let Some(at) = crate::mock::sketch_answered(&mut held.head, &mut held.items, &answer.sketch, answer.how, &now, answer.words) {
+        if let Some(at) = crate::data_source::get().sketch_answered(&mut held.head, &mut held.items, &answer.sketch, answer.how, &now, answer.words) {
             held.version += 1;
             held.mark_dirty(at);
         }

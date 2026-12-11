@@ -103,7 +103,7 @@ impl JobView {
             },
         };
         if self.fleet.is_none() {
-            let read = crate::mock::pull_compare(&format!("{manifest}#{number}"))
+            let read = crate::data_source::get().pull_compare(&format!("{manifest}#{number}"))
                 .map(made)
                 .ok_or_else(|| "The forge did not answer for this range".to_string());
             if let Some(panel) = self.pull_panel_mut() {

@@ -353,10 +353,10 @@ impl JobView {
         let Some(record) = self.record(id, cx) else { return };
         let Some(fleet) = self.fleet.clone() else {
             let hidden = self.dock_of(id).map(|dock| dock.hidden.clone()).unwrap_or_default();
-            let mut view = crate::mock::needs_you(id, &record.waiting_for, &|item| hidden.contains(item));
-            for started in crate::mock::rows_from_started(id) {
+            let mut view = crate::data_source::get().needs_you(id, &record.waiting_for, &|item| hidden.contains(item));
+            for started in crate::data_source::get().rows_from_started(id) {
                 if let Some(below) = self.record(started, cx) {
-                    crate::mock::join_started(&mut view, started, below.title.as_deref().unwrap_or("New Job"), &below.waiting_for, &|item| hidden.contains(item));
+                    crate::data_source::get().join_started(&mut view, started, below.title.as_deref().unwrap_or("New Job"), &below.waiting_for, &|item| hidden.contains(item));
                 }
             }
             self.mock_needs.insert(id.to_string(), view);

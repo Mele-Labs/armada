@@ -105,7 +105,7 @@ impl JobView {
                 let held = Explained { owner: ask.owner.clone(), with: ask.with.clone(), item: ask.item.clone(), lines: vec![(Said::You, text.clone())], waiting: true, refused: None, _answer: None };
                 dock.explains.insert(ask.key.clone(), held);
             }
-            self.explain_send(&page, &ask.key, text, crate::mock::explanation(&ask.about), window, cx);
+            self.explain_send(&page, &ask.key, text, crate::data_source::get().explanation(&ask.about), window, cx);
         }
         if !ask.own_talk {
             self.open_box(SHEET, &reply_key(&ask.key), Mode::Note, "", window, cx);
@@ -146,7 +146,7 @@ impl JobView {
         held.lines.push((Said::You, text.clone()));
         held.waiting = true;
         held.refused = None;
-        self.explain_send(&page, key, text, crate::mock::explanation_again(), window, cx);
+        self.explain_send(&page, key, text, crate::data_source::get().explanation_again(), window, cx);
         let area = self.pages.get(&page).and_then(|page| page.cards.boxes.get(&format!("{box_key}:{:?}", Mode::Note)).cloned());
         if let Some(area) = area {
             area.update(cx, |area, cx| area.set_value("", window, cx));

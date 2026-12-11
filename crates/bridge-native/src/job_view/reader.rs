@@ -695,7 +695,7 @@ impl JobView {
             }
         };
         if self.fleet.is_none() {
-            let settled = body.map_err(|why| format!("{why:?}")).and_then(|body| crate::mock::items_settled("/sessions/items/answer", &body));
+            let settled = body.map_err(|why| format!("{why:?}")).and_then(|body| crate::data_source::get().items_settled("/sessions/items/answer", &body));
             let bytes = settled.and_then(|settled| ipc::encode(&settled).map(String::into_bytes).map_err(|why| format!("{why:?}")));
             landed(self, bytes, window, cx);
             return;

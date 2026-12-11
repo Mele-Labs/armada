@@ -228,7 +228,7 @@ impl NeedsCards {
                 let held = fleet.read(cx).held();
                 (held.projects.clone(), held.cursor.is_none() && held.jobs.is_empty())
             }
-            None => (Some(crate::mock::projects()), false),
+            None => (Some(crate::data_source::get().projects()), false),
         };
         let cards = needing(list.records(), projects.as_ref(), self.selected.as_deref(), self.loose());
         let moved = cards != self.cards || reading != self.reading;
@@ -252,7 +252,7 @@ impl NeedsCards {
     fn hold_asks(&mut self, cx: &mut Context<Self>) -> bool {
         let held = match self.list.read(cx).fleet() {
             Some(fleet) => fleet.read(cx).held().fleet_asks.clone().unwrap_or_default(),
-            None => crate::mock::fleet_asks(),
+            None => crate::data_source::get().fleet_asks(),
         };
         let asks = asked(&held, self.selected.as_deref(), self.loose());
         self.picks.retain(|id, _| held.iter().any(|ask| ask.row.id == *id));
@@ -335,7 +335,7 @@ impl NeedsCards {
     fn selected_name(&self, cx: &gpui::App) -> Option<String> {
         let projects = match self.list.read(cx).fleet() {
             Some(fleet) => fleet.read(cx).held().projects.clone(),
-            None => Some(crate::mock::projects()),
+            None => Some(crate::data_source::get().projects()),
         };
         let id = self.selected.as_deref()?;
         projects.as_ref().and_then(|all| all.projects.iter().find(|one| one.id == id)).map(|one| one.name.clone())

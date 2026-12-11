@@ -168,7 +168,7 @@ impl VitalsScreen {
 
     /// On the mock reading of the scenario last named, tonight's stall unless it names another.
     pub fn mock(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let scenario = if crate::mock::scenario_is(mock::LOADING) { mock::LOADING } else { mock::STALL };
+        let scenario = if crate::data_source::get().scenario_is(mock::LOADING) { mock::LOADING } else { mock::STALL };
         let mut this = Self::new(Source::Mock(scenario, Rc::new(RefCell::new(mock::MockVitals::new()))), window, cx);
         this.read(window, cx);
         this

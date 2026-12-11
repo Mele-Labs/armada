@@ -49,6 +49,8 @@ jobs:
       has_matrix: ${{ steps.covers.outputs.has_matrix }}
       compile: ${{ steps.covers.outputs.compile }}
       native: ${{ steps.covers.outputs.native }}
+      native_tests: ${{ steps.covers.outputs.native_tests }}
+      native_hot: ${{ steps.covers.outputs.native_hot }}
       whole: ${{ steps.paths.outputs.whole }}
       queued_pr: ${{ steps.queued_pr.outputs.pr }}
     steps:
@@ -241,6 +243,7 @@ jobs:
           WHOLE: ${{ steps.paths.outputs.whole }}
           QUICK: ${{ github.event_name == 'pull_request' && '--quick --rerun plan/queue-failed.txt' || '' }}
           REPEAT: ${{ steps.repeat.outputs.repeat }}
+          BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           chmod +x armada-bin/armada
@@ -274,7 +277,26 @@ jobs:
           if [ "$REPEAT" != true ] && grep -qE '^(crates/ipc|crates/core-model|packages/tokens)/' "$own"; then
             native=true
           fi
-          echo "native=$native" >> "$GITHUB_OUTPUT"
+          # Only a push to main writes the native cache the queue and pull requests restore. A push
+          # the queue already passed still builds the native tests when it reaches the crate, and runs
+          # none, so that cache keeps up with main. docs/practices/ci.md, *The native cache*.
+          native_tests=true
+          if [ "$REPEAT" = true ] && [ "$GITHUB_EVENT_NAME" = push ]; then
+            before=$BEFORE
+            git cat-file -e "$before^{commit}" 2>/dev/null || before=HEAD^1
+            git diff --name-only "$before" HEAD > plan/pushed.txt
+            if grep -qE '^(crates/bridge-native|crates/ipc|crates/core-model|packages/tokens)/' plan/pushed.txt; then
+              native=true
+              native_tests=false
+            fi
+          fi
+          # The hot-reload check, only for a change to what cargo resolves or to code gated on the
+          # feature. A push to main, whose changed set is the whole tree, always runs it, which
+          # also keeps its build in main's cache. docs/practices/ci.md, *The hot-reload check*.
+          native_hot=true
+          if [ "$WHOLE" != true ]; then native_hot=$(python3 .github/ci/native_hot.py < "$own"); fi
+          { echo "native=$native"; echo "native_tests=$native_tests"; echo "native_hot=$native_hot"; } >> "$GITHUB_OUTPUT"
+          echo "NATIVE run=$native tests=$native_tests hot=$native_hot"
           echo "CHECKS $checks"
           echo "### plan: $checks" >> "$GITHUB_STEP_SUMMARY"
           jq -r '.excluded[] | "excluded: \(.)"' plan/plan.json >> "$GITHUB_STEP_SUMMARY"
@@ -909,6 +931,7 @@ jobs:
   # `crates/bridge-native`, as `plan` reads it from `armada covers`, and on a pull request only
   # for a change to what the crate reads, which no local Check builds it for. It is skipped
   # otherwise, which `ci` below reads as a pass. So only a change to the crate waits on it.
+  # A push the queue already passed builds the tests and runs none, for the cache.
   native:
     name: native
     needs: plan
@@ -924,14 +947,35 @@ jobs:
     runs-on: macos-15
     # The crate compiled in 21 to 39 minutes on 25 Nov 2026, and 60 timed out on a slow Mac.
     timeout-minutes: 90
-    steps:
+    # `native_again` runs these same steps.
+    steps: &native-steps
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # The crate has a `target` of its own, named so it is cached.
+      # rust-cache saves nothing when its key matched word for word, and the key hashes no commit.
+      # A comment naming the commit in a file it hashes gives each push to main a key of its own,
+      # while the prefix every run restores by still finds the newest entry.
+      # docs/practices/ci.md, *The native cache*.
+      - name: Key main's native cache on its commit
+        if: github.ref == 'refs/heads/main'
+        run: printf '\n# native cache of %s\n' "$GITHUB_SHA" >> .cargo/config.toml
+      # The crate has a `target` of its own, named so it is cached. `shared` keeps one key for
+      # `native` and `native_again`, which rust-cache would otherwise tell apart by job id. Only
+      # main saves, with the crate's own build kept, and the blobs it built from beside it.
       - uses: ./.github/actions/rust-setup
         with:
           key: native
+          shared: native-native
           nextest: "true"
           workspaces: crates/bridge-native -> target
+          save: ${{ github.ref == 'refs/heads/main' }}
+          workspace-crates: "true"
+          directories: ~/.cache/armada-native-sources
+      # A checkout dates every file now, which would rebuild every path crate the cache holds. On
+      # main the old record goes once read: a run that fails still saves its build, and must save
+      # no record that would pass that build's sources off as another commit's.
+      - name: Date back what the cached build compiled
+        run: |
+          python3 .github/ci/source_times.py restore ~/.cache/armada-native-sources
+          if [ "$GITHUB_REF" = refs/heads/main ]; then rm -f ~/.cache/armada-native-sources/blobs; fi
       # Each of Armada's own compiles runs under /usr/bin/time, and the step after the
       # Check fails the job naming any unit over its budget in .github/ci/memory-budgets.toml.
       # Set after rust-setup, so rust-cache's key never hashes the wrapper.
@@ -943,16 +987,89 @@ jobs:
       # Its own lockfile, hence `--locked` on its own manifest. `armada check crates/bridge-native:test`
       # runs this before a pull request opens.
       - name: Test the native Bridge
-        run: cargo nextest run --locked --manifest-path crates/bridge-native/Cargo.toml --lib
+        if: needs.plan.outputs.native_tests != 'false'
+        run: cargo nextest run --locked --timings --manifest-path crates/bridge-native/Cargo.toml --lib
+      # A push the queue already passed builds the tests for the cache and runs none.
+      - name: Build the native Bridge's tests
+        if: needs.plan.outputs.native_tests == 'false'
+        run: cargo nextest run --no-run --locked --timings --manifest-path crates/bridge-native/Cargo.toml --lib
       - name: Check the native Bridge builds with hot reload
-        run: cargo check --locked --manifest-path crates/bridge-native/Cargo.toml --features hot
+        if: needs.plan.outputs.native_hot != 'false'
+        run: cargo check --locked --timings --manifest-path crates/bridge-native/Cargo.toml --features hot
       - name: Memory budget
         if: success() || failure()
         run: python3 .github/ci/memory_budget.py "$RUSTC_PEAK_LOG" .github/ci/memory-budgets.toml macos
+      # Each build above passed `--timings` (nextest hands it to cargo), so the reports come out of
+      # the builds the job runs anyway. docs/practices/ci.md, *The native build's timings*.
+      - name: Upload the native build's timings
+        if: success() || failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cargo-timings-${{ github.job }}-${{ github.run_attempt }}
+          path: crates/bridge-native/target/cargo-timings/
+          retention-days: 7
+      # Recorded only when every step passed, so a later run never dates back a source the cache
+      # holds no finished build of. rust-cache saves this directory after the job.
+      - name: Record what this build compiled
+        if: success() && github.ref == 'refs/heads/main'
+        run: python3 .github/ci/source_times.py record ~/.cache/armada-native-sources
+
+  # GitHub cancels a `macos-15` job it found no runner for about 15 minutes after queueing it, with
+  # no step run, and `ci` then failed and stalled the pull request or the queue until someone reran
+  # it. Inside the same run, so a merge group is still in the queue when the second try answers.
+  # Once only: nothing reruns `native_again`. docs/practices/ci.md, *A native job GitHub never
+  # starts runs once more*.
+  native_abandoned:
+    name: native abandoned
+    needs: [plan, native]
+    if: ${{ !cancelled() && needs.native.result == 'cancelled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      again: ${{ steps.read.outputs.again }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .github/ci
+      - name: Why native was cancelled
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          QUEUED_PR: ${{ needs.plan.outputs.queued_pr }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq .jobs > "$RUNNER_TEMP/jobs.json"
+          id=$(jq -r '.[] | select(.name == "native") | .id' "$RUNNER_TEMP/jobs.json")
+          gh api "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations" > "$RUNNER_TEMP/annotations.json"
+          jq -r '.[] | "ANNOTATION \(.annotation_level) \(.message)"' "$RUNNER_TEMP/annotations.json"
+          echo '[]' > "$RUNNER_TEMP/runs.json"
+          if [ -n "$QUEUED_PR" ]; then
+            gh run list --repo "$GITHUB_REPOSITORY" --workflow checks --event merge_group --limit 100 \
+              --json databaseId,headBranch > "$RUNNER_TEMP/runs.json"
+          fi
+          python3 .github/ci/abandoned.py "$RUNNER_TEMP/jobs.json" "$RUNNER_TEMP/annotations.json" "$RUNNER_TEMP/runs.json" >> "$GITHUB_OUTPUT"
+
+  native_again:
+    name: native again
+    needs: [plan, native_abandoned]
+    if: ${{ !cancelled() && needs.native_abandoned.outputs.again == 'true' }}
+    concurrency:
+      group: native-queue-${{ needs.plan.outputs.queued_pr || github.run_id }}
+      cancel-in-progress: ${{ needs.plan.outputs.queued_pr != '' }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps: *native-steps
 
   # The one name the ruleset requires. A Check
   # the plan skipped passes; one that failed or was cancelled fails; a plan
   # that failed fails, so a change is never green because nothing was chosen.
+  # `.github/ci/read_checks.py` reads them, and passes a `native` GitHub never
+  # started when `native_again` passed in its place.
   ci:
     name: ci
     if: always()
@@ -972,17 +1089,20 @@ jobs:
       - xtask_test
       - test_compile
       - native
+      - native_abandoned
+      - native_again
       - format
       - foundations
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .github/ci
       - name: Read the Checks
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: |
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key) \(.value.result)"'
-          echo "$NEEDS" | jq -e '.plan.result == "success" and ([.[] | .result] | all(. == "success" or . == "skipped"))'
+        run: python3 .github/ci/read_checks.py
 
   # After a merge to main, or a dispatch on main, and only once `ci` passed:
   # publishes the commit as a GitHub Release a person installs with one line.

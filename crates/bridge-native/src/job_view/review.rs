@@ -332,12 +332,12 @@ pub fn walk_scene(name: &str, window: &mut Window, cx: &mut gpui::App) -> Result
     match name {
         "sheet-paste-picture" => {
             let note = view.read(cx).review().and_then(|review| review.note.as_ref()).map(|held| held.note.clone()).ok_or_else(|| "the sheet's box is not open".to_string())?;
-            let bytes = crate::mock::shown_still("pick-actions-a.png").unwrap_or_default().to_vec();
+            let bytes = crate::data_source::get().shown_still("pick-actions-a.png").unwrap_or_default().to_vec();
             let picture = gpui::ClipboardItem::new_image(&gpui::Image::from_bytes(gpui::ImageFormat::Png, bytes));
             note.update(cx, |note, cx| note.paste(&picture, cx)).then_some(()).ok_or_else(|| "the box took no picture".to_string())
         }
         "sheet-settled-artifact" => {
-            view.update(cx, |view, cx| view.open_artifact_review(crate::mock_parts::ID, window, cx));
+            view.update(cx, |view, cx| view.open_artifact_review(crate::data_source::get().parts_id(), window, cx));
             Ok(())
         }
         // The Job draws the sketch he dismissed again under the same title, and he opens it.
@@ -1656,7 +1656,7 @@ impl JobView {
         };
         if self.fleet.is_none() {
             // Mock data: Fleet's outcomes as the scenario has them.
-            let settled = body.map_err(|why| format!("{why:?}")).and_then(|body| crate::mock::items_settled(route, &body));
+            let settled = body.map_err(|why| format!("{why:?}")).and_then(|body| crate::data_source::get().items_settled(route, &body));
             let bytes = settled.and_then(|settled| ipc::encode(&settled).map(String::into_bytes).map_err(|why| format!("{why:?}")));
             landed(self, bytes, window, cx);
             return;

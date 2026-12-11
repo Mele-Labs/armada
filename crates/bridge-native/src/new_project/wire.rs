@@ -349,11 +349,11 @@ impl Mock {
         // 12-hour clock with no seconds, as every other stamp on his screen is drawn.
         crate::settings::time::hold(r#"{"hour12":true,"seconds":false,"date":false}"#);
         Mock {
-            served: crate::mock::repositories(),
-            areas: crate::mock::repository_areas(),
+            served: crate::data_source::get().repositories(),
+            areas: crate::data_source::get().repository_areas(),
             values: ipc::decode("ResolvedValues", MOCK_VALUES.as_bytes()).unwrap_or_else(|why| panic!("the mock values do not decode: {why}")),
             models: vec!["opus".into(), "sonnet".into(), "haiku".into()],
-            projects: crate::mock::projects(),
+            projects: crate::data_source::get().projects(),
             forge: ipc::decode("ForgeRepositories", MOCK_FORGE.as_bytes()).unwrap_or_else(|why| panic!("the mock forge does not decode: {why}")),
         }
     }

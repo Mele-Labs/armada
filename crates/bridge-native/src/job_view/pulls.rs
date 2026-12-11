@@ -611,7 +611,7 @@ impl JobView {
                 let held = fleet.read(cx).held();
                 line(held.repositories.as_deref().unwrap_or_default(), held.merge_lines.as_deref().unwrap_or_default());
             }
-            None => line(&crate::mock::repositories(), &crate::mock::merge_lines().unwrap_or_default()),
+            None => line(&crate::data_source::get().repositories(), &crate::data_source::get().merge_lines().unwrap_or_default()),
         }
         known
     }
@@ -644,7 +644,7 @@ impl JobView {
                 let held = fleet.read(cx).held();
                 line(held.repositories.as_deref().unwrap_or_default(), held.merge_lines.as_deref().unwrap_or_default());
             }
-            None => line(&crate::mock::repositories(), &crate::mock::merge_lines().unwrap_or_default()),
+            None => line(&crate::data_source::get().repositories(), &crate::data_source::get().merge_lines().unwrap_or_default()),
         }
         key.finish()
     }
@@ -664,7 +664,7 @@ impl JobView {
                         let held = fleet.read(cx).held();
                         (held.repositories.clone().unwrap_or_default(), held.merge_lines.clone().unwrap_or_default())
                     }
-                    None => (crate::mock::repositories(), crate::mock::merge_lines().unwrap_or_default()),
+                    None => (crate::data_source::get().repositories(), crate::data_source::get().merge_lines().unwrap_or_default()),
                 };
                 let Some(manifest) = manifest_named(&served, repository) else { return false };
                 // The forge's page carries no title: the merge line has one for a pull request in it.

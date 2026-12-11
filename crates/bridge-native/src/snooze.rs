@@ -111,7 +111,7 @@ pub fn instant_of(at: DateTime<Utc>) -> ipc::Instant {
 /// The clock a snooze is counted from. A walk of the snoozed Jobs scenario keeps its own, so the times it
 /// names read the same on every run.
 pub fn now() -> DateTime<Local> {
-    crate::mock::fixed_now().unwrap_or_else(Local::now)
+    crate::data_source::get().fixed_now().unwrap_or_else(Local::now)
 }
 
 /// A snooze's end as he has Bridge write a time. Seconds are left out, since a snooze has none; the day comes

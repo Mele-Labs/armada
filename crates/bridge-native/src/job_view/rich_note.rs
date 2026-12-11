@@ -455,7 +455,7 @@ impl JobView {
             .as_ref()
             .map(|project| match self.fleet {
                 Some(_) => self.composer.catalog.artifacts.get(project).cloned().unwrap_or_default(),
-                None => crate::mock::project_artifacts(project),
+                None => crate::data_source::get().project_artifacts(project),
             })
             .unwrap_or_default();
         Scope { fleet: self.fleet.clone(), manifest, jobs, project, features, job: Some(id.to_string()), design, artifacts, mock_files: self.composer.catalog.mock_files.clone() }

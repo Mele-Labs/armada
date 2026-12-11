@@ -461,10 +461,10 @@ impl JobView {
         let said = body.and_then(|body| ipc::decode::<ipc::AnswerPart>("AnswerPart", body.as_bytes()).map_err(|why| why.to_string()))?;
         self.artifacts.mock_posts.push(said.clone());
         let mut kept = self.artifacts.mock_parts.iter().find(|one| one.id == said.artifact).cloned().ok_or_else(|| "the mock Fleet holds no such artifact of parts".to_string())?;
-        crate::mock_parts::apply(&mut kept, &said)?;
+        crate::data_source::get().parts_apply(&mut kept, &said)?;
         // A Job that is sent a part back draws it again, as the next revision, which asks.
-        if crate::mock_parts::folds() && kept.state == ArtifactState::SentBack {
-            crate::mock_parts::redraw(&mut kept, Instant::carried(Local::now().to_rfc3339()));
+        if crate::data_source::get().parts_folds() && kept.state == ArtifactState::SentBack {
+            crate::data_source::get().parts_redraw(&mut kept, Instant::carried(Local::now().to_rfc3339()));
         }
         self.mock_parts_kept(job, kept, cx);
         Ok(())
@@ -550,12 +550,12 @@ impl JobView {
     fn read_artifacts(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
         if self.fleet.is_none() {
             let mut rows = self.thread(id, cx).map(|held| mock_artifacts(&held.items)).unwrap_or_default();
-            if id.as_ref() == crate::mock_parts::holder() {
-                if let Some(initial) = crate::mock_parts::initial() {
+            if id.as_ref() == crate::data_source::get().parts_holder() {
+                if let Some(initial) = crate::data_source::get().parts_initial() {
                     if self.artifacts.mock_parts.is_empty() {
                         self.artifacts.mock_parts = initial;
                         // What he said of an older revision before this run, which the mock Fleet cannot say.
-                        for (artifact, revision, note) in crate::mock_parts::earlier_verdicts() {
+                        for (artifact, revision, note) in crate::data_source::get().parts_earlier_verdicts() {
                             let verdict = super::parts_fold::Verdict { stand: Stand::SentBack, word: Stand::SentBack.word().into(), note: Some(note.into()) };
                             self.keep_verdict(id, artifact, revision, &verdict, cx);
                         }
@@ -710,7 +710,7 @@ impl JobView {
 
     fn make_picture(&mut self, key: PictureKey, window: &mut Window, cx: &mut Context<Self>) {
         if self.fleet.is_none() {
-            let html = crate::mock::sealed_page(&key.page, key.revision, &[], &[]);
+            let html = crate::data_source::get().sealed_page(&key.page, key.revision, &[], &[]);
             self.paint_picture(key, html, window, cx);
             return;
         }

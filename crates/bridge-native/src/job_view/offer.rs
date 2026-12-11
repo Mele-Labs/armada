@@ -293,7 +293,7 @@ pub(crate) fn read_artifacts(port: u16, project: &str, cx: &gpui::App) -> gpui::
 
 /// The design entries the walks' mock offers.
 pub(crate) fn mock_design() -> Vec<Designed> {
-    let (components, patterns) = crate::mock::design_catalogue();
+    let (components, patterns) = crate::data_source::get().design_catalogue();
     designed_of(&components, &patterns)
 }
 
@@ -623,7 +623,7 @@ impl JobView {
             return;
         }
         if self.fleet.is_none() {
-            self.composer.catalog.artifacts.insert(project.clone(), crate::mock::project_artifacts(&project));
+            self.composer.catalog.artifacts.insert(project.clone(), crate::data_source::get().project_artifacts(&project));
             self.composer.catalog.artifacts_asked.remove(&project);
             return;
         }

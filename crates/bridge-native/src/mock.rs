@@ -7,13 +7,16 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
 use ipc::{
-    IssueList, JobThread, ModelChoices, NeedsYou, NeedsYouAct, NeedsYouDismiss, NeedsYouGlyph, NeedsYouGlyphKind, NeedsYouRow, NeedsYouSection,
-    NeedsYouSectionKind, SessionList, SessionQuick, SessionRecord, SettingValue, WaitingActKind, WaitingItem, WaitingSource, WorkflowChange,
+    JobThread, ModelChoices, NeedsYou, NeedsYouAct, NeedsYouDismiss, NeedsYouGlyph, NeedsYouGlyphKind, NeedsYouRow, NeedsYouSection,
+    NeedsYouSectionKind, SessionList, SessionRecord, WaitingActKind, WaitingItem, WaitingSource, WorkflowChange,
     WorkflowChanges, DOCUMENT_ITEM_PREFIX,
 };
 use serde::Deserialize;
 
 pub mod files;
+pub mod source;
+
+pub use crate::data_source::{Catalogue, SystemSeed};
 
 /// The scenario the last [`jobs`] call named, which the message box reads its catalogue by.
 static SCENARIO: Mutex<String> = Mutex::new(String::new());
@@ -2550,17 +2553,6 @@ pub fn models() -> Option<ModelChoices> {
     Some(models.unwrap_or_else(|why| panic!("the models fixture does not decode: {why}")))
 }
 
-/// What the message box reads from Fleet beside the Job, past its models: the quick bar's look and
-/// answers, the repository's files and its issues.
-pub struct Catalogue {
-    pub look: SettingValue,
-    pub quick: SessionQuick,
-    pub files: Vec<String>,
-    pub issues: IssueList,
-    /// What a mock helper says to Talk in each Job, by Job id.
-    pub talk: HashMap<String, crate::voice::Script>,
-}
-
 /// The catalogue of the scenario last named, where it has one.
 pub fn catalogue() -> Option<Catalogue> {
     #[derive(Deserialize)]
@@ -3193,22 +3185,6 @@ struct SystemReads {
     clashes: ipc::AllWriteClashes,
     clash_files: Vec<ClashFileRead>,
     logs: Vec<LogRead>,
-}
-
-/// One Job's system as the mock's Fleet answers it: after `first_read_ms`, its reading with the
-/// graphs' past readings, or its refusal.
-#[derive(Deserialize, Clone)]
-pub struct SystemSeed {
-    session_id: String,
-    pub first_read_ms: u64,
-    #[serde(default)]
-    pub cpu: Vec<f64>,
-    #[serde(default)]
-    pub memory: Vec<f64>,
-    #[serde(default)]
-    pub system: Option<ipc::SessionSystem>,
-    #[serde(default)]
-    pub refused: Option<String>,
 }
 
 #[derive(Deserialize)]
