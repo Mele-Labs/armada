@@ -1,16 +1,44 @@
 //! The busy ring: while something loads, its border carries a bright arc with a fading tail that
 //! circles the rounded edge, in place of a spinner glyph. One colour, the tail fading to clear over
 //! [`TAIL_DEGREES`], the head the brightest and nearest white. A turn takes the seconds he set in
-//! Settings, Motion (six where he has set none), read from `settings::motion`.
+//! Settings, Motion (six where he has set none), held here for `settings::motion`.
 //!
 //! Place [`ring_overlay`] inside a relatively positioned element; it paints nothing else and takes
 //! no press. The geometry is pure ([`arc_segments`], [`perimeter_point`]) so it is tested without a window.
 
+use std::time::Duration;
+
 use gpui::{
     canvas, div, point, prelude::*, px, Animation, AnimationExt as _, Bounds, ElementId, Hsla, PathBuilder, Pixels,
 };
+use ipc::motion::Motion;
 
 use crate::look::{token, Look};
+
+thread_local! {
+    /// What Fleet last said he set (`motion`): read once a connection, and again after each save.
+    static HELD: std::cell::Cell<Motion> = std::cell::Cell::new(Motion::default());
+}
+
+/// What he has set, for anything drawn on this thread.
+pub fn held() -> Motion {
+    HELD.with(std::cell::Cell::get)
+}
+
+/// Take Fleet's `motion` text, on a read or after a save. Text that is not a motion is what ships.
+pub fn hold(text: &str) {
+    HELD.with(|held| held.set(ipc::motion::read(text)));
+}
+
+/// Seconds one turn of the busy ring takes.
+pub fn ring_seconds() -> u32 {
+    held().ring_seconds
+}
+
+/// One turn of the busy ring, as a duration.
+pub fn ring_turn() -> Duration {
+    Duration::from_secs(u64::from(ring_seconds()))
+}
 
 /// How far behind the head the tail runs, as a share of one turn read in degrees.
 pub const TAIL_DEGREES: f32 = 140.;
@@ -133,7 +161,7 @@ pub fn count_animation() -> Animation {
 /// The ring over an element's border: absolutely placed, its own size, turning once per the seconds he set.
 /// `radius` is the element's corner radius; `ink` is the arc's colour.
 pub fn ring_overlay(look: &Look, id: impl Into<ElementId>, radius: Pixels, ink: Hsla) -> impl IntoElement {
-    ring_overlay_in(look, id, radius, ink, crate::settings::motion::ring_seconds())
+    ring_overlay_in(look, id, radius, ink, ring_seconds())
 }
 
 /// The same ring turning once per `seconds`: Settings, Motion draws its preview at the speed on the stepper,
@@ -169,6 +197,30 @@ fn wall_millis() -> u128 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_held_motion_is_what_fleet_last_said_and_reads_six_where_none_is_set() {
+        assert_eq!(ring_seconds(), 6);
+        assert_eq!(ring_turn(), Duration::from_secs(6));
+        hold(r#"{"ringSeconds":12}"#);
+        assert_eq!(ring_seconds(), 12);
+        assert_eq!(ring_turn(), Duration::from_secs(12));
+        hold("");
+        assert_eq!(ring_seconds(), 6);
+    }
+
+    #[test]
+    fn a_value_outside_the_range_or_malformed_reads_as_six() {
+        for text in [r#"{"ringSeconds":1}"#, r#"{"ringSeconds":21}"#, r#"{"ringSeconds":0}"#, r#"{"ringSeconds":2.5}"#, r#"{"ringSeconds":"9"}"#, "{", "[]", r#"{"ringSeconds":9,"x":1}"#] {
+            hold(r#"{"ringSeconds":12}"#);
+            hold(text);
+            assert_eq!(ring_seconds(), 6, "{text}");
+        }
+        hold(r#"{"ringSeconds":2}"#);
+        assert_eq!(ring_seconds(), 2, "the slowest edge is inside");
+        hold(r#"{"ringSeconds":20}"#);
+        assert_eq!(ring_seconds(), 20, "the other edge is inside");
+    }
 
     #[test]
     fn the_tail_fades_from_the_head_back() {
