@@ -19,7 +19,7 @@ A start with `root` is not held, and the question below stands for it.
 Entering that step is the start: Fleet does not send the step's `instructions` then.
 It tells the agent to stop and not to edit, commit or push, and puts the question on the Job's `waiting_for` as a `delivery` item.
 It tells the agent the question is asked already, so the agent never puts a second copy on `waiting_for` or asks it with AskUserQuestion.
-The answer sends the choice and the held instructions in one message from Fleet.
+The answer sends the choice and the held instructions in one held line from Fleet, which rides the head of the Job's next turn and wakes nothing (owner, 10 Dec 2026).
 A Job whose Delivery was settled at Start is sent the choice with the step's instructions in its first turn, and the step asks nothing.
 
 **The first message can answer it.** Fleet reads the Job's first message from the person for a short list of phrases: `keep it local`, `do not push` for Keep local; `open a PR`, `PR only` for Open PR only; `land it`, `auto merge`, `merge it` for Auto land.

@@ -182,8 +182,9 @@ impl Fleet {
             None => format!("{title} claimed note {note}, so it is theirs. Drop it."),
             Some(_) => format!("Nobody claimed note {note}, so Fleet gave it to {title}. Drop it."),
         };
+        // A row on each other Job's thread only: another Job's claim wakes none of them (owner, 10 Dec 2026).
         for other in &others {
-            let _ = self.told_of_his_act(other, &dropped).await;
+            self.fleet_note(other, dropped.clone()).await;
         }
         if let Some(why) = given {
             let why = match why {

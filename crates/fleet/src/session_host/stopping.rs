@@ -233,7 +233,7 @@ impl Fleet {
                 continue;
             }
             let Some(stop) = self.hosts().stops_owed().stop_of(&id) else { continue };
-            let told = self.noticed_by_fleet(&id, NUDGE, ipc::Notice::StopNudge).await;
+            let told = self.noted_as_told(&id, NUDGE, ipc::Notice::StopNudge).await;
             let heard = matches!(told, Ok(told) if told.sent());
             let at = self.now().as_str().to_string();
             let _ = self.store().lock().await.keep_stop_told(&id, &stop, &at, !heard);

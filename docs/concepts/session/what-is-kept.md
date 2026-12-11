@@ -79,12 +79,11 @@ The same two ids ride `AttachmentVersion` as `from_message` and `from_task`, so 
 A hosted Job is also followed at its next tool call.
 **A `pr` row stays**: the Job that opened a pull request is still the one to tell after it leaves the slot, and the row settles when the pull request merges or closes.
 
-**A slot whose branch merged is offered to its holder before Fleet takes it back (the owner, 16 Oct 2026).** Jobs kept slots long after their work landed, and a full pool left others with none.
-When the pull request from the branch a slot is leased on merges, Fleet tells the Job the lease names, whatever the pull request's owner was told: `slot-3's branch X merged`, to lease it for new work or give it back.
-The Job may want the slot for follow-up work in its plan, so the notice comes first.
+**A slot whose branch merged is marked free, and Fleet takes it back once its holder's turn ends (the owner, 16 Oct 2026).** Jobs kept slots long after their work landed, and a full pool left others with none.
+When the pull request from the branch a slot is leased on merges, Fleet marks the slot free and tells the holder nothing, since the merge word already woke it (owner, 10 Dec 2026).
 A hosted Job's next turn that ends with nothing queued is then the moment Fleet gives the slot back, if HEAD is still that branch or a commit the base has, nothing is uncommitted and every commit is on a remote or the base.
 A new branch cut there is new work and the slot stays.
-Uncommitted files or commits on no remote keep it, and the Job is told once for each what keeps it.
+Uncommitted files or commits on no remote keep it, and the Job gets one row for each, naming what keeps it, which wakes nothing.
 The branch is kept.
 `docs/concepts/fleet.md`, *Worktree slots*.
 

@@ -55,26 +55,27 @@ It counts in the summary as a turn that called nothing, and in both splits as `b
 `get_usage_spent` returns the 24 hours, 7 days and 14 days up to now, each whole and for its thirty largest Jobs.
 `docs/practices/protocol.md`, *What the burn was spent on*.
 
-**A Job is told when its usage crosses a rule.** After each reading of a live Job's transcripts, Fleet checks the Job's last turn against one rule, an on-off and a limit in settings.json under `limits`.
+**The owner is asked when a Job's usage crosses a rule.** After each reading of a live Job's transcripts, Fleet checks the Job's last turn against one rule, an on-off and a limit in settings.json under `limits`.
 It reads only the rows just ingested for that Job: its last hour and its latest main-thread turn, never the table.
-The Job is told once, in the words below, and Fleet does nothing else: it does not end, fork or move the Job, and it does not change its model.
+Fleet raises the owner's handoff card on the Job, once, and tells the Job nothing; his Carry on is what wakes it (owner, 10 Dec 2026).
+Fleet does nothing else: it does not end, fork or move the Job, and it does not change its model.
 The one exception is the Context rule with *Large context* set to carry on automatically, which hands the Job on as the owner's yes would.
 A subagent's turn counts toward the hour's burn and toward nothing else.
 
-| Rule | Crossed when | The Job is told |
+| Rule | Crossed when | What Fleet raises |
 |---|---|---|
-| Context | The last turn's context (input, cache-creation and cache-read) is over 300k tokens | `Context is 312k tokens, past the 300k limit. Write only a brief of where the work is, what is open and what you hold, and send it with handoff_brief. The owner answers on a card. Ask him nothing and start nothing yourself. Once it is sent, end your turn.` |
+| Context | The last turn's context (input, cache-creation and cache-read) is over 300k tokens | The handoff card, `Carry on in a new Job?`, with the Job's context, the limit and three figures to be reminded at |
 
-**The Context rule answers to the owner.** His answer on the Job's handoff card, and the setting *Large context* (`plan.contextHandoff`), decide whether the Job is told, handed on with no card, or left alone: [A handed-off Job](a-handed-off-job.md).
+**The Context rule answers to the owner.** His answer on the Job's handoff card, and the setting *Large context* (`plan.contextHandoff`), decide whether the card is raised, the Job is handed on with no card, or it is left alone: [A handed-off Job](a-handed-off-job.md).
 
-**Once for the Job, at a quiet moment.** A Job over a limit is told the first time and never again by size, however its figure moves after.
+**Once for the Job, at a quiet moment.** A Job over a limit raises the card the first time and never again by size, however its figure moves after.
 A quiet moment is a turn that has ended with nothing waiting on the person: no question open or lapsed, no Needs you item, walk, plan or draft awaiting him (the same quiet the stop nudge needs, [What a Job is doing](what-a-job-is-doing.md)).
-Over the limit while he has something to decide, the telling is held and sent at the next quiet moment, never mid-turn and never over a decision.
-A Fleet that restarts does not tell a Job again, because the last telling is read back from the trip rows.
-The owner's own *Remind at* figure is his answer and still tells the Job again past the figure he set.
+Over the limit while he has something to decide, the card is held and raised at the next quiet moment, never mid-turn and never over a decision.
+A Fleet that restarts does not raise it again, because the last trip is read back from the trip rows.
+The owner's own *Remind at* figure is his answer and still raises the card again past the figure he set.
 
-**Each telling is a row in `usage_rule_trips`:** the Job's id, the rule (`context`), when (the stamp of the newest turn), the figure that crossed (tokens) and `burn_per_hour_before`, the burn in cost units per hour of the Job's active time over the 60 minutes up to that turn.
-A telling that was not taken, because the Job had ended, writes no row and is tried again at the Job's next turn.
+**Each trip is a row in `usage_rule_trips`:** the Job's id, the rule (`context`), when (the stamp of the newest turn), the figure that crossed (tokens) and `burn_per_hour_before`, the burn in cost units per hour of the Job's active time over the 60 minutes up to that turn.
+A trip whose card was not raised, because the Job had ended, writes no row and is tried again at the Job's next turn.
 
 **What followed is kept on the same row.** Once a turn of the Job lands 60 minutes or more after the trip, in the same pass that read it, Fleet reads the Job's turns in that hour and fills `after_turns`, how many there were, and `burn_per_hour_after`.
 That is the hour's cost units over the Job's **active time**: the sum of the gaps between consecutive turns in the hour, each gap counted as at most 5 minutes, so a Job that stopped for forty minutes does not read as a win.

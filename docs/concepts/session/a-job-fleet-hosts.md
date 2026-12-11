@@ -60,7 +60,9 @@ address, `s-` and the first eight characters of its id, starts a turn in it. A
 turn that opens with no message of the person's outstanding is a wake, and the
 thread says whose. **A job whose process was ended is resumed by the
 message**, written for the sender, which is a hosted job Fleet can read the
-send of. **A paused job is written to by no job**: the message is refused, and the sender is told the job is paused. `settings.session-quiet-timeout` is how long a process may sit idle.
+send of.
+**A paused job is written to by no job**: the message is refused, and the sender is told the job is paused, in words that wake it as its own message failing (a paused sender keeps them for his Resume; owner, 10 Dec 2026).
+`settings.session-quiet-timeout` is how long a process may sit idle.
 [Spike 26](../../spikes/026-does-a-message-from-another-session-wake-a-live-process.md).
 **A job writes to any live job**, in any repository, whichever job started either of them.
 Before `SendMessage` runs, the mod asks Fleet (`message_reach`), which places the sender by its connection and refuses only an address that names an ended job, a paused job, or a job address no job has.

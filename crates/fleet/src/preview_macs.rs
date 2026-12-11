@@ -396,7 +396,7 @@ impl Fleet {
                     why.trim().trim_end_matches('.')
                 )
             };
-            if matches!(self.told_news_by_fleet(&offer.session_id, &text, ipc::Notice::BuildMoved).await, Ok(true)) {
+            if matches!(self.noted_by_fleet(&offer.session_id, &text, ipc::Notice::BuildMoved).await, Ok(true)) {
                 macs.push_told.lock().expect("not poisoned").insert(told_as);
             }
         }

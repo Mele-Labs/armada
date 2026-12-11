@@ -60,14 +60,15 @@ Each step lists the tabs it opens in `tabs`, the front one first, as ids of the 
 `workflow_strip` on the Job's row carries them with the step's usual time (`usual_secs`), what ends it (`ends_when`) and whether it is stalled; the time on the step is the last of `workflow_visits` for `workflow_step`.
 **The usual time is measured**: the 90th percentile of how long Jobs on the workflow stayed on the step before the next began, from the visits the rail kept, and absent below five (`crate::step_stalls`).
 
-**A step past its usual time with no move is stalled, and the Job is told once** (20 Nov 2026).
+**A step past its usual time with no move is stalled, and the Job is told once, in a row that wakes nothing** (20 Nov 2026; owner, 10 Dec 2026).
 The row carries `workflow_strip.stalled`, when it went past and the cause, which says what the step waits on and whose move it is now.
 **An end that is his is his move only once there is something to press** (24 Nov 2026): while the Job is still working, or a plan he would approve was never recorded, the cause says the Job.
 **A step he wrote on stays plain until he has been quiet on it for half an hour** (`QUIET_SECS`, 24 Nov 2026): a step he is working through with the Job is not stalled.
 **A Job that has not run has not begun its step** (26 Nov 2026): its first step begins with its first turn, so a Job that waited on another is never stalled while it waits and starts inside its time.
 Seen 26 Nov 2026: a waiting Job's step was counted from its dispatch, and the nudge started it with no brief.
-Fleet tells the Job once for each visit to the step, as a `rail_nudge`, at a quiet moment: its turn is over and nothing waits on him.
-**This is the one word Fleet sends about the step**, which the owner asked for beside the rule below, and it repeats nothing: a step the Job leaves and enters again draws a new one.
+Fleet writes the Job one row for each visit to the step, as a `rail_nudge`, at a quiet moment: its turn is over and nothing waits on him.
+The row and the strip go amber, and the row starts no turn.
+**This is the one word Fleet writes about the step**, which the owner asked for beside the rule below, and it repeats nothing: a step the Job leaves and enters again draws a new one.
 
 **His press is the fact, and the agent's word is not** (20 Nov 2026).
 A step that ends on his Approve of an item (`gate: you_approved`) is told to raise one `waiting_for` item with `approves: true` when it thinks the step is done, and not to say so in the thread.
@@ -114,7 +115,7 @@ A workflow saved under a running Job, with a step added, dropped or moved, chang
 
 **Every move is entered on the timeline** as `session.step`, `says` `step: <old> → <new>`, a step by its label, `start` before the first and `done` past the last.
 
-**Fleet tells the agent nothing of the step it is on, but for one word** (5 Nov 2026, `.claude/decisions/2026-11-05-fleet-stops-guessing.md`; the word is the stalled-step nudge above, 20 Nov 2026).
+**Fleet tells the agent nothing of the step it is on** (5 Nov 2026, `.claude/decisions/2026-11-05-fleet-stops-guessing.md`; the stalled-step nudge above is a row for Bridge that the agent is not woken for, owner, 10 Dec 2026).
 Entering a step sends no `instructions`, a step skipped draws no nudge, and a turn that ends on a step draws no word about it.
 The rail only reads the step and enters each move on the timeline.
 The one thing a person's press sends is a fact: a step he skipped, undid or moved the Job past is told once, and a Job that has not run carries the skips with its first turn.

@@ -205,6 +205,10 @@ For the base it names the commit that changed the file and says to merge it in.
 The sentences about shared files are left out of a turn that carries only conflicts.
 It is spaced like the rest, and told once per set of files.
 
+**To a hosted Job that is idle, a conflict and a claim wake nothing.** The words are a held line: a row on the thread now, and the head of the Job's next turn, under `Fleet's news while you were idle, which asks nothing of you:` (owner, 10 Dec 2026).
+Mid-turn, or to a terminal Job, the line is sent as before.
+`docs/concepts/session/what-fleet-tells-a-job.md` says which notices wake a Job, ride its next turn or are a row only.
+
 **Overlap informs and never holds.**
 
 **Fleet's own sentence, around one kind of outside words.** Titles, handles

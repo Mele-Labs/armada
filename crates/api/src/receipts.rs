@@ -94,8 +94,15 @@ enum Set<'a> {
         /// Where the call was held rather than taken: the group whose gate is open.
         #[serde(skip_serializing_if = "Option::is_none")]
         held: Option<String>,
+        /// The retro's question, on the call that made the claim whose retro is still to be written. Its reply is
+        /// read off the thread, so asking wakes nothing (owner, 10 Dec 2026).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        retro_asks: Option<&'static str>,
     },
 }
+
+/// What `all_done` asks for the claim's retro. **One fixed message**, so no model writes to it.
+const RETRO_ASKS: &str = "What got in your way in this job? Say it in your reply, one line per thing, or 'nothing'.";
 
 /// What the agent reads when its plan is recorded and not yet put to the person, ahead of each
 /// window that holds it.
@@ -426,12 +433,20 @@ impl<'a> Receipt<'a> {
             let group = plan.groups.iter().find(|group| group.id == held.group)?;
             Some(format!("on the gate of \"{}\" ({}). Fleet finishes the Job when it closes.", group.title, group.gate.word()))
         });
+        // The done item is in his list, or the one held for the Job above.
+        let pending = record
+            .waiting_for
+            .iter()
+            .chain(&record.with_parent)
+            .filter_map(|item| item.done.as_ref())
+            .any(|claim| claim.retro == Some(ipc::ClaimRetro::Pending));
         Receipt::of(
             record,
             Set::Done {
                 done: done_since.is_some(),
                 done_since,
                 held,
+                retro_asks: pending.then_some(RETRO_ASKS),
             },
         )
     }

@@ -17,8 +17,8 @@ A directory no Job holds is a person's own run and is not recorded, and neither 
 The panel's head holds Stop, which sends `SIGTERM` to the Check's process group and `SIGKILL` after a grace period, and Force stop, which sends `SIGKILL`.
 Fleet holds the ask and answers it to the next `chunk`; the process ends its own group and tells `end` as for any run.
 
-**A Job that runs one Check red five times in a row is told once** (`red_streak`), at the fifth red of the streak and not at the sixth or later.
-A streak is the Job's consecutive runs of one Check name, in order of run id, each ended `failed` or `timed_out`; a `passed` run ends it, and the next five reds tell again.
+**A Job that runs one Check red five times in a row gets one row** (`red_streak`), at the fifth red of the streak and not at the sixth or later, and the row starts no turn (owner, 10 Dec 2026).
+A streak is the Job's consecutive runs of one Check name, in order of run id, each ended `failed` or `timed_out`; a `passed` run ends it, and the next five reds write another.
 The word names the Check and the tests the last run's log names as failing (else where its log blames), says each run is a full compile, and asks the agent to read the failure and change the code before it runs the Check again.
 Fleet holds and refuses nothing: the next run starts as any run does.
 Ruled 21 Nov 2026: from 7 to 21 Nov 2026, 80 streaks reached five reds in a row, and the median compile of a run was 90 s, more under load.

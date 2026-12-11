@@ -224,35 +224,6 @@ impl Sent {
             error: self.answer.error.clone(),
         })
     }
-
-    /// What the Job's agent is told of an owner's send, in the shape a run's end is told.
-    pub fn told(&self) -> String {
-        let mut text = format!("Owner sent `{} {}` from Requests.", self.method, self.answer.url);
-        match (self.answer.status, &self.answer.error) {
-            (Some(status), _) => {
-                text.push_str(&format!(" {status} in {} ms.", self.answer.ms));
-                if self.response.is_empty() {
-                    text.push_str(" No body.");
-                } else {
-                    text.push_str(match self.response_cut {
-                        true => " Body, cut:\n",
-                        false => " Body:\n",
-                    });
-                    text.push_str(&crate::session_running::fenced(&self.response));
-                }
-            }
-            (None, error) => text.push_str(&format!(
-                " Nothing answered after {} ms: {}",
-                self.answer.ms,
-                error.as_deref().unwrap_or("no reason was given.")
-            )),
-        }
-        if let Some(note) = &self.answer.note {
-            text.push('\n');
-            text.push_str(note);
-        }
-        text
-    }
 }
 
 /// The host an `http` or `https` address names, in lower case, with no port.

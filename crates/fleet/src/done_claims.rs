@@ -165,7 +165,7 @@ impl Fleet {
         }
     }
 
-    /// Write the retro a claim asked for, once the claim's turn has ended so its agent is asked first, and keep
+    /// Write the retro a claim asked for, once the claim's turn has ended so its agent's reply is read, and keep
     /// where it ended up on that claim. **A claim taken back before it is written keeps nothing.**
     pub async fn claim_retro_written(self: &Arc<Self>, id: &str) {
         let pending = self.store().lock().await.done_claim(id).ok().flatten().filter(|claim| claim.retro.as_deref() == Some(ClaimRetro::Pending.word()));

@@ -311,7 +311,13 @@ impl Fleet {
             if offer.told.as_deref() == Some(told_key(&offer).as_str()) {
                 continue;
             }
-            if matches!(self.told_news_by_fleet(&offer.session_id, &text, ipc::Notice::BuildMoved).await, Ok(true)) {
+            // A pass is a row on its thread, waking nothing; its own offer failing wakes it (owner, 10 Dec 2026).
+            let told = if offer.state == READY {
+                self.noted_by_fleet(&offer.session_id, &text, ipc::Notice::BuildMoved).await
+            } else {
+                self.told_news_by_fleet(&offer.session_id, &text, ipc::Notice::BuildMoved).await
+            };
+            if matches!(told, Ok(true)) {
                 let _ = self.store().lock().await.keep_preview_told(&offer.session_id, &offer.branch, &told_key(&offer));
             }
         }

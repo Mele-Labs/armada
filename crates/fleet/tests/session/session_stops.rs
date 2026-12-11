@@ -1,5 +1,5 @@
-//! The claim: **a Job that ends its turn with nothing running and nothing asked is told once to carry on or name
-//! what it waits on, and if it stops again its row says Stopped.** Read from what Fleet saw, one nudge per stop,
+//! The claim: **a Job that ends its turn with nothing running and nothing asked gets one nudge row, which wakes
+//! nothing, and its row says Stopped.** Read from what Fleet saw, one nudge per stop,
 //! so a Job can never loop with Fleet. `docs/concepts/session/what-a-job-is-doing.md`.
 
 use std::sync::Arc;
@@ -61,29 +61,28 @@ fn a_command_beside_the_turn_reads_working_only_where_it_would_rest() {
     assert_eq!(beside_the_turn(SessionStanding::Idle, false), SessionStanding::Idle);
 }
 
+/// The nudge is a row for Bridge and starts no turn, so the Job reads Stopped at once (owner, 10 Dec 2026).
 #[tokio::test]
-async fn a_job_that_stops_is_told_once_and_stopping_again_reads_stopped_with_no_item() {
+async fn a_quiet_stop_writes_one_nudge_row_wakes_nothing_and_reads_stopped_with_no_item() {
     let rig = rig_placing(None);
     holding(&rig);
     let id = stopped_a_while_ago(&rig).await;
+    let before = rig.stand_in.process(0).sent.lock().unwrap().len();
 
     tell_ripe(&rig, &id).await;
-    assert_eq!(nudges(&rig.rows(&id).await), 1, "told once");
+    assert_eq!(nudges(&rig.rows(&id).await), 1, "the row is written");
     rig.fleet.stops_told().await;
     assert_eq!(nudges(&rig.rows(&id).await), 1, "and not again for the same stop");
-    let said = rig.stand_in.process(0).sent.lock().unwrap().iter().find(|line| line.contains("your turn ended")).cloned().unwrap();
-    for part in ["Carry on now", "waiting_for", "all_done", "A second stop"] {
-        assert!(said.contains(part), "{part}: {said}");
-    }
+    assert_eq!(rig.stand_in.process(0).sent.lock().unwrap().len(), before, "no line reached the agent");
+    assert_eq!(rig.stand_in.starts().len(), 1, "no process was started for it");
 
-    // The word started a turn, and that turn ends with the agent saying nothing new.
-    rig.stand_in.finishes(0, "Still written.");
     eventually(|| async { record(&rig, &id).await.standing == Some(SessionStanding::Stopped) }).await;
     let row = record(&rig, &id).await;
     let stopped = row.stopped.expect("why it stopped");
     assert_eq!(stopped.reason, StopReason::TurnEnded);
     assert!(stopped.gave_up, "a quiet stop gets no repair, so only he moves it");
     assert!(row.waiting_for.is_empty(), "no item: the mark and the call reach him");
+    assert_eq!(rig.stand_in.process(0).sent.lock().unwrap().len(), before, "stopped with no turn of its own");
 
     rig.fleet.stops_told().await;
     assert_eq!(nudges(&rig.rows(&id).await), 1, "never a second nudge");
@@ -377,7 +376,7 @@ async fn a_red_pull_repair_that_did_not_repair_leaves_the_row_amber_and_starts_n
     let id = red_stopped_again(&rig).await;
     assert!(!record(&rig, &id).await.stopped.expect("stopped").gave_up, "not amber while a repair is to come");
 
-    rig.fleet.stops_told().await;
+    released(&rig);
     eventually(|| async { fleet_notes(&rig.rows(&id).await).contains(&"Not repaired: it waits on nothing".to_string()) }).await;
     let stopped = record(&rig, &id).await.stopped.expect("still stopped");
     assert_eq!((stopped.repair, stopped.gave_up), (Some(StopRepair::Failed), true));
@@ -391,6 +390,7 @@ async fn a_red_pull_repair_for_a_job_that_waits_on_a_lapsed_question_is_not_star
     holding(&rig);
     let id = red_stopped_again(&rig).await;
     fleet_support::session_waiting::lapsed_clock_question(&rig, &id).await;
+    tell_ripe(&rig, &id).await;
     rig.fleet.stops_told().await;
     assert!(stop_repair_of(&rig, &id).await.is_none(), "a lapsed question waits on him");
 }
@@ -485,7 +485,6 @@ async fn a_job_told_its_pull_request_failed_that_pushed_nothing_is_nudged_then_g
 
     tell_ripe(&rig, &id).await;
     assert_eq!(nudges(&rig.rows(&id).await), 1, "nudged once");
-    rig.stand_in.finishes(0, "Still red.");
     eventually(|| async { record(&rig, &id).await.standing == Some(SessionStanding::Stopped) }).await;
     assert!(stop_repair_of(&rig, &id).await.is_none(), "none before Fleet's tick");
 
@@ -507,9 +506,6 @@ async fn a_red_pull_request_never_draws_a_repair_while_something_waits_on_him() 
     holding(&rig);
     let id = stopped_a_while_ago(&rig).await;
     red_pull(&rig, &id, Some("conflicts"), "aaa", "aaa").await;
-    tell_ripe(&rig, &id).await;
-    rig.stand_in.finishes(0, "Still red.");
-    eventually(|| async { record(&rig, &id).await.standing == Some(SessionStanding::Stopped) }).await;
     Arc::clone(&rig.fleet)
         .set_waiting(
             None,
@@ -520,6 +516,7 @@ async fn a_red_pull_request_never_draws_a_repair_while_something_waits_on_him() 
         )
         .await
         .expect("kept");
+    tell_ripe(&rig, &id).await;
     rig.fleet.stops_told().await;
     assert!(stop_repair_of(&rig, &id).await.is_none(), "an item for him is not silence");
 }

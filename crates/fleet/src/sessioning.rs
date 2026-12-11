@@ -847,14 +847,10 @@ impl Sessions for Fleet {
             },
         )
         .await;
-        // Asked once the row is out, so a build that ends at once finds the walk wanting it.
+        // Asked once the row is out, so a build that ends at once finds the walk wanting it. **The Job is told
+        // nothing of it**: the walk row shows Building (owner, 10 Dec 2026), and a failed build is told.
         if let Some(ask) = ask {
-            let short = ask.commit.get(..7).unwrap_or(&ask.commit).to_string();
-            let walk = ask.url.clone();
             self.walk_builds().asked(ask);
-            // Told on the notice loop's next look, so the agent does not tell him it is open: it reaches him marked Building, and opens once built.
-            let told = format!("{walk} is building from {short}. It reaches him now, marked Building, and opens once the build is done. Do not tell him it is open yet; Fleet tells you if the build fails.");
-            self.walk_builds().owed(&id, told, ipc::Notice::WalkBuilding);
         }
         // Read again past the row: a window it replaces stops waiting by it.
         let record = {

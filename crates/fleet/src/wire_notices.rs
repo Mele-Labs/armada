@@ -126,10 +126,12 @@ impl Fleet {
                 }
                 said(number, &base, merged, &reads)
             };
-            let told = if merged && told_at_the_queue {
-                self.told_news_by_fleet(&id, &text, ipc::Notice::WireChanged).await
+            // Another Job's work wakes none: the merge is a row on its thread, the queue word waits for the
+            // head of its next turn (owner, 10 Dec 2026).
+            let told = if merged {
+                self.noted_by_fleet(&id, &text, ipc::Notice::WireChanged).await
             } else {
-                self.told_by_fleet(&id, &text, ipc::Notice::WireChanged).await
+                self.told_informing_by_fleet(&id, &text, ipc::Notice::WireChanged).await
             };
             if matches!(told, Ok(true)) {
                 let now = self.now();

@@ -1,7 +1,6 @@
-//! The claim: **a Job that stands on a workflow step past the time 9 in 10 Jobs take is flagged on its row, and told
-//! once for each visit to the step what the step waits on.** The usual time is measured from the visits Fleet kept, and
-//! is absent below five. The word is the only one Fleet sends a Job about its step, and the owner asked for it
-//! (20 Nov 2026).
+//! The claim: **a Job that stands on a workflow step past the time 9 in 10 Jobs take is flagged on its row, and a row
+//! once for each visit to the step says what the step waits on.** The usual time is measured from the visits Fleet kept,
+//! and is absent below five. The row is for Bridge and wakes nothing (owner, 10 Dec 2026).
 
 use std::sync::Arc;
 
@@ -138,8 +137,15 @@ async fn the_strip_carries_the_steps_tabs_usual_time_and_end_and_goes_amber_past
     assert_eq!(nudges(&rig.rows(&id).await), 1, "told once");
     rig.fleet.steps_stalled_told().await;
     assert_eq!(nudges(&rig.rows(&id).await), 1, "never again for the same visit");
-    let said = rig.stand_in.process(0).sent.lock().unwrap().iter().find(|line| line.contains("9 in 10 Jobs")).cloned().expect("the word");
+    let row = rig.rows(&id).await.into_iter().find_map(|row| match row {
+        SessionRow::Message { notice: Some(word), text, .. } if word == "rail_nudge" => Some(text),
+        _ => None,
+    });
+    let said = row.expect("the word, as a row");
     assert!(said.contains("Plan the change") && said.contains("Waiting on the Job"), "{said}");
+    // The row is for Bridge: it starts no turn (owner, 10 Dec 2026).
+    assert!(!rig.stand_in.process(0).sent.lock().unwrap().iter().any(|line| line.contains("9 in 10 Jobs")), "no line reached the agent");
+    assert_eq!(rig.turn(&id).await, ipc::SessionTurn::Idle, "the Job was not woken");
 }
 
 #[tokio::test]
