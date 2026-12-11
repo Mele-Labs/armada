@@ -609,6 +609,22 @@ fn a_mocks_html_and_css_count_in_the_scene_bytes() {
 }
 
 #[test]
+fn a_scene_that_fits_only_without_fleets_kept_marks_is_refused_at_once_naming_them() {
+    let scene_of = |html: String| {
+        let mut mock = a_mock();
+        mock["html"] = json!(html);
+        with_mock(mock)
+    };
+    // 20 bytes under the cap on its own, so only the room for `kept` on its one mock tips it over.
+    let base = crate::encode(&scene_of(String::new())).unwrap().len();
+    let scene = scene_of("x".repeat(MOST_SCENE_BYTES - 20 - base));
+    assert_eq!(crate::encode(&scene).unwrap().len(), MOST_SCENE_BYTES - 20);
+    let said = refused(scene);
+    assert!(said.contains("a sketch holds at most 32768"), "{said}");
+    assert!(said.contains("the 32 character `kept` Fleet adds to each `mock`"), "{said}");
+}
+
+#[test]
 fn a_sketch_asks_unless_the_call_says_it_does_not() {
     let scene = || json!({ "nodes": [{ "id": "a", "kind": "box", "x": 0, "y": 0 }], "edges": [] });
     assert!(sent("Flow", scene()).asks, "left out, it asks");
