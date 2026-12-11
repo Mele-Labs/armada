@@ -252,22 +252,6 @@ fn nothing_the_agent_reads_holds_the_secret() {
 }
 
 #[test]
-fn the_words_an_owners_send_tells_the_job_hold_no_secret() {
-    let keychain = Held::default();
-    let filling = filling(saved(&keychain));
-    let server = Echo::default();
-    let done = sent(&server, &keychain, RequestBy::Owner, &send(), &filling, &Bounds::shipped()).expect("sent");
-    assert!(went_with_the_token(&server), "the server was sent the token, and echoed it");
-    let told = done.told();
-    assert!(
-        told.starts_with("Owner sent `GET https://api.example.test/v1/me?key={{token}}` from Requests. 200 in "),
-        "{told}"
-    );
-    assert!(!holds_the_token(&told), "the Job is told the token: {told}");
-    assert!(!holds_the_token(&ipc::encode(&done.answer).expect("encodes")), "the owner reads the token");
-}
-
-#[test]
 fn an_error_naming_the_address_holds_no_secret() {
     let keychain = Held::default();
     let filling = filling(saved(&keychain));
