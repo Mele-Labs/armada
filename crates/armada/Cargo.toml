@@ -20,6 +20,8 @@ adapters = { path = "../adapters" }
 fleet = { path = "../fleet" }
 api = { path = "../api" }
 pocket = { path = "../pocket" }
+# launchd's log file cannot rotate, so `armada serve` caps the one it is pointed at.
+log-file = { path = "../log-file" }
 # For `#[derive(Serialize, Deserialize)]` on `land`'s own state types. Bytes
 # still cross only through `ipc::decode`/`ipc::encode` — no `serde_json` here,
 # same as `fleet`'s own dependency on this crate for its runtime file.
