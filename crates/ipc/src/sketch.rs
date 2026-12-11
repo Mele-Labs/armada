@@ -249,8 +249,15 @@ impl ShowSketch {
         }
         let (nodes, edges) = counts.unwrap_or_default();
         let scene = crate::encode(&self.scene.0).map_err(|why| refusal_for(&[why.to_string()], tool))?;
-        if scene.len() > MOST_SCENE_BYTES {
-            return Err(refusal_for(&[too_heavy(scene.len())], tool));
+        // Room for the `kept` Fleet writes on each mock after this check, so the agent hears the whole weight at once.
+        let mocks = mocks::mocks_of(&self.scene.0).len();
+        let weight = scene.len() + mocks * mocks::KEPT_WEIGHT;
+        if weight > MOST_SCENE_BYTES {
+            let said = match mocks {
+                0 => too_heavy(weight),
+                _ => format!("{} That counts the 32 character `kept` Fleet adds to each `mock`", too_heavy(weight)),
+            };
+            return Err(refusal_for(&[said], tool));
         }
         Ok(Sketch { title, scene, nodes, edges, against: None })
     }
