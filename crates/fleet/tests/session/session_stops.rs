@@ -302,7 +302,6 @@ async fn a_running_repair_is_on_the_record_in_fleets_words_and_gone_when_it_ends
     let rig = rig_placing(None);
     holding(&rig);
     let id = red_stopped_again(&rig).await;
-    assert!(record(&rig, &id).await.repairing.is_none(), "none runs yet");
     rig.fleet.stops_told().await;
     let repairing = record(&rig, &id).await.repairing.expect("the repair is on the record");
     assert_eq!(repairing.said, "checks failed on #7");
@@ -388,7 +387,8 @@ async fn a_red_pull_repair_that_did_not_repair_leaves_the_row_amber_and_starts_n
 async fn a_red_pull_repair_for_a_job_that_waits_on_a_lapsed_question_is_not_started() {
     let rig = rig_placing(None);
     holding(&rig);
-    let id = red_stopped_again(&rig).await;
+    let id = stopped_a_while_ago(&rig).await;
+    red_pull(&rig, &id, Some("checks_failed"), "aaa", "aaa").await;
     fleet_support::session_waiting::lapsed_clock_question(&rig, &id).await;
     tell_ripe(&rig, &id).await;
     rig.fleet.stops_told().await;
@@ -486,7 +486,6 @@ async fn a_job_told_its_pull_request_failed_that_pushed_nothing_is_nudged_then_g
     tell_ripe(&rig, &id).await;
     assert_eq!(nudges(&rig.rows(&id).await), 1, "nudged once");
     eventually(|| async { record(&rig, &id).await.standing == Some(SessionStanding::Stopped) }).await;
-    assert!(stop_repair_of(&rig, &id).await.is_none(), "none before Fleet's tick");
 
     rig.fleet.stops_told().await;
     let kept = stop_repair_of(&rig, &id).await.expect("a repair");

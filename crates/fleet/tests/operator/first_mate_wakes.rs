@@ -1,5 +1,6 @@
 //! **A project's first mate wakes only on events, and the clock is Fleet's**: a reminder it set comes back as its own words, Fleet
-//! never asks it for a retro, and past its daily token cap its Jobs' asks reach him directly and it is told once.
+//! never asks it for a retro, and past its daily token cap its Jobs' asks reach him directly and its thread gets one row,
+//! which wakes nothing.
 //! `fleet::project_session::{reminders, wakes}`.
 
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -85,6 +86,12 @@ fn sent_to(wake: &Wake) -> Vec<String> {
 
 fn told(wake: &Wake, words: &str) -> usize {
     sent_to(wake).iter().filter(|one| one.contains(words)).count()
+}
+
+/// The rows on the first mate's thread that say it is past its cap.
+async fn capped_rows(wake: &Wake) -> usize {
+    let rows = wake.rig.rows(&SessionId::carried(&wake.mate)).await;
+    fleet_support::session_stops::fleet_notes(&rows).iter().filter(|one| one.starts_with("Past the daily cap")).count()
 }
 
 async fn reminders(wake: &Wake) -> Vec<ipc::FirstMateReminder> {
@@ -255,7 +262,7 @@ fn turn(message: &str, at: &str, tokens: u64) -> store::KeptTurnUsage {
 }
 
 #[tokio::test]
-async fn past_its_daily_cap_a_jobs_ask_is_not_held_for_the_first_mate_and_it_is_told_once() {
+async fn past_its_daily_cap_a_jobs_ask_is_not_held_for_the_first_mate_and_it_gets_one_row_that_wakes_nothing() {
     let wake = wake(FirstMateContract { daily_tokens: Some(1_000), ..FirstMateContract::default() }).await;
     raised(&wake, "which").await;
     wake.rig.fleet.first_mate_reminders_due().await;
@@ -272,11 +279,13 @@ async fn past_its_daily_cap_a_jobs_ask_is_not_held_for_the_first_mate_and_it_is_
     wake.rig.fleet.first_mate_reminders_due().await;
     assert!(wake.rig.fleet.first_mate_past_cap(&wake.project));
     assert_eq!(waiting_of_job(&wake).await, (vec!["which".to_string()], Vec::new()), "past the cap the ask is in the Job's own waiting");
-    eventually(|| async { told(&wake, "You are past his daily cap of 1000 tokens") == 1 }).await;
+    const NOTED: &str = "Past the daily cap of 1000 tokens. Jobs' asks come to you directly until midnight.";
+    eventually(|| async { capped_rows(&wake).await == 1 }).await;
     wake.rig.fleet.first_mate_reminders_due().await;
-    assert_eq!(told(&wake, "You are past his daily cap of 1000 tokens"), 1, "told once");
-    let said = sent_to(&wake).into_iter().find(|one| one.contains("past his daily cap")).expect("sent");
-    assert!(said.contains("Stop acting and wait for his words"), "{said}");
+    assert_eq!(capped_rows(&wake).await, 1, "noted once");
+    assert!(fleet_support::session_stops::fleet_notes(&wake.rig.rows(&SessionId::carried(&wake.mate)).await).contains(&NOTED.to_string()));
+    // A row only: waking it to say stop would spend the cap it is past (owner, 10 Dec 2026).
+    assert_eq!(told(&wake, "daily cap"), 0, "the first mate is sent nothing of it");
 
     // Another day, the spend of yesterday is not today's.
     wake.clock.on(26 * 3_600);

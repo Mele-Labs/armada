@@ -418,8 +418,10 @@ async fn nobody_is_told_while_a_restart_is_under_way_or_before_there_is_a_build(
     assert!(said[0].contains(&format!("Fleet and Bridge now run main at {}.", &rig.build[..7])), "{said:?}");
 }
 
+/// The build moving is a row, which starts no turn (`docs/concepts/fleet.md`, *Telling jobs the build they now
+/// run*), so a terminal Job's mod need not be listening for it to be written and kept.
 #[tokio::test]
-async fn a_terminal_session_that_is_not_listening_is_asked_again_with_nothing_kept() {
+async fn a_terminal_session_that_is_not_listening_gets_the_row_and_its_mod_is_held_nothing() {
     let rig = a_rig();
     rig.a_terminal_session("term-1").await;
     rig.waits_to_run("term-1", "scripts/preview --restart").await;
@@ -427,14 +429,11 @@ async fn a_terminal_session_that_is_not_listening_is_asked_again_with_nothing_ke
     rig.on_file(true);
 
     rig.fleet.builds_told().await;
-    assert!(!rig.told("term-1").await, "nothing kept for a notice not delivered");
+    assert!(rig.told("term-1").await, "the row is written, so it is kept");
+    let kept = rig.fleet.store().lock().await.session_rows("term-1").unwrap();
+    assert!(kept.iter().any(|body| body.contains("Fleet and Bridge now run the preview at")), "{kept:?}");
 
-    rig.the_mod_asks("term-1").await;
-    rig.fleet.builds_told().await;
-    let held = rig.the_mod_asks("term-1").await;
-    let [said] = held.as_slice() else { panic!("one message held: {held:?}") };
-    assert!(said.contains("Fleet and Bridge now run the preview at"), "{said}");
-    assert!(rig.told("term-1").await);
+    assert!(rig.the_mod_asks("term-1").await.is_empty(), "a row is never held for the mod");
 }
 
 const ERROR: &str = "error[E0063]: missing field `workflow` in initializer of `StartSession` (crates/x.rs:697)";

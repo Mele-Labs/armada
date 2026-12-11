@@ -136,7 +136,7 @@ async fn a_landing_question_about_a_pull_request_or_a_branch_the_repository_lack
 }
 
 #[tokio::test]
-async fn a_merged_or_closed_pull_request_is_answered_by_fleet_to_the_job_and_nothing_is_kept() {
+async fn a_merged_or_closed_pull_request_is_answered_by_fleet_in_the_call_alone_and_nothing_is_kept() {
     let rig = rig_placing(None);
     let one = rig.start().await;
 
@@ -148,7 +148,7 @@ async fn a_merged_or_closed_pull_request_is_answered_by_fleet_to_the_job_and_not
     assert_eq!(merged.answer.as_deref(), Some("held? #12: merged."), "no merge time is kept for it, so none is told");
     assert_eq!(closed.answer.as_deref(), Some("held? #13: closed."));
     let told = notes_to(&rig, &one).await;
-    assert!(told.iter().any(|text| text == "held? #12: merged.") && told.iter().any(|text| text == "held? #13: closed."), "{told:?}");
+    assert!(told.iter().all(|text| !text.starts_with("held?")), "the answer reaches the Job as the call's, and no word repeats it: {told:?}");
     rig.fleet.sources_handed().await;
     assert!(rig.fleet.store().lock().await.open_job_ask(&merged.id).expect("read").is_none());
     assert!(items(&rig, &one, WaitingSource::JobHeld).await.is_empty());

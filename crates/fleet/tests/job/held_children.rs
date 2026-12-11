@@ -1,7 +1,7 @@
 //! The claim, written before the code: **a Job an agent started waits in its starter's Needs you
 //! until the person presses Start on it.** The starter lists `Press Start on "<title>"` and its agent's
 //! own item for the same Job is left off; a press while the brief is still read is queued and begins
-//! with the reading's landing; and the starter's agent is told once that it started.
+//! with the reading's landing; and the starter gets one row that it started, which wakes nothing.
 //! `docs/concepts/session.md`, *A Job an agent started*. Split from `agent_starts.rs` at its size.
 
 use std::sync::{Arc, Mutex};
@@ -148,8 +148,9 @@ async fn a_start_pressed_while_the_brief_is_read_is_queued_then_begins_with_the_
     assert!(held_items(&rig.record(&agent).await).is_empty());
 }
 
+/// A child Job started is Row only: `docs/concepts/session/what-fleet-tells-a-job.md`, *Reach*.
 #[tokio::test]
-async fn the_parent_is_told_once_when_a_child_it_started_starts() {
+async fn the_parent_gets_one_row_and_no_word_when_a_child_it_started_starts() {
     let rig = rig(None);
     let agent = rig.a_parent_with_a_plan().await;
     let held = Arc::clone(&rig.fleet).start_another_session(caller(), handing(&rig, "g1")).await.expect("held").session_id;
@@ -157,12 +158,11 @@ async fn the_parent_is_told_once_when_a_child_it_started_starts() {
 
     let begun = rig.begin(&held, None).await;
     assert_eq!(rig.linked_rows(&agent, 1).await, [(held.as_str().to_string(), LinkedEvent::Started)]);
-    let said = format!("({}) started. Plan group: g1.", held.as_str());
-    eventually(|| async { rig.told(&said) == 1 }).await;
+    let said = format!("({}) started", held.as_str());
 
     // Told again, as a press and a queued one landing together would, it is not news.
     rig.fleet.linked_started(&begun).await;
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(rig.linked_rows(&agent, 1).await.len(), 1);
-    assert_eq!(rig.told(&said), 1);
+    assert_eq!(rig.told(&said), 0, "the row wakes nothing");
 }
