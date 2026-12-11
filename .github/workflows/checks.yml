@@ -781,7 +781,9 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/main" HEAD^1
           cd "$RUNNER_TEMP/main"
           set +e
-          cargo xtask verify-foundations --timings > "$OUT/base/out" 2> "$OUT/base/err"
+          # Its own target: built into the shared one, main's xtask reads as
+          # fresh to the candidate's run, which then judges with main's rules.
+          CARGO_TARGET_DIR="$RUNNER_TEMP/main-target" cargo xtask verify-foundations --timings > "$OUT/base/out" 2> "$OUT/base/err"
           echo $? > "$OUT/base/exit"
           cat "$OUT/base/err"
           cd "$GITHUB_WORKSPACE"
