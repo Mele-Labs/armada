@@ -318,6 +318,10 @@ impl OtherMacs for Fleet {
         self.pull_held_by_other_mac(repository, number).await
     }
 
+    async fn mac_holding_check_card(&self, repository: &str, number: u64) -> Option<(String, SessionId)> {
+        self.check_card_held_by_other_mac(repository, number).await
+    }
+
     async fn ready_in_this_build(&self, mac: &str, asked: &ipc::AnswerReadyToTry) -> Result<bool, Refusal> {
         self.ready_in_build_here(mac, asked).await
     }

@@ -423,7 +423,7 @@ pub fn reads(path: &str) -> bool {
 /// (`docs/practices/protocol/his-other-macs-fleets-half.md`, *Acting across Macs*). A start and a dispatch cross
 /// too, but name their Mac in the body, so they are not acts on a Job held there.
 pub fn crosses(path: &str) -> bool {
-    const ROUTES: [&str; 24] = [
+    const ROUTES: [&str; 26] = [
         "/sessions/message",
         "/sessions/send_now",
         "/sessions/ask/answer",
@@ -439,6 +439,9 @@ pub fn crosses(path: &str) -> bool {
         "/sessions/resume",
         // Snooze, and Wake now, which is a snooze with no end.
         "/sessions/snooze",
+        // Remove on a Needs you item, and Dismiss on one finding of a review card.
+        "/sessions/waiting/dismiss",
+        "/review_checks/dismiss",
         "/sessions/artifacts/press",
         "/sessions/artifacts/vote",
         "/sessions/artifacts/seen",
@@ -772,6 +775,8 @@ mod tests {
             "/sessions/pause",
             "/sessions/resume",
             "/sessions/snooze",
+            "/sessions/waiting/dismiss",
+            "/review_checks/dismiss",
             "/sessions/artifacts/press",
             "/sessions/artifacts/vote",
             "/sessions/artifacts/seen",
@@ -785,7 +790,7 @@ mod tests {
         ] {
             assert!(crosses(path), "{path} crosses");
         }
-        for path in ["/sessions/prioritise", "/sessions/rename", "/sessions/judge", "/sessions/waiting/dismiss", "/sessions/tune", "/sessions/start", "/sessions/dispatch", "/pull_requests/armada/3548/refresh", "/sessions/message/edit", "/sessions/artifacts/edit"] {
+        for path in ["/sessions/prioritise", "/sessions/rename", "/sessions/judge", "/review_checks/waive", "/sessions/tune", "/sessions/start", "/sessions/dispatch", "/pull_requests/armada/3548/refresh", "/sessions/message/edit", "/sessions/artifacts/edit"] {
             assert!(!crosses(path), "{path} stays");
         }
         assert!(goes("/sessions/stop") && goes("/sessions/close") && goes("/sessions/judge/read") && goes("/queued/take_back"));

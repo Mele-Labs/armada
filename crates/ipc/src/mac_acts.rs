@@ -82,6 +82,11 @@ pub enum JobAct {
     Resume(crate::ResumeSession),
     /// His Snooze, or his Wake now, which has no `until`. Since 5 Dec 2026.
     Snooze(crate::SnoozeSession),
+    /// His Remove on one thing the Job waits on him for. Since 11 Dec 2026.
+    WaitingDismiss(crate::DismissWaiting),
+    /// His Dismiss on finding `finding` of the review card Job `session_id` holds on pull request `repository`
+    /// `number`, which crosses as `DismissCheckFinding` does beside the Job's id. Since 11 Dec 2026.
+    FindingDismiss { session_id: SessionId, repository: String, number: u64, finding: String },
 }
 
 /// A note crossing to the Mac whose first mate it waits on: what that first mate is told of it, and when it was made.
@@ -189,6 +194,8 @@ impl JobAct {
             JobAct::Pause(one) => Some(&one.session_id),
             JobAct::Resume(one) => Some(&one.session_id),
             JobAct::Snooze(one) => Some(&one.session_id),
+            JobAct::WaitingDismiss(one) => Some(&one.session_id),
+            JobAct::FindingDismiss { session_id, .. } => Some(session_id),
             JobAct::Merge { session_id, .. } => Some(session_id),
             JobAct::JobMessage(one) => Some(&one.to),
             JobAct::Move { session_id } => Some(session_id),
@@ -257,6 +264,8 @@ impl JobAct {
             JobAct::Pause(_) => "pause",
             JobAct::Resume(_) => "resume",
             JobAct::Snooze(_) => "snooze",
+            JobAct::WaitingDismiss(_) => "waiting_dismiss",
+            JobAct::FindingDismiss { .. } => "finding_dismiss",
         }
     }
 }

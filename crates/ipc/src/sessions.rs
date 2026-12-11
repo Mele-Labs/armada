@@ -1010,7 +1010,8 @@ pub enum WaitingSource {
     /// `check_leftovers` the card. Answered on the card with `waive_check_finding`, `send_back_check_finding`,
     /// `rule_on_dispute` and `dismiss_check_finding`, never with `answer_waiting`, and gone once nothing is left.
     /// Dismissing it dismisses each finding on it and tells the Job nothing; a finding a later run leaves raises it
-    /// again. Listed only while the Job is live. Since 2 Dec 2026.
+    /// again. On a Job his other Mac holds, the dismissal and a finding's both run on that Mac. Listed only while the
+    /// Job is live. Since 2 Dec 2026.
     CheckLeftovers,
     /// Fleet: review checks set to Ask me matched a moment on one of the Job's pull requests and wait for the owner's
     /// OK before any runs. One a pull request, kept in the store and never the agent's: id

@@ -71,6 +71,13 @@ impl Fleet {
         held.iter().any(|one| one.holder.kind == HolderKind::Session && one.holder.id == job.as_str() && one.state != AttachmentState::GivenBack)
     }
 
+    /// Whether Job `job` has a round of review tools on pull request `number` of `repository`, on this Mac.
+    async fn check_round_of(&self, job: &SessionId, repository: &str, number: u64) -> bool {
+        let Ok(manifest) = self.check_repository_of(repository).await else { return false };
+        let sets = self.store().lock().await.check_sets_of(job.as_str()).unwrap_or_default();
+        sets.iter().any(|set| set.manifest_id == manifest && set.number == number)
+    }
+
     /// Whether `manifest` is a repository of shared project `project`.
     fn project_holds(&self, project: &str, manifest: &str) -> bool {
         let held = self.projects_held();
@@ -96,6 +103,9 @@ impl Fleet {
         }
         match &sent.act {
             JobAct::Merge { session_id, repository, number } if !self.pull_owned_by(session_id, repository, *number).await => {
+                return Err(self.no_such_job(session_id.as_str()));
+            }
+            JobAct::FindingDismiss { session_id, repository, number, .. } if !self.check_round_of(session_id, repository, *number).await => {
                 return Err(self.no_such_job(session_id.as_str()));
             }
             JobAct::Start(start) => self.start_from_mac_checked(start.fork.is_some(), start.root.is_some(), start.after.is_some(), start.project.as_deref(), start.manifest_id.as_str())?,
@@ -195,6 +205,30 @@ impl Fleet {
                     && one.manifest_id.as_ref().is_some_and(|id| id.as_str() == repository)
             });
             owns.then(|| record.mac.clone().map(|mac| (mac, record.id.clone()))).flatten()
+        })
+    }
+
+    /// The Mac and Job whose review card names pull request `number` of `repository`, where no Job of this Mac has
+    /// a review round on it and a Job held from another Mac carries the card. **Read off the card**, which names the
+    /// repository as its slug where the forge knows it, so it matches what Dismiss on that card sends.
+    pub async fn check_card_held_by_other_mac(&self, repository: &str, number: u64) -> Option<(String, SessionId)> {
+        if Self::from_a_mac() {
+            return None;
+        }
+        if let Ok(manifest) = self.check_repository_of(repository).await {
+            if !self.store().lock().await.check_sets_of_pull(&manifest, number).unwrap_or_default().is_empty() {
+                return None;
+            }
+        }
+        let wanted = repository.trim().to_lowercase();
+        let held = self.sessions_from_macs().await.ok()?;
+        held.into_iter().find_map(|record| {
+            let carries = record
+                .waiting_for
+                .iter()
+                .filter_map(|item| item.check_leftovers.as_ref())
+                .any(|card| card.number == number && card.repository.to_lowercase() == wanted);
+            carries.then(|| record.mac.clone().map(|mac| (mac, record.id.clone()))).flatten()
         })
     }
 

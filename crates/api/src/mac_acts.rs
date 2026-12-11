@@ -92,6 +92,10 @@ async fn run(served: Served, mac: String, act: JobAct) -> Response {
         JobAct::Pause(body) => through!(hosted::pause_session, &body),
         JobAct::Resume(body) => through!(hosted::resume_session, &body),
         JobAct::Snooze(body) => through!(hosted::snooze_session, &body),
+        JobAct::WaitingDismiss(body) => through!(hosted::dismiss_waiting, &body),
+        JobAct::FindingDismiss { repository, number, finding, .. } => {
+            through!(crate::pull_request_panel::dismiss_check_finding, &ipc::DismissCheckFinding { repository, number, finding })
+        }
         JobAct::ReadyAnswer(body) => through!(crate::building::answer_ready_to_try, &body),
         // Sent without the build gate: this Mac holds the Job, so it knows whether the card has a build to hold.
         JobAct::ReadyAnswerUnread(body) => {
