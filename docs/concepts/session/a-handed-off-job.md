@@ -3,27 +3,23 @@
 **Part of:** [Job](../session.md).
 
 **A Job that has grown too large is put to the owner on one card, and Fleet starts nothing until he presses Carry on.**
-The *Context usage* tell is the only prompt for it.
-It tells the Job its figure and the limit, to write only a brief (where the work is, what is open, what it holds), to send it with `handoff_brief`, and to ask nothing, start nothing and end its turn.
-The tell keeps `handoff_asked`, `standing`, on the Job's ledger, and `handoff_brief` is refused without it, so a Job sends one brief a telling.
-The brief raises Fleet's own card, a `handoff` row in the thread with the Job's context, the limit, the brief and three figures, which is also `handoff:<row>` in his Needs you.
+The *Context usage* rule is the only prompt for it, and it tells the Job nothing.
+It raises Fleet's own card, a `handoff` row in the thread with the Job's context, the limit and three figures, which is also `handoff:<row>` in his Needs you.
+The card carries no brief: the Job writes one only once he presses Carry on, so the Job is not woken for a question that is his (owner, 10 Dec 2026, undoing 5 Nov).
 The card is Fleet's, read off the row it holds; Fleet never reads the Job's word that he agreed.
-**The one place it reads the Job's prose for this tell is a refusal.** A Job that turns the tell down in words, with no brief, would be left alone, so Fleet reads the first reply after the tell with the language model's `refused` head and, on a refusal, raises `refused:<tell sent at>` in Needs you with the sentence that says no.
-He decides whether it stands; dismissing it tells the Job nothing.
-**It is built and not in force** (`session_host/tell_refusal.rs`): out of fold it caught none of the refusals of the tells it was for, and `docs/spikes/tell-refusal-reader.md` says what would move it.
-Until then a Job that declines in prose is not called to him by this tell; the tell is recorded (`session_tells`) either way.
-The setting *Large context* can stand in for the card, or silence the tell (below).
+`handoff_brief` and its `handoff_asked` row stay on the wire, and the Context rule no longer asks for either.
+The setting *Large context* can stand in for the card, or silence the rule (below).
 
-**One press answers the card, and the Job is told nothing.** The card asks `Carry on in a new Job?` with six options in one list.
-No second question follows any of them, and no message goes to the agent, so no prose follows his press.
+**One press answers the card, and only Carry on reaches the Job.** The card asks `Carry on in a new Job?` with six options in one list.
+No second question follows any of them, and every other press sends the agent nothing.
 Only he answers it: an answer Autopilot gives in his place is refused.
 
 | Option | What Fleet does |
 |---|---|
-| `Carry on in a new Job` | Runs the hand below with the card's brief |
+| `Carry on in a new Job` | Asks the Job for its brief, as *carry on automatically* does below, and runs the hand with its reply. A card that carries a brief runs the hand with that brief |
 | `Stay here` | Nothing. His Dismiss is the same |
-| `Don't ask again` | Keeps `handoff_quiet`, `spent`. The Context rule never tells the Job again |
-| `Remind at 400k`, `Remind at 450k`, `Remind at 500k` | Keeps `handoff_remind_at`, `standing`, its target the tokens. The rule tells the Job nothing until its context passes the figure, then once, and the row is `spent`. From there the rule is as it always is |
+| `Don't ask again` | Keeps `handoff_quiet`, `spent`. The Context rule never raises the card on the Job again |
+| `Remind at 400k`, `Remind at 450k`, `Remind at 500k` | Keeps `handoff_remind_at`, `standing`, its target the tokens. The rule raises nothing until the Job's context passes the figure, then the card once, and the row is `spent`. From there the rule is as it always is |
 
 The figures are the next 100k step above the Job's context, then 50k and 100k past it: a Job at 312k is offered 400k, 450k and 500k, one at 450k is offered 500k, 550k and 600k.
 A second figure gives back the first.
@@ -41,11 +37,11 @@ The row is replaced by id with `answer` set to what he pressed, so the thread sa
 
 | Value | When the Context rule trips |
 |---|---|
-| `ask` (shipped) | The Job is told to send its brief for the card |
+| `ask` (shipped) | The card is raised, and the Job is told nothing |
 | `carry on automatically` | No card. Fleet tells the Job to reply with its brief only, waits up to three minutes for the turn that answers, and runs the hand above with what it said as the brief; with nothing said, with the handoff alone. `handoff_starting` stands from the trip. The setting is the owner's standing consent, and nothing else starts a successor |
-| `never` | No Job is told |
+| `never` | No card, and no Job is told |
 
-A Job's own answer wins over the setting: a quiet Job is never told or handed on, and a Job with a figure is told, never handed on, once it passes it.
+A Job's own answer wins over the setting: a quiet Job never gets a card or is handed on, and a Job with a figure gets the card, never a hand, once it passes it.
 
 **The hand never runs on a call.** Ending the old Job ends its process, and the connection with it, and the server drops whatever runs on a call that process made.
 A hand run there died partway, after the new Job was made and before it was linked, leaving two Jobs and a `handoff_starting` that never settled (19 Oct 2026).

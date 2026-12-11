@@ -1,9 +1,9 @@
 //! The claim, written before the code: **a Job never starts its successor on its own; the owner
 //! presses Carry on on Fleet's handoff card, and then a fresh Job, not a copy of the conversation,
-//! takes the old one's place.** The Job sends its brief with `handoff_brief` when the Context rule
-//! asks, and that raises one card with its context, the limit and three figures to be reminded at.
-//! One press answers it, and the Job is told nothing. The new Job is started first and told the
-//! handoff and the brief; the old Job's ledger is handed to it with `release_session_holds` and its
+//! takes the old one's place.** The Context rule raises one card with the Job's context, the limit and
+//! three figures to be reminded at, and tells the Job nothing. One press answers it, and only Carry on
+//! reaches the Job, asking it for its brief. The new Job is started first and told the handoff and the
+//! brief; the old Job's ledger is handed to it with `release_session_holds` and its
 //! target, and only then is the old Job ended. A hand that fails at any step leaves the old Job live
 //! as it was and exactly one Job live, records `handoff_failed` with the reason, and the owner's Retry
 //! runs it again. `docs/concepts/session/a-handed-off-job.md`.
@@ -232,26 +232,56 @@ async fn a_hand_an_older_fleet_left_standing_at_boot_finds_its_new_job_and_is_ro
 }
 
 #[tokio::test]
-async fn the_trip_tells_the_job_to_write_only_a_brief_and_send_it_with_handoff_brief() {
+async fn the_trip_raises_one_card_with_no_brief_and_tells_the_job_nothing() {
     let rig = rig(None);
     let (old, _) = rig.an_agent_that_has_spoken().await;
+    let before = told_to(&rig, &old).len();
 
-    turn_heard(&rig, &old, 0, 312_000).await;
+    told_at_312k(&rig, &old).await;
 
-    let told = fleet_said(&rig, &old, "Context is").await;
-    assert_eq!(told.len(), 1, "told once: {told:?}");
-    assert!(told[0].starts_with("Context is 312k tokens, past the 300k limit."), "the figure and the limit: {}", told[0]);
-    assert!(told[0].contains("send it with handoff_brief"), "{}", told[0]);
-    assert!(told[0].contains("Ask him nothing and start nothing yourself"), "{}", told[0]);
-    assert!(!told[0].contains(HANDOFF_YES), "no options to ask with: {}", told[0]);
-    assert!(rig.record(&old).await.hosted.unwrap().asked.is_none(), "no card is asked for");
+    let rows = cards(&rig, &old).await;
+    let [ipc::SessionRow::Handoff { id, tokens, limit, brief, remind_at, answer, .. }] = rows.as_slice() else { panic!("one card: {rows:?}") };
+    assert_eq!((*tokens, *limit), (312_000, 300_000));
+    assert!(brief.is_empty(), "the Job wrote no brief: {brief}");
+    assert_eq!(remind_at, &[400_000, 450_000, 500_000]);
+    assert!(answer.is_none());
+    let card = card_of(&rig, &old).await;
+    assert_eq!(card.id, format!("handoff:{id}"));
+    assert_eq!(card.text, "Carry on in a new Job?");
+    assert!(fleet_said(&rig, &old, "Context is").await.is_empty(), "no line in the thread");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(told_to(&rig, &old).len(), before, "the agent is sent nothing: {:?}", told_to(&rig, &old));
+    assert!(rig.record(&old).await.hosted.unwrap().asked.is_none(), "no question card");
+    let refused = brief_sent(&rig, &old, BRIEF).await;
+    assert!(format!("{refused:?}").contains("fleet.handoff_not_asked"), "and no brief is asked for: {refused:?}");
+}
+
+#[tokio::test]
+async fn carry_on_on_a_card_with_no_brief_asks_the_job_for_one_and_hands_on_with_its_reply() {
+    let rig = rig(None);
+    let (old, _) = rig.an_agent_that_has_spoken().await;
+    holding_a_pull_request(&rig, &old).await;
+    told_at_312k(&rig, &old).await;
+    assert!(fleet_said(&rig, &old, "Reply with your brief").await.is_empty(), "nothing asked before his press");
+
+    pressed(&rig, &old, HANDOFF_YES).await;
+
+    eventually(|| async { !fleet_said(&rig, &old, "Reply with your brief").await.is_empty() }).await;
+    rig.stand_in.finishes(0, BRIEF);
+    eventually(|| async { rig.record(&old).await.state == SessionState::Ended }).await;
+    eventually(|| async { standing(&rig.record(&old).await, "handoff_starting").is_empty() }).await;
+    let made = others(&rig, &old).await;
+    assert_eq!(made.len(), 1, "one successor");
+    assert_eq!(live(&all_of(&rig).await), 1, "exactly one live job");
+    let told = start_of(&rig, &made[0].id).await.note.expect("a note");
+    assert!(told.contains(BRIEF), "the brief it replied: {told}");
 }
 
 #[tokio::test]
 async fn a_brief_raises_one_card_with_the_figure_the_limit_and_the_ladder() {
     let rig = rig(None);
     let (old, _) = rig.an_agent_that_has_spoken().await;
-    told_at_312k(&rig, &old).await;
+    asked_at_312k(&rig, &old).await;
 
     let record = brief_sent(&rig, &old, &format!("  {BRIEF}\n")).await.expect("the card");
 
@@ -283,7 +313,7 @@ async fn handoff_brief_is_refused_when_fleet_did_not_ask_and_when_it_is_empty() 
     assert!(format!("{refused:?}").contains("fleet.handoff_not_asked"), "{refused:?}");
     assert!(rig.rows(&old).await.iter().all(|row| !matches!(row, ipc::SessionRow::Handoff { .. })), "nothing kept");
 
-    told_at_312k(&rig, &old).await;
+    asked_at_312k(&rig, &old).await;
     let empty = brief_sent(&rig, &old, "  \n ").await;
     assert!(format!("{empty:?}").contains("fleet.handoff_brief_empty"), "{empty:?}");
     brief_sent(&rig, &old, BRIEF).await.expect("an empty brief spends nothing");
@@ -294,7 +324,7 @@ async fn carry_on_on_the_card_starts_a_successor_carrying_the_brief() {
     let rig = rig(None);
     let (old, _) = rig.an_agent_that_has_spoken().await;
     holding_a_pull_request(&rig, &old).await;
-    told_at_312k(&rig, &old).await;
+    asked_at_312k(&rig, &old).await;
     brief_sent(&rig, &old, BRIEF).await.expect("the card");
 
     pressed(&rig, &old, HANDOFF_YES).await;
@@ -315,11 +345,10 @@ async fn carry_on_on_the_card_starts_a_successor_carrying_the_brief() {
 }
 
 #[tokio::test]
-async fn dont_ask_again_is_kept_and_the_next_trip_tells_nothing() {
+async fn dont_ask_again_is_kept_and_the_next_trip_raises_nothing() {
     let rig = rig(None);
     let (old, _) = rig.an_agent_that_has_spoken().await;
     told_at_312k(&rig, &old).await;
-    brief_sent(&rig, &old, BRIEF).await.expect("the card");
     let before = told_to(&rig, &old).len();
 
     let record = pressed(&rig, &old, ipc::HANDOFF_QUIET).await;
@@ -332,7 +361,7 @@ async fn dont_ask_again_is_kept_and_the_next_trip_tells_nothing() {
     turn_heard(&rig, &old, 1, 80_000).await;
     turn_heard(&rig, &old, 45, 340_000).await;
     turn_heard(&rig, &old, 46, 700_000).await;
-    assert_eq!(fleet_said(&rig, &old, "Context is").await.len(), 1, "never told again");
+    assert_eq!(cards(&rig, &old).await.len(), 1, "never raised again");
 
     // Another Job is told as before: the answer was this Job's alone.
     let other = rig
@@ -358,15 +387,14 @@ async fn dont_ask_again_is_kept_and_the_next_trip_tells_nothing() {
         .expect("started")
         .id;
     turn_heard(&rig, &other, 0, 312_000).await;
-    assert_eq!(fleet_said(&rig, &other, "Context is").await.len(), 1);
+    assert_eq!(cards(&rig, &other).await.len(), 1);
 }
 
 #[tokio::test]
-async fn remind_at_keeps_the_figure_in_one_press_and_the_job_is_told_again_past_it() {
+async fn remind_at_keeps_the_figure_in_one_press_and_the_card_is_raised_again_past_it() {
     let rig = rig(None);
     let (old, _) = rig.an_agent_that_has_spoken().await;
     told_at_312k(&rig, &old).await;
-    brief_sent(&rig, &old, BRIEF).await.expect("the card");
     let before = told_to(&rig, &old).len();
 
     let record = pressed(&rig, &old, "Remind at 450k").await;
@@ -377,14 +405,13 @@ async fn remind_at_keeps_the_figure_in_one_press_and_the_job_is_told_again_past_
     assert_eq!(told_to(&rig, &old).len(), before, "the agent is sent nothing");
 
     turn_heard(&rig, &old, 1, 440_000).await;
-    assert_eq!(fleet_said(&rig, &old, "Context is").await.len(), 1, "under the figure: not told");
+    assert_eq!(cards(&rig, &old).await.len(), 1, "under the figure: not raised");
     turn_heard(&rig, &old, 2, 462_000).await;
-    let told = fleet_said(&rig, &old, "Context is").await;
-    assert_eq!(told.len(), 2, "past it: told again {told:?}");
-    assert!(told[1].starts_with("Context is 462k tokens, past the 300k limit."), "{}", told[1]);
+    let raised = cards(&rig, &old).await;
+    assert_eq!(raised.len(), 2, "past it: raised again {raised:?}");
+    assert!(matches!(&raised[1], ipc::SessionRow::Handoff { tokens: 462_000, answer: None, .. }), "{:?}", raised[1]);
     assert!(standing(&rig.record(&old).await, "handoff_remind_at").is_empty(), "the reminder is spent");
-    rig.stand_in.finishes(0, "Sent.");
-    brief_sent(&rig, &old, BRIEF).await.expect("the telling asks for a brief again");
+    assert_eq!(told_to(&rig, &old).len(), before, "the agent is still sent nothing");
     let card = card_of(&rig, &old).await;
     let labels: Vec<&str> = card.options[3..].iter().map(|one| one.label.as_str()).collect();
     assert_eq!(labels, ["Remind at 500k", "Remind at 550k", "Remind at 600k"]);
@@ -395,7 +422,6 @@ async fn dismissing_the_card_is_stay() {
     let rig = rig(None);
     let (old, _) = rig.an_agent_that_has_spoken().await;
     told_at_312k(&rig, &old).await;
-    brief_sent(&rig, &old, BRIEF).await.expect("the card");
     let before = told_to(&rig, &old).len();
     let card = card_of(&rig, &old).await;
 
@@ -425,7 +451,7 @@ async fn set_to_never_no_job_is_told() {
 
     turn_heard(&rig, &old, 0, 312_000).await;
 
-    assert!(fleet_said(&rig, &old, "Context is").await.is_empty());
+    assert!(cards(&rig, &old).await.is_empty(), "no card");
     assert!(fleet_said(&rig, &old, "Reply with your brief").await.is_empty());
     assert!(others(&rig, &old).await.is_empty());
 }
@@ -439,7 +465,7 @@ async fn set_to_carry_on_automatically_the_job_is_asked_its_brief_and_handed_on_
 
     turn_heard(&rig, &old, 0, 312_000).await;
 
-    assert!(fleet_said(&rig, &old, "Context is").await.is_empty(), "the Job is not told to ask");
+    assert!(cards(&rig, &old).await.is_empty(), "no card is raised");
     eventually(|| async { !fleet_said(&rig, &old, "Reply with your brief").await.is_empty() }).await;
     assert!(rig.record(&old).await.hosted.unwrap().asked.is_none(), "no card");
     rig.stand_in.finishes(0, "The fix is on branch fix/reader. The lint run is open.");

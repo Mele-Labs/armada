@@ -27,19 +27,11 @@ use crate::slot_holders::{session_in_slot, slots_of};
 /// back or give back, whatever merged under such a name.
 const REVIEW_BAYS: &str = "review/";
 
-/// The cause a holder told its slot is free is kept under, with `slot-<n>` as the commit.
+/// The cause a slot marked free at its merge is kept under, with `slot-<n>` as the commit.
 const FREE: &str = "slot_free";
 
 /// The cause a holder told what keeps its slot is kept under, with `slot-<n>:<what>` as the commit.
 const KEPT: &str = "slot_kept";
-
-/// What a holder is told when the branch its slot is leased on merged.
-fn free_to_reuse(slot: u32, branch: &str) -> String {
-    format!(
-        "slot-{slot}'s branch {branch} merged. Lease it for new work or give it back with \
-         `armada worktree release`. Fleet gives it back when your turn ends with nothing new in it."
-    )
-}
 
 /// What the Job holding the most slots is told while the disk is short: those of its slots that are clean and pushed.
 fn give_back_for_disk(clean: &[u32]) -> String {
@@ -89,9 +81,11 @@ fn slots_on_disk(served: &Served) -> Vec<u32> {
 }
 
 impl Fleet {
-    /// Tell the Session holding each slot leased on `branch` that pull request `number` merged, once
-    /// a slot. **The lease names the branch**, and the pool the holder: a Session that moved off the
-    /// branch in its slot is told all the same, since the lease is what it holds.
+    /// Mark each slot leased on `branch` free once pull request `number` merged, so it is given back
+    /// when its holder's turn ends with nothing new in it. **The lease names the branch**, and the
+    /// pool the holder: a Session that moved off the branch in its slot is marked all the same. **The
+    /// holder is told nothing**: its merge already woke it, and a second word for it is noise
+    /// (owner, 10 Dec 2026).
     pub async fn slots_told_of_merge(self: &Arc<Self>, served: &Served, number: u64, branch: &str) {
         let manifest = served.manifest().id().as_str().to_string();
         let root = served.root().to_string();
@@ -116,7 +110,7 @@ impl Fleet {
                 .await
                 .pull_notice_kept(&root, number, &commit, FREE, &recipient)
                 .unwrap_or(true);
-            if told || !matches!(self.told_news_by_fleet(&session, &free_to_reuse(slot, branch), ipc::Notice::SlotFree).await, Ok(true)) {
+            if told {
                 continue;
             }
             let now = self.now();
@@ -128,8 +122,8 @@ impl Fleet {
         }
     }
 
-    /// A hosted session's turn ended and it has nothing queued: give back each slot of its that was
-    /// told to it as free, if nothing new is in it, or tell it what keeps the slot.
+    /// A hosted session's turn ended and it has nothing queued: give back each slot of its marked
+    /// free, if nothing new is in it, or note on its thread what keeps the slot.
     pub async fn slots_reclaimed(self: &Arc<Self>, session: &str) {
         let Some(hosting) = self.store().lock().await.hosting(session).ok().flatten() else {
             return;
@@ -195,7 +189,7 @@ impl Fleet {
                         .await
                         .pull_notice_kept(&root, number, &commit, KEPT, &recipient)
                         .unwrap_or(true);
-                    if !once && matches!(self.told_news_by_fleet(session, &said, ipc::Notice::SlotKept).await, Ok(true)) {
+                    if !once && matches!(self.noted_by_fleet(session, &said, ipc::Notice::SlotKept).await, Ok(true)) {
                         let now = self.now();
                         let _ = self
                             .store()
@@ -209,8 +203,8 @@ impl Fleet {
         }
     }
 
-    /// The disk under `served` went short: tell the hosted Job holding the most of its slots which of them are clean
-    /// and pushed, so it gives back the ones it is done with. **Nothing is given back here**: a pushed slot may still
+    /// The disk under `served` went short: note on the thread of the hosted Job holding the most of its slots which of
+    /// them are clean and pushed, for the person to give back. It wakes nothing. **Nothing is given back here**: a pushed slot may still
     /// be the Job's work in hand. Said to nobody where none of its slots is clean and pushed.
     pub async fn slots_told_disk_short(self: &Arc<Self>, served: &Served) {
         let (vcs, pool) = (Arc::clone(self.vcs()), self.slot_pool(served));
@@ -234,7 +228,7 @@ impl Fleet {
         .ok()
         .flatten();
         if let Some((session, clean)) = told {
-            let _ = self.told_by_fleet(&session, &give_back_for_disk(&clean), ipc::Notice::SlotFree).await;
+            let _ = self.noted_by_fleet(&session, &give_back_for_disk(&clean), ipc::Notice::SlotFree).await;
         }
     }
 

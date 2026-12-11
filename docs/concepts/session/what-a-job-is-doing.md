@@ -11,7 +11,7 @@
 | `stuck` | a turn is running, nothing has been heard from it for **ten minutes**, and it is not held on a question or a permission | none |
 | `done` | `done_since` stands (the agent said nothing is left) | `done:<done_since>`, text `Done` |
 | `replied` | the last turn ended on a message to the person that only reports, and he has not written since | none: the unread mark |
-| `stopped` | it stopped again after Fleet told it of a stop, or the word reached nobody. `SessionRecord.stopped` says why and what Fleet is doing about it | none: the mark and the call reach him |
+| `stopped` | a stop nothing excuses, a minute on: Fleet writes the nudge as a row the agent never reads, so the Job reads `stopped` at once. `SessionRecord.stopped` says why and what Fleet is doing about it | none: the mark and the call reach him |
 | `idle` | none of the above, which includes a reply that asks (it is an item) | none |
 
 A reply whose close asks him something is an item whatever the standing: `replied:<turn ended at>`, source `replied`, text the sentence that asks.
@@ -56,12 +56,12 @@ A stop is excused by facts, never by the agent saying so: a turn, subagent, back
 Codex ships in it, since a Codex turn ends with nothing asked as its ordinary rhythm and its Jobs drew nudges and repairs while their work went well (the owner, 7 Dec 2026).
 A process that died with its restarts spent is still read as dead.
 **Never while anything waits on him** (the owner, 5 Nov 2026: "if there is a needs me item, thats not silence. Thats waiting on me to act").
-A minute after a stop nothing excuses (`STOP_AFTER`, unmeasured), Fleet sends one word, `stop_nudge`: to carry on, to name what it waits on with `waiting_for`, or to finish.
-The minute counts from the turn's end or his last word, or from the latest end of a background task, subagent or pull request if that is later: the Job is woken by that end a moment after its row says so.
-A Job stopped on a step only it can end hears that step's own words instead ([The rail](the-rail.md)).
-**One nudge per stop.** The stop after it reads `stopped`, so a Job can never loop with Fleet.
+A minute after a stop nothing excuses (`STOP_AFTER`, unmeasured), Fleet writes one row, `stop_nudge`, whose words say to carry on, to name what it waits on with `waiting_for`, or to finish.
+The row starts no turn, so the agent never reads it and the Job reads `stopped` at once, and the quiet-stop repair starts in that same pass (owner, 10 Dec 2026).
+The minute counts from the turn's end or his last word, or from the latest end of a background task, subagent or pull request if that is later.
+A Job stopped on a step only it can end gets that step's own row instead ([The rail](the-rail.md)).
+**One nudge per stop.** A Job can never loop with Fleet, since the row wakes nothing.
 A word the person writes, or another Fleet word that wakes it, gives the next stop a nudge of its own; a word that arrives mid-turn does not.
-A nudge that reached nobody (muted, withheld or refused) reads `stopped` at once, and one that started no turn does a minute on.
 His own Stop press passes over the stop it leaves, as the migration did for every live Job's stop when this landed.
 Some stops are fine and get nudged too, which is what reading a week of them after landing is for.
 Kept in `stop_nudges` (one row a Job).
@@ -112,7 +112,7 @@ The Job's id and title, its branch, its checkout and what Fleet saw go last, aft
 | Hung: a turn running with nothing heard for `STUCK_AFTER` | Finds the command that hung in the Job's process tree and stops it | Yes, `standing_checked`, once a turn |
 | Checkout: conflict markers, a half finished merge, missing dependencies or a binary | Finishes the merge, resolves the markers, reinstalls what is missing, on the Job's own branch | Not yet |
 | RedPull: a pull request's checks failed or it conflicts, and its Job ended or stopped | On the pull request's branch, fixes the check or merges the base in, and pushes it | Yes, `repairs_started`, for a stopped Job once between two things he says |
-| Stranded: a slot whose holder is gone, left with changes | Pushes the leftovers to a branch and scraps nothing | No, its last holder is told and a rescue Scout reads it where none can be (`stranding.rs`) |
+| Stranded: a slot whose holder is gone, left with changes | Pushes the leftovers to a branch and scraps nothing | No, its last holder gets a row and a rescue Scout reads it where none can be (`stranding.rs`) |
 
 `repair_started` is the one call a trigger makes.
 It checks health and takes the Job's slot as the checkout.

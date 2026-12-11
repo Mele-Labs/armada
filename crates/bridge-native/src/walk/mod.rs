@@ -33,8 +33,10 @@ pub mod move_to_project;
 pub mod new_project;
 pub mod notes;
 pub mod other_mac_quiet;
+pub mod sketch_review_actions;
 pub mod send_now;
 pub mod quiet_restart;
+pub mod trust_this_job;
 pub mod project_filter;
 pub mod project_switch;
 pub mod blocks_document;
@@ -498,11 +500,25 @@ pub static WALKS: &[Walk] = &[
         steps: &other_mac_quiet::STEPS,
     },
     Walk {
+        name: "sketch-review-actions",
+        title: "A sketch he dismissed asks again once the Job draws it again, with Approve and Ask for changes",
+        screen: Screen::Jobs,
+        scenario: "artifact-folds",
+        steps: &sketch_review_actions::STEPS,
+    },
+    Walk {
         name: "send-now",
         title: "Send now: a message queued behind a running turn cuts the turn off, from its button and from ⇧⌘↵",
         screen: Screen::JobsInApp,
         scenario: "send-now",
         steps: &send_now::STEPS,
+    },
+    Walk {
+        name: "trust-this-job",
+        title: "Trust this job: the Permission card's answer that lets one Job past its slots until it closes",
+        screen: Screen::JobsInApp,
+        scenario: "trust-this-job",
+        steps: &trust_this_job::STEPS,
     },
     Walk {
         name: "quiet-restart",

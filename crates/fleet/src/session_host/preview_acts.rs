@@ -262,7 +262,7 @@ impl Fleet {
         self.ready_cards_moved(&offer.session_id).await;
         self.preview_check_wanted();
         let said = format!("The owner switched {branch} off the train, so the next build leaves it out.");
-        let _ = self.told_by_fleet(&offer.session_id, &said, ipc::Notice::BuildMoved).await;
+        let _ = self.noted_by_fleet(&offer.session_id, &said, ipc::Notice::BuildMoved).await;
         Ok(CarSwitchedOff { branch, session_id: SessionId::carried(offer.session_id.as_str()) })
     }
 

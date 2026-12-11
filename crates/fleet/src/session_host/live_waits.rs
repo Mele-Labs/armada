@@ -423,7 +423,8 @@ impl Fleet {
     }
 
     /// The Job waited on ended with the condition unmet: the wait is dropped, the Job is left as it stands,
-    /// and its thread says so. A pause the wait made is now the person's to lift.
+    /// and it is told, which wakes it as its own work failing. A pause the wait made is now the person's to lift,
+    /// and a paused Job's thread says so.
     async fn live_wait_stranded(self: &Arc<Self>, wait: KeptLiveWait, said: String) {
         let id = wait.session_id.clone();
         {
@@ -437,7 +438,7 @@ impl Fleet {
             Some(_) => format!("Its wait can no longer be met: {said}. It stays paused until you resume it."),
             None => format!("Its wait can no longer be met: {said}. The wait is dropped."),
         };
-        self.fleet_note(&id, text).await;
+        self.told_of_its_failure(&id, text).await;
         let _ = self.published_hosted(&id).await;
     }
 

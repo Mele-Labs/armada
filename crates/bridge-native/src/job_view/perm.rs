@@ -31,6 +31,7 @@ fn offer_words(answer: CallAnswer, reach: bool) -> (&'static str, &'static str) 
         CallAnswer::AlwaysBlock => ("Always block", "Not run. Every job is refused the folder chosen, and under it, with no card. Settings, Features lists it."),
         CallAnswer::AllowForSession => ("Always allow for this job", "Runs it now. This job reads and writes in the folder chosen, and under it, with no card, until it is closed. Settings does not list it."),
         CallAnswer::AllowLikeThisForSession => ("Allow calls like this for this job", "Runs it, and every call of this kind until the job is closed. Settings does not list it."),
+        CallAnswer::TrustSession => ("Trust this job", "Runs this and every call this job asks for until it closes. Removals, sudo and folders you blocked stay refused."),
     }
 }
 

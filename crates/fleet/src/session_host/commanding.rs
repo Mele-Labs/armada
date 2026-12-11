@@ -196,7 +196,7 @@ impl Fleet {
             Do::Resume => {
                 Box::pin(self.session_resumed(ResumeSession { session_id: session_id() })).await?;
             }
-            Do::Change { waits, .. } if !waits.is_empty() => Box::pin(self.waits_replaced(parent, &id, waits)).await?,
+            Do::Change { waits, .. } if !waits.is_empty() => Box::pin(self.waits_replaced(&id, waits)).await?,
             Do::Change { condition, base, .. } => {
                 let was = self.one_wait_of(&id, self.open_waits_of(&id).await?)?;
                 let change = ChangeWaiting {
@@ -208,9 +208,9 @@ impl Fleet {
                     model: None,
                     effort: None,
                 };
-                Box::pin(self.wait_changed_by(id.clone(), was, WaitBy::Agent, Some(parent), change)).await?;
+                Box::pin(self.wait_changed_by(id.clone(), was, WaitBy::Agent, change)).await?;
             }
-            Do::Drop => Box::pin(self.wait_dropped(parent, &id)).await?,
+            Do::Drop => Box::pin(self.wait_dropped(&id)).await?,
             Do::Start { delivery } => {
                 Box::pin(self.session_begun(BeginSession { session_id: session_id(), delivery, message: None })).await?;
             }
@@ -374,7 +374,8 @@ impl Fleet {
         if begun {
             let above = if direct { "which started this job" } else { "which is above this job" };
             let text = format!("Job \"{parent_title}\" ({parent}), {above}, ended it: {why}. What you committed stays on your branch.");
-            let _ = self.told_by_fleet(id, &text, Notice::StartedJobEnded).await;
+            // A row only: it is closed on the next line, so a turn started here would be cut off.
+            let _ = self.noted_by_fleet(id, &text, Notice::StartedJobEnded).await;
         }
         self.closed_and_parked(CloseSession { session_id: SessionId::carried(id) }).await?;
         if let Some(manifest) = manifest.filter(|_| !claims.is_empty()) {

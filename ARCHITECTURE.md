@@ -69,6 +69,7 @@ flowchart TD
     bin --> config
     bin --> checks
     bin --> adapters
+    bin --> logfile["log-file"]
     fleet --> store
     fleet --> config
     fleet --> ipc

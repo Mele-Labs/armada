@@ -1,0 +1,20 @@
+[package]
+name = "log-file"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Keeps the file a launchd job's output lands in from growing without bound. Below `armada` and
+# `bridge-native`, which each call it once at start. `docs/concepts/fleet.md`, *Logs*.
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# `dup2` onto standard output and error with no `unsafe` at the call site, which the workspace forbids.
+# Already in the lockfile through `fd-lock`.
+rustix = { version = "1", default-features = false, features = ["std", "stdio"] }

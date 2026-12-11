@@ -201,12 +201,12 @@ Every row carries a `cite`, `ask:1` and the like, unique within the record.
 
 What the buckets count, and how the usual is taken, is [Where a Job's time went](session/where-a-jobs-time-went.md).
 
-**The agent is asked once, and only between turns.** Where the Job is
-hosted, its process is running and its turn is idle, Fleet sends it one fixed
-message from Fleet, "What got in your way since <time>? One line per thing, or
-'nothing'.", and waits a bounded time for the reply, which becomes the note. A
-Job mid-turn, asleep or ended is written without. The message is Fleet's
-and is never read back as one of the person's corrections.
+**The agent is asked once, in the answer to its `all_done`, and no turn is
+waited on** (owner, 10 Dec 2026). The answer carries `retro_asks`: "What got in
+your way in this job? Say it in your reply, one line per thing, or 'nothing'."
+The retro reads the agent's last message since the claim as the note. A Job
+that has sent none since is written without. A person's Retro press asks the
+agent nothing, and reads the same last message where a claim stands.
 
 ## What the Job missed
 
@@ -303,9 +303,8 @@ writes none. Each covers from where the last ended (`covers_from`,
 `covers_to`).
 
 **A claim's retro is written once the claim's turn ends**, off the request
-path (`crates/fleet/src/done_claims.rs`), so the live agent is asked first as
-a press asks it. The question goes as Fleet's news, so it leaves the claim
-standing. The `done` item's `done.retro` says where it stands: `pending`,
+path (`crates/fleet/src/done_claims.rs`), and reads the agent's reply to
+`retro_asks` as its note. The `done` item's `done.retro` says where it stands: `pending`,
 then `written` or `failed`. A claim taken back, by his No or any word of
 his, and made again writes a fresh retro covering what happened since.
 
@@ -332,7 +331,7 @@ is done, so a Job reopened later shows it.
 
 | `stage` | Means | What else moves |
 | --- | --- | --- |
-| `asking_agent` | The live, idle agent was asked what got in its way, and Fleet is waiting up to 90 seconds. **Absent where no agent is asked** | |
+| `asking_agent` | Not entered: the agent is asked in the answer to `all_done`, and no turn is waited on | |
 | `reading_record` | Fleet is gathering what it kept of the Job | |
 | `writing` | The model is writing | `characters`, the answer so far, and `items`, as they settle |
 | `written` | Kept | `retro` is its number, for `get_session_retro`. `items` are empty: the kept retro's are the ones to read |
@@ -437,9 +436,8 @@ as Retros opened. `classic-final:packages/screens/src/lessons/LessonsReview.tsx`
 The owner's request, 12 Oct 2026: a person who pressed Retro should see it being
 written in the Job's thread. **The `retro` row is one card that stays**
 (`SessionRetroRow`, drawn from the latest frame only, since Fleet replaces the row
-by id and frames can cross). Running, it names the stage in a line (`Asking the
-agent what got in the way`, `Reading what Fleet kept of the Job`, `Writing the
-retro`) beside the time since `stage_since`; during `writing` the items settle in
+by id and frames can cross). Running, it names the stage in a line (`Reading what
+Fleet kept of the Job`, `Writing the retro`) beside the time since `stage_since`; during `writing` the items settle in
 as cards in LessonCard's route (whose way, an arrow, where it lands), headline,
 what happened and `What would change`, a field at a time, the last marked `Still
 being written` with room held for what is still to come, and a quiet count of

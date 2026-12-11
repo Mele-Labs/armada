@@ -270,6 +270,38 @@ async fn a_clash_told_to_a_hosted_session_carries_its_kind() {
     assert_eq!(rig.notices_of(&other).await, vec![Some(String::from("write_clash"))]);
 }
 
+/// **A write clash is one of the nine**: a row on the thread of an idle Job, and the head of its next turn, never a
+/// turn of its own (owner, 10 Dec 2026).
+#[tokio::test]
+async fn a_clash_told_to_an_idle_job_is_a_row_that_rides_its_next_turn_and_wakes_nothing() {
+    let (home, fleet) = a_repository();
+    let stand_in = Arc::new(StandIn::default());
+    let rig = Rig { fleet: Arc::new(fleet.hosting_sessions_on(Arc::new(Shared(Arc::clone(&stand_in))), Duration::from_secs(600))), home };
+    let one = rig.a_hosted_session_in_slot(1, "f.txt", 5, "a").await;
+    let other = rig.a_hosted_session_in_slot(2, "f.txt", 5, "b").await;
+    let said = |text: &str| ipc::SendSessionMessage { session_id: SessionId::carried(&one), text: text.into(), attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() };
+    Arc::clone(&rig.fleet).send_session_message(said("go")).await.expect("taken");
+    fleet_support::session_host::eventually(|| async { stand_in.starts().len() == 1 }).await;
+    stand_in.init(0);
+    stand_in.finishes(0, "It is written.");
+    let idle = || matches!(rig.fleet.hosts().of(&one).state().turn, ipc::SessionTurn::Idle);
+    fleet_support::session_host::eventually(|| async { idle() }).await;
+    let sent = || stand_in.process(0).sent.lock().unwrap().clone();
+    let before = sent().len();
+
+    rig.checks(&one, &other).await;
+
+    let clashes = rig.notices_of(&one).await.into_iter().filter(|notice| notice.as_deref() == Some("write_clash")).count();
+    assert_eq!(clashes, 1, "the row is written");
+    assert_eq!(sent().len(), before, "no line reached the agent: {:?}", sent());
+    assert!(idle(), "the Job was not woken");
+
+    Arc::clone(&rig.fleet).send_session_message(said("Carry on.")).await.expect("taken");
+    fleet_support::session_host::eventually(|| async { sent().len() == before + 1 }).await;
+    let turn = sent().pop().expect("his message");
+    assert!(turn.contains("while you were idle") && turn.contains("f.txt") && turn.contains("Carry on."), "{turn}");
+}
+
 #[tokio::test]
 async fn a_clash_that_no_longer_reproduces_is_cleared_without_a_word() {
     let rig = a_rig();

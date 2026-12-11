@@ -149,11 +149,11 @@ impl Fleet {
         let Some(first) = first_message(&rows) else { return false };
         match self.delivery_row_kept(id, first).await {
             DeliveryKept::Asked => {
-                let _ = self.told_by_fleet(id, ASKED, ipc::Notice::DeliveryAsked).await;
+                let _ = self.told_informing_by_fleet(id, ASKED, ipc::Notice::DeliveryAsked).await;
                 true
             }
             DeliveryKept::BySetting(words) => {
-                let _ = self.told_by_fleet(id, &words, ipc::Notice::DeliveryChosen).await;
+                let _ = self.told_informing_by_fleet(id, &words, ipc::Notice::DeliveryChosen).await;
                 false
             }
             DeliveryKept::Named => false,
@@ -229,7 +229,7 @@ impl Fleet {
         self.delivery_pick_kept(id, chosen).await;
         let record = self.published_hosted(id).await?;
         let words = chosen_words(chosen);
-        let _ = self.told_by_fleet(id, &words, ipc::Notice::DeliveryChosen).await;
+        let _ = self.told_informing_by_fleet(id, &words, ipc::Notice::DeliveryChosen).await;
         Ok(record)
     }
 }

@@ -198,7 +198,7 @@ pub fn jobs(scenario: &str) -> Result<Vec<SessionRecord>, String> {
 pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     let bytes: &[u8] = match scenario {
         // `jobs-snoozed` is the same Jobs with the first snoozed, on a clock of its own (`fixed_now`).
-        "jobs-many" | "queue-stuck" | "jobs-snoozed" | "usage-pacing" | "job-view" | "quiet-restart" | "kit-mcp-loadout" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
+        "jobs-many" | "queue-stuck" | "jobs-snoozed" | "usage-pacing" | "job-view" | "trust-this-job" | "quiet-restart" | "kit-mcp-loadout" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with what Fleet asks him itself in the Cockpit's Needs you (`fleet_asks`).
         "fleet-asks" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, the first Job's two questions answered from the review sheet (`asks_answered`).
@@ -709,6 +709,13 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     }
     if scenario == "plan-small" {
         plan_small(&mut sessions)?;
+    }
+    // The reach card the thread's head holds is on the list as Fleet lists one (`ask_cards.rs`), so the card stands open over the box.
+    if scenario == "trust-this-job" {
+        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-04") {
+            let item = br#"{"id":"perm:call-2","text":"Bash cp docs/INDEX.md ~/Desktop/index-audit.md","since":"2026-12-10T14:03:00Z","source":"permission","act":{"kind":"answer","target":"call-2"},"options":[{"label":"Allow once"},{"label":"Refuse"},{"label":"Trust this job"},{"label":"Always allow"},{"label":"Always allow for this job"},{"label":"Allow calls like this for this job"},{"label":"Always block"}]}"#;
+            one.waiting_for.push(ipc::decode::<WaitingItem>("trust ask item", item).map_err(|why| why.to_string())?);
+        }
     }
     card_items(scenario, &mut sessions);
     fleet_places(&mut sessions);
@@ -1363,7 +1370,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     }
     let bytes: &[u8] = match scenario {
         "jobs-screens" | "jobs-pairing" | "jobs-other-mac" => return screens_threads(),
-        "job-view" | "quiet-restart" | "kit-mcp-loadout" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "file-viewer" | "first-mate" | "leads" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
+        "job-view" | "trust-this-job" | "quiet-restart" | "kit-mcp-loadout" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "file-viewer" | "first-mate" | "leads" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
         "review-grouped" => include_bytes!("../fixtures/review-grouped-threads.json"),
         "review-asks" => include_bytes!("../fixtures/review-asks-threads.json"),
         "one-ask" => include_bytes!("../fixtures/one-ask-threads.json"),
@@ -1511,6 +1518,13 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         if let Some(thread) = all.get_mut("mock-04") {
             let row = ipc::decode::<ipc::ThreadItem>("queued row", br#"{"kind":"row","row":{"kind":"message","id":"m-344","at":"2026-11-09T18:57:00Z","from":{"kind":"you"},"text":"Check the sidebar links too.","queued":true}}"#).map_err(|why| why.to_string())?;
             thread.items.push(row);
+        }
+    }
+    // Audit the docs index, in auto, asks to write past its slots, and the card offers Trust this job beside Reject once.
+    if scenario == "trust-this-job" {
+        if let Some(thread) = all.get_mut("mock-04") {
+            let asked = br#"{"command":"cp docs/INDEX.md ~/Desktop/index-audit.md","call":{"call":"call-2","manifest_id":"armada","asked_at":"2026-12-10T14:03:00Z","tool":"Bash","detail":"cp docs/INDEX.md ~/Desktop/index-audit.md","truncated":false,"rule":"ask","offers":["allow_once","refuse","trust_session","always_allow","allow_for_session","allow_like_this_for_session","always_block"],"holding_for_seconds":30,"reaches":"/Users/user/Desktop/index-audit.md","reaches_to":"write","kind":{"program":"cp"}}}"#;
+            thread.head.asked = Some(ipc::decode::<ipc::ThreadAsk>("trust ask", asked).map_err(|why| why.to_string())?);
         }
     }
     // Audit the docs index's process ended in a turn four times inside five minutes: three restarts, then Fleet stopped.

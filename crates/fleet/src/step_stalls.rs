@@ -4,8 +4,8 @@
 //! **The usual time is measured, not set**: the 90th percentile of how long Jobs on a workflow stayed on a step
 //! before the next began, from the visits the rail kept (`store::workflow_step_dwells`), absent while fewer
 //! than [`MIN_VISITS`] are known. A step past it with no move is flagged on the row (`WorkflowStrip::stalled`) and
-//! the Job is told once, per visit to the step, what the step waits on. **The one word Fleet sends a Job about
-//! its step**, which the owner asked for on 20 Nov 2026.
+//! a row on its thread says once, per visit to the step, what the step waits on. **The row wakes nothing**: the
+//! owner asked for the word on 20 Nov 2026, and on 10 Dec 2026 that Fleet stop pushing a Job along.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -182,8 +182,8 @@ impl Fleet {
         let asks = rail_ends::ends_of(&steps, at as usize).contains(&End::YouApproved);
         let name = self.workflow_name(manifest.as_str(), workflow);
         let words = nudge_told(&name, step, stood, usual, &stalled.cause, asks);
-        // Told is a word that reached it; a Job that could not hear it is read again.
-        if !matches!(self.told_by_fleet(id, &words, ipc::Notice::RailNudge).await, Ok(true)) {
+        // A row on its thread only, waking nothing (owner, 10 Dec 2026); one not yet written is read again.
+        if !matches!(self.noted_by_fleet(id, &words, ipc::Notice::RailNudge).await, Ok(true)) {
             return;
         }
         kept.stalled.push(at);

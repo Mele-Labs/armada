@@ -43,13 +43,7 @@ async fn write_on(rig: &Rig, harness: HostedHarness, selected: Option<&str>) -> 
         rig.fleet.store().lock().await.effective_session_model(id.as_str(), harness.ledger()).unwrap().as_deref(),
         Some(OBSERVED),
     );
-    let writing = {
-        let (fleet, id) = (Arc::clone(&rig.fleet), id.as_str().to_string());
-        tokio::spawn(async move { fleet.write_session_retro(id).await })
-    };
-    eventually(|| async { sent(rig, &id, RETRO_ASKED) }).await;
-    rig.stand_in.finishes(0, "nothing");
-    writing.await.expect("ran").expect("written").model.expect("model recorded")
+    Arc::clone(&rig.fleet).write_session_retro(id.as_str().to_string()).await.expect("written").model.expect("model recorded")
 }
 
 #[tokio::test]

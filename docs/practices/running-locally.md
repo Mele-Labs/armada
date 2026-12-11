@@ -220,6 +220,8 @@ A unit dropped by mistake is compiled again, nothing worse.
 It is kept as `Armada.app` in the kept build, and has a launchd job of its own, `com.armada.fleet.native`.
 The job runs `builds/current/bridge-launch` on the app's binary, so launchd reopens it when it stops without a quit.
 The app writes `Armada/bridge-native-quit` when it quits after its window opened (`crates/bridge-native/src/lib.rs`), and `bridge-launch` reads that as a quit the person meant.
+**Its log is capped by the app.** The plist names `~/Library/Logs/Armada/com.armada.fleet.native.log` as both launchd's output and `ARMADA_LOG_FILE`, and the app rotates that file past 50 MB, keeping three (`crates/log-file`, *Logs* in `docs/concepts/fleet.md`).
+A file left from before this, however big, is renamed to `.log.1` at the next start and dropped after two more rotations; delete it by hand to free the space sooner.
 **One live app runs at a time**, however it was opened (`crates/bridge-native/src/instance.rs`).
 It holds a lock on `Armada/bridge-native.lock` and writes its pid, its executable and whether launchd started it there.
 A second start brings the holder forward and exits; a start from launchd that finds a holder launchd did not start asks it to quit and takes its place.

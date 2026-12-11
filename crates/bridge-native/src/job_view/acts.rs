@@ -65,6 +65,18 @@ impl CardState {
             _ => Some(answer),
         }
     }
+
+    /// He dismissed the artifact as Fleet holds it now. A Job that draws it again under the same title asks again: the
+    /// Dismiss was of the drawing before.
+    pub fn dismissed(&self, artifact: &ipc::JobArtifact) -> bool {
+        self.answers.get(artifact.id.as_str()) == Some(&Answer::Withdrawn)
+            && self.answered_on.get(artifact.id.as_str()).is_none_or(|on| *on == drawn_of(artifact))
+    }
+}
+
+/// What an artifact's parts are drawn as: Fleet gives each a new `drawn` when the Job draws it again.
+pub(super) fn drawn_of(artifact: &ipc::JobArtifact) -> String {
+    artifact.parts.iter().map(|part| part.drawn.as_str()).collect::<Vec<_>>().join(" ")
 }
 
 /// Which of a card's boxes is open.
@@ -513,11 +525,12 @@ impl JobView {
         self.post_card(job, ix, key, route, body, window, cx);
     }
 
-    /// What the sketch under a card's key is drawn as now: the pinned card is `pin:<id>`, a card in the thread its own id.
+    /// What the sketch under a card's key is drawn as now: the pinned card is `pin:<id>`, a card in the thread its own id,
+    /// and an artifact of parts its own id.
     fn drawing_of_key(&self, job: &SharedString, key: &str, cx: &Context<Self>) -> Option<String> {
-        let held = self.thread(job, cx)?;
         let id = key.strip_prefix("pin:").unwrap_or(key);
-        super::sketch_read::card_of(&held.head, &held.items, id).map(super::cards::newest_of)
+        let card = self.thread(job, cx).and_then(|held| super::sketch_read::card_of(&held.head, &held.items, id).map(super::cards::newest_of));
+        card.or_else(|| self.artifact_of(job, key).map(drawn_of))
     }
 
     /// An act with no answer to show: it goes, and a refusal is said on the card.

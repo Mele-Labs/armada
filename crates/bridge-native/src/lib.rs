@@ -13,6 +13,9 @@
 //! `BRIDGE_NATIVE_EXIT_AFTER_SECS` closes the app after that many seconds, for a run that must not
 //! leave a window on someone's screen.
 //!
+//! `ARMADA_LOG_FILE` names the file launchd points standard output and error at. The app keeps it under
+//! `log_file::MAX_BYTES`, rotating it to `.1` and `.2`, because launchd itself cannot.
+//!
 //! `ARMADA_BRIDGE_QUIT_MARK` names a file the app writes when it quits after its window opened. `scripts/restart`
 //! runs the app under launchd through `scripts/bridge-launch`, which reopens it unless that file is there.
 //!
@@ -349,6 +352,8 @@ impl Render for Shell {
 }
 
 pub fn run() -> ExitCode {
+    // launchd's own file cannot rotate, so the app caps the one `ARMADA_LOG_FILE` names (`log-file`).
+    log_file::keep_capped_from_env();
     data_source::install(Box::new(mock::source::Fixtures));
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mode = match mode_of(&args) {

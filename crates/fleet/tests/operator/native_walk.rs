@@ -153,8 +153,9 @@ async fn a_native_walk_the_build_he_runs_lacks_reaches_him_at_once_marked_buildi
     assert!(waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "it reaches him while it builds, marked Building");
     let short = &building.commit[..7];
     built_all(&rig).await;
-    let sent = || rig.stand_in.process(1).sent.lock().unwrap().clone();
-    until(|| async { sent().iter().any(|line| line.contains(&format!("{URL} is building from {short}")) && line.contains("Do not tell him it is open yet")) }).await;
+    // The row says Building, so the Job is told nothing of it (owner, 10 Dec 2026).
+    let sent = rig.stand_in.process(1).sent.lock().unwrap().clone();
+    assert!(sent.iter().all(|line| !line.contains(&format!("is building from {short}"))), "{sent:?}");
 }
 
 #[tokio::test]

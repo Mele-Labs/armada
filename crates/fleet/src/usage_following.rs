@@ -4,9 +4,9 @@
 //! turn, and only those are read: an hour's rows and a few more of one Job, by its index. A Job that
 //! was not read this round costs nothing.
 //!
-//! The words are sent the way every Fleet message to a Job is, `told_by_fleet`, so a Job that is
-//! ended hears nothing and is read again at its next turn. The trip is written after the words were
-//! taken, never before.
+//! A trip raises the owner's handoff card and tells the Job nothing (`handoff_card_raised`), so a Job
+//! that is ended gets no card and is read again at its next turn. The trip is written after the card
+//! was raised, never before.
 //!
 //! **The Context rule answers to the owner first.** His answer on the Job's handoff card (don't ask
 //! again, or remind at a figure) wins for that Job; then the Large context setting says ask, carry
@@ -19,7 +19,6 @@ use store::KeptTrip;
 
 use crate::daemon::Fleet;
 use crate::session_host::handoff_answers::ContextAct;
-use crate::session_host::tell_refusal;
 use crate::usage_rules::{covered, hour_burn, measured_after, tripped, Limits, Rule};
 
 impl Fleet {
@@ -68,37 +67,22 @@ impl Fleet {
                 }
             }
             for trip in due {
-                let context = trip.rule == Rule::Context;
-                // Whether the Session has the words: a trip a rule keeps quiet is handled all the same,
-                // and is not kept as a tell the Session's reply could be read as refusing.
-                let mut sent = false;
-                if context && handing {
+                if handing {
                     self.handed_on_by_setting(session).await;
                 } else {
-                    // **One nudge, at a quiet moment**: with anything waiting on him, or a turn running, it
-                    // is held and read again, never sent over a decision.
+                    // **One card, at a quiet moment**: with anything waiting on him, or a turn running, it
+                    // is held and read again, never raised over a decision. The card asks him, and the Job
+                    // is told nothing until his Carry on.
                     if !self.quiet_moment(session).await {
                         self.usage_following().held(session);
                         continue;
                     }
-                    match self.noticed_by_fleet(session, &trip.text, ipc::Notice::UsageTrip).await {
-                        Ok(told) if told.settled() => sent = told.sent(),
-                        _ => continue,
+                    if !self.handoff_card_raised(session).await {
+                        continue;
                     }
-                }
-                let kind = match trip.rule {
-                    Rule::Context if !handing => Some(tell_refusal::CONTEXT),
-                    Rule::Context => None,
-                };
-                if let Some(kind) = kind.filter(|_| sent) {
-                    self.tell_kept(session, kind).await;
-                }
-                // Told to send its brief: `handoff_brief` takes one from it now.
-                if context && !handing && sent {
-                    self.handoff_asked(session).await;
-                }
-                if context && reminded && sent {
-                    self.handoff_reminded(session).await;
+                    if reminded {
+                        self.handoff_reminded(session).await;
+                    }
                 }
                 self.usage_following().told(session, trip.rule);
                 let kept = KeptTrip {

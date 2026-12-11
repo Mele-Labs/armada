@@ -191,6 +191,7 @@ impl Fleet {
             state.moving = None;
             state.allowed_folders.clear();
             state.allowed_kinds.clear();
+            state.trusted = false;
         }
         self.turn_closed(&id).await;
         self.calls_let_go(&id).await;

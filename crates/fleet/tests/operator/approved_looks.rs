@@ -156,8 +156,9 @@ async fn a_second_approval_of_the_same_walk_replaces_the_older_pictures() {
     assert_eq!(picture(&newer), format!("PNG:{second}"), "the pictures are the newer build's");
 }
 
+/// An approved look that could not be kept is Row only: `docs/concepts/session/what-fleet-tells-a-job.md`, *Reach*.
 #[tokio::test]
-async fn pictures_that_could_not_be_taken_keep_nothing_and_the_job_is_told() {
+async fn pictures_that_could_not_be_taken_keep_nothing_and_the_job_gets_a_row_that_wakes_nothing() {
     let it = looking_at_a_walk().await;
     let commit = it.built_at(URL).await;
     let binary = kept_at(&it.rig, &commit);
@@ -165,8 +166,10 @@ async fn pictures_that_could_not_be_taken_keep_nothing_and_the_job_is_told() {
 
     it.rig.send(&it.id, &format!("Shipped: {URL}")).await;
 
-    let sent = || it.rig.stand_in.process(1).sent.lock().unwrap().clone();
-    until(|| async { sent().iter().any(|line| line.contains("could not be kept")) }).await;
+    let noted = || async { fleet_support::session_stops::fleet_notes(&it.rig.rows(&it.id).await) };
+    until(|| async { noted().await.iter().any(|note| note.contains("could not be kept")) }).await;
+    let sent = it.rig.stand_in.process(1).sent.lock().unwrap().clone();
+    assert!(sent.iter().all(|line| !line.contains("could not be kept")), "{sent:?}");
     assert!(it.kept().await.is_empty(), "nothing is kept");
 }
 

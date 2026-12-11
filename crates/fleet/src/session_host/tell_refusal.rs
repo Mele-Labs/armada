@@ -2,7 +2,7 @@
 //! `docs/spikes/tell-refusal-reader.md` has the head measured, and why it is not in force.
 //!
 //! **Only the first reply after a tell is read** (`store::KeptTell::first_end`), and only for the tells
-//! whose refusal he would want to rule on: a stranded slot, the context handoff and the subagent burn.
+//! whose refusal he would want to rule on: a stranded slot and the subagent burn.
 //! The behind-main notices are left out; refusing those is almost always right. A refusal raises a
 //! `refused:<tell sent at>` item, so one tell is one item however many replies follow.
 //!
@@ -30,7 +30,6 @@ const SENTENCES: usize = 6;
 
 /// The tells that are read, as `store::KeptTell::kind` spells them.
 pub const STRANDED_SLOT: &str = "stranded_slot";
-pub const CONTEXT: &str = "context";
 
 /// What the model made of one reply: how likely it refuses, and its closing sentence most like a refusal.
 pub fn read(model: &dyn TextModel, reply: &str) -> Result<ModelRead, NotEmbedded> {

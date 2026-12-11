@@ -214,6 +214,11 @@ pub enum CallAnswer {
     /// ends, narrowed to the answer's folder where one is given. **Held in Fleet's memory and nowhere
     /// else**: a folder the owner blocked stays blocked, and a removal or a push is still read as one.
     AllowLikeThisForSession,
+    /// Run it, and let this session's reads, writes and runs past its slots go with no card until
+    /// it ends. **Held in Fleet's memory and nowhere else**: a folder the owner blocked stays
+    /// blocked, what the guard refuses outright is still refused, and an overwrite past the slots
+    /// and a question are still asked. Offered where [`CallAnswer::AllowForSession`] is.
+    TrustSession,
 }
 
 /// Whether a call past a session's slots reads what it names, writes to it, or runs something the

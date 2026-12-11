@@ -393,10 +393,10 @@ impl Fleet {
     }
 
     async fn claims_said(self: &Arc<Self>, said: Said) {
-        // One notice a Job, a line for each word, so a pass that finds several Jobs on its files
-        // wakes it once.
+        // One notice a Job, a line for each word, kept for the head of its next turn: it wakes nothing
+        // (owner, 10 Dec 2026).
         for (session, words) in said.told {
-            let _ = self.told_by_fleet(&session, &words.join("\n\n"), ipc::Notice::Claims).await;
+            let _ = self.told_informing_by_fleet(&session, &words.join("\n\n"), ipc::Notice::Claims).await;
         }
         for session in said.moved {
             let record = {

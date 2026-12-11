@@ -233,9 +233,9 @@ impl Fleet {
         })
     }
 
-    /// The Job is told once when this run makes `limits.redStreak` reds in a row of one Check, so its agent reads
-    /// the failure rather than paying another full compile to see it again. Fleet only tells: the
-    /// next run starts as any does. A read the store cannot answer tells nothing.
+    /// A row on the Job's thread, once, when this run makes `limits.redStreak` reds in a row of one Check. It wakes
+    /// nothing: the agent saw each red itself (owner, 10 Dec 2026). The next run starts as any does. A read the
+    /// store cannot answer notes nothing.
     async fn red_streak_told(self: &Arc<Self>, kept: &store::KeptSessionCheck, run: i64, log: &str, at: Option<&str>) {
         let streak = usize::try_from(self.machine_settings().now().get(config::settings::RED_STREAK)).unwrap_or(0);
         let Ok(runs) = self.store().lock().await.session_checks_up_to(&kept.session_id, &kept.name, run, streak as u32 + 1)
@@ -247,7 +247,7 @@ impl Fleet {
             return;
         }
         let text = red_streak_said(&kept.name, &checks_runner::failing_tests_in(log), at, streak);
-        let _ = self.told_by_fleet(&kept.session_id, &text, ipc::Notice::RedStreak).await;
+        let _ = self.noted_by_fleet(&kept.session_id, &text, ipc::Notice::RedStreak).await;
     }
 
     /// Where a failed run's log says it failed, read in the slot it ran in. Read once, here, and

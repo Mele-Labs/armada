@@ -185,10 +185,16 @@ fn told_disk_short(rig: &Rig) -> Vec<String> {
         .collect()
 }
 
+/// The disk-short rows on `job`'s thread.
+async fn noted_disk_short(rig: &Rig, job: &ipc::SessionId) -> Vec<String> {
+    fleet_support::rule_acting::notices_in(rig, job).await.into_iter().map(|(_, text)| text).filter(|text| text.contains("The disk is short")).collect()
+}
+
 /// 6 Dec 2026: one Job held 17 of 24 slots, about 440 GB, the disk went short, and nothing told it which it could give
-/// back (armada-mo5v).
+/// back (armada-mo5v). Since 10 Dec 2026 that is a row on its thread for the person, and wakes nothing: disk short is
+/// Row only in `docs/concepts/session/what-fleet-tells-a-job.md`.
 #[tokio::test]
-async fn a_short_disk_tells_the_job_holding_the_most_slots_which_are_clean_and_pushed_once_a_shortage() {
+async fn a_short_disk_notes_on_the_job_holding_the_most_slots_which_are_clean_and_pushed_once_a_shortage() {
     let rig = rig_placing(None);
     let id = rig.start().await;
     rig.send(&id, "do the thing").await;
@@ -207,9 +213,9 @@ async fn a_short_disk_tells_the_job_holding_the_most_slots_which_are_clean_and_p
     rig.fleet.disk_looked(&short).await;
     rig.fleet.disk_looked(&short).await;
 
-    fleet_support::session_host::eventually(|| async { !told_disk_short(&rig).is_empty() }).await;
-    let told = told_disk_short(&rig);
-    let [line] = told.as_slice() else { panic!("told once while short: {told:?}") };
+    let noted = noted_disk_short(&rig, &id).await;
+    let [line] = noted.as_slice() else { panic!("noted once while short: {noted:?}") };
     assert!(line.contains("You hold the most slots, and slot-2 is clean and pushed."), "{line}");
     assert!(!line.contains("slot-3") && !line.contains("slot-4") && !line.contains("slot-5"), "{line}");
+    assert!(told_disk_short(&rig).is_empty(), "the agent is sent nothing of it");
 }

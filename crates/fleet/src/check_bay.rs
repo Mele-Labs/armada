@@ -349,9 +349,9 @@ impl Fleet {
             ("took_ms", FieldValue::Int(i64::try_from(took.as_millis()).unwrap_or(i64::MAX))),
         ]);
         let said = bay_said(&short(&sha), car.branch.as_deref(), took, &verdict);
-        // A pass asks nothing of the Job; errors do.
+        // A pass asks nothing of the Job, so it is a row on its thread and wakes nothing; errors do.
         let _ = if verdict == Verdict::Passed {
-            self.told_informing_by_fleet(&car.job, &said, ipc::Notice::CheckBay).await
+            self.noted_by_fleet(&car.job, &said, ipc::Notice::CheckBay).await
         } else {
             self.told_by_fleet(&car.job, &said, ipc::Notice::CheckBay).await
         };

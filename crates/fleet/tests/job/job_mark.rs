@@ -289,7 +289,6 @@ async fn a_stopped_job_fleet_gave_up_on_reads_stopped_asks_and_needs_him() {
     std::fs::write(rig.repair_state.join("answer"), "NOT REPAIRED: it waits on nothing").expect("an answer");
     let id = stopped_a_while_ago(&rig).await;
     tell_ripe(&rig, &id).await;
-    rig.stand_in.finishes(0, "Still written.");
     eventually(|| async { Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session.standing == Some(ipc::SessionStanding::Stopped) }).await;
     rig.fleet.stops_told().await;
     eventually(|| async { Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session.stopped.is_some_and(|one| one.gave_up) }).await;

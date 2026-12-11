@@ -1,4 +1,4 @@
-//! A slot seen stranded: its last holder told once, and a rescue Scout started with no press when
+//! A slot seen stranded: a row on its last holder's thread once, waking nothing, and a rescue Scout started with no press when
 //! none could be. The Scout and the pool are `rescuing`'s stand-ins; the Session is a hosted one.
 
 use std::sync::Arc;
@@ -132,8 +132,9 @@ fn scouts_started(home: &TempDir) -> usize {
 /// **A Session that held a stranded slot and is still open is told once.** The message names the
 /// slot, the branch, what it holds and how to give it back; no Scout starts, and a snapshot read
 /// before the telling, or a Fleet that restarted, does not tell it again.
+/// A stranded slot is Row only: `docs/concepts/session/what-fleet-tells-a-job.md`, *Reach*.
 #[tokio::test]
-async fn an_open_session_that_held_a_stranded_slot_is_told_once() {
+async fn an_open_session_that_held_a_stranded_slot_gets_one_row_that_wakes_nothing() {
     let home = TempDir::new();
     let fleet = a_fleet(&home);
     let session = a_session(&fleet).await;
@@ -155,8 +156,10 @@ async fn an_open_session_that_held_a_stranded_slot_is_told_once() {
     assert!(said[0].contains("slot-2 on branch fleet/half-done"), "{said:?}");
     assert!(said[0].contains("armada worktree release"), "{said:?}");
     assert_eq!(notices_of(&fleet, &session).await, vec![Some(String::from("slot_stranded"))]);
-    let tell = fleet.store().lock().await.tell_of(&session).unwrap().expect("the tell is kept for the refusal reader");
-    assert_eq!(tell.kind, "stranded_slot");
+    assert!(
+        fleet.store().lock().await.tell_of(&session).unwrap().is_none(),
+        "the agent was sent nothing, so there is no reply for the refusal reader"
+    );
     let after = slot(&fleet, 2).await;
     assert!(
         after.stranded.expect("stranded").told.is_some(),

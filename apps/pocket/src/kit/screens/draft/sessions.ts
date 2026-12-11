@@ -1160,7 +1160,8 @@ export type SessionAnswer =
   | "always_allow"
   | "always_block"
   | "allow_for_session"
-  | "allow_like_this_for_session";
+  | "allow_like_this_for_session"
+  | "trust_session";
 
 /**
  * A permission a Session's agent is held on. `call` is Fleet's id for it and `offers` the answers it

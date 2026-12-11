@@ -1,6 +1,6 @@
 //! The claim, written before the code: **a Session can be dispatched to wait on another, and Fleet starts
 //! it when its condition is met, from what it observes.** It holds its brief and no process; the Session
-//! it waits on is told what it needs and may change the condition; each change is a row in both threads.
+//! it waits on is shown what it needs in a row that wakes nothing, and may change the condition; each change is a row in both threads.
 //! `docs/concepts/session.md`, *A Session that waits on another*. The stand-in process is `session_host`'s.
 
 use std::sync::Arc;
@@ -141,8 +141,9 @@ async fn a_session_dispatched_to_wait_holds_its_brief_and_runs_nothing() {
     assert!(waiting.attachments.iter().all(|one| one.kind != "slot"), "and it holds no slot");
 }
 
+/// A row that wakes nothing: `docs/concepts/session/a-job-that-waits-on-another.md`, *The Job waited on*.
 #[tokio::test]
-async fn the_session_waited_on_is_told_what_the_new_one_needs() {
+async fn the_session_waited_on_is_shown_what_the_new_one_needs_in_a_row_that_wakes_nothing() {
     let rig = fleet_support::agent_starts::rig(None);
     let agent = rig.a_waited_on_agent().await;
 
@@ -154,15 +155,8 @@ async fn the_session_waited_on_is_told_what_the_new_one_needs() {
     let SessionRow::Waiter { session, side, says, .. } = row else { unreachable!() };
     assert_eq!((session.id, side), (waiting.id.clone(), WaiterSide::Waited));
     assert_eq!(says.as_deref(), Some("to name its pull request"));
-    for _ in 0..500 {
-        if rig.told("now waits on this Job") == 1 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    assert_eq!(rig.told("now waits on this Job"), 1, "its agent is sent it, once");
-    assert_eq!(rig.told("It needs: to name its pull request."), 1);
-    assert_eq!(rig.told("change_waiting"), 1, "and told it may change the start");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(rig.told("waits on this Job"), 0, "its agent is sent nothing");
 }
 
 // ---- Each condition is met from what Fleet observes ----
@@ -426,7 +420,7 @@ async fn the_agent_changes_the_condition_and_both_threads_show_it() {
 }
 
 #[tokio::test]
-async fn the_person_changes_it_and_the_agent_waited_on_is_told() {
+async fn the_person_changes_it_and_the_agent_waited_on_sees_a_row_and_is_not_woken() {
     let rig = fleet_support::agent_starts::rig(None);
     let agent = rig.a_waited_on_agent().await;
     let waiting = rig.waits(&agent, StartCondition::Ends, StartBase::Main).await;
@@ -437,13 +431,13 @@ async fn the_person_changes_it_and_the_agent_waited_on_is_told() {
         .expect("changed");
 
     assert_eq!(changed.by, WaitBy::You);
-    for _ in 0..500 {
-        if rig.told("The person changed when job") == 1 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    assert_eq!(rig.told("It ends -> Its pull request lands"), 1);
+    let mine = rig.thread_has(&agent, "the row in the waited on thread", |row| matches!(row, SessionRow::Waiter { event: WaiterEvent::Changed, .. })).await;
+    let SessionRow::Waiter { session, side, from, to, by, .. } = mine else { unreachable!() };
+    assert_eq!((session.id, side, by), (waiting.id.clone(), WaiterSide::Waited, Some(WaitBy::You)));
+    assert_eq!((from.as_deref(), to.as_deref()), (Some("It ends"), Some("Its pull request lands")));
+    // A wait changed by him is news about another Job: a row, and no turn (what-fleet-tells-a-job.md, Row only).
+    assert_eq!(rig.told("It ends -> Its pull request lands"), 0);
+    assert_eq!(rig.told("The person changed"), 0);
 }
 
 #[tokio::test]
@@ -778,7 +772,7 @@ pub(crate) trait RigSessionAfter2 {
     async fn a_waited_on_agent_to_hand_on(&self) -> SessionId;
     async fn handed_on(&self, old: &SessionId) -> SessionId;
     async fn waits_on(&self, waiting: &SessionId, on: &SessionId) -> SessionRecord;
-    async fn hears(&self, id: &SessionId, text: &str) -> String;
+    async fn shown_the_wait(&self, on: &SessionId, waiting: &SessionId);
     async fn left_on(&self, waiting: &SessionId, on: &SessionId);
     fn held_message(record: &SessionRecord) -> String;
 }
@@ -809,16 +803,15 @@ impl RigSessionAfter2 for Rig {
         self.eventually(waiting, "the wait following", |one| one.waits.as_ref().is_some_and(|wait| wait.on.id == *on)).await
     }
 
-    /// What the last process of `id` was sent that contains `text`, once it was.
-    async fn hears(&self, id: &SessionId, text: &str) -> String {
-        for _ in 0..500 {
-            let sent = self.stand_in.process_of(id.as_str()).map(|one| one.sent.lock().unwrap().clone()).unwrap_or_default();
-            if let Some(line) = sent.into_iter().find(|line| line.contains(text)) {
-                return line;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        panic!("{text} was not sent within five seconds");
+    /// `on`'s thread holds the row naming `waiting`, and its process was sent no word of it: the row wakes nothing.
+    async fn shown_the_wait(&self, on: &SessionId, waiting: &SessionId) {
+        let row = self
+            .thread_has(on, "the row naming the wait", |row| matches!(row, SessionRow::Waiter { event: WaiterEvent::Waits, session, .. } if session.id == *waiting))
+            .await;
+        let SessionRow::Waiter { side, .. } = row else { unreachable!() };
+        assert_eq!(side, WaiterSide::Waited);
+        let sent = self.stand_in.process_of(on.as_str()).map(|one| one.sent.lock().unwrap().clone()).unwrap_or_default();
+        assert!(sent.iter().all(|line| !line.contains("waits on this Job")), "{sent:?}");
     }
 
     /// The wait of `waiting`, kept on `on` as a Fleet from before waits followed left it.
@@ -850,8 +843,7 @@ async fn a_landing_wait_starts_on_the_merge_of_the_job_it_was_handed_on_to() {
 
     let new = rig.handed_on(&agent).await;
     rig.waits_on(&waiting.id, &new).await;
-    let told = rig.hears(&new, "now waits on this Job").await;
-    assert!(told.contains("a pull request of this Job lands"), "{told}");
+    rig.shown_the_wait(&new, &waiting.id).await;
 
     rig.report(&new, opened("3214", "armada/a")).await;
     rig.report(&new, landed("3214")).await;
@@ -917,7 +909,7 @@ async fn a_wait_follows_a_chain_of_handovers() {
     rig.waits_on(&waiting.id, &second).await;
     let third = rig.handed_on(&second).await;
     rig.waits_on(&waiting.id, &third).await;
-    rig.hears(&third, "now waits on this Job").await;
+    rig.shown_the_wait(&third, &waiting.id).await;
 
     rig.report(&third, opened("3214", "armada/a")).await;
     rig.report(&third, landed("3214")).await;
@@ -941,8 +933,7 @@ async fn a_plan_part_wait_becomes_the_successors_end_in_both_threads() {
         let row = rig.thread_has(thread, "the change", |row| changed_row(row).is_some()).await;
         assert_eq!(changed_row(&row).unwrap(), expected);
     }
-    let told = rig.hears(&new, "now waits on this Job").await;
-    assert!(told.contains("this Job ends") && told.contains("Name the migrations"), "{told}");
+    rig.shown_the_wait(&new, &waiting.id).await;
 
     Arc::clone(&rig.fleet).close_session(CloseSession { session_id: new.clone() }).await.expect("closed");
     rig.eventually(&waiting.id, "the start", |one| one.waits.is_none()).await;

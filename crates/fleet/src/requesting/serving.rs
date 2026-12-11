@@ -156,19 +156,13 @@ impl Fleet {
         hosted.is_ok_and(|(session, _)| session.state != store::SessionState::Ended)
     }
 
-    /// Where `job` is a Job Fleet knows, its thread keeps the row under `id` and an owner's send
-    /// is told. **Best effort**: the answer is the caller's whether or not the thread took it.
+    /// Where `job` is a Job Fleet knows, its thread keeps the row under `id`. **An owner's send wakes
+    /// nothing**, as an agent's does not: it is his act in a tool (owner, 10 Dec 2026). **Best effort**: the
+    /// answer is the caller's whether or not the thread took it.
     async fn request_kept(self: &Arc<Self>, job: &str, id: String, done: &Sent) {
         let row = done.row(id, self.instant());
-        match done.by {
-            RequestBy::Owner => {
-                let _ = self.told_by_fleet_as(job, &done.told(), row).await;
-            }
-            RequestBy::Agent => {
-                if self.thread_open(job).await {
-                    self.row_put(job, row).await;
-                }
-            }
+        if self.thread_open(job).await {
+            self.row_put(job, row).await;
         }
     }
 }

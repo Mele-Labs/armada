@@ -117,13 +117,9 @@ impl Fleet {
             }
             let running = running_in(&*self.store().lock().await, project).ok().flatten();
             let Some(mate) = running else { continue };
-            let said = format!(
-                "You are past his daily cap of {cap} tokens. His Jobs' asks go to him directly until midnight. Stop acting and wait for his words."
-            );
-            if matches!(self.told_the_first_mate(&mate, &said).await, Ok(true)) {
-                let _ = self.store().lock().await.mark_first_mate_day(project, CAP_TOLD, &day);
-                self.fleet_note(&mate, format!("Past the daily cap of {cap} tokens. Jobs' asks come to you directly until midnight.")).await;
-            }
+            // A row only: waking the first mate to say stop would spend the cap it is past (owner, 10 Dec 2026).
+            let _ = self.store().lock().await.mark_first_mate_day(project, CAP_TOLD, &day);
+            self.fleet_note(&mate, format!("Past the daily cap of {cap} tokens. Jobs' asks come to you directly until midnight.")).await;
         }
         self.project_session_seat().capped.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|project, _| on.contains(project));
         for project in crossed {

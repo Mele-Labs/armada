@@ -1,6 +1,6 @@
 //! Requests' sends through a real Fleet hosting a stand-in agent, against a server on this machine
 //! that echoes the `Authorization` it was sent: a secret filled from the person's environment, the
-//! row in the Job's thread, the owner's send told to the agent and the agent's not, and the
+//! row in the Job's thread, neither the owner's send nor the agent's told to the agent, and the
 //! secret's value nowhere a reader looks. Then the fill itself, as a function of values.
 
 use std::net::TcpListener;
@@ -19,7 +19,7 @@ use fleet_support::requesting::*;
 
 
 #[tokio::test]
-async fn an_owners_send_fills_the_secret_keeps_a_row_and_tells_the_agent_and_none_holds_it() {
+async fn an_owners_send_fills_the_secret_keeps_a_row_wakes_nothing_and_none_holds_it() {
     let (url, server) = echoing(1);
     let rig = rig_keeping(&url).await;
     let id = rig.start().await;
@@ -34,7 +34,6 @@ async fn an_owners_send_fills_the_secret_keeps_a_row_and_tells_the_agent_and_non
     assert!(answer.headers.iter().any(|header| header.name == "set-cookie"), "the owner's answer keeps set-cookie");
     assert!(!ipc::encode(&answer).unwrap().contains(TOKEN));
 
-    eventually(|| async { !rig.stand_in.process(0).sent.lock().unwrap().is_empty() }).await;
     let rows = rig.rows(&id).await;
     let [SessionRow::Requested { by, method, url: sent_to, status, headers, environment, response, .. }] = &rows[..] else {
         panic!("one requested row and no message from Fleet: {rows:?}");
@@ -45,11 +44,8 @@ async fn an_owners_send_fills_the_secret_keeps_a_row_and_tells_the_agent_and_non
     assert_eq!(headers[0].value, "Bearer {{token}}");
     assert_eq!(response, "you sent Bearer {{token}}");
     assert!(!ipc::encode(&rows).unwrap().contains(TOKEN));
-
-    let told = rig.stand_in.process(0).sent.lock().unwrap().clone();
-    assert_eq!(told.len(), 1, "told once: {told:?}");
-    assert!(told[0].contains(&format!("Owner sent `GET {url}/v1/me` from Requests.")), "{told:?}");
-    assert!(!told[0].contains(TOKEN), "{told:?}");
+    // His act in a tool is not his word to the Job: it wakes nothing (owner, 10 Dec 2026).
+    assert!(rig.stand_in.starts().is_empty(), "no agent was started for the send");
 }
 
 #[tokio::test]

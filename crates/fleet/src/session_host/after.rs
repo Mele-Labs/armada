@@ -166,22 +166,6 @@ fn base_label(wait: &KeptWait) -> &'static str {
     }
 }
 
-/// What a start condition waits for, as a sentence's clause: `Cockpit Map ends`.
-fn when_said(wait: &KeptWait, on: &str, parts: &[PlanPart]) -> String {
-    match wait.condition.as_str() {
-        "group_done" | "task_done" => format!("{} is done in {on}", part_title(parts, &wait.part)),
-        "pr_pushed" => match pull_of(wait) {
-            Some(pull) => format!("pull request #{} is pushed", pull.number),
-            None => format!("{on} pushes a pull request"),
-        },
-        "pr_lands" => match pull_of(wait) {
-            Some(pull) => format!("pull request #{} lands", pull.number),
-            None => format!("a pull request of {on} lands"),
-        },
-        _ => format!("{on} ends"),
-    }
-}
-
 /// The two ends of a change as the rows say them: the condition, and where it starts from where that moved too.
 fn change_said(was: &KeptWait, now: &KeptWait, parts: &[PlanPart]) -> (String, String) {
     let (from, to) = (row_label(was, parts), row_label(now, parts));
@@ -370,15 +354,13 @@ impl Fleet {
             }
         }
         for (was, now) in followed {
-            let mut also = String::new();
             if !was.part.is_empty() {
-                also = format!(" It waited on {} in the plan of the Job this one took over from.", part_title(&parts, &was.part));
                 let said = change_said(&was, &now, &parts);
                 let (waiting_title, new_title) = (self.waiting_title(&now).await, self.session_title(new).await);
                 self.row_put(new, self.changed_row(new, &now.session_id, &waiting_title, WaiterSide::Waited, &said, None)).await;
                 self.row_put(&now.session_id, self.changed_row(&now.session_id, new, &new_title, WaiterSide::Waiting, &said, None)).await;
             }
-            self.waiter_told(&now.session_id, &also).await;
+            self.waiter_told_of_wait(&now.session_id).await;
             // The waiting Session's record carries the wait, so the watcher reads it against the new Session.
             let _ = self.published_hosted(&now.session_id).await;
         }
@@ -415,26 +397,21 @@ impl Fleet {
         }
     }
 
-    /// The Session waited on is told what the new one needs, in its thread and as a message. **Once**: the
-    /// first call to claim it tells, and a Fleet that restarts finds it told.
+    /// The Session waited on is shown what the new one needs, as a row on its thread. **Once**: the first call to
+    /// claim it writes it, and a Fleet that restarts finds it written. **The row wakes nothing**: another Job's
+    /// wait is news about another Job (owner, 10 Dec 2026).
     pub async fn waiter_told_of_wait(self: &Arc<Self>, waiting: &str) {
-        self.waiter_told(waiting, "").await;
-    }
-
-    /// [`Self::waiter_told_of_wait`], with `also` said after when and where from.
-    async fn waiter_told(self: &Arc<Self>, waiting: &str, also: &str) {
         let kept = self.store().lock().await.waits_of(waiting).unwrap_or_default();
-        let others = kept.len().saturating_sub(1);
         for wait in kept.into_iter().filter(|one| one.started_at.is_none() && !one.told) {
-            self.waited_on_told(wait, others, also).await;
+            self.waited_on_told(wait).await;
         }
     }
 
-    /// The Session `wait` waits on is told of it, once. `others` is how many more Jobs the Session waits on.
-    async fn waited_on_told(self: &Arc<Self>, wait: KeptWait, others: usize, also: &str) {
+    /// The Session `wait` waits on is shown it, once.
+    async fn waited_on_told(self: &Arc<Self>, wait: KeptWait) {
         let waiting = wait.session_id.clone();
         let waiting = waiting.as_str();
-        // A word would start a Job that itself still waits, ahead of what it waits for: it is told once it has started.
+        // A Job that itself still waits is shown it once it has started, as it always was.
         let on_waits = self.store().lock().await.wait_of(&wait.on_session).ok().flatten().is_some_and(|one| one.started_at.is_none());
         if on_waits {
             return;
@@ -442,23 +419,7 @@ impl Fleet {
         if !matches!(self.store().lock().await.claim_wait_told(waiting, wait.slot), Ok(true)) {
             return;
         }
-        let wait = &wait;
-        let parts = self.plan_parts(&wait.on_session).await;
-        let waiting_title = self.waiting_title(wait).await;
-        let mut text = format!(
-            "Job \"{waiting_title}\" ({}) now waits on this Job. It starts when {}, from {}.",
-            wait.session_id,
-            when_said(wait, "this Job", &parts),
-            if base_of(wait) == StartBase::Branch { "the branch of your pull request" } else { "main" },
-        );
-        if others > 0 {
-            text.push_str(&format!(" It waits on {others} other {} as well, and starts when every one holds.", if others == 1 { "Job" } else { "Jobs" }));
-        }
-        text.push_str(also);
-        if !wait.needs.is_empty() {
-            text.push_str(&format!(" It needs: {}.", wait.needs));
-        }
-        text.push_str(" You can change when it starts, or where from, with change_waiting.");
+        let waiting_title = self.waiting_title(&wait).await;
         let row = SessionRow::Waiter {
             id: self.row_id(&wait.on_session),
             at: self.instant(),
@@ -470,16 +431,8 @@ impl Fleet {
             to: None,
             by: None,
         };
-        self.told_or_kept(&wait.on_session, &text, row).await;
+        self.row_put(&wait.on_session, row).await;
         let _ = self.published_hosted(&wait.on_session).await;
-    }
-
-    /// News with `row` in its place, or the row alone where there is nobody to tell: **a Job that ended
-    /// takes no word**, and its thread still says what became of what waited on it.
-    async fn told_or_kept(self: &Arc<Self>, session: &str, text: &str, row: SessionRow) {
-        if !matches!(self.told_news_by_fleet_as(session, text, row.clone()).await, Ok(true)) {
-            self.row_put(session, row).await;
-        }
     }
 
     /// The wait as the wire carries it, with the titles it names read now.
@@ -682,7 +635,7 @@ impl Fleet {
                 (was, WaitBy::Agent)
             }
         };
-        self.wait_changed_by(waiting, was, by, None, change).await
+        self.wait_changed_by(waiting, was, by, change).await
     }
 
     /// Every wait of a Job that has not started, or the refusal that it does not wait.
@@ -714,14 +667,13 @@ impl Fleet {
         ))
     }
 
-    /// `change` made to the wait `was` of `waiting` by `by`. **`starter` is the Job that started `waiting`
-    /// where it is the one changing it**, which is told to the Job waited on in words, as the person's is.
+    /// `change` made to the wait `was` of `waiting` by `by`. The Job waited on is shown it as a row on its
+    /// thread, waking nothing, whoever changed it: news about another Job (owner, 10 Dec 2026).
     pub async fn wait_changed_by(
         self: &Arc<Self>,
         waiting: String,
         was: KeptWait,
         by: WaitBy,
-        starter: Option<&str>,
         change: ChangeWaiting,
     ) -> Result<SessionWait, Refusal> {
         let picks = change.held.is_some() || change.workflow.is_some() || change.model.is_some() || change.effort.is_some();
@@ -762,21 +714,10 @@ impl Fleet {
         self.store().lock().await.keep_wait(&now).map_err(|why| self.ledger_fault(why))?;
 
         let parts = self.plan_parts(&now.on_session).await;
-        let (from, to) = change_said(&was, &now, &parts);
+        let said = change_said(&was, &now, &parts);
         let (waiting_title, on_title) = (self.waiting_title(&now).await, self.session_title(&now.on_session).await);
-        let said = (from.clone(), to.clone());
         let for_waited_on = self.changed_row(&now.on_session, &waiting, &waiting_title, WaiterSide::Waited, &said, Some(by));
-        let starter = starter.filter(|one| *one != now.on_session);
-        if by == WaitBy::You {
-            let text = format!("The person changed when job \"{waiting_title}\" ({waiting}) starts: {from} -> {to}.");
-            self.told_or_kept(&now.on_session, &text, for_waited_on).await;
-        } else if let Some(starter) = starter {
-            let starter_title = self.session_title(starter).await;
-            let text = format!("Job \"{starter_title}\" ({starter}) changed when job \"{waiting_title}\" ({waiting}), which is below it, starts: {from} -> {to}.");
-            self.told_or_kept(&now.on_session, &text, for_waited_on).await;
-        } else {
-            self.row_put(&now.on_session, for_waited_on).await;
-        }
+        self.row_put(&now.on_session, for_waited_on).await;
         self.row_put(&waiting, self.changed_row(&waiting, &now.on_session, &on_title, WaiterSide::Waiting, &said, Some(by))).await;
         let _ = self.published_hosted(&now.on_session).await;
         // The waiting Session's record carries the wait, so the watcher reads the new condition against what it sees.
