@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use gpui::{div, prelude::*, px, svg, Animation, AnimationExt, AnyElement, App, Context, DismissEvent, Entity, FocusHandle, Focusable, FontWeight, Hsla, Keystroke, MouseButton, MouseDownEvent, Pixels, Point, Role, SharedString, Subscription, Task, Window};
 use gpui_component::input::{Input, InputEvent, InputState};
-use ipc::{CloudflareState, FoundMac, GatewaySetup, Mac, MacColour, MacLink, MacPairLink, PairedPhone, Served, UpdateMac, VouchedMac, VouchedMacs};
+use ipc::{CloudflareState, FoundMac, GatewaySetup, Mac, MacLink, MacPairLink, PairedPhone, Served, UpdateMac, VouchedMac, VouchedMacs};
 
 use super::entries::Body;
 use crate::dropdown::{Dropdown, Entry, Picked};
@@ -20,6 +20,7 @@ use super::view::{bone, bounds_of, card, ghost, ringed, tip};
 use crate::assets::icon_path;
 use crate::labels::labelled;
 use crate::look::{token, Look};
+pub(crate) use crate::parts::chip::colour_of;
 
 /// The setup is read again this often until the tunnel runs (`RETRY_EVERY`).
 const RETRY: Duration = Duration::from_secs(5);
@@ -374,15 +375,6 @@ fn age_said(seconds: i64) -> String {
         return "just now".into();
     }
     format!("{} ago", crate::merge_strip::words::span_said(seconds))
-}
-
-pub(crate) fn colour_of(look: &Look, colour: MacColour) -> Hsla {
-    look.color(match colour {
-        MacColour::Blue => token::SKETCH_BLUE,
-        MacColour::Teal => token::SKETCH_TEAL,
-        MacColour::Green => token::SKETCH_GREEN,
-        MacColour::Orange => token::SKETCH_ORANGE,
-    })
 }
 
 /// How a link stands, as its glyph and its tooltip.

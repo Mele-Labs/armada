@@ -12,11 +12,13 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use gpui::{div, prelude::*, AnyElement, App, Div, FontWeight, Global, Role, SharedString};
+use gpui::{div, prelude::*, AnyElement, App, Div, Global, Role, SharedString};
 use ipc::{Mac, MacColour, MacLink, SessionRecord};
 
 use crate::labels::labelled;
 use crate::look::{token, Look};
+use crate::parts::chip::pill_drawn;
+pub use crate::parts::chip::{pill_capped, pill_in};
 
 /// The Gateway is asked again this often, for a Mac that fell asleep or woke.
 const EVERY: Duration = Duration::from_secs(30);
@@ -504,39 +506,6 @@ pub fn pill(look: &Look, id: SharedString, chip: &Chip) -> AnyElement {
     labelled(drawn, Role::Image, SharedString::from(chip.name.clone())).into_any_element()
 }
 
-/// A chip for a Mac the window may not list, such as a teammate's, in the hue given.
-pub fn pill_in(look: &Look, id: SharedString, name: &str, hue: gpui::Hsla) -> AnyElement {
-    labelled(pill_drawn(look, id, name, hue), Role::Image, SharedString::from(name.to_string())).into_any_element()
-}
-
-/// A Mac's chip beside a name that matters more: it gives way to the name, stops at a width of its own, ends in an
-/// ellipsis, and the whole Mac name is its tooltip.
-pub fn pill_capped(look: &Look, id: SharedString, name: &str, hue: gpui::Hsla) -> AnyElement {
-    let said = SharedString::from(name.to_string());
-    div()
-        .id(SharedString::from(format!("{id}-slot")))
-        .flex()
-        .min_w_0()
-        .max_w(look.length(token::SPACE_12) * 2.25)
-        .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(said.clone()).build(window, cx))
-        .child(pill_in(look, id, name, hue))
-        .into_any_element()
-}
-
-fn pill_drawn(look: &Look, id: SharedString, name: &str, hue: gpui::Hsla) -> gpui::Stateful<Div> {
-    div()
-        .id(id)
-        .max_w_full()
-        .truncate()
-        .px(look.length(token::SPACE_1))
-        .rounded(look.length(token::RADIUS_SM))
-        .bg(hue.opacity(0.16))
-        .text_color(hue)
-        .text_size(look.length(token::TEXT_2XS))
-        .line_height(look.length(token::LEADING_XS))
-        .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
-        .child(SharedString::from(name.to_string()))
-}
 
 /// The Mac's dot in its fixed colour, dimmed while it sleeps.
 fn swatch(look: &Look, chip: &Chip) -> Div {
