@@ -420,6 +420,8 @@ Retros draws a Kit item with a `change` as `Update Kit` then `Updated Kit`: `ret
 
 **Kit reads the models from the agent itself**, the owner's decision of 20 Oct 2026.
 Fleet asks the agent CLI once it is serving, off the start path, and again when `list_models` is asked fresh.
+It also looks each minute at which install of the CLI it would run, and asks again after an update, since `opus` may then name a newer model.
+Bridge's model menus read the list again when Fleet says it changed.
 The agent answers with no prompt and no tokens, and the process is stopped as soon as it has.
 
 One row per model, named without a version: `opus`, not a pinned release.

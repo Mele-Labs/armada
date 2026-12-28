@@ -186,6 +186,8 @@ pub(super) struct JobBox {
 pub(super) struct Catalog {
     pub models: Option<ModelChoices>,
     pub models_asked: bool,
+    /// Fleet's settings stamp when the models were last asked for: it goes up when they change.
+    pub models_stamp: u64,
     pub issues: HashMap<String, Vec<ipc::TrackedIssue>>,
     pub issues_asked: HashSet<String>,
     /// Each project's features, by project id, as `@` offers them, and the projects asked for.
@@ -1192,6 +1194,7 @@ impl JobView {
         }
         let Some(port) = self.port(cx) else { return };
         self.composer.catalog.models_asked = true;
+        let stamp = self.composer.catalog.models_stamp;
         cx.spawn(async move |this, cx| {
             let answer = cx
                 .background_executor()
@@ -1205,6 +1208,10 @@ impl JobView {
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                // Fleet's list moved while this was out, and it was asked again.
+                if this.composer.catalog.models_stamp != stamp {
+                    return;
+                }
                 match answer {
                     Ok(models) => this.composer.catalog.models = Some(models),
                     Err(_) => this.composer.catalog.models_asked = false,
@@ -1213,6 +1220,20 @@ impl JobView {
             });
         })
         .detach();
+    }
+
+    /// Fleet said its settings or its models changed: read the models again, the old ones drawn until they are in.
+    pub(super) fn follow_models(&mut self, cx: &mut Context<Self>) {
+        let Some(stamp) = self.fleet.as_ref().map(|fleet| fleet.read(cx).held().settings_stamp) else { return };
+        if stamp == self.composer.catalog.models_stamp {
+            return;
+        }
+        self.composer.catalog.models_stamp = stamp;
+        self.composer.catalog.models_asked = false;
+        // With no Job open the next one to open asks.
+        if self.shown.is_some() {
+            self.want_models(cx);
+        }
     }
 
     /// The mode, model and effort the next turn runs on: what was just picked, else the record's.
@@ -1760,6 +1781,27 @@ mod tests {
         assert_eq!(thumb_width(Some((4000, 1000)), 64.0, 48.0, 130.0), 130.0);
         assert_eq!(thumb_width(None, 64.0, 48.0, 130.0), 130.0);
         assert_eq!(thumb_width(Some((0, 0)), 64.0, 48.0, 130.0), 130.0);
+    }
+
+    /// Fleet's list moves under a Bridge left open: an open Job's picker reads it again, with no restart.
+    #[gpui::test]
+    fn a_jobs_models_are_read_again_when_fleet_says_they_changed(cx: &mut gpui::TestAppContext) {
+        use super::super::test_stage::{models_fleet, settings_changed, shown_within, staged};
+        let (view, _, cx) = staged(cx);
+        let (port, version) = models_fleet("Model 1");
+        let fleet = view.read_with(cx, |view, _| view.fleet.clone()).expect("a connection");
+        fleet.update(cx, |fleet, cx| fleet.connect_at(port, cx));
+        // The stage plants a list; this Bridge asks for its own.
+        view.update(cx, |view, cx| {
+            view.composer.catalog = Catalog::default();
+            view.want_models(cx);
+        });
+        let shown = |cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.composer.catalog.models.as_ref().map(|read| read.offered[0].display.clone()));
+        assert_eq!(shown_within(cx, "Model 1", shown).as_deref(), Some("Model 1"));
+
+        *version.lock().unwrap() = "Model 2".into();
+        settings_changed(&fleet, cx);
+        assert_eq!(shown_within(cx, "Model 2", shown).as_deref(), Some("Model 2"));
     }
 
     fn kept(text: &str) -> Kept {

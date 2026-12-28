@@ -7,10 +7,12 @@
 //! model the harness offers; a roster somebody saved still wins.
 
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use config::settings::{self as keys, Key};
 use adapters::{HarnessModel, HostedHarness};
 use ipc::{Event, HarnessChoice, ModelChoices, ModelsRead, OfferedModel};
+use tokio::task::JoinHandle;
 
 use crate::daemon::Fleet;
 
@@ -19,13 +21,24 @@ use crate::daemon::Fleet;
 pub trait ModelReader: Send + Sync + 'static {
     /// The models offered by an alias, each with `on` unset; or the reason it could not.
     fn read(&self) -> Result<Vec<OfferedModel>, String>;
+
+    /// Which install of the harness would answer now, as words that change when it is updated.
+    /// **Starts no process**, since it is looked at on a timer. `None` where it cannot be told.
+    fn install(&self) -> Option<String> {
+        None
+    }
 }
+
+/// How often Fleet looks for an update of the harness.
+pub const EVERY: Duration = Duration::from_secs(60);
 
 /// The last answer, and who gives the next.
 #[derive(Default)]
 pub struct ModelsHeld {
     reader: OnceLock<Arc<dyn ModelReader>>,
     answer: Mutex<Option<Result<Vec<OfferedModel>, String>>>,
+    /// The install that gave `answer`.
+    asked_of: Mutex<Option<String>>,
     /// What Codex last listed, and the Codex it was asked of. **Held because `models_now` is read
     /// on every settings read and asking starts a process.**
     codex: Mutex<Option<(String, Result<Vec<HarnessModel>, String>)>>,
@@ -40,6 +53,10 @@ impl ModelsHeld {
 
     fn answer(&self) -> std::sync::MutexGuard<'_, Option<Result<Vec<OfferedModel>, String>>> {
         self.answer.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn asked_of(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.asked_of.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -64,9 +81,12 @@ impl Fleet {
             None => Err(NO_READER.to_string()),
             Some(reader) => {
                 let reader = Arc::clone(reader);
-                tokio::task::spawn_blocking(move || reader.read())
+                // The install is told before it is asked, so an update during the read is still seen as one.
+                let (install, answer) = tokio::task::spawn_blocking(move || (reader.install(), reader.read()))
                     .await
-                    .unwrap_or_else(|_| Err(String::from("The question to the agent was cut short.")))
+                    .unwrap_or_else(|_| (None, Err(String::from("The question to the agent was cut short."))));
+                *held.asked_of() = install;
+                answer
             }
         };
         if let Ok(rows) = &answer {
@@ -77,6 +97,18 @@ impl Fleet {
         let codex_changed = self.codex_models_asked().await;
         if changed || codex_changed {
             self.publish(Event::SettingsChanged(self.machine_settings().listed()));
+        }
+    }
+
+    /// Ask again where the harness was updated since it last answered: an alias then names a newer
+    /// model. **An install that cannot be told, as in the middle of an update, is not a new one.**
+    pub async fn models_asked_after_an_update(&self) {
+        let held = self.models_held();
+        let Some(reader) = held.reader.get().map(Arc::clone) else { return };
+        let Ok(Some(now)) = tokio::task::spawn_blocking(move || reader.install()).await else { return };
+        let updated = held.asked_of().as_ref().is_some_and(|was| *was != now);
+        if updated {
+            self.models_asked().await;
         }
     }
 
@@ -204,6 +236,18 @@ impl Fleet {
     pub fn models_on(&self) -> Vec<String> {
         self.models_now().models
     }
+}
+
+/// Look for an update of the harness each `every`, and read its models again after one.
+pub fn keep_reading_models(fleet: Arc<Fleet>, every: Duration) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(every);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            fleet.models_asked_after_an_update().await;
+        }
+    })
 }
 
 /// The models the proposer may pick: `held` kept to the ones `allowed` names. A narrowing that

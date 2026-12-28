@@ -274,7 +274,7 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     // Two things need this Fleet and both get it. The router serves it and the
     // loop below turns it; a Fleet only one of them could hold would be either
     // unserved or — as it was — dispatched and never settled.
-    let models_reader = Arc::new(crate::agent::AgentModels(machine_facts.agent.clone()));
+    let models_reader = Arc::new(crate::agent::AgentModels { agent: machine_facts.agent.clone(), path: machine_facts.path.clone() });
     let install_path = machine_facts.path.clone();
     // Kit's shared home writes into the person's own folders, so it is handed what assembly consumes.
     let (person_home, kit_dir) = (machine_facts.home.clone(), kit_home.clone());
@@ -487,6 +487,8 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
             );
             // The mods folder, rescanned so a mod a session wrote reaches Bridge.
             fleet::mods::keep_reading(Arc::clone(&fleet), fleet::mods::EVERY);
+            // The agent CLI updates itself under a running Fleet, and its names then mean newer models.
+            fleet::models_read::keep_reading_models(Arc::clone(&fleet), fleet::models_read::EVERY);
             // The local language model, fetched into the machine directory the first time, then loaded.
             fleet::language_model::keep_loading(
                 Arc::clone(&fleet),

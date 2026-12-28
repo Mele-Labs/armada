@@ -3,6 +3,7 @@
 //! that cannot answer leaves the built-in names with the reason said.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use api::{Queries, Refusal, Settings};
@@ -159,4 +160,50 @@ async fn no_answer_leaves_the_built_in_names_with_the_reason_until_a_fresh_ask_i
     let served = fleet.list_models(true).await.expect("served");
     assert_eq!(served.read, ModelsRead::Read);
     assert_eq!(served.models, ["a-model"]);
+}
+
+/// A reader whose install can be updated, which counts how often it was asked for its models.
+struct Installed {
+    install: Mutex<Option<String>>,
+    asked: AtomicUsize,
+}
+
+impl Installed {
+    fn now(&self, install: Option<&str>) {
+        *self.install.lock().expect("not poisoned") = install.map(str::to_string);
+    }
+}
+
+impl ModelReader for Installed {
+    fn read(&self) -> Result<Vec<OfferedModel>, String> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        let install = self.install().unwrap_or_default();
+        Ok(vec![OfferedModel { version: format!("a-model-of-{install}"), ..offered("a-model", "A model") }])
+    }
+    fn install(&self) -> Option<String> {
+        self.install.lock().expect("not poisoned").clone()
+    }
+}
+
+/// The report: the agent CLI was updated under a running Fleet, which went on offering the models
+/// of the one before. Asked once more after the update, and not on a look that finds none.
+#[tokio::test]
+async fn an_updated_harness_is_asked_for_its_models_again_and_an_unchanged_one_is_not() {
+    let home = TempDir::new();
+    let fleet = fleet_in(&home);
+    let harness = Arc::new(Installed { install: Mutex::new(Some("one".to_string())), asked: AtomicUsize::new(0) });
+    fleet.reading_models_with(Arc::clone(&harness) as Arc<dyn ModelReader>);
+    fleet.list_models(true).await.expect("served");
+
+    fleet.models_asked_after_an_update().await;
+    harness.now(None);
+    fleet.models_asked_after_an_update().await;
+    assert_eq!(harness.asked.load(Ordering::SeqCst), 1, "the same install, then one that cannot be told");
+
+    harness.now(Some("two"));
+    fleet.models_asked_after_an_update().await;
+    fleet.models_asked_after_an_update().await;
+    assert_eq!(harness.asked.load(Ordering::SeqCst), 2, "once for the update");
+    let served = fleet.list_models(false).await.expect("served");
+    assert_eq!(served.offered[0].version, "a-model-of-two");
 }

@@ -27,7 +27,7 @@
 use std::error::Error;
 use std::fmt;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use adapters::HeadlessAgent;
 
@@ -125,11 +125,15 @@ pub fn model_choices(named: Option<String>) -> ipc::ModelChoices {
 const MODELS_WITHIN: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// Fleet's way to ask the agent CLI which models it offers. See `fleet::models_read`.
-pub struct AgentModels(pub HeadlessAgent);
+pub struct AgentModels {
+    pub agent: HeadlessAgent,
+    /// The `PATH` the agent is found on.
+    pub path: String,
+}
 
 impl fleet::models_read::ModelReader for AgentModels {
     fn read(&self) -> Result<Vec<ipc::OfferedModel>, String> {
-        let asked = self.0.ask_models(MODELS_WITHIN)?;
+        let asked = self.agent.ask_models(MODELS_WITHIN)?;
         Ok(asked
             .into_iter()
             .map(|model| ipc::OfferedModel {
@@ -141,6 +145,14 @@ impl fleet::models_read::ModelReader for AgentModels {
                 on: true,
             })
             .collect())
+    }
+
+    /// The file the name leads to, its size and when it was written: an installer either points the
+    /// name at another file or writes over the one there.
+    fn install(&self) -> Option<String> {
+        let file = std::fs::canonicalize(found(self.agent.program(), &self.path)?).ok()?;
+        let facts = std::fs::metadata(&file).ok()?;
+        Some(format!("{} {} {:?}", file.display(), facts.len(), facts.modified().ok()?))
     }
 }
 
@@ -173,12 +185,18 @@ pub fn harness_chosen(chosen: &str, codex: Option<&str>) -> adapters::HostedHarn
 /// bare name is answered by the `PATH`, in order, the way the exec that
 /// eventually runs it will.
 fn runnable(named: &str, path: &str) -> bool {
+    found(named, path).is_some()
+}
+
+/// Where [`runnable`] finds it.
+fn found(named: &str, path: &str) -> Option<PathBuf> {
     if named.contains('/') {
-        return executable(Path::new(named));
+        return Some(PathBuf::from(named)).filter(|at| executable(at));
     }
     path.split(':')
         .filter(|dir| !dir.is_empty())
-        .any(|dir| executable(&Path::new(dir).join(named)))
+        .map(|dir| Path::new(dir).join(named))
+        .find(|at| executable(at))
 }
 
 /// A file, with an execute bit somebody has. Directories are not runnable and a
