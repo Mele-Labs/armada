@@ -131,7 +131,7 @@ mod mods_made;
 mod mod_panel;
 mod doors;
 #[cfg(test)]
-mod test_stage;
+pub(crate) mod test_stage;
 mod report;
 pub(crate) mod sketch_pad;
 mod sketch_card;
@@ -1124,6 +1124,7 @@ impl JobView {
         for id in ids {
             self.sync(&id, cx);
         }
+        self.follow_models(cx);
         self.want_look(cx);
         if let Some(id) = self.shown.clone() {
             self.judge_read(&id, cx);

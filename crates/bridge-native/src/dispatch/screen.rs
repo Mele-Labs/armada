@@ -43,6 +43,8 @@ pub struct DispatchScreen {
     served: Vec<live::Served>,
     models: Option<ipc::ModelChoices>,
     models_asked: bool,
+    /// Fleet's settings stamp when the models were last asked for: it goes up when they change.
+    models_stamp: u64,
     /// What Fleet last read of the words that tag a Job, and the reads out for the repository and for the wait.
     wait_read: Option<WaitRead>,
     read_task: Option<Task<()>>,
@@ -412,7 +414,7 @@ impl DispatchScreen {
         };
         let new_project = cx.new(|cx| crate::new_project::NewProjectSheet::new(wire, window, cx));
         let fleet = jobs.read(cx).list.read(cx).fleet();
-        let build_notes = cx.new(|cx| crate::build_notes::BuildNotesSheet::new(fleet, window, cx));
+        let build_notes = cx.new(|cx| crate::build_notes::BuildNotesSheet::new(fleet.clone(), window, cx));
         let list = jobs.read(cx).list.clone();
         let snooze = cx.new(|_| crate::snooze::Snooze::new(list));
         let mut subs = vec![
@@ -426,6 +428,12 @@ impl DispatchScreen {
         ];
         if let Some(layer) = &layer {
             subs.push(cx.observe(layer, |_, _, cx| cx.notify()));
+        }
+        if let Some(fleet) = &fleet {
+            subs.push(cx.observe(fleet, |this, fleet, cx| {
+                let stamp = fleet.read(cx).held().settings_stamp;
+                this.follow_models(stamp, cx);
+            }));
         }
         cx.set_global(Live(cx.entity().downgrade(), window.window_handle()));
         // What the title bar asks: the narrow menu's Dispatch opens the sheet. The rest goes to the sink this
@@ -448,7 +456,7 @@ impl DispatchScreen {
                 (behind.0)(asked, cx);
             }
         })));
-        DispatchScreen { under: jobs.clone().into(), jobs, sheet, new_project, build_notes, snooze, layer, kept_in: None, served: Vec::new(), models: None, models_asked: false, wait_read: None, read_task: None, meaning_task: None, wait_task: None, within: cx.focus_handle(), area, _subs: subs }
+        DispatchScreen { under: jobs.clone().into(), jobs, sheet, new_project, build_notes, snooze, layer, kept_in: None, served: Vec::new(), models: None, models_asked: false, models_stamp: 0, wait_read: None, read_task: None, meaning_task: None, wait_task: None, within: cx.focus_handle(), area, _subs: subs }
     }
 
     /// The sheet over another screen that holds the Jobs screen it reads, as the Cockpit does.
@@ -610,11 +618,36 @@ impl DispatchScreen {
             sheet.face.reading = super::face::Reading::Idle;
             sheet.set_face(face, window, cx);
         });
-        if let (Some(port), false) = (port, self.models_asked) {
-            self.models_asked = true;
-            cx.spawn(async move |this, cx| {
-                let answer = cx.background_executor().spawn(async move { live::call(port, "/models".into(), None) }).await;
-                let _ = this.update(cx, |this, cx| match answer.and_then(|bytes| ipc::decode::<ipc::ModelChoices>("ModelChoices", &bytes).map_err(|why| why.to_string())) {
+        if !self.models_asked {
+            self.read_models(cx);
+        }
+    }
+
+    /// Fleet said its settings or its models changed: read the models again, the old ones drawn until they are in.
+    fn follow_models(&mut self, stamp: u64, cx: &mut Context<Self>) {
+        if stamp == self.models_stamp {
+            return;
+        }
+        self.models_stamp = stamp;
+        let asked = std::mem::replace(&mut self.models_asked, false);
+        // Where the sheet was never opened, its first opening asks.
+        if asked || self.models.is_some() {
+            self.read_models(cx);
+        }
+    }
+
+    fn read_models(&mut self, cx: &mut Context<Self>) {
+        let Some(port) = self.fleet_port(cx) else { return };
+        self.models_asked = true;
+        let stamp = self.models_stamp;
+        cx.spawn(async move |this, cx| {
+            let answer = cx.background_executor().spawn(async move { live::call(port, "/models".into(), None) }).await;
+            let _ = this.update(cx, |this, cx| {
+                // Fleet's list moved while this was out, and it was asked again.
+                if this.models_stamp != stamp {
+                    return;
+                }
+                match answer.and_then(|bytes| ipc::decode::<ipc::ModelChoices>("ModelChoices", &bytes).map_err(|why| why.to_string())) {
                     Ok(models) => {
                         let tuning = live::tuning(Some(&models));
                         this.models = Some(models);
@@ -624,10 +657,10 @@ impl DispatchScreen {
                         });
                     }
                     Err(_) => this.models_asked = false,
-                });
-            })
-            .detach();
-        }
+                }
+            });
+        })
+        .detach();
     }
 
     /// A sentence's feature blanks want the catalog of `project`: read from Fleet off the main thread, or the walks' own on the mock.
@@ -1368,6 +1401,39 @@ mod tests {
         assert!(!layer.read_with(cx, |layer, cx| layer.has_feature_source(cx)), "the walk's layer has none until it goes live");
         screen.update_in(cx, |screen, window, cx| screen.live_notes(window, cx));
         assert!(layer.read_with(cx, |layer, cx| layer.has_feature_source(cx)), "a note's card reads its features from Fleet");
+    }
+
+    /// Fleet's list moves under a Bridge left open: the sheet's models are read again, with no restart.
+    #[gpui::test]
+    fn the_sheets_models_are_read_again_when_fleet_says_they_changed(cx: &mut gpui::TestAppContext) {
+        use crate::job_view::test_stage::{models_fleet, settings_changed, shown_within};
+        cx.update(|cx| {
+            crate::init_app(cx);
+            crate::terminal::shells::hold_walk(cx);
+            crate::scene::mock_view::hold_walk(cx);
+            crate::titlebar::scenes::begin(cx);
+        });
+        let records = crate::mock::jobs("job-view").expect("the fixture decodes");
+        let fleet = cx.new(crate::fleet::FleetConnection::idle);
+        let list = cx.new(|cx| crate::jobs::JobsList::mock_over(&records, fleet.clone(), cx));
+        let (screen, cx) = cx.add_window_view(|window, cx| {
+            let jobs = cx.new(|cx| JobsScreen::new(list, None, window, cx));
+            DispatchScreen::new(jobs, &records, window, cx)
+        });
+        let (port, version) = models_fleet("Model 1");
+        fleet.update(cx, |fleet, cx| fleet.connect_at(port, cx));
+        screen.update(cx, |screen, cx| screen.read_models(cx));
+        let shown = |cx: &mut gpui::VisualTestContext| {
+            screen.read_with(cx, |screen, cx| {
+                let choices = screen.sheet.read(cx).face.tuning.choices.as_ref();
+                choices.map(|read| read.offered[0].display.clone())
+            })
+        };
+        assert_eq!(shown_within(cx, "Model 1", shown).as_deref(), Some("Model 1"));
+
+        *version.lock().unwrap() = "Model 2".into();
+        settings_changed(&fleet, cx);
+        assert_eq!(shown_within(cx, "Model 2", shown).as_deref(), Some("Model 2"));
     }
 
     #[gpui::test]

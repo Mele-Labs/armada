@@ -13,7 +13,9 @@ use std::os::unix::fs::PermissionsExt;
 
 use adapters::HeadlessAgent;
 
-use crate::agent::agent_binary;
+use fleet::models_read::ModelReader;
+
+use crate::agent::{agent_binary, AgentModels};
 use crate::serve::drone_path;
 use crate::tests::TempDir;
 
@@ -114,6 +116,28 @@ fn a_named_binary_that_is_there_is_the_one_fleet_uses() {
 fn something_that_is_not_runnable_is_not_an_agent() {
     assert!(agent_binary(Some("/bin".to_string()), "").is_err());
     assert!(agent_binary(Some("/etc/hosts".to_string()), "").is_err());
+}
+
+/// The CLI's own installer keeps each version in a file of its own and points the name at the newest,
+/// so the name moving is what tells Fleet to ask for the models again.
+#[test]
+fn an_agent_whose_name_was_pointed_at_another_file_is_another_install() {
+    let versions = TempDir::new();
+    let bin = TempDir::new();
+    holding(&versions, "one");
+    holding(&versions, "two");
+    let name = bin.path().join("some-agent");
+    let reader = AgentModels { agent: HeadlessAgent::at("some-agent"), path: bin.path().to_string_lossy().into_owned() };
+    assert_eq!(reader.install(), None, "nothing is installed");
+
+    std::os::unix::fs::symlink(versions.path().join("one"), &name).expect("a link");
+    let first = reader.install();
+    assert!(first.is_some());
+    assert_eq!(reader.install(), first, "nothing moved");
+
+    std::fs::remove_file(&name).expect("the link goes");
+    std::os::unix::fs::symlink(versions.path().join("two"), &name).expect("a link");
+    assert!(reader.install().is_some_and(|now| Some(now) != first));
 }
 
 // -------------------------------------------------- the PATH a Drone is given
